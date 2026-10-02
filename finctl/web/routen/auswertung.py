@@ -429,7 +429,7 @@ def _kosten(year: str, alle: bool, konto: str) -> dict:
     # Position in beiden Listen sieht.
     # Transfers bleiben auch in der Vollansicht draussen. Sie sind weder
     # Einnahme noch Ausgabe, nur Geld, das die Seite wechselt -- und mit
-    # 83.982 im Jahr wuerden sie jede Sortierung anfuehren und die Kopfzahl
+    # Zehntausenden im Jahr wuerden sie jede Sortierung anfuehren und die Kopfzahl
     # bedeutungslos machen. Dieselbe Konvention wie in der Abstimmzeile.
     where = ("cat.parent_id <> 'transfer'" if alle else "cat.fixkosten = 1")
     # Jahr und Konto schraenken ZAEHLER UND NENNER ein. Ein Konto, das erst

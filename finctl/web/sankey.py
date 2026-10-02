@@ -46,7 +46,7 @@ def kurz(text: str, laenge: int = LABEL_MAX) -> str:
 
 
 def euro_rund(cents: int) -> str:
-    """46.122 € -- ganze Euro, im Diagramm sind Cent nur Rauschen."""
+    """12.345 € -- ganze Euro, im Diagramm sind Cent nur Rauschen."""
     return f"{round(cents / 100):,}".replace(",", ".") + " €"
 
 

@@ -133,7 +133,7 @@ function editor(box, st, info, neu){
   // mit Termin ist immer Geld raus, und ein vergessenes Minus hat dort aus
   // einer Rate eine Einnahme gemacht.
   h += feld('Betrag', `<input data-f="betrag" value="${st.betrag_cents ? centsAlsText(Math.abs(st.betrag_cents)) : ''}"
-      placeholder="89,00" style="max-width:9rem"> <span class="hinweis">Ausgabe, ohne Vorzeichen</span>`,
+      placeholder="90,00" style="max-width:9rem"> <span class="hinweis">Ausgabe, ohne Vorzeichen</span>`,
     q.betrag || 'was bei der nächsten Verlängerung abgeht');
   h += feld('Konto', `<select data-f="konto" data-no-combo>${konto}</select>`, q.konto);
   const katTreffer = KATS.find(k => k.id === st.kategorie);

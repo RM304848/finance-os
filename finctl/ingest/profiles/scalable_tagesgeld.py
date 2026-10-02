@@ -1,11 +1,11 @@
 """Scalable Capital Tagesgeld statement parser.
 
     Zeitraum 01.08.2026 - 31.08.2026
-    Kontostand am 01.08.2026   51.800,00 EUR
-    Kontostand am 31.08.2026   46.600,00 EUR
+    Kontostand am 01.08.2026   50.000,00 EUR
+    Kontostand am 31.08.2026   45.840,00 EUR
     Buchung     Wertstellung  Beschreibung                              Betrag
-    01.08.2026  31.07.2026    Erhaltene Zinsen                     +118,00 EUR
-    01.08.2026  31.07.2026    ... einbehaltene ... Kapitalertragssteuer -29,00 EUR
+    01.08.2026  31.07.2026    Erhaltene Zinsen                     +120,00 EUR
+    01.08.2026  31.07.2026    ... einbehaltene ... Kapitalertragssteuer -30,00 EUR
     08.08.2026  10.08.2026    Abhebung vom Geldkonto            -4.250,00 EUR
 
 The cleanest layout of the five: full dates on both columns, explicit signs,

@@ -968,9 +968,9 @@ def test_a_scenario_line_without_a_category_is_refused():
 def test_a_goal_edit_overlays_without_rewriting_the_documented_base():
     """goals.yaml carries the derivation of every figure.
 
-    A target of 1.092.608 with no note is unauditable in a year -- nobody
-    reconstructs "30.000 times 25 inflated over nineteen years" from the
-    number alone. So the reasoning is an editable field, and the base file
+    A target of 1.100.000 with no note is unauditable in a year -- nobody
+    reconstructs "yearly spending times 25, inflated to the target year" from
+    the number alone. So the reasoning is an editable field, and the base file
     that explains it is never rewritten.
     """
     from pathlib import Path
@@ -1578,7 +1578,7 @@ def test_the_full_category_view_is_the_same_page_without_the_filter():
 def test_transfers_stay_out_of_the_full_view():
     """Sie sind weder Einnahme noch Ausgabe, nur Geld, das die Seite wechselt.
 
-    Mit 83.982 im Jahr würden sie jede Sortierung anführen und die Kopfzahl
+    Mit Zehntausenden im Jahr würden sie jede Sortierung anführen und die Kopfzahl
     bedeutungslos machen.
     """
     import re
@@ -2224,7 +2224,7 @@ def test_the_amount_filter_writes_german():
 
     assert betrag(7200) == "72,00"
     assert betrag(123456) == "1.234,56"
-    assert betrag(83100000) == "831.000,00"
+    assert betrag(80000000) == "800.000,00"
     assert betrag(-2600) == "-26,00"
     assert betrag(0) == "0,00"
     # Leer und nicht "0,00": ein Ziel ohne Betrag ist nicht dasselbe wie ein

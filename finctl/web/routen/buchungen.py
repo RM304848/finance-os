@@ -301,8 +301,8 @@ def _filter(*, account: str, start: str, end: str, category: list[str], tax: lis
         # Filters -- dieselbe Begruendung wie beim Steuerfilter darunter.
         # Eine Annuitaet sind zwei Splits, Zinsen und Tilgung; auf seq 0
         # gefiltert faende man den einen und verloere den anderen, und die
-        # Kreditzeile zeigte 7.651 statt der 13.727, auf die man geklickt
-        # hat.
+        # Kreditzeile zeigte die Zinsen allein statt der ganzen Rate, auf die
+        # man geklickt hat.
         out["block"] = (f"""EXISTS (
             SELECT 1 FROM splits s2
             LEFT JOIN mgmt_categories m ON m.id = s2.mgmt_category_id

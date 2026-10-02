@@ -46,7 +46,7 @@ class PropertyKPI:
         """OPERATING cash flow. Capital payments are excluded deliberately.
 
         Purchase instalments are investment, not running cost.
-        Annualising them as though they recurred produced -115.789/year for a
+        Annualising them as though they recurred produced six figures a year in costs for a
         property that has no operations at all yet -- a number that is not
         merely wrong but actively misleading.
         """

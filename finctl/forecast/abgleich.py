@@ -12,8 +12,8 @@ assumption is wrong. Neither announces itself.
 BLOCKS ARE ORDERED AND FIRST MATCH WINS, and that is not a detail. The naive
 definitions overlap: `kredit/tilgung` and `kredit/zinsen` both carry the
 `fixkosten` flag, so a fixed-cost total that simply sums the flag counts the
-1.700,00 of loan payments a second time -- 4.100,00 where the honest figure is
-2.400,00. Ordering makes the overlap impossible rather than merely documented.
+loan payments a second time -- with 1.500 a month in rates, 4.000 where the
+honest figure is 2.500. Ordering makes the overlap impossible rather than merely documented.
 
 The last block catches whatever no earlier one claimed, so the blocks always
 partition the ledger completely. That is what makes the sum test meaningful:

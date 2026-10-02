@@ -176,7 +176,7 @@ def planung(request: Request):
         c.close()
     today = _date.today()
 
-    # What he actually saves, measured rather than assumed: twelve months of
+    # What the owner actually saves, measured rather than assumed: twelve months of
     # income minus spend, with transfers, investments and the purchase
     # instalments of the assumed object taken out. Those are excluded because
     # they are a finished commitment, not a recurring drain, and leaving them

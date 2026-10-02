@@ -1,6 +1,6 @@
 """Woraus eine Prognosezahl besteht.
 
-Eine Jahressumme von -27.684 Fixkosten ist nicht pruefbar. Pruefbar ist sie
+Eine Jahressumme von -30.000 Fixkosten ist nicht pruefbar. Pruefbar ist sie
 erst, wenn daneben steht, welche Kategorien darin stecken, ueber welches
 Fenster sie gemessen wurden und mit welchem Faktor sie fortgeschrieben sind.
 Ohne das fielen zwei Rechenmaschinen mit verschiedenen Basen erst im Chat auf.

@@ -5,7 +5,7 @@ works from word coordinates.
 
     DATUM   TYP      BESCHREIBUNG          ZAHLUNGSEINGANG ZAHLUNGSAUSGANG  SALDO
     01 Jan.
-            Bonus    Cash reward allocation          12,34 €      21.500,00 €
+            Bonus    Cash reward allocation          12,34 €      20.000,00 €
     2026
 
 Three problems and how they are solved:

@@ -1,14 +1,14 @@
 """Sparda-Bank Giro statement parser.
 
     Bu-Tag Wert Vorgang
-    alter Kontostand vom 31.07.2026            612,00 H
-    04.08. 04.08. Dauerauftragsgutschr         540,00 H
+    alter Kontostand vom 31.07.2026            600,00 H
+    04.08. 04.08. Dauerauftragsgutschr         500,00 H
     Erika Mustermann
     Musterweg
-    28.08. 30.08. Darlehenstilgung             540,00 S
+    28.08. 30.08. Darlehenstilgung             500,00 S
     Kreditrate
-    RECHN.ZINS 150,00 TILG./ENTG. 390,00
-    neuer Kontostand vom 31.08.2026            612,00 H
+    RECHN.ZINS 150,00 TILG./ENTG. 350,00
+    neuer Kontostand vom 31.08.2026            600,00 H
 
 Two things make this account worth parsing despite being small:
 

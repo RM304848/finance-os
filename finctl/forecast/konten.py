@@ -314,8 +314,8 @@ def wegfall_posten(conn, account: str, klammern: list, abgeleitet: list,
     Jahresrechnung: variable Kosten als Schnitt ueber sechs Monate,
     Jahresposten an ihrem Termin. Bis 02.10.2026 zog ein Wegfall hier
     trotzdem den Zwoelfmonatsschnitt der Jahresrechnung ab, und beides lief
-    auseinander: auf C24 standen 12,00 Kraftstoff gegen 6,37 Wegfall, und
-    eine Jahreszahlung von 9,99 gegen 5,49 in jedem Monat.
+    auseinander: etwa 12 Kraftstoff in der Prognose gegen 6 Wegfall, und
+    eine Jahreszahlung gegen einen Abzug in jedem Monat.
 
     Deshalb wird die Ableitung einmal MIT und einmal OHNE die Reihe der
     zugeordneten Buchungen gerechnet; der Unterschied je Monat ist der
@@ -511,10 +511,10 @@ def abgeleitete_posten(conn, account: str, fcfg: dict,
         include_transfers=account in durchlaufend,
         min_occurrences=int(fcfg.get("min_occurrences", 5)),
         # kredit/* comes from the amortisation schedules below, never from
-        # history. Sparda carried BOTH: -539,00 inferred from its own payments
-        # plus the full 540 from the schedule, so an account that is neutral by
-        # construction -- 540 in by standing order, 540 out as the rate --
-        # projected to -2.664. The household forecast fixed this long ago; the
+        # history. A loan account carried BOTH: the rate inferred from its own
+        # payments plus the full rate from the schedule, so an account that is
+        # neutral by construction -- the rate in by standing order, the rate out
+        # again -- projected into the red. The household forecast fixed this long ago; the
         # per-account one never did.
         #
         # Was durch eine Entscheidung AUFHOERT, steht nicht hier, sondern als
@@ -528,9 +528,9 @@ def abgeleitete_posten(conn, account: str, fcfg: dict,
             # Unter Prognosebasis abgewaehlt: gilt fuer BEIDE Rechnungen.
             _pb.nicht_fortschreiben() if abwahl else set()),
         # Transfers stay OUT of the inferred baseline even here. Inferring them
-        # looked right for C24, whose 100 a month is a standing allocation, and
-        # was nonsense for Scalable, where they are lumpy one-off moves --
-        # +94.985 in March against -22.400 in July. A median of that is not a
+        # looked right for an account whose 100 a month is a standing allocation,
+        # and was nonsense for a savings account with lumpy one-off moves --
+        # +90.000 in one month against -20.000 in another. A median of that is not a
         # run rate. An account's allocation is DECLARED below instead.
         since=window_since,
         # Bekannte Enden, wo eines belegt ist. Ueber zwoelf Monate
@@ -612,14 +612,14 @@ def account_forecast(conn, account: str, *, months: int = HORIZON_DEFAULT,
 
     # Budgets, declared rather than derived. This is the model the spreadsheet
     # ran: a fixed allocation in, observed spending out. It has to be declared
-    # because history cannot see a decision -- the C24 allocation was cut from
-    # 100 to 50 in August, and no median over the preceding months knows that.
+    # because history cannot see a decision -- an allocation cut from 100 to 50
+    # last month, and no median over the preceding months knows that.
     for account_id, cents in (fcfg.get("account_budgets") or {}).items():
         # DIE GEGENSEITE. Die Zuweisung kommt per Dauerauftrag vom
         # Betriebskonto, und dort ist sie ein Abgang. Ohne diese Zeile zaehlte
         # die Prognose das Geld auf dem Zielkonto als Zufluss und liess es auf
-        # DKB trotzdem liegen -- 1.440 im Monat, die der Treffer-Check als
-        # systematisch zu optimistische DKB-Prognose zeigte.
+        # dem Betriebskonto trotzdem liegen -- jeden Monat die ganze Zuweisung,
+        # die der Treffer-Check als systematisch zu optimistische Prognose zeigte.
         if cents and account == _operating_account(fcfg) and account_id != account:
             recurring.append(fc.RecurringItem(
                 label=f"budget:{account_id}", account_id=account,
@@ -855,14 +855,14 @@ def household_accounts(conn, *, months: int = HORIZON_DEFAULT) -> list[dict]:
         floor = f["dispo_threshold_cents"]
         # KUMULIERT MITFUEHREN, sonst wird jeden Monat dieselbe Luecke erneut
         # gefuellt. Die ungedeckte Projektion zeigt die Luecke als WACHSEND --
-        # Sparda faellt ab 04/2027 um 217 im Monat, also 217, dann 434, dann
-        # 651 --, aber nach der ersten Auffuellung ist der Rueckstand bereits
+        # ein Konto faellt ab einem Monat um 200 im Monat, also 200, dann 400,
+        # dann 600 --, aber nach der ersten Auffuellung ist der Rueckstand bereits
         # bezahlt und nur der Monatsbetrag kommt neu hinzu.
         #
         # Jede Monatsluecke einzeln zu ueberweisen summiert sich quadratisch:
-        # nach dreizehn Monaten 19.747 statt 2.821, Faktor sieben. Auf Sparda
-        # standen dadurch in der Prognose 19.850 auf einem Konto, das 540
-        # halten soll -- und DKB zahlte es.
+        # nach zwoelf Monaten 15.600 statt 2.400, Faktor sechseinhalb. Dadurch
+        # standen in der Prognose fast 16.000 auf einem Konto, das eine Rate
+        # halten soll -- und das Betriebskonto zahlte es.
         gedeckt = 0
         for row in f["rows"]:
             wann = _d.fromisoformat(row["month"])

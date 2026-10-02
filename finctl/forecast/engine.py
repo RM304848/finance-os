@@ -96,14 +96,15 @@ def planned_amount_cents(item: dict) -> int:
 
     A foreign purchase is contracted in its own currency. Writing a euro
     estimate into planned.yaml hides that: the figure sitting there was
-    65.000 against an obligation of 885.000.000 IDR, which implies
-    13.615 IDR/EUR -- a rate that does not exist. It was an independent guess dressed as an amount.
+    60.000 against an obligation of 900.000.000 in the foreign currency, which
+    implies 15.000 per euro -- a rate that does not exist. It was an
+    independent guess dressed as an amount.
 
     Recording the foreign amount and the rate separately keeps the exposure
     visible and makes re-pricing one number rather than arithmetic done by
-    hand. At 17.000 the same obligation is 52.059, at 18.500 it is 47.838 --
-    a 4.200 swing on a single payment, in a plan whose October headroom is
-    smaller than that.
+    hand. At 18.000 the same obligation is 50.000, at 20.000 it is 45.000 --
+    a 5.000 swing on a single payment, in a plan whose headroom in that month
+    may well be smaller than that.
     """
     if item.get("amount_foreign") is not None:
         rate = item.get("fx_rate")
@@ -121,7 +122,7 @@ def funding_legs(item: dict) -> list[dict]:
     A large payment is booked against the account it leaves from, but the money
     is not sitting there -- it gets moved over from savings a few days earlier.
     Modelling only the outflow makes the paying account's forecast permanently
-    alarming: the giro account projected to -58.715 for the instalments of a
+    alarming: the giro account projected to -60.000 for the instalments of a
     purchase, which is not what will happen and is exactly the warning that
     teaches you to ignore warnings.
 
@@ -463,10 +464,10 @@ def _jahresposten(kategorie: str, monate: list[str], betraege: list[int],
 
     Eine Jahrespraemie erscheint in einem Monat von neun und unterschreitet
     damit jede sinnvolle Mindestzahl. KFZ-Steuer, KFZ-Versicherung, Hausrat,
-    PHV und Risiko-LV zusammen sind rund 1.060 im Jahr echter Verpflichtung,
+    PHV und Risiko-LV zusammen sind leicht 1.000 im Jahr echter Verpflichtung,
     von denen die Kontoprognose schlicht nichts wusste. Das Haushaltsmodell
     hatte das behoben, die Kontoprognose nie -- dieselbe Asymmetrie wie beim
-    Sparda-Darlehen.
+    Kredit, der aus der Historie UND aus dem Tilgungsplan kam.
 
     NUR fuer Kategorien mit fixkosten-Flag: eine Praemie kehrt wieder, weil
     ein Vertrag es sagt, waehrend ein Einzelkauf, der zufaellig zweimal
@@ -478,8 +479,8 @@ def _jahresposten(kategorie: str, monate: list[str], betraege: list[int],
 
     # SUMME JE BLOCK, nicht Median ueber die Buchungen. Zwei Zahlungen auf
     # einen Vertrag sind zusammen die Praemie; ihr Median ist keine von beiden
-    # und die Jahreskosten von gar nichts. Eine Hausratpraemie von 600,00 in zwei
-    # Raten meldete der Median als 100,00.
+    # und die Jahreskosten von gar nichts. Eine Hausratpraemie von 600 in einer grossen
+    # und einer kleinen Rate meldete der Median als einen Bruchteil davon.
     #
     # Auf die letzten zwoelf beobachteten Monate begrenzt, damit ein zweites
     # Jahr Auszuege die Praemie nicht verdoppelt.
@@ -809,7 +810,7 @@ def project(
     """Project forward, splitting each month into costs then income.
 
     `sweep_above_cents` models the operating account actually being emptied
-    down to its ceiling each month. Without it the projection shows 41.517
+    down to its ceiling each month. Without it the projection shows 40.000
     piling up on an account that pays no interest -- a number that is only
     true if you decide not to act on it, and the whole point of the ceiling
     is that you do.
@@ -852,8 +853,8 @@ def project(
             if not item.due_in(month):
                 continue
             # Ein Override ist eine gesetzte Zahl und wird NICHT gesteigert:
-            # wer den Gehaltsfloor auf 4.671 setzt, meint 4.671 und nicht
-            # 4.671 mit Tariferhoehung.
+            # wer den Gehaltsfloor auf 4.500 setzt, meint 4.500 und nicht
+            # 4.500 mit Tariferhoehung.
             amount = overrides.get(item.label)
             if amount is None:
                 amount = item.amount_in(month, start)

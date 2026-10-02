@@ -6,9 +6,9 @@ holdings count towards it, and the progress is derived rather than typed in.
 
 Two rules that decide whether the bar tells the truth:
 
-* An obligation is subtracted, never counted. The 17.000 held for his person
-  sits in the same Scalable balance as his own buffer, and counting it would
-  make the portfolio look a third larger than it is.
+* An obligation is subtracted, never counted. Money held for someone else
+  often sits in the same account as the owner's own buffer, and counting it
+  makes the portfolio look larger than it is.
 
 * A target with a date is compared against a CURRENT balance, so the bar
   measures what is saved, not what it will have grown into. Projecting the
@@ -32,7 +32,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date
 
-# Everything the owner counts as his own free capital, by his decision:
+# Everything the owner counts as their own free capital, by their decision:
 # accounts, savings, depots, crypto and the private pension policies.
 #
 # The policies come with a caveat worth keeping visible rather than acting on

@@ -77,7 +77,7 @@
       <option value="heizung" {{ 'selected' if not z or z.messung.profil == 'heizung' }}>Heizung (Gradtage)</option>
     </select></label>
     <label title="Anteil ohne Jahresgang, etwa Warmwasser">Grundlast %<input class="e-grundlast betrag" value="{{ zahl(z.messung.grundlast * 100) if z else '' }}" placeholder="0"></label>
-    <label class="nur-gas" title="kWh je m³, steht auf der Gasrechnung">Brennwert<input class="e-brennwert betrag" value="{{ zahl(z.brennwert) if z and z.brennwert }}" placeholder="11,00"></label>
+    <label class="nur-gas" title="kWh je m³, steht auf der Gasrechnung">Brennwert<input class="e-brennwert betrag" value="{{ zahl(z.brennwert) if z and z.brennwert }}" placeholder="11,2"></label>
     <label class="nur-gas" title="steht auf der Gasrechnung">Zustandszahl<input class="e-zustand betrag" value="{{ zahl(z.zustandszahl) if z and z.zustandszahl }}" placeholder="0,95"></label>
   </div>
   <p class="zeilen-knoepfe"><button type="button" onclick="zaehlerSpeichern(this)">{{ 'Speichern' if z else 'Anlegen' }}</button>

@@ -69,8 +69,12 @@ Die Liste der Namen steht in `config/verbotene_namen.yaml` im Datenordner,
 nicht im Repository -- sie besteht aus genau den Namen, die sie verbietet.
 `tests/test_leck.py` nimmt das Hauptbuch selbst als Liste: keine Gegenpartei,
 kein Betrag mit Cent, keine lange Nummer aus `config/` und niemand, der einen
-Anteil traegt, darf im Code, in Tests oder Doku stehen. Beispiele sind erfunden
-und rund; Befunde und Notizen gehoeren nach `notizen/` im Datenordner.
+Anteil traegt, darf im Code, in Tests oder Doku stehen -- und auch kein Stand
+und keine Monats- oder Jahressumme, die aus dem Hauptbuch folgt, und kein
+Verwandter. Beispiele sind erfunden und rund, und das ist geprueft: In Code und
+Doku haben Betraege ab 10 Euro glatte Cent und ab 1.000 glatte Hunderter.
+Befunde und Notizen mit echten Zahlen gehoeren nach `notizen/` im Datenordner,
+nicht in einen Kommentar -- dort fallen sie beim Weitergeben mit raus.
 
 `ZU_VERZWEIGT` in `tests/test_lint.py` führt die Funktionen mit einem
 Verzweigungsgrad über 10. Die Liste darf kürzer werden und nichts

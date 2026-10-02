@@ -505,7 +505,7 @@ async def api_bestand(request: Request):
 
     Written to balances_custom.yaml for the same reason planned obligations
     are: balances.yaml carries the reasoning for every position -- why the
-    ETFs are zero, what the person's money is -- and a dashboard that
+    ETFs are zero, whose money part of a balance is -- and a dashboard that
     rewrites it would destroy that on the first edit.
     """
     import yaml as _y

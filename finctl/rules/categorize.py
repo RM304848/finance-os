@@ -49,7 +49,7 @@ def overrides_pfad() -> Path:
 # against Anlage V, principal repayment is not. Booking the whole annuity as
 # interest over-claims the deduction every single month.
 _DECLARED_SPLIT = (
-    # DKB and Sparda: "RECHN.ZINS 412 ,50 TILG./ENTG. 127,00"
+    # DKB and Sparda: "RECHN.ZINS 150 ,00 TILG./ENTG. 400,00"
     # The stray space is DKB's kerning, the same defect as in the dates.
     re.compile(r"RECHN\.ZINS\s+(?P<zins>[\d.]+\s?,\s?\d{2})\s+"
                r"TILG\./ENTG\.\s+(?P<tilgung>[\d.]+\s?,\s?\d{2})"),

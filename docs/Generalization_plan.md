@@ -91,11 +91,11 @@ ein Test fällt um, wenn jemand es kaputt macht.
     `--setzen` trägt einen Ordner ein und verschiebt nichts.
 - **Erledigt (23.09.2026): Das Backup enthält nur noch den Datenordner.**
   `finance.sql`, `config/`, `requirements.lock` und ein Blatt `stand.yaml`,
-  das erklärt, was fehlt und wie man zurückkommt. Statt 1.008 KB nun 498 KB.
+  das erklärt, was fehlt und wie man zurückkommt. Statt rund 1.000 KB nun die Hälfte.
   - Wiederherstellen heißt jetzt: `finctl restore`, dann
     `finctl ort --setzen <ziel>`, dann `finctl validate`. Am 23.09.2026 am
-    eigenen Bestand durchgespielt: „All invariants hold" über 3.375
-    Transaktionen, aus einem Archiv ohne eine Zeile Quelltext.
+    eigenen Bestand durchgespielt: „All invariants hold" über mehrere
+    tausend Transaktionen, aus einem Archiv ohne eine Zeile Quelltext.
   - Bedingung, die das erst vertretbar macht: Der Code muss anderswo liegen.
     Heute ist das `finance-git.bundle` neben den Archiven, später das
     Installationspaket aus Phase 4.
@@ -111,8 +111,8 @@ ein Test fällt um, wenn jemand es kaputt macht.
     wäre genauso nutzlos.
   - Möglich wurde das durch eine Umbenennung: `familie/fixkosten-<vorname>` heisst
     jetzt `familie/fixkosten-partner`, ebenso die fünf Regeln davor. Über
-    `taxonomy_migrations.yaml` gewandert, vier Splits umgezogen, Summen vorher
-    und nachher identisch (3.527 Splits, 2.490.288 Cent).
+    `taxonomy_migrations.yaml` gewandert, vier Splits umgezogen, Anzahl der Splits
+    und Centsumme vorher und nachher identisch.
   - `groups.yaml` und `goals.yaml` gehen als **Kopf ohne Inhalt** mit: Die
     Einträge sind persönlich, die Begründung darüber nicht. Wer die Datei
     öffnet, liest, warum es keine Renditeannahme gibt und warum das

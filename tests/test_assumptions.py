@@ -66,8 +66,8 @@ def test_a_missing_key_raises_rather_than_returning_zero():
 
 
 def test_inflation_carries_an_amount_forward():
-    # 4.434 a month, nineteen years at 2 %.
-    assert ann.inflate(443400, 19) == pytest.approx(645950, abs=50)
+    # 4.000 a month, nineteen years at 2 %.
+    assert ann.inflate(400000, 19) == pytest.approx(582700, abs=50)
 
 
 def test_a_scenario_is_a_different_file(tmp_path):

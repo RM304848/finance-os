@@ -27,12 +27,12 @@ def test_trough_sits_below_the_closing_balance():
     assert row.closing_cents == 300000        # but it closes fine
     assert row.trough_cents < row.closing_cents
 def test_a_foreign_obligation_converts_at_its_declared_rate():
-    """The purchase is contracted in rupiah; a euro estimate hides it.
+    """The purchase is contracted in its own currency; a euro estimate hides it.
 
-    The figure in planned.yaml was 65.000 against 885.000.000 IDR, implying
-    13.615 IDR/EUR -- a rate that does not exist. Recording the foreign amount
-    and the rate separately makes re-pricing one number instead of arithmetic
-    done by hand.
+    The figure in planned.yaml was 60.000 against 900.000.000 in the foreign
+    currency, implying 15.000 per euro -- a rate that does not exist.
+    Recording the foreign amount and the rate separately makes re-pricing one
+    number instead of arithmetic done by hand.
     """
     import pytest
 
@@ -47,39 +47,40 @@ def test_a_foreign_obligation_converts_at_its_declared_rate():
     """
     from finctl.forecast.engine import planned_amount_cents
 
-    item = {"label": "Inselhaus", "amount_foreign": -885_000_000,
-            "currency": "IDR", "fx_rate": 16500}
-    assert planned_amount_cents(item) == -5363636        # 53.636,36
+    item = {"label": "Inselhaus", "amount_foreign": -900_000_000,
+            "currency": "XXX", "fx_rate": 18000}
+    assert planned_amount_cents(item) == -5000000        # 50.000,00
 
-    # 500 points of rate is about 1.500 euro on this one payment.
-    assert planned_amount_cents({**item, "fx_rate": 17000}) == -5205882
+    # 2.000 points of rate are 5.000 euro on this one payment.
+    assert planned_amount_cents({**item, "fx_rate": 20000}) == -4500000
 
     # Euro items are untouched.
-    assert planned_amount_cents({"amount_cents": -6500000}) == -6500000
+    assert planned_amount_cents({"amount_cents": -6000000}) == -6000000
 
     # A foreign amount with no rate is refused rather than silently treated
-    # as euro, which would understate this payment by a factor of 16.500.
+    # as euro, which would understate this payment by a factor of 18.000.
     with pytest.raises(ValueError, match="fx_rate"):
-        planned_amount_cents({"label": "x", "amount_foreign": -1, "currency": "IDR"})
+        planned_amount_cents({"label": "x", "amount_foreign": -1, "currency": "XXX"})
 
 
 def test_a_funded_payment_does_not_look_like_an_overdraft():
     """Modelling the outflow without the transfer that covers it cries wolf.
 
     The instalments are booked against the giro account, but the money sits
-    until a few days before. Without the funding legs DKB projected to -58.715
-    and warned every month -- which is how you learn to ignore warnings.
+    until a few days before. Without the funding legs the giro account
+    projected to -60.000 and warned every month -- which is how you learn to
+    ignore warnings.
     """
     from finctl.forecast.engine import funding_legs
 
     item = {"label": "Inselhaus", "account": "dkb-giro", "date": "2026-10-15",
-            "amount_foreign": -442500000, "currency": "IDR", "fx_rate": 20000,
+            "amount_foreign": -450_000_000, "currency": "XXX", "fx_rate": 20000,
             "funding": [{"from": "scalable", "when": "2026-10-07",
-                         "amount_cents": 1057600}]}
+                         "amount_cents": 1_000_000}]}
     legs = funding_legs(item)
     assert [(g["account"], g["when"], g["amount_cents"]) for g in legs] == [
-        ("scalable", "2026-10-07", -1057600),
-        ("dkb-giro", "2026-10-07", 1057600),
+        ("scalable", "2026-10-07", -1_000_000),
+        ("dkb-giro", "2026-10-07", 1_000_000),
     ]
     # Nets to zero: at household level this must add nothing at all.
     assert sum(g["amount_cents"] for g in legs) == 0
@@ -221,7 +222,7 @@ def test_the_ceiling_leaves_room_for_a_median_month():
     die Seite Geld als frei, das drei Wochen später ausgegeben wird.
 
     GEMESSEN, nicht getippt: hier stand eine Konstante aus einem Monat, den
-    niemand mehr nachrechnet (8.834 Median). Sinkt der Bedarf, war der Test
+    niemand mehr nachrechnet (ein Median von damals). Sinkt der Bedarf, war der Test
     eine Behauptung über die Vergangenheit und verbot einen Deckel, der längst
     passt. Der Vergleich läuft deshalb gegen den Median der Prognose.
     """
@@ -269,7 +270,7 @@ def test_each_floor_states_what_it_protects():
 
 def test_the_ceiling_is_swept_rather_than_watched():
     """A ceiling with a destination is a monthly instruction, not an
-    observation. Modelling the account as if nobody acts on it showed 41.517
+    observation. Modelling the account as if nobody acts on it showed 40.000
     piling up on an account that pays no interest -- true only if you decide
     to do nothing, which is the opposite of what the ceiling is for.
     """
@@ -410,7 +411,7 @@ def test_escalation_steps_yearly_not_continuously():
 
 
 def test_an_override_is_not_escalated():
-    """Wer den Gehaltsfloor auf 4.671 setzt, meint 4.671 -- nicht 4.671 mit
+    """Wer den Gehaltsfloor auf 4.500 setzt, meint 4.500 -- nicht 4.500 mit
     Tariferhöhung."""
     from datetime import date
 
@@ -450,9 +451,9 @@ def test_annual_premiums_reach_the_account_forecast():
 
     Damit unterschreitet sie jede sinnvolle Mindestzahl und fiel aus der
     Kontoprognose ganz heraus: KFZ-Steuer, KFZ-Versicherung, Hausrat, PHV und
-    Risiko-LV zusammen rund 1.035 im Jahr echter Verpflichtung, von denen sie
+    Risiko-LV zusammen leicht 1.000 im Jahr echter Verpflichtung, von denen sie
     schlicht nichts wusste. Das Haushaltsmodell hatte das behoben, die
-    Kontoprognose nie -- dieselbe Asymmetrie wie beim Sparda-Darlehen.
+    Kontoprognose nie -- dieselbe Asymmetrie wie beim Kredit aus Historie UND Tilgungsplan.
     """
     from pathlib import Path
 
@@ -599,14 +600,14 @@ def test_an_ordinary_purchase_that_happened_twice_is_not_an_obligation():
 def test_a_floor_is_topped_up_once_not_every_month():
     """Die Auffüllung rechnete jeden Monat gegen die UNGEDECKTE Projektion.
 
-    Dort wächst die Lücke -- Sparda fällt ab 04/2027 um 217 im Monat, also
-    217, dann 434, dann 651 --, aber nach der ersten Überweisung ist der
+    Dort wächst die Lücke -- ein Konto fällt ab einem Monat um 200 im Monat,
+    also 200, dann 400, dann 600 --, aber nach der ersten Überweisung ist der
     Rückstand bezahlt und nur der Monatsbetrag kommt neu hinzu. Jede
     Monatslücke einzeln zu überweisen summiert sich quadratisch: nach
-    dreizehn Monaten 19.747 statt 2.821.
+    zwölf Monaten 15.600 statt 2.400.
 
-    In der Prognose standen dadurch 19.850 auf einem Konto, das 540 halten
-    soll, und das Betriebskonto zahlte es.
+    In der Prognose standen dadurch fast 16.000 auf einem Konto, das eine Rate
+    halten soll, und das Betriebskonto zahlte es.
     """
     from pathlib import Path
 
@@ -894,8 +895,8 @@ def test_a_new_year_without_statements_does_not_erase_every_cost(ohne_plaene):
     laufende Position stand auf null.
 
     Die Folge war kein Absturz, sondern eine schoene Zahl. Ohne Miete,
-    Fixkosten, Immobilienkosten und Konsum sprang das Endkapital 2046 von
-    775.548 auf 1.927.828 -- jeden Januar aufs Neue, bis der erste Auszug des
+    Fixkosten, Immobilienkosten und Konsum sprang das Endkapital 2046 auf
+    mehr als das Doppelte -- jeden Januar aufs Neue, bis der erste Auszug des
     neuen Jahres kommt, und niemand haette es bemerkt.
     """
     from finctl.forecast import abgleich as ag

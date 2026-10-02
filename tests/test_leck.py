@@ -20,6 +20,21 @@ Betraege zaehlen nicht (1.200,00 ist ein Beispiel, 1.217,43 eine Buchung).
 
 Auf dem Musterhaushalt laeuft er nicht: dort IST das Hauptbuch erfunden und
 steht absichtlich in `tests/musterhaushalt/`.
+
+EINE BUCHUNG IST NICHT DAS EINZIGE, WAS SIE VERRAET. Am 02.10.2026 standen,
+an allen vier Pruefungen vorbei, Kontostaende aus echten Auszuegen in
+Parser-Docstrings, Monatssummen eines Kredits, ein Gehaltsmedian und ein
+Endkapital in Kommentaren -- Zahlen, die aus Buchungen FOLGEN, ohne selbst
+eine zu sein. Dagegen stehen drei weitere Pruefungen:
+
+* jeder STAND, den ein Auszug nennt oder der sich Tag fuer Tag ergibt, und
+  jede SUMME je Monat und Jahr nach Kategorie, Konto, Kredit und Objekt --
+  das, was die Seiten anzeigen, also das, was man beim Schreiben abliest;
+* BETRAEGE IN PROSA SIND RUND, im Code und in der Doku, unabhaengig vom
+  Hauptbuch: Ein Median, eine Hochrechnung, ein Endkapital laesst sich nicht
+  aufzaehlen, ein Beispiel auf glatte Hunderter zu setzen schon;
+* kein VERWANDTER: wer im Haushalt wem Geld schuldet, ist eine Auskunft ueber
+  Menschen, auch ohne Namen.
 """
 
 from __future__ import annotations
@@ -153,3 +168,106 @@ def test_no_person_who_shares_a_cost_appears_in_the_code(hauptbuch):
     muster = re.compile(r"\b(" + "|".join(re.escape(t) for t in sorted(teile)) + r")\b")
     funde = _funde(muster, _texte())
     assert not funde, "Namen aus config/:\n  " + "\n  ".join(funde[:30])
+
+
+def _abgeleitet(conn: sqlite3.Connection) -> set[int]:
+    """Was aus den Buchungen folgt: Staende und Summen, in Cent, ohne Vorzeichen."""
+    werte = {abs(v) for a, e in conn.execute(
+        "SELECT balance_start_cents, balance_end_cents FROM statements") for v in (a, e)}
+    # Der Stand am Ende jedes Buchungstags, vom ersten Auszug je Konto an.
+    for konto, anfang in conn.execute(
+            "SELECT account_id, balance_start_cents FROM statements s WHERE period_start = "
+            "(SELECT MIN(period_start) FROM statements WHERE account_id = s.account_id)"):
+        stand = anfang
+        for (summe,) in conn.execute(
+                "SELECT SUM(amount_cents) FROM transactions WHERE account_id = ? "
+                "GROUP BY booking_date ORDER BY booking_date", (konto,)):
+            stand += summe
+            werte.add(abs(stand))
+    achsen = ("s.mgmt_category_id", "m.parent_id", "t.account_id", "m.kind", "m.fixkosten",
+              "s.loan_id", "s.property_id", "'alle'")
+    for laenge in (7, 4):                       # Monat, Jahr
+        for achse in achsen:
+            werte |= {abs(r[0]) for r in conn.execute(
+                f"SELECT SUM(s.amount_cents) FROM splits s "
+                f"JOIN transactions t ON t.id = s.transaction_id "
+                f"LEFT JOIN mgmt_categories m ON m.id = s.mgmt_category_id "
+                f"GROUP BY substr(t.booking_date, 1, {laenge}), {achse}") if r[0]}
+    return {w for w in werte if w >= 1000 and w % 100}
+
+
+def test_no_balance_or_sum_from_the_ledger_appears_in_the_code(hauptbuch):
+    """Staende und Summen mit Cent, wie die Seiten sie zeigen."""
+    abgeleitet = _abgeleitet(hauptbuch)
+    funde = [f"{datei}: {m.group(0)}" for datei, text in _texte().items()
+             for m in re.finditer(r"\b(\d{1,3}(?:\.\d{3})*),(\d{2})\b", text)
+             if int(m.group(1).replace(".", "")) * 100 + int(m.group(2)) in abgeleitet]
+    assert not funde, "Staende und Summen aus dem Hauptbuch:\n  " + "\n  ".join(funde[:30])
+
+
+#: Schreibweisen, keine Betraege: so sieht eine Zahl aus, nicht was jemand hat.
+FORMATBEISPIELE = {"1.234", "12.345", "1.234.567", "12.345.678", "1.234,56", "12,34"}
+
+#: Wo Prosa steht, die weitergegeben wird. Tests rechnen mit krummen Zahlen,
+#: die sie selbst erfinden; dort wacht das Hauptbuch (oben).
+PROSA_ORDNER = ("finctl", "docs", "werkzeuge", ".github")
+
+_MIT_CENT = re.compile(r"(?<![\d.,{])(\d{1,3}(?:\.\d{3})*),(\d{2})(?!\d)")
+_GANZE_EURO = re.compile(r"(?<![\d.,])([1-9]\d{0,2}(?:\.\d{3})+)(?!\d|[.,]\d)")
+
+
+def _prosa() -> dict[str, str]:
+    """Kommentare und Zeichenketten aus Python, alles andere ganz.
+
+    Im Python-Code selbst ist `1.025` ein Faktor und keine Tausenderzahl.
+    """
+    import io
+    import tokenize
+
+    out = {}
+    for datei, text in _texte().items():
+        if not datei.startswith(PROSA_ORDNER) and datei not in DATEIEN:
+            continue
+        if datei.endswith(".py"):
+            text = "\n".join(
+                t.string for t in tokenize.generate_tokens(io.StringIO(text).readline)
+                if t.type in (tokenize.COMMENT, tokenize.STRING, tokenize.FSTRING_MIDDLE))
+        out[datei] = text
+    return out
+
+
+def test_amounts_in_prose_are_round():
+    """Ab 10 Euro: glatte Cent, ab 1.000 glatte Hunderter.
+
+    Unter 1.000 ohne Cent laesst sich ein Betrag nicht von einer Anzahl
+    unterscheiden; dort bleibt es bei der Regel aus CLAUDE.md.
+    """
+    funde = []
+    for datei, text in _prosa().items():
+        for m in _MIT_CENT.finditer(text):
+            cent = int(m.group(1).replace(".", "")) * 100 + int(m.group(2))
+            if cent >= 1000 and cent % 100 and m.group(0) not in FORMATBEISPIELE:
+                funde.append(f"{datei}: {m.group(0)}")
+        for m in _GANZE_EURO.finditer(text):
+            if int(m.group(1).replace(".", "")) % 100 and m.group(1) not in FORMATBEISPIELE:
+                funde.append(f"{datei}: {m.group(1)}")
+    assert not funde, ("Krumme Betraege -- erfinden und runden, oder als Schreibweise "
+                       "in FORMATBEISPIELE:\n  " + "\n  ".join(funde[:40]))
+
+
+#: Je Wort der erste Buchstabe als Klasse: So steht keins woertlich hier, und
+#: `tests/test_namen.py` zaehlt die Liste nicht selbst als Fundstelle --
+#: manche dieser Woerter stehen auch in `config/verbotene_namen.yaml`.
+_VERWANDTE = re.compile(
+    r"\b(?:[s]chwester|[b]ruder|[b]r(?:ue|ü)der|[m]utter|[v]ater|[e]lternteil|[t]ochter|"
+    r"[s]ohn|[s]öhne|[e]hefrau|[e]hemann|[f]reundin|[t]ante|[o]nkel|[s]chwager|"
+    r"[s]chwägerin|[s]chwieger\w+|[s]ister|[b]rother|[m]other|[f]ather|[d]aughter|[s]on|"
+    r"[w]ife|[h]usband|[g]irlfriend|[b]oyfriend|[a]unt|[u]ncle|[i]n-law)"
+    r"(?:s|n|en|e|'s)?\b", re.IGNORECASE)
+
+
+def test_no_relative_appears_in_the_code():
+    """"Eltern" fehlt mit Absicht: im Code ist es die Oberkategorie."""
+    funde = [f"{datei}: {m.group(0)!r}" for datei, text in _texte().items()
+             for m in _VERWANDTE.finditer(text)]
+    assert not funde, "Verwandte:\n  " + "\n  ".join(funde[:30])

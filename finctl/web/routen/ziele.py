@@ -23,7 +23,7 @@ def ziele(request: Request):
     either a second way to say something a goal already says, or an editor
     that wrote to the wrong place:
 
-    * Tagesgeld target and the person's obligation are goals now, with a
+    * Tagesgeld target and money owed to others are goals now, with a
       progress bar each. Keeping a second numeric field for them meant two
       sources for one figure and a silent drift between them.
     * The two percentage targets drove a SECOND Barista FIRE definition that
@@ -101,7 +101,7 @@ def ziele(request: Request):
         # Jedes Ziel wird auf SEINEN Stichtag hochgerechnet, nicht auf das
         # Ende der Projektion. Ein Ziel ohne Stichtag bekommt gar keine
         # Hochrechnung: der Tagesgeld-Puffer gegen das Kapital von 2045
-        # gemessen stuende bei 3.174 %, und das beantwortet keine Frage, die
+        # gemessen stuende bei ueber 3.000 %, und das beantwortet keine Frage, die
         # jemand gestellt hat.
         erstes, letztes = lauf.years[0].year, lauf.years[-1].year
         for t in targets:
@@ -207,9 +207,9 @@ async def api_ziel(request: Request):
     """Edit a declared goal: amount, date and the reasoning beside it.
 
     The reasoning is a first-class field rather than a comment in the YAML,
-    because it is the part that decays fastest. A target of 1.092.608 with no
-    note is unauditable in a year -- nobody will remember it came from 30.000
-    times 25 inflated over nineteen years, and the number will get "corrected"
+    because it is the part that decays fastest. A target of 1.100.000 with no
+    note is unauditable in a year -- nobody will remember it came from yearly
+    spending times 25, inflated to the target year, and the number will get "corrected"
     by someone who cannot reconstruct it.
     """
     from datetime import date as _date
@@ -311,7 +311,7 @@ def _ziele_custom_schreiben(path, edits: dict, reihenfolge: list | None) -> None
         "#\n"
         "# Überschreibt goals.yaml je Ziel. Die Basisdatei bleibt unangetastet,\n"
         "# weil dort die Herleitung jeder Zahl steht -- und die Herleitung ist\n"
-        "# das, was am schnellsten verfällt. Ein Ziel von 1.092.608 ohne Notiz\n"
+        "# das, was am schnellsten verfällt. Ein Ziel von 1.100.000 ohne Notiz\n"
         "# ist in einem Jahr nicht mehr nachvollziehbar.\n"
         "#\n"
         "# Ziele, die es in goals.yaml nicht gibt, wurden hier angelegt;\n"

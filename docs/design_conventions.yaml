@@ -81,7 +81,7 @@ regeln:
       Geld raus.
     warum: >
       Im Bearbeitungsbereich auf /planung machte ein vergessenes Minus eine
-      Rate von 362,00 und Stromkosten von 35 zu Einnahmen. Die Klammer zeigte
+      Rate von 350,00 und Stromkosten von 35 zu Einnahmen. Die Klammer zeigte
       ein Plus, wo ein Minus stehen musste, und nichts sagte es.
     pruefung:
       art: datei_enthaelt
@@ -637,7 +637,7 @@ regeln:
     warum: >
       Auf /monitor stand am 21. September das Jahr 2026 mit neun Monaten im
       Nenner, obwohl das Gehalt des Monats noch nicht gebucht war: das
-      Einkommen las sich als 5.486 statt 6.037 im Monat, und zwar umso
+      Einkommen las sich als 5.500 statt 6.000 im Monat, und zwar umso
       falscher, je frueher im Monat man die Seite aufschlug. Ein Schnitt, der
       sich mit dem Kalender aendert, ohne dass sich etwas geaendert hat, ist
       keine Kennzahl.
@@ -777,8 +777,8 @@ regeln:
       Betraege, keine Anzahlen. Zahlen werden gerendert. Wie viel Text eine
       Seite ueberhaupt tragen darf, sagt `ein-zwecksatz-je-seite`.
     warum: >
-      Ein Ziel von "1.092.608", laengst durch 831.000 ersetzt; "78.000 fuer ein Objekt",
-      inzwischen 178.000 -- Text, den niemand aendern kann, darf nichts
+      Ein Ziel von "1.100.000", laengst durch einen anderen Wert ersetzt; "80.000 fuer
+      ein Objekt", inzwischen mehr als das Doppelte -- Text, den niemand aendern kann, darf nichts
       behaupten, was sich aendert.
     pruefung:
       art: fliesstext

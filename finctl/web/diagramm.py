@@ -84,7 +84,7 @@ def schoene_ticks(niedrig: float, hoch: float, anzahl: int = 5) -> list[float]:
 
     Gewaehlt wird der KLEINSTE runde Schritt (1, 2, 5 je Zehnerpotenz, 2,5 ab der
     Zehn), der das schafft -- so bekommt eine Achse 5 bis 6 Werte statt 3.
-    "40.000" erkennt man im Vorbeigehen, "43.725" zwingt zum Lesen.
+    "40.000" erkennt man im Vorbeigehen, "12.345" zwingt zum Lesen.
     """
     if hoch <= niedrig:
         hoch = niedrig + 1

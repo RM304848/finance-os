@@ -58,7 +58,7 @@ def test_every_stated_condition_must_hold():
 def test_several_prefixes_because_a_case_rarely_sits_on_one_branch():
     """Zum Auto gehören mobilitaet/kfz-* UND mobilitaet/kraftstoff, aber nicht
     mobilitaet/bahn-privat. Auf `mobilitaet/` zu verkürzen zöge Bahn, Fahrrad
-    und Parken mit hinein -- der Skoda sprang dadurch von 3.016 auf 7.250."""
+    und Parken mit hinein -- das Auto sprang dadurch auf mehr als das Doppelte."""
     g = gr.Gruppe(id="auto", name="Auto", von=date(2024, 1, 1),
                   kategorie_prefix=("mobilitaet/kfz", "mobilitaet/kraftstoff"))
     assert g.matches(_row(mgmt_category_id="mobilitaet/kfz-steuer"))

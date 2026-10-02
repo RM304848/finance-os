@@ -293,8 +293,8 @@ def annuitaet_fuer_monate(balance_cents: int, annual_rate_pct: float,
     # ein paar Euro stehen, und dann ist der Kredit am Stichtag formal nicht
     # getilgt -- die Seite zeigt "—" statt eines Datums, obwohl 3,05 offen
     # sind. Aufrunden macht daraus eine kleinere Schlussrate, und genau so
-    # steht es in jedem echten Tilgungsplan: "364 Raten à 745,00 +
-    # Schlussrate 514,00".
+    # steht es in jedem echten Tilgungsplan: "359 Raten à 800,00 +
+    # Schlussrate 500,00".
     return int(-(-exakt // 10) * 10)
 
 

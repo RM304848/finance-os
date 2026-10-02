@@ -137,8 +137,8 @@ def nominal_cents(q: Quelle, im_jahr: int, inflation_pa: float,
     """Der Betrag in Geld des Jahres `im_jahr`.
 
     Heutige Kaufkraft wird mit der Inflation fortgeschrieben, vom Jahr des
-    Schreibens an; eine nominale Zahl bleibt, wie sie ist. 2.109 heute werden
-    bei 2 % und Rentenbeginn in 35 Jahren rund 4.200.
+    Schreibens an; eine nominale Zahl bleibt, wie sie ist. 2.000 heute werden
+    bei 2 % und Rentenbeginn in 35 Jahren rund 4.000.
     """
     if q.kaufkraft == "nominal":
         return q.cents

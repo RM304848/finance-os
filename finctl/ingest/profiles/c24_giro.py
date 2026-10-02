@@ -2,7 +2,7 @@
 
 Layout:
 
-    Kontoauszug 01/2026 Kontostand 212,00 €
+    Kontoauszug 01/2026 Kontostand 200,00 €
     01.01.2026 - 31.01.2026 Eingeräumter Dispokredit 0,00 €
     Transaktionsübersicht
     Buchung Valuta Transaktionsinformation Betrag
@@ -13,7 +13,7 @@ Layout:
     ...
     Zusammenfassung
     Startsaldo 420,00 €
-    Endsaldo 212,00 €
+    Endsaldo 200,00 €
 
 Three things differ from DKB and matter:
 

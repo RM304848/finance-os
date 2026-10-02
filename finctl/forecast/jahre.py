@@ -61,7 +61,7 @@ FROM_BASE = ("miete", "einkommen_sonst", "fixkosten", "immobilie",
 #: dasselbe Geld zweimal ab.
 #: Der Objektblock haette aus dem Basisjahr einen einzelnen Mietmonat auf
 #: acht verteilt und diese Verwaesserung zwanzig Jahre fortgeschrieben --
-#: 163 im Monat statt 1.420.
+#: ein Achtel der Miete im Monat statt der ganzen.
 SPECIAL = ("gehalt", "kredit", "sondereffekt", ag.OBJEKT)
 IGNORED = ("investment",)
 
@@ -732,11 +732,12 @@ def gehalt_median_cents(conn: sqlite3.Connection, monate: int = 24,
                         vor: date | None = None) -> int | None:
     """Der Median der Gehaltsmonate, aus dem Ledger.
 
-    GEMESSEN und nicht eingetragen. In assumptions.yaml stand 5.410 mit der
+    GEMESSEN und nicht eingetragen. In assumptions.yaml stand ein Wert mit der
     Notiz "neu zu messen, wenn ein Jahr voll ist" -- die Notiz war schon
-    abgelaufen, der Wert stammte aus 2026 allein, und ueber vierundzwanzig
-    Monate liegt der Median bei 5.100,00. Das sind 126.576 Unterschied im
-    Endkapital 2046, und niemand haette es bemerkt.
+    abgelaufen, der Wert stammte aus einem Jahr allein, und ueber
+    vierundzwanzig Monate lag der Median einige hundert Euro darunter. Ueber
+    zwanzig Jahre sind das sechsstellige Unterschiede im Endkapital, und
+    niemand haette es bemerkt.
 
     Je MONAT, nicht je Buchung: ein Monat mit zwei Zahlungen ergaebe sonst
     zwei kleine statt einer richtigen Zahl. Der laufende Monat bleibt

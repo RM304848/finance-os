@@ -3,8 +3,8 @@
 Three rules decide whether the bar tells the truth, and each of them was
 learned the hard way:
 
-* An obligation is subtracted. The person's money sits in the same account as
-  the buffer, and counting it made the portfolio look a third larger.
+* An obligation is subtracted. Money held for someone else sits in the same
+  account as the buffer, and counting it made the portfolio look larger.
 
 * Every goal measures against the SAME liquid assets. Letting each goal name
   its own list produced two comparable targets measured against different
@@ -30,7 +30,7 @@ GOALS = {"ziele": [
 ]}
 
 
-def _balances(scalable=2_000_000, depot=500_000, rente=2_200_000, owed=1_700_000):
+def _balances(scalable=2_000_000, depot=500_000, rente=2_000_000, owed=1_500_000):
     return {
         "balances": [
             {"account_id": "scalable", "kind": "tagesgeld", "cents": scalable},
@@ -38,16 +38,16 @@ def _balances(scalable=2_000_000, depot=500_000, rente=2_200_000, owed=1_700_000
             {"name": "Krypto-Boerse", "kind": "krypto", "cents": None},
             {"name": "Rentenpolice", "kind": "rentenversicherung", "cents": rente},
         ],
-        "obligations": [{"name": "person", "cents": owed}],
+        "obligations": [{"name": "Treuhand", "cents": owed}],
     }
 
 
 # ------------------------------------------------------------ what counts
 
 def test_an_obligation_is_subtracted():
-    """The person's money sits in the same account as the buffer."""
+    """Money held for someone else sits in the same account as the buffer."""
     assert z.liquid_cents(_balances()) == \
-        2_000_000 + 500_000 + 2_200_000 - 1_700_000
+        2_000_000 + 500_000 + 2_000_000 - 1_500_000
 
 
 def test_pensions_count_towards_what_has_been_built():
@@ -58,8 +58,8 @@ def test_pensions_count_towards_what_has_been_built():
     the question the phase model answers -- mixing the two here would mean
     neither is answered cleanly.
     """
-    assert z.liquid_cents(_balances(rente=2_200_000)) - \
-           z.liquid_cents(_balances(rente=0)) == 2_200_000
+    assert z.liquid_cents(_balances(rente=2_000_000)) - \
+           z.liquid_cents(_balances(rente=0)) == 2_000_000
 
 
 def test_a_holding_with_no_value_is_skipped_not_counted_as_zero():

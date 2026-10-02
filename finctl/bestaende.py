@@ -1,8 +1,8 @@
 """Bestaende: getippt, wo kein Auszug etwas weiss -- belegt, wo einer es tut.
 
 KONTEN MIT EINGELESENEN AUSZUEGEN KOMMEN NUR AUS DEM AUSZUG -- die
-Girokonten und das Tagesgeld bei Scalable. Ihr Wert in balances.yaml war ein
-getippter Livestand -- "3.500,00 Auszugsende + 7.870 Verkaufserloes" --, und
+Girokonten und das Tagesgeld. Ihr Wert in balances.yaml war ein
+getippter Livestand -- "Auszugsende plus Verkaufserloes" --, und
 ein getippter Stand eines Kontos, dessen Auszuege eingelesen werden, ist eine
 zweite Wahrheit neben der belegten. /konten rechnete vom Auszug, /ziele vom
 getippten Wert, und beide hiessen "Stand".
@@ -13,8 +13,8 @@ Tag, an dem /konten beginnt. Wie weit der neueste Auszug schon reicht, steht
 daneben, zaehlt aber nicht. Ueberschreiben laesst sich beides nicht.
 
 Welche das sind, sagt nicht die Art (giro, tagesgeld), sondern ob das Konto
-geparst wird: Scalable ist Tagesgeld und hat trotzdem Auszuege, und ein
-getippter Stand von 64.117 neben dem belegten war dieselbe zweite Wahrheit.
+geparst wird: Ein Tagesgeld kann Auszuege haben, und ein getippter Stand
+neben dem belegten waere dort dieselbe zweite Wahrheit.
 Alle anderen Positionen -- Depots, Krypto, Renten, Konten ohne Parser --
 bleiben genannt und ueberschreibbar wie bisher.
 """

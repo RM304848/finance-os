@@ -317,7 +317,7 @@ def test_a_category_can_imply_its_tax_position(tmp_path):
 def test_an_insurers_share_is_not_an_insurance_premium():
     """Allianz sells policies and is also a listed company.
 
-    The insurance rule caught a SALE of Allianz shares and booked 612,00 of
+    The insurance rule caught a SALE of Allianz shares and booked 600,00 of
     proceeds as a Haftpflicht premium -- an inflow recorded as insurance cost,
     with a Vorsorgeaufwand tax position on it.
 
