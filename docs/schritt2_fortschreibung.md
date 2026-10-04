@@ -410,3 +410,8 @@ Zahl ändern würde. Nichts davon wird in Schritt 2 behoben.
   Umgesetzt ohne Block (`je_block=False`): die Gesamtsumme hängt nicht an der
   Zuordnung, und der Summentest in `abgleich.build` soll sie gerade daran
   messen. Gleiche Zahl, ein Konfigurationszugriff weniger je Aufruf.
+- **2.2, `jahre.verkaeufe` und `jahre._vertragsenden`:** Beide rechnen
+  `round(c / monate * 12)` selbst (Miete und Kosten eines Objekts, gemessene
+  Jahressumme eines Vertrags), nicht über `verfahren.summe_aufs_jahr`. Gleiche
+  Formel, andere Eingabe (eine Buchungsreihe statt Monatssummen); sie ziehen
+  mit, wenn 2.6 diese Lesezugriffe auf die Messung umstellt. Ändert keine Zahl.

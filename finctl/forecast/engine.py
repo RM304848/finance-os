@@ -21,23 +21,18 @@ not materialise costs nothing, while missing one costs Dispo interest.
 
 from __future__ import annotations
 
-import itertools
 import sqlite3
 from dataclasses import dataclass, field
 from datetime import date
 
-from finctl.forecast import messung
+from finctl.forecast import messung, verfahren
 from finctl.forecast.messung import Monatssumme
+from finctl.forecast.verfahren import add_months
 from finctl.realestate.loan import Schedule
 
 # Days used when an item carries none. Pessimistic by design: costs assumed
 # at the start of the month, receipts at the end.
 UNDATED_COST_DAY, UNDATED_INCOME_DAY = 1, 28
-
-
-def add_months(d: date, months: int) -> date:
-    index = d.month - 1 + months
-    return date(d.year + index // 12, index % 12 + 1, 1)
 
 
 @dataclass(slots=True)
@@ -223,46 +218,6 @@ class Projection:
         return [r for r in self.rows if r.breaches_dispo]
 
 
-def _monatsabstand(a: date, b: date) -> int:
-    """Wie viele Monate zwischen zwei Monatsersten liegen."""
-    return (b.year - a.year) * 12 + (b.month - a.month)
-
-
-@dataclass(frozen=True, slots=True)
-class _Ableitung:
-    """Die Einstellungen, unter denen eine Kategorie abgeleitet wird.
-
-    Sie stehen zusammen, weil sie zusammen gelten: die vier Wege, auf denen
-    aus gemessenen Monaten ein Posten wird, brauchen fast dieselben Werte, und
-    jeder Weg als Funktion mit elf Parametern waere eine Liste, die man beim
-    Aufruf abzaehlen muss.
-    """
-
-    konto: str
-    rate: float
-    ends: dict[str, date]
-    letzter_monat: date | None
-    min_occurrences: int
-    since: str
-    since_fixkosten: str | None
-    ende_monat: str
-    fenster_monate: int
-    variabel_als_schnitt: bool
-    is_fixed: set[str]
-
-    def endet(self, kategorie: str) -> date | None:
-        return self.ends.get(kategorie)
-
-    def posten(self, kategorie: str, cents: int, herkunft: dict,
-               **weitere) -> RecurringItem:
-        """Ein Posten mit den Feldern, die auf allen vier Wegen gleich sind."""
-        return RecurringItem(
-            label=kategorie, account_id=self.konto, amount_cents=cents,
-            category=kategorie, escalation_pa=self.rate,
-            ends=self.endet(kategorie), measured_until=self.letzter_monat,
-            herkunft=herkunft, **weitere)
-
-
 def _nach_kategorie(zeilen: list[Monatssumme], is_fixed: set[str],
                     since: str) -> tuple[dict[str, list[int]],
                                          dict[str, list[str]], date | None]:
@@ -299,226 +254,6 @@ def _steigerung(escalation_pa: float | None) -> float:
         return float(_ann.inflation_pa())
     except Exception:
         return 0.0
-
-
-def _verrutschter_buchungstag(kategorie: str, paare: list[tuple[str, int]],
-                              cfg: _Ableitung) -> RecurringItem | None:
-    """Monatlich mit verrutschtem Buchungstag: Summe ueber die Monate seit der
-    ersten Buchung. Ein Median naehme die Monate mit ZWEI Abbuchungen als
-    Betrag."""
-    from finctl.forecast.herkunft import eur_genau, prozent
-
-    ende_d = date(int(cfg.ende_monat[:4]), int(cfg.ende_monat[5:7]), 1)
-    monate = [date(int(m[:4]), int(m[5:7]), 1) for m, _ in paare]
-    spanne = _monatsabstand(monate[0], ende_d) + 1
-    betrag = round(sum(c for _, c in paare) / spanne)
-    if not betrag:
-        return None
-    text = (f"Fixkosten mit verrutschtem Buchungstag: "
-            f"{eur_genau(sum(c for _, c in paare))} über "
-            f"{spanne} Monate seit {_mm(paare[0][0])} = "
-            f"{eur_genau(betrag)} je Monat ("
-            + ", ".join(f"{_mm(m)} {eur_genau(c)}" for m, c in paare)
-            + ")" + (f"; steigt jährlich um {prozent(cfg.rate)}"
-                     if cfg.rate else ""))
-    return cfg.posten(kategorie, betrag,
-                      {"quelle": "gemessen", "herleitung": text,
-                       "verweis": kategorie})
-
-
-def _langes_fenster(kategorie: str, monate: list[str], betraege: list[int],
-                    cfg: _Ableitung) -> tuple[list[tuple[str, int]] | None,
-                                              bool, RecurringItem | None]:
-    """DAS LANGE FENSTER NUR, WO ES ETWAS FINDET, DAS DAS KURZE NICHT SIEHT.
-
-    Drei Faelle, in dieser Reihenfolge:
-
-    1. Im kurzen Fenster regelmaessig: Median dort, wie bisher. Eine
-       Beitragserhoehung im Maerz soll nicht vom alten Beitrag ueberstimmt
-       werden.
-    2. Im langen Fenster in fast jedem Monat (hoechstens ein Monat Luecke) UND
-       im letzten Monat gebucht: Summe durch die Monate seit der ersten
-       Buchung. Spotify kommt mal am 1., mal am 31. und hat im kurzen Fenster
-       nur vier Monate mit Buchung.
-    3. Sonst Jahresposten ueber das lange Fenster -- die KFZ-Praemie aus dem
-       Januar, die Grundsteuer im Quartal, auch wenn eine Nachbuchung sie auf
-       fuenf Monate bringt.
-
-    Regelmaessig, aber nicht mehr gebucht, faellt heraus: Abos, die auf ein anderes
-    Konto gewandert sind, kaemen sonst als Monatskosten auf das alte zurueck.
-
-    Zurueck kommen die weiter zu verwendenden Paare, ob das lange Fenster
-    gilt, und ein fertiger Posten, wo dieser Weg hier schon endet.
-    """
-    paare = sorted(zip(monate, betraege, strict=True))
-    kurz = [(m, c) for m, c in paare if m >= cfg.since[:7]]
-    if len(kurz) >= cfg.min_occurrences:
-        return kurz, False, None
-
-    if len(paare) >= cfg.min_occurrences:
-        if paare[-1][0] < cfg.ende_monat:
-            return None, False, None
-        monate_d = [date(int(m[:4]), int(m[5:7]), 1) for m, _ in paare]
-        luecke = max(_monatsabstand(a, b) for a, b in itertools.pairwise(monate_d))
-        if luecke <= 2:
-            return None, False, _verrutschter_buchungstag(kategorie, paare, cfg)
-
-    return paare, True, None
-
-
-def _schnittposten(kategorie: str, monate: list[str], betraege: list[int],
-                   cfg: _Ableitung) -> RecurringItem | None:
-    """Kosten ohne fixkosten-Flag als Schnitt ueber alle Monate des Fensters."""
-    schnitt = round(sum(betraege) / cfg.fenster_monate)
-    if not schnitt:
-        return None
-    from finctl.forecast.herkunft import eur_genau, prozent
-
-    verlauf = sorted(zip(monate, betraege, strict=True))
-    text = (f"Schnitt {eur_genau(schnitt)} über {cfg.fenster_monate} vollständige "
-            f"Monate ({len(verlauf)} mit Buchung): "
-            + ", ".join(f"{_mm(m)} {eur_genau(c)}" for m, c in verlauf)
-            + (f"; steigt jährlich um {prozent(cfg.rate)}" if cfg.rate else ""))
-    return cfg.posten(kategorie, schnitt,
-                      {"quelle": "gemessen", "herleitung": text,
-                       "verweis": kategorie})
-
-
-def _bloecke(fenster: list[tuple[date, int]]) -> list[list[tuple[date, int]]]:
-    """BENACHBARTE Monate sind eine Zahlung in Raten und kein eigener Termin.
-
-    Die KFZ-Versicherung kam im Januar und im Februar, das ist eine
-    Jahrespraemie und keine halbjaehrliche.
-    """
-    gruppen: list[list[tuple[date, int]]] = [[fenster[0]]]
-    for monat, cents in fenster[1:]:
-        if _monatsabstand(gruppen[-1][-1][0], monat) <= 1:
-            gruppen[-1].append((monat, cents))
-        else:
-            gruppen.append([(monat, cents)])
-    return gruppen
-
-
-def _takt(bloecke: list[list[tuple[date, int]]]) -> int:
-    """WELCHER TAKT.
-
-    Ein Jahresposten war lange die einzige Antwort, und fuer die Grundsteuer
-    ist sie falsch: die kommt vierteljaehrlich, und vier Quartale zu einem
-    Jahresklumpen zusammenzuziehen laesst drei Monate leer stehen und den
-    vierten um das Dreifache zu hoch.
-
-    Auf einen Teiler des Jahres gerundet: ein Bescheid kommt zum Quartal, auch
-    wenn eine Lastschrift einmal zwei Wochen spaeter gebucht wurde. Bei
-    Gleichstand der kuerzere Takt -- zu frueh erwartet ist fuer die Senke der
-    harmlosere Fehler.
-    """
-    if len(bloecke) <= 1:
-        return 12
-    abstaende = sorted(_monatsabstand(bloecke[i][0][0], bloecke[i + 1][0][0])
-                       for i in range(len(bloecke) - 1))
-    gemessen = abstaende[len(abstaende) // 2]
-    return min((2, 3, 4, 6, 12), key=lambda t: (abs(t - gemessen), t))
-
-
-def _jahresposten(kategorie: str, monate: list[str], betraege: list[int],
-                  cfg: _Ableitung, *, fix_lang: bool) -> RecurringItem | None:
-    """JAEHRLICHE FIXKOSTEN FALLEN SONST GANZ HERAUS.
-
-    Eine Jahrespraemie erscheint in einem Monat von neun und unterschreitet
-    damit jede sinnvolle Mindestzahl. KFZ-Steuer, KFZ-Versicherung, Hausrat,
-    PHV und Risiko-LV zusammen sind leicht 1.000 im Jahr echter Verpflichtung,
-    von denen die Kontoprognose schlicht nichts wusste. Das Haushaltsmodell
-    hatte das behoben, die Kontoprognose nie -- dieselbe Asymmetrie wie beim
-    Kredit, der aus der Historie UND aus dem Tilgungsplan kam.
-
-    NUR fuer Kategorien mit fixkosten-Flag: eine Praemie kehrt wieder, weil
-    ein Vertrag es sagt, waehrend ein Einzelkauf, der zufaellig zweimal
-    vorkam, es nicht tut. Periodizitaet aus zwei Beobachtungen gewoehnlicher
-    Ausgaben zu raten erfaende Verpflichtungen.
-    """
-    if kategorie not in cfg.is_fixed or not betraege:
-        return None
-
-    # SUMME JE BLOCK, nicht Median ueber die Buchungen. Zwei Zahlungen auf
-    # einen Vertrag sind zusammen die Praemie; ihr Median ist keine von beiden
-    # und die Jahreskosten von gar nichts. Eine Hausratpraemie von 600 in einer grossen
-    # und einer kleinen Rate meldete der Median als einen Bruchteil davon.
-    #
-    # Auf die letzten zwoelf beobachteten Monate begrenzt, damit ein zweites
-    # Jahr Auszuege die Praemie nicht verdoppelt.
-    letzte = max(monate)
-    grenze = add_months(date(int(letzte[:4]), int(letzte[5:7]), 1), -11)
-    fenster = sorted(
-        (date(int(monat[:4]), int(monat[5:7]), 1), cents)
-        for cents, monat in zip(betraege, monate, strict=True)
-        if date(int(monat[:4]), int(monat[5:7]), 1) >= grenze)
-    if not fenster:
-        return None
-
-    bloecke = _bloecke(fenster)
-    summen = sorted(sum(c for _, c in block) for block in bloecke)
-    betrag = summen[len(summen) // 2]
-    if not betrag:
-        return None
-
-    takt = _takt(bloecke)
-    anker = bloecke[-1][-1][0]
-    # Ein Takt, dessen naechster Termin im langen Fenster schon verstrichen
-    # ist, ist beendet: ein Abo, das vor Monaten zuletzt kam, liefe
-    # sonst alle zwei Monate weiter.
-    if fix_lang and cfg.ende_monat and add_months(anker, takt) <= date(
-            int(cfg.ende_monat[:4]), int(cfg.ende_monat[5:7]), 1):
-        return None
-    return cfg.posten(
-        kategorie, betrag,
-        _herkunft_jahresposten(kategorie, bloecke, betrag, takt,
-                               add_months(anker, takt), cfg.rate,
-                               cfg.endet(kategorie)),
-        # Klumpig statt auf ein Zwoelftel geglaettet: die Senke ist das, was
-        # die Dispowarnung liest, und eine 640er Hausratpraemie in einem Monat
-        # ist eine andere Liquiditaetstatsache als 53 im Monat, die nie
-        # stattfinden.
-        starts=add_months(anker, takt), every_months=takt)
-
-
-def _medianposten(kategorie: str, monate: list[str], betraege: list[int],
-                  cfg: _Ableitung, *, fix_lang: bool) -> RecurringItem | None:
-    """Der Median der beobachteten Monate, der Normalfall."""
-    verlauf = sorted(zip(monate, betraege, strict=True))
-    sortiert = sorted(betraege)
-    median = sortiert[len(sortiert) // 2]
-    if median == 0:
-        return None
-    return cfg.posten(
-        kategorie, median,
-        _herkunft_median(kategorie, verlauf, median,
-                         (cfg.since_fixkosten or cfg.since) if fix_lang else cfg.since,
-                         cfg.min_occurrences, cfg.rate, cfg.endet(kategorie)))
-
-
-def _als_schnitt(kategorie: str, betraege: list[int], cfg: _Ableitung) -> bool:
-    return (cfg.variabel_als_schnitt and kategorie not in cfg.is_fixed
-            and sum(betraege) < 0 and bool(cfg.fenster_monate))
-
-
-def _posten_fuer_kategorie(kategorie: str, monate: list[str], betraege: list[int],
-                           cfg: _Ableitung) -> RecurringItem | None:
-    """Welcher der vier Wege fuer diese Kategorie gilt."""
-    fix_lang = False
-    if kategorie in cfg.is_fixed and cfg.since_fixkosten:
-        kurz, fix_lang, fertig = _langes_fenster(kategorie, monate, betraege, cfg)
-        if fertig is not None:
-            return fertig
-        if not kurz:
-            return None
-        monate = [m for m, _ in kurz]
-        betraege = [c for _, c in kurz]
-
-    if _als_schnitt(kategorie, betraege, cfg):
-        return _schnittposten(kategorie, monate, betraege, cfg)
-    if len(betraege) < cfg.min_occurrences or fix_lang:
-        return _jahresposten(kategorie, monate, betraege, cfg, fix_lang=fix_lang)
-    return _medianposten(kategorie, monate, betraege, cfg, fix_lang=fix_lang)
 
 
 def derive_recurring(
@@ -616,11 +351,8 @@ def derive_recurring(
 
     by_category, months_seen, letzter_monat = _nach_kategorie(zeilen, is_fixed, since)
 
-    cfg = _Ableitung(
-        konto=account_id,
+    cfg = verfahren.Einstellung(
         rate=_steigerung(escalation_pa),
-        ends=ends or {},
-        letzter_monat=letzter_monat,
         min_occurrences=min_occurrences,
         since=since,
         since_fixkosten=since_fixkosten,
@@ -628,18 +360,23 @@ def derive_recurring(
                     (f"{letzter_monat.year}-{letzter_monat.month:02d}"
                      if letzter_monat else "")),
         fenster_monate=_fenstermonate(conn, account_id, since, until, letzter_monat),
-        variabel_als_schnitt=variabel_als_schnitt,
         is_fixed=is_fixed,
     )
+    regeln = verfahren.kontoprognose_regeln(variabel_als_schnitt=variabel_als_schnitt)
 
     skip = exclude or set()
     items: list[RecurringItem] = []
     for category, values in by_category.items():
         if category in skip:
             continue
-        if posten := _posten_fuer_kategorie(category, months_seen[category],
-                                            values, cfg):
-            items.append(posten)
+        ende = (ends or {}).get(category)
+        erg = verfahren.wahl(category, months_seen[category], values, cfg, ende, regeln)
+        if erg is not None:
+            items.append(RecurringItem(
+                label=category, account_id=account_id, amount_cents=erg.cents,
+                category=category, escalation_pa=cfg.rate, ends=ende,
+                measured_until=letzter_monat, herkunft=erg.herkunft,
+                starts=erg.starts, every_months=erg.every_months))
     return items
 
 
@@ -661,47 +398,6 @@ def _fenstermonate(conn, account_id: str, since: str, until: str | None,
         von = max(von, voll)
     bis = date.fromisoformat(until).replace(day=1) if until else letzter
     return max(0, (bis.year - von.year) * 12 + bis.month - von.month + 1)
-
-
-def _mm(monat: str) -> str:
-    return f"{monat[5:7]}/{monat[:4]}"
-
-
-def _herkunft_median(kategorie: str, verlauf: list[tuple[str, int]], median: int,
-                     since: str, mindestens: int, rate: float,
-                     ende: date | None) -> dict:
-    """Wie ein Median entstand -- mit den Monatswerten, aus denen er stammt."""
-    from finctl.forecast.herkunft import eur_genau as eur
-    from finctl.forecast.herkunft import prozent
-
-    werte = ", ".join(f"{_mm(m)} {eur(c)}" for m, c in verlauf)
-    text = (f"Median {eur(median)} aus {len(verlauf)} Monaten mit Buchungen "
-            f"(Fenster ab {_mm(since)}, mindestens {mindestens}): {werte}")
-    if rate:
-        text += f"; steigt jährlich um {prozent(rate)}"
-    if ende:
-        text += f"; endet {ende.month:02d}/{ende.year}"
-    return {"quelle": "gemessen", "herleitung": text, "verweis": kategorie}
-
-
-def _herkunft_jahresposten(kategorie: str, bloecke, betrag: int, takt: int,
-                           naechster: date, rate: float,
-                           ende: date | None) -> dict:
-    """Wie ein seltener Fixkostenposten zu Betrag und Takt kam."""
-    from finctl.forecast.herkunft import eur_genau as eur
-    from finctl.forecast.herkunft import prozent
-
-    zahlungen = ", ".join(
-        f"{b[0][0].month:02d}/{b[0][0].year} {eur(sum(c for _, c in b))}"
-        for b in bloecke)
-    text = (f"Fixkosten unter der Mindestzahl: {len(bloecke)} Zahlungen in zwölf "
-            f"Monaten ({zahlungen}), Median {eur(betrag)} alle {takt} Monate, "
-            f"nächste {naechster.month:02d}/{naechster.year}")
-    if rate:
-        text += f"; steigt jährlich um {prozent(rate)}"
-    if ende:
-        text += f"; endet {ende.month:02d}/{ende.year}"
-    return {"quelle": "gemessen", "herleitung": text, "verweis": kategorie}
 
 
 def _korrektur_tage(recurring: list[RecurringItem]) -> dict[tuple[str, bool], int]:

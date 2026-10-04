@@ -39,6 +39,7 @@ from finctl import person as _person
 from finctl import renten as _renten
 from finctl.forecast import abgleich as ag
 from finctl.forecast import szenarien as _sz
+from finctl.forecast import verfahren as _vf
 from finctl.forecast.herkunft import Posten, eur, faktor, monat, prozent, summe
 from finctl.pfade import CONFIG_DIR
 
@@ -364,7 +365,7 @@ def _base_kategorien(conn: sqlite3.Connection, f,
     if f is None:
         return {}
     aus = set() if auch_abgewaehlte else _pb.nicht_fortschreiben()
-    return {block: {k: round(c / f.monate * 12) for k, c in kat.items()
+    return {block: {k: _vf.summe_aufs_jahr(c, f.monate) for k, c in kat.items()
                     if not (block in FROM_BASE and k in aus)}
             for block, kat in ag.measure_kategorien(conn, f, ohne).items()}
 
