@@ -489,3 +489,13 @@ Schritt es anfassen muss.
   keine Zahl. **Warum:** Der Ausschluss ist eine Eigenschaft der Messung, kein
   Eingabewert der Rechnung. **Schritt:** 3.5; die Zeile der Tabelle entfällt
   dort wohl, oder 3.5 sagt, was sie sonst tauschen soll.
+- **3.2, `jahre._jahresposten_gemessen` lässt Posten mit null weg:** Die Zeile
+  `if not cents: continue` überspringt eine Kategorie, deren Jahreswert null
+  ist. Im Tempo der letzten drei Monate ergibt eine Kategorie ohne Buchung dort
+  null (Entscheidung 1) und steht in `Eingaben.base` mit null, im Rechenweg der
+  Seite aber fehlt ihre Zeile. Im Schnitt trifft das heute nur Kategorien, die
+  sich im Fenster aufheben. Eine Zahl ändert das nicht (null addiert nichts).
+  **Warum:** Die Zeile spart leere Zeilen im Rechenweg, bevor es ein zweites
+  Tempo gab. **Schritt:** 3.3; zeigt die Seite, welche Posten „im Tempo der
+  letzten drei Monate“ auf null gefallen sind, muss die Zeile dort bleiben,
+  mindestens für Jüngst.

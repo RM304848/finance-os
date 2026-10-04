@@ -80,15 +80,21 @@ class Regel:
 
     `verfahren`: "median", "schnitt" oder "summe". `fenster`: "lang" gibt
     Kategorien dieser Art das Fixkostenfenster (`Einstellung.since_fixkosten`),
-    sofern die Vorschau eines hat. `selten`: was gilt, wenn die Kategorie
+    sofern die Vorschau eines hat; "juengst" zaehlt von der Summe nur die
+    letzten drei Monate des Fensters (`JUENGST_MONATE`) und gilt deshalb nur
+    fuer `verfahren="summe"`. `selten`: was gilt, wenn die Kategorie
     seltener als `min_occurrences` vorkam; ohne Eintrag faellt sie heraus --
     eine seltene Gutschrift ist kein Einkommen, auf das eine Dispo-Warnung
     bauen darf.
     """
 
     verfahren: Literal["median", "schnitt", "summe"]
-    fenster: Literal["kurz", "lang"] = "kurz"
+    fenster: Literal["kurz", "lang", "juengst"] = "kurz"
     selten: Literal["jahresposten"] | None = None
+
+    def __post_init__(self) -> None:
+        if self.fenster == "juengst" and self.verfahren != "summe":
+            raise ValueError("das Fenster \"juengst\" gilt nur fuer die Summe")
 
 
 Regeln = dict[str, Regel]
@@ -99,6 +105,18 @@ HOCHRECHNUNG: Regeln = {
     KOSTEN: Regel("summe"),
     EINNAHME: Regel("summe"),
 }
+
+#: Wie `HOCHRECHNUNG`, nur zaehlen Kosten die letzten drei Monate. Einnahmen und
+#: Fixkosten bleiben beim ganzen Fenster: Ein Nebenjob, der einmal im Jahr zahlt,
+#: waere in drei Monaten null oder das Vierfache. Welche Bloecke diese Tabelle
+#: bekommen, sagt die Vorschau (`Vorschau.regeln_je_block`).
+HOCHRECHNUNG_JUENGST: Regeln = {
+    **HOCHRECHNUNG,
+    KOSTEN: Regel("summe", fenster="juengst"),
+}
+
+#: Wie viele der letzten Monate Jüngst zaehlt.
+JUENGST_MONATE = 3
 
 
 def kontoprognose_regeln(*, variabel_als_schnitt: bool) -> Regeln:
@@ -140,6 +158,30 @@ def summe(kategorie: str, betraege: list[int], cfg: Einstellung) -> Ergebnis | N
     gesamt = sum(betraege)
     jahr = summe_aufs_jahr(gesamt, cfg.fenster_monate)
     text = (f"Summe {eur_genau(gesamt)} über {cfg.fenster_monate} Monate, "
+            f"aufs Jahr {eur_genau(jahr)}")
+    return Ergebnis(jahr, _gemessen(kategorie, jahr, text))
+
+
+def juengst(kategorie: str, monate: list[str], betraege: list[int],
+            cfg: Einstellung) -> Ergebnis | None:
+    """Die Summe der letzten drei Monate des Fensters aufs Jahr.
+
+    Gemessen wird weiter das ganze Fenster: Eine Kategorie ohne Buchung in
+    diesen Monaten ergibt null und bleibt als Posten mit null stehen, damit
+    beide Tempi dieselbe Menge Posten zeigen. Ist das Fenster juenger als drei
+    Monate, zaehlt es ganz und die Summe wird durch seine Monate geteilt.
+    """
+    if not cfg.fenster_monate or not cfg.ende_monat:
+        return None
+    n = min(JUENGST_MONATE, cfg.fenster_monate)
+    ende = date(int(cfg.ende_monat[:4]), int(cfg.ende_monat[5:7]), 1)
+    erster = add_months(ende, -(n - 1))
+    von = f"{erster.year}-{erster.month:02d}"
+    gesamt = sum(c for m, c in zip(monate, betraege, strict=True) if m >= von)
+    jahr = summe_aufs_jahr(gesamt, n)
+    zeitraum = (f"den letzten Monat ({_mm(cfg.ende_monat)})" if n == 1 else
+                f"die letzten {n} Monate ({_mm(von)}–{_mm(cfg.ende_monat)})")
+    text = (f"Summe {eur_genau(gesamt)} über {zeitraum}, "
             f"aufs Jahr {eur_genau(jahr)}")
     return Ergebnis(jahr, _gemessen(kategorie, jahr, text))
 
@@ -340,6 +382,8 @@ def wahl(kategorie: str, monate: list[str], betraege: list[int],
     """Welcher Weg fuer diese Kategorie gilt -- nach der Tabelle der Vorschau."""
     regel = regeln[art_der_kategorie(kategorie, betraege, cfg.is_fixed)]
     if regel.verfahren == "summe":
+        if regel.fenster == "juengst":
+            return juengst(kategorie, monate, betraege, cfg)
         return summe(kategorie, betraege, cfg)
     fix_lang = False
     if regel.fenster == "lang" and cfg.since_fixkosten:

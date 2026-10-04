@@ -18,6 +18,7 @@ wurde beim Bauen einmal falsch gemacht:
 
 from __future__ import annotations
 
+import dataclasses
 from datetime import date
 from pathlib import Path
 
@@ -26,6 +27,7 @@ import yaml
 
 from finctl.forecast import abgleich as ag
 from finctl.forecast import jahre as jm
+from finctl.forecast import verfahren as vf
 
 DB = Path("data/finance.db")
 pytestmark = pytest.mark.skipif(not DB.exists(), reason="no ledger present")
@@ -613,3 +615,27 @@ def test_inputs_are_frozen_and_swap_by_group(conn):
     assert jetzt.year(2030).blocks[block] != davor.year(2030).blocks[block]
     anderer = next(b for b in jm.FROM_BASE if b != block)
     assert jetzt.year(2030).blocks[anderer] == davor.year(2030).blocks[anderer]
+
+
+def test_juengst_changes_only_the_konsum_costs_of_the_base(conn):
+    """Das Tempo betrifft nur Kosten im Block `konsum`; die Menge der Posten ist
+    in beiden Tempi dieselbe, und ohne Angabe gilt der Schnitt."""
+    schnitt = jm.eingaben(conn, base_year=2026, **_BESTAND)
+    assert jm.eingaben(conn, base_year=2026, tempo="schnitt", **_BESTAND).base == (
+        schnitt.base)
+    juengst = jm.eingaben(conn, base_year=2026, tempo="juengst", **_BESTAND)
+    assert {b: set(k) for b, k in juengst.base.items()} == {
+        b: set(k) for b, k in schnitt.base.items()}
+    for block, kategorien in schnitt.base.items():
+        for kategorie, cents in kategorien.items():
+            if block != "konsum" or cents >= 0:
+                assert juengst.base[block][kategorie] == cents, (block, kategorie)
+    # Alles andere, was gelesen wird, haengt nicht am Tempo.
+    assert dataclasses.replace(juengst, base=schnitt.base) == schnitt
+
+
+def test_the_juengst_preset_applies_to_the_konsum_block_only():
+    f = ag.Fenster(von=date(2025, 10, 1), bis=date(2026, 9, 1), monate=12)
+    assert jm._hochrechnung(f, None).regeln_je_block == {}
+    assert jm._hochrechnung(f, None, "juengst").regeln_je_block == {
+        "konsum": vf.HOCHRECHNUNG_JUENGST}

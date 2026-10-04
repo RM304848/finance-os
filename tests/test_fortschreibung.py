@@ -33,6 +33,8 @@ def conn():
             ('einkommen/gehalt', 'income', 0),
             ('konsum/essen', 'expense', 0),
             ('konsum/kleidung', 'expense', 0),
+            ('konsum/erstattung', 'income', 0),
+            ('steuern/nachzahlung', 'expense', 0),
             ('versicherung/haftpflicht', 'expense', 1);
     """)
     yield c
@@ -169,6 +171,65 @@ def _importe(pfad: Path) -> set[str]:
             else:
                 out.add(knoten.module)
     return {m for m in out if m == "finctl" or m.startswith("finctl.")}
+
+
+def _juengst(**anders) -> Vorschau:
+    """Vorschau im Tempo der letzten drei Monate fuer den Konsum."""
+    return _haushalt(je_block=True, regeln_je_block={"konsum": vf.HOCHRECHNUNG_JUENGST},
+                     **anders)
+
+
+def test_the_juengst_table_of_a_block_replaces_the_default_for_that_block(conn):
+    """Sieben Monate im Fenster: Schnitt durch sieben, Jüngst nur die letzten drei."""
+    _buche(conn, "2026-01-05", "a", "konsum/essen", -7000)
+    _buche(conn, "2026-06-05", "a", "konsum/essen", -1000)
+    _buche(conn, "2026-07-05", "a", "konsum/essen", -2000)
+    schnitt = fortschreibung(conn, _haushalt(je_block=True))
+    juengst = fortschreibung(conn, _juengst())
+    assert [p.ergebnis.cents for p in schnitt] == [vf.summe_aufs_jahr(-10000, 7)]
+    assert [p.ergebnis.cents for p in juengst] == [vf.summe_aufs_jahr(-3000, 3)]
+    assert "über die letzten 3 Monate (05/2026–07/2026)" in (
+        juengst[0].ergebnis.herkunft.herleitung)
+
+
+def test_a_category_without_booking_in_the_last_three_months_stays_with_zero(conn):
+    _buche(conn, "2026-01-05", "a", "konsum/essen", -7000)
+    _buche(conn, "2026-07-05", "a", "konsum/kleidung", -2000)
+    juengst = fortschreibung(conn, _juengst())
+    assert {p.kategorie: p.ergebnis.cents for p in juengst} == {
+        "konsum/essen": 0, "konsum/kleidung": vf.summe_aufs_jahr(-2000, 3)}
+    schnitt = fortschreibung(conn, _haushalt(je_block=True))
+    assert {p.kategorie for p in schnitt} == {p.kategorie for p in juengst}
+
+
+def test_an_income_in_the_konsum_block_stays_with_the_whole_window(conn):
+    """Netto positiv ist Einnahme, und die zaehlt Jüngst nicht: eine Erstattung,
+    die einmal im Jahr kommt, waere in drei Monaten null oder das Vierfache."""
+    _buche(conn, "2026-01-05", "a", "konsum/erstattung", 7000)
+    juengst = fortschreibung(conn, _juengst())
+    assert [p.block for p in juengst] == ["konsum"]
+    assert [p.ergebnis.cents for p in juengst] == [vf.summe_aufs_jahr(7000, 7)]
+
+
+def test_a_cost_outside_the_konsum_block_stays_with_the_whole_window(conn):
+    """Eine Steuernachzahlung ist ein Klumpen, keine Gewohnheit."""
+    _buche(conn, "2026-01-05", "a", "steuern/nachzahlung", -7000)
+    _buche(conn, "2026-07-05", "a", "steuern/nachzahlung", -7000)
+    juengst = fortschreibung(conn, _juengst())
+    assert [p.block for p in juengst] == ["steuern"]
+    assert juengst[0].ergebnis.cents == vf.summe_aufs_jahr(-14000, 7)
+
+
+def test_a_window_of_two_months_divides_by_two(conn):
+    _buche(conn, "2026-06-05", "a", "konsum/essen", -1000)
+    _buche(conn, "2026-07-05", "a", "konsum/essen", -3000)
+    juengst = fortschreibung(conn, _juengst(since="2026-06-01", fenster_monate=2))
+    assert juengst[0].ergebnis.cents == vf.summe_aufs_jahr(-4000, 2)
+
+
+def test_tables_per_block_need_the_block_in_the_key():
+    with pytest.raises(ValueError, match="je_block"):
+        _haushalt(je_block=False, regeln_je_block={"konsum": vf.HOCHRECHNUNG_JUENGST})
 
 
 def test_the_core_knows_only_the_measurement_and_the_methods():

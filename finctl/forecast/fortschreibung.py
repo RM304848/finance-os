@@ -57,6 +57,13 @@ class Vorschau:
     #: Die Monate des Fensters. None: ab dem ersten Auszug des Kontos zaehlen
     #: (nur bei `reihe="konto"`); bei `reihe="haushalt"` muss sie gesetzt sein.
     fenster_monate: int | None = None
+    #: Eine eigene Tabelle fuer einzelne Bloecke; ein Block, der hier fehlt,
+    #: nimmt `regeln`. Nur mit `je_block=True`: ohne Block gibt es keinen Schluessel.
+    regeln_je_block: Mapping[str, verfahren.Regeln] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if self.regeln_je_block and not self.je_block:
+            raise ValueError("regeln_je_block braucht je_block=True")
 
 
 @dataclass(frozen=True, slots=True)
@@ -112,7 +119,7 @@ def fortschreibung(conn: sqlite3.Connection, vorschau: Vorschau, *,
         erg = verfahren.wahl(
             kategorie, [m for m, _ in monate_und_cents],
             [c for _, c in monate_und_cents], einstellungen[konto],
-            ende, vorschau.regeln)
+            ende, vorschau.regeln_je_block.get(block, vorschau.regeln))
         if erg is not None:
             ergebnis.append(Fortgeschrieben(
                 konto, kategorie, block, erg, ende, letzter.get(konto)))

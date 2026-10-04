@@ -33,6 +33,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
+from typing import Literal
 
 from finctl import assumptions as ann
 from finctl import objekte as _objekte
@@ -351,7 +352,14 @@ def _covers(row: Year) -> bool:
     return passiv >= bedarf
 
 
-def _hochrechnung(f, ohne: set[str] | None) -> _fs.Vorschau:
+#: Die Bloecke, in denen Jüngst gilt: nur der Konsum. In `steuern` und
+#: `immobilie` sind die meisten Buchungen Klumpen (eine Nachzahlung, eine
+#: Reparatur), keine Gewohnheit, und mit vier malgenommen waeren sie falsch.
+JUENGST_BLOECKE = ("konsum",)
+
+
+def _hochrechnung(f, ohne: set[str] | None,
+                  tempo: Literal["schnitt", "juengst"] = "schnitt") -> _fs.Vorschau:
     """Die Vorschau der Hochrechnung: ein Fenster fuer den Haushalt.
 
     Die Reihe ist die des Haushalts, ueber alle Konten addiert, und die
@@ -359,16 +367,24 @@ def _hochrechnung(f, ohne: set[str] | None) -> _fs.Vorschau:
     Praefix, Teile ohne Kategorie zaehlen unter dem leeren Schluessel, und die
     einmaligen Planzeilen (`ohne`) sieht sie nicht. Das Fenster hat `f.monate`
     Monate, auch wenn ein Konto spaeter beginnt.
+
+    `tempo="juengst"` rechnet die Kosten in `JUENGST_BLOECKE` nach den letzten
+    drei Monaten des Fensters statt nach dem ganzen; alles andere bleibt beim
+    Schnitt des Fensters.
     """
+    je_block = (dict.fromkeys(JUENGST_BLOECKE, _vf.HOCHRECHNUNG_JUENGST)
+                if tempo == "juengst" else {})
     return _fs.Vorschau(
-        reihe="haushalt", regeln=_vf.HOCHRECHNUNG,
+        reihe="haushalt", regeln=_vf.HOCHRECHNUNG, regeln_je_block=je_block,
         ausschluss=_ms.Ausschluss(hashes=frozenset(ohne or ())), je_block=True,
         since=f.von.isoformat(), until=f.bis.isoformat(), fenster_monate=f.monate)
 
 
 def _base_kategorien(conn: sqlite3.Connection, f,
                      ohne: set[str] | None = None, *,
-                     auch_abgewaehlte: bool = False) -> dict[str, dict[str, int]]:
+                     auch_abgewaehlte: bool = False,
+                     tempo: Literal["schnitt", "juengst"] = "schnitt",
+                     ) -> dict[str, dict[str, int]]:
     """Der gemessene Jahreswert je Block und Kategorie.
 
     Der Blockwert ist die Summe seiner Kategorien. Rundungsdifferenzen zum
@@ -386,7 +402,7 @@ def _base_kategorien(conn: sqlite3.Connection, f,
         return {}
     aus = set() if auch_abgewaehlte else _pb.nicht_fortschreiben()
     out: dict[str, dict[str, int]] = {}
-    for p in _fs.fortschreibung(conn, _hochrechnung(f, ohne)):
+    for p in _fs.fortschreibung(conn, _hochrechnung(f, ohne, tempo)):
         kategorien = out.setdefault(p.block, {})
         if not (p.block in FROM_BASE and p.kategorie in aus):
             kategorien[p.kategorie] = p.ergebnis.cents
@@ -1169,8 +1185,13 @@ def eingaben(conn: sqlite3.Connection, *, base_year: int | None = None,
              toepfe: dict[str, int] | None = None,
              puffer_cents: int | None = None,
              policen_je_konto: dict[str, int] | None = None,
-             depot_gewinn_cents: int = 0) -> Eingaben:
-    """Liest, was `rechnen` braucht. Die Bedeutung der Argumente: siehe `project`."""
+             depot_gewinn_cents: int = 0,
+             tempo: Literal["schnitt", "juengst"] = "schnitt") -> Eingaben:
+    """Liest, was `rechnen` braucht. Die Bedeutung der Argumente: siehe `project`.
+
+    `tempo` waehlt, wie die Basis gemessen wird: "schnitt" ueber das ganze
+    Fenster, "juengst" fuer den Konsum ueber die letzten drei Monate.
+    """
     if toepfe is None:
         toepfe = {"tagesgeld": opening_cents}
     tg, dp, po = (int(toepfe.get(k, 0)) for k in ("tagesgeld", "depot", "policen"))
@@ -1188,7 +1209,8 @@ def eingaben(conn: sqlite3.Connection, *, base_year: int | None = None,
         "SELECT id FROM accounts WHERE active = 1 AND account_type = 'depot'"))
     f = ag.fenster(conn)
     geladen = _szenarien_laden(szenarien)
-    base = _base_kategorien(conn, f, _sz.einmalig_zugeordnet(geladen))
+    base = _base_kategorien(conn, f, _sz.einmalig_zugeordnet(geladen),
+                            tempo=tempo)
     messungen = {(s.id, i): _sz.messung(conn, line, f)
                  for s in geladen for i, line in enumerate(s.lines)}
     inflation = ann.inflation_pa(assumptions)

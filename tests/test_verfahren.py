@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from datetime import date
 
+import pytest
+
 from finctl.forecast import verfahren as vf
 
 
@@ -65,6 +67,80 @@ def test_a_long_window_median_names_the_fixkosten_start():
                               ("2026-03", -1000))
     erg = vf.median("x", monate, betraege, _cfg(), fix_lang=True, ende=None)
     assert "Fenster ab 10/2025" in erg.herkunft.herleitung
+
+
+# --- Jüngst ----------------------------------------------------------------
+
+
+def test_juengst_sums_only_the_last_three_months_of_the_window():
+    """Sechs Monate im Fenster, aber nur 07 bis 09 zaehlen: 3 x 100 aufs Jahr."""
+    monate, betraege = _reihe(("2026-04", -9000), ("2026-05", -9000),
+                              ("2026-07", -10000), ("2026-08", -10000),
+                              ("2026-09", -10000))
+    erg = vf.juengst("x", monate, betraege, _cfg())
+    assert erg.cents == -120000
+    assert erg.herkunft.herleitung == (
+        "Summe −300,00 € über die letzten 3 Monate (07/2026–09/2026), "
+        "aufs Jahr −1.200,00 €")
+    assert erg.herkunft.verweis == "x"
+
+
+def test_juengst_keeps_a_category_without_booking_in_those_months_at_zero():
+    """Ein Posten mit null, kein fehlender: beide Tempi zeigen dieselbe Menge."""
+    monate, betraege = _reihe(("2026-04", -9000), ("2026-05", -9000))
+    erg = vf.juengst("x", monate, betraege, _cfg())
+    assert erg is not None
+    assert erg.cents == 0
+    assert "Summe 0,00 € über die letzten 3 Monate (07/2026–09/2026)" in (
+        erg.herkunft.herleitung)
+
+
+def test_juengst_with_a_two_month_window_divides_by_two():
+    monate, betraege = _reihe(("2026-08", -1000), ("2026-09", -3000))
+    erg = vf.juengst("x", monate, betraege, _cfg(fenster_monate=2))
+    assert erg.cents == vf.summe_aufs_jahr(-4000, 2) == -24000
+    assert "über die letzten 2 Monate (08/2026–09/2026)" in erg.herkunft.herleitung
+
+
+def test_juengst_with_a_one_month_window_names_that_month():
+    monate, betraege = _reihe(("2026-09", -1000))
+    erg = vf.juengst("x", monate, betraege, _cfg(fenster_monate=1))
+    assert erg.cents == -12000
+    assert "über den letzten Monat (09/2026)" in erg.herkunft.herleitung
+
+
+def test_juengst_without_months_in_the_window_is_no_item():
+    assert vf.juengst("x", [], [], _cfg(fenster_monate=0)) is None
+
+
+def test_juengst_counts_a_cost_that_was_net_positive_in_the_window_as_income():
+    """Kosten oder Einnahme entscheidet die Summe des ganzen Fensters, nicht die
+    der drei Monate: Eine Erstattung im Fenster bleibt beim Schnitt."""
+    tabelle = vf.HOCHRECHNUNG_JUENGST
+    monate, betraege = _reihe(("2026-04", 9000), ("2026-08", -1000))
+    erg = vf.wahl("x", monate, betraege, _cfg(), None, tabelle)
+    assert erg.cents == vf.summe_aufs_jahr(8000, 6)
+    assert "über 6 Monate" in erg.herkunft.herleitung
+
+
+def test_the_juengst_table_changes_only_the_costs():
+    assert vf.HOCHRECHNUNG_JUENGST[vf.KOSTEN] == vf.Regel("summe", fenster="juengst")
+    assert vf.HOCHRECHNUNG_JUENGST[vf.FIXKOSTEN] == vf.HOCHRECHNUNG[vf.FIXKOSTEN]
+    assert vf.HOCHRECHNUNG_JUENGST[vf.EINNAHME] == vf.HOCHRECHNUNG[vf.EINNAHME]
+
+
+def test_wahl_follows_the_juengst_window_of_the_rule_for_costs():
+    monate, betraege = _reihe(("2026-04", -9000), ("2026-08", -1000),
+                              ("2026-09", -1000))
+    schnitt_ = vf.wahl("x", monate, betraege, _cfg(), None, vf.HOCHRECHNUNG)
+    juengst_ = vf.wahl("x", monate, betraege, _cfg(), None, vf.HOCHRECHNUNG_JUENGST)
+    assert schnitt_.cents == vf.summe_aufs_jahr(-11000, 6)
+    assert juengst_.cents == vf.summe_aufs_jahr(-2000, 3)
+
+
+def test_the_juengst_window_is_only_for_the_sum():
+    with pytest.raises(ValueError, match="juengst"):
+        vf.Regel("median", fenster="juengst")
 
 
 # --- Schnitt ---------------------------------------------------------------
