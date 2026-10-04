@@ -319,6 +319,49 @@ oben unter „gewollt“ für 3.2b beschrieben. Bericht mit dem Diff und für da
 erste volle Jahr: Zinsen, Steuer und Sparrate vorher und nachher. Die
 Referenz schreibt der Review.
 
+### 3.2c Planzeilen auf gerechneten Kategorien (gewollt, Nachtrag zu 3.2b)
+
+**Review von 3.2b (04.10.2026):** 3.2b ist richtig gebaut, aber nicht
+fertig. Die Referenz wird erst nach 3.2c neu geschrieben, für beide zusammen.
+
+Abgenommen aus 3.2b, mit Begründung:
+- **Rentenlücke und Deckung steigen beziehungsweise sinken**, weil die Zinsen
+  nicht mehr als passives Einkommen in `einkommen_sonst` zählen. Das ist
+  gewollt: Was das Kapital abwirft, rechnet die Hochrechnung schon mit seinem
+  Satz. Als passives Einkommen gezählt, senkte es das nötige Kapital mit dem
+  Ertrag eben dieses Kapitals.
+- **Der Sparerpauschbetrag gilt im Basisjahr anteilig.** Was vom Jahr schon
+  gebucht ist, hat seinen Teil des Pauschbetrags schon verbraucht; genauer
+  ginge es nur mit den gebuchten Erträgen des Jahres, und das lohnt nicht.
+- **Ein Topf ohne eingetragene Sätze rechnet vorsichtiger als vorher**
+  (Girokonten 0 %). Das ist die Folge von Entscheidung 14 und gewollt.
+
+**Befund:** Eine Planzeile, deren Kategorie die Hochrechnung seit 3.2b
+rechnet statt fortschreibt (`jahre.GERECHNET`), korrigierte bis dahin die
+fortgeschriebenen Zinsen; etwa eine Betragszeile „Konto X zahlt ein Jahr
+lang keine Zinsen“. Seit 3.2b stehen diese Zinsen nicht mehr in der Basis, und
+die Zeile zieht in der Hochrechnung einen Betrag ab, der nirgends mehr steht.
+Die Kontoprognose misst die Zinsen weiter; dort bleibt die Zeile richtig.
+
+- In der Hochrechnung gilt eine Planzeile nicht, deren Kategorie in
+  `jahre.GERECHNET` liegt (jede Art, die eine Kategorie trägt). Ihre Aufgabe
+  übernimmt dort der Zinssatz je Konto. In der Kontoprognose gilt sie wie
+  bisher.
+- Sichtbar wird das an der Zeile selbst: Wo `/planung` die Planzeile zeigt,
+  steht „gilt nur für /konten; die Hochrechnung rechnet Zinsen aus dem
+  Zinssatz des Kontos (/annahmen)“.
+- Auf `/annahmen` unter „Zinssätze je Konto“ steht bei einem Konto, für das
+  eine solche Planzeile existiert, ein Hinweis mit ihrem Namen und Zeitraum.
+  Die App trägt nichts selbst ein: Den Satz setzt der Haushalt.
+- Tests mit erfundenen Daten: eine Betragszeile mit Kategorie Zinsen ändert
+  die Hochrechnung nicht und die Kontoprognose wie bisher; dasselbe für eine
+  Wegfallzeile.
+
+**Fertig wenn:** Suite beide Läufe grün, Browsertests auf der
+Entwicklungskopie grün, `pruefen` gegen die alte Referenz zeigt Unterschiede
+nur auf den Seiten und Ableitungen, die 3.2b schon nennt, sowie auf
+`/planung`. Bericht: Sparrate im ersten vollen Jahr nach 3.2b und nach 3.2c.
+
 ### 3.3 Jüngst auf `/hochrechnung` und `/ziele` (gewollt)
 
 - **`/hochrechnung`:** `?tempo=juengst` rechnet die ganze Seite im Tempo der
