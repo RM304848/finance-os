@@ -532,6 +532,14 @@ nicht neu (Browsertest „Speichern ohne Änderung“ grün).
   tippt einen Wert, prüft den Eintrag im Verlauf, tippt denselben noch einmal und
   verlangt dieselben Bytes in `balances_custom.yaml`.
 
+**Abgenommen am 04.10.2026** (`39b2a02`). Der Verlauf beginnt beim ersten
+Speichern statt beim ersten Lesen: richtig, ein Lesen darf `config/` nicht
+schreiben. Die Periode ist der Monat des Ablegens, und `bestaende.zum`
+sucht für Stichtag S die Periode des Folgetags; das ist dieselbe Zuordnung
+wie in Entscheidung 8, nur vom anderen Ende her benannt. Folge: Wer den
+Abschluss für September erst im November macht, hat für Ende September
+keinen Eintrag, und die Wirkung meldet `fehlt`. Das ist ehrlich und bleibt so.
+
 ### 3.5 Die Wirkung rechnen (gleich)
 
 Neues Modul `finctl/forecast/wirkung.py`, ohne Seite.
@@ -746,7 +754,8 @@ Schritt es anfassen muss.
   fremder Schreiber, sondern die Suite. Ändert keine Zahl. **Warum:** Die Probe braucht
   eine Datei im Baum, den `kennungen_im_code` durchsucht. **Schritt:** keiner der Schritte
   3; ein eigener Gleich-Schritt lässt die Probe in einer Kopie von `finctl/` laufen oder
-  hängt die Tests, die den Baum lesen, an eine `xdist_group`.
+  hängt die Tests, die den Baum lesen, an eine `xdist_group`. **Behoben** im Review
+  von 3.4: `kennungen_im_code` nimmt eine `wurzel`, und die Probe liegt in `tmp_path`.
 - **3.4, Handbuch zum Verlauf:** Gehört nach `finctl/HANDBUCH.md` und `HANDBUCH.md`
   (beide gleich halten, `tests/test_paket.py`), sobald eine Seite den Verlauf zeigt.
   **Schritt:** 3.6.

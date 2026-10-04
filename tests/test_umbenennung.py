@@ -302,8 +302,13 @@ IM_CODE_AUSSER = ("ingest",)
 BEKANNT: dict[str, int] = {}
 
 
-def kennungen_im_code(config: Path) -> Counter:
-    """Wie oft eine Kennung je Datei im Code steht."""
+def kennungen_im_code(config: Path, wurzel: Path | None = None) -> Counter:
+    """Wie oft eine Kennung je Datei im Code steht.
+
+    `wurzel` ist fuer den Test der Suche selbst: Er legt seine Probe in einen
+    eigenen Ordner. Eine Probe im echten `finctl/` sahen parallel laufende Tests,
+    die den Quellbaum lesen, und fielen zufaellig aus.
+    """
     import re
 
     arten = _arten()
@@ -314,7 +319,7 @@ def kennungen_im_code(config: Path) -> Counter:
     alternativen = "|".join(re.escape(i) for i in sorted(ids, key=len, reverse=True))
     zeichenkette = re.compile(r"""["'](""" + alternativen + r""")["']""")
     wort = re.compile(r"(?<![\w-])(" + alternativen + r")(?![\w-])")
-    wurzel = Path(__file__).resolve().parent.parent / "finctl"
+    wurzel = wurzel or Path(__file__).resolve().parent.parent / "finctl"
     for datei in sorted(wurzel.rglob("*")):
         rel = datei.relative_to(wurzel)
         if rel.parts[0] in IM_CODE_AUSSER or "__pycache__" in rel.parts:
@@ -346,13 +351,10 @@ def test_die_probe_findet_eine_kennung_im_code(tmp_path):
     config.mkdir()
     (config / "accounts.yaml").write_text(
         "accounts:\n  - {id: bank-xy, display_name: Konto Xy}\n", encoding="utf-8")
-    wurzel = Path(__file__).resolve().parent.parent / "finctl"
-    probe = wurzel / "_probe_kennung.py"
-    probe.write_text('KONTO = "bank-xy"\n', encoding="utf-8")
-    try:
-        assert kennungen_im_code(config)["finctl/_probe_kennung.py"] == 1
-    finally:
-        probe.unlink()
+    wurzel = tmp_path / "finctl"
+    wurzel.mkdir()
+    (wurzel / "_probe_kennung.py").write_text('KONTO = "bank-xy"\n', encoding="utf-8")
+    assert kennungen_im_code(config, wurzel)["finctl/_probe_kennung.py"] == 1
 
 
 def test_ersetzen_trifft_kennungen_und_laesst_arten_stehen():
