@@ -617,9 +617,15 @@ Schritt es anfassen muss.
   `test_split_gleichmaessig_verteilt_und_speichert_nichts` schlägt mit
   `FINCTL_TESTDATEN=muster` fehl (ein Betragsfeld bleibt nach „gleichmäßig verteilen“
   leer), auf der Entwicklungskopie nicht. Er schlägt auch auf `f554115` ohne
-  die Änderungen von 3.2b fehl und hat mit ihnen nichts zu tun. **Warum:** nicht
-  untersucht; vermutlich eine Buchung des Musterhaushalts, die der Test nicht
-  aufteilen kann. **Schritt:** keiner der Schritte 3; ein eigener Gleich-Schritt.
+  die Änderungen von 3.2b fehl und hat mit ihnen nichts zu tun. **Warum:** Der
+  Test wartete auf „geht genau auf“, und das stand schon vor dem Klick da: Im
+  Musterhaushalt deckt eine Regel die Buchung ganz ab, der Test fügt einen leeren
+  Teil hinzu, und die Summe stimmt weiter. Gelesen wurde, bevor die Verteilung
+  vom Server ankam. Auf der Entwicklungskopie hat die Buchung schon zwei
+  ausgefüllte Teile; dort lief der Test durch, ohne das Verteilen zu prüfen.
+  Seite und Route sind richtig. Jetzt leert der Test die Felder vorher und
+  wartet auf jedes einzelne. **Schritt:** erledigt, nur der Test; keine Zahl
+  geändert.
 - **3.2c, Kopf der Klammer und Barista-FIRE auf /planung:** „wirkt noch … /Monat“ in der
   Kopfzeile und `monthly_impact_cents` (der Streifen gegen das Ziel) summieren eine Zeile
   auf Zinsen oder Kapitalertragsteuer weiter mit, obwohl die Hochrechnung sie nicht mehr

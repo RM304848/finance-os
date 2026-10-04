@@ -208,10 +208,16 @@ def test_split_gleichmaessig_verteilt_und_speichert_nichts(seite, config):
     seite.goto_(f"/tx/{tid}")
     if seite.locator("#parts input.amt").count() < 2:
         seite.get_by_role("button", name="+ Teil").click()
+    # Erst leeren: Ergaben die Teile die Buchung schon (eine Regel deckt den
+    # ganzen Betrag, dazu ein leerer Teil), stand "geht genau auf" vor dem
+    # Klick da, und gelesen wurde, bevor die Verteilung ankam.
+    _betraege(seite)
+    expect(seite.locator("#balance")).to_contain_text("Differenz")
     seite.get_by_role("button", name="gleichmäßig verteilen").click()
     expect(seite.locator("#balance")).to_contain_text("geht genau auf")
     felder = seite.locator("#parts input.amt")
-    assert all(felder.nth(i).input_value() for i in range(felder.count()))
+    for i in range(felder.count()):
+        expect(felder.nth(i)).not_to_have_value("")
     assert _dateien() == config
 
 
