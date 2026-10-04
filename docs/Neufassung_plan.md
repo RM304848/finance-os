@@ -143,7 +143,8 @@ Zahlen gleich. Jede angezeigte Zahl hat einen Rechenweg, dessen Posten sie
 ergeben.
 
 Das ist der größte Schritt und der riskanteste. Er wird in Teilen gebaut,
-jeder Teil gleich.
+jeder Teil gleich. Der Arbeitsplan dazu, mit den Unterschieden, die erhalten
+bleiben müssen, steht in `docs/schritt2_fortschreibung.md`.
 
 ### 3. Jüngst und Wirkung (gewollt)
 
