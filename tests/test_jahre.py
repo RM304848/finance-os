@@ -639,3 +639,183 @@ def test_the_juengst_preset_applies_to_the_konsum_block_only():
     assert jm._hochrechnung(f, None).regeln_je_block == {}
     assert jm._hochrechnung(f, None, "juengst").regeln_je_block == {
         "konsum": vf.HOCHRECHNUNG_JUENGST}
+
+
+# ------------------------------- Zinsen auf dem Tagesgeld und die Steuer darauf
+
+def _frei(**anders) -> dict:
+    """Ein Jahr ohne Sparrate, mit runden Saetzen: 1 % auf dem Tagesgeld, 25 % Steuer."""
+    return {"sparrate": 0, "grenze": 2**62, "satz_tagesgeld": 0.01, "satz_depot": 0.0,
+            "vorab_satz": 0.0, "steuer_quote": 0.25, **anders}
+
+
+def test_interest_below_the_allowance_is_not_taxed():
+    k = jm.kaskade(100_000_00, 0, 0, pauschbetrag=2_000_00, **_frei())
+    assert k["zins_tagesgeld"] == 1_000_00
+    assert k["zinssteuer"] == 0
+    assert k["pauschbetrag"] == {"zinsen": 1_000_00, "vorab": 0, "verkauf": 0}
+    assert k["tagesgeld"] == 101_000_00 and k["rendite"] == 1_000_00
+
+
+def test_interest_above_the_allowance_is_taxed_on_the_rest_only():
+    k = jm.kaskade(300_000_00, 0, 0, pauschbetrag=1_000_00, **_frei())
+    assert k["zins_tagesgeld"] == 3_000_00
+    assert k["zinssteuer"] == round(2_000_00 * 0.25)
+    # Das Tagesgeld zahlt die Steuer auf seine eigenen Zinsen.
+    assert k["tagesgeld"] == 300_000_00 + 3_000_00 - k["zinssteuer"]
+    assert k["rendite"] == 3_000_00 - k["zinssteuer"]
+
+
+def test_without_an_allowance_interest_is_taxed_in_full():
+    """Vorher blieb die Steuer auf Zinsen ganz aus der Rechnung."""
+    k = jm.kaskade(100_000_00, 0, 0, **_frei())
+    assert k["zinssteuer"] == round(1_000_00 * 0.25)
+
+
+def test_interest_and_advance_lump_sum_share_the_allowance_in_that_order():
+    """600 Zinsen und 2.000 Vorabpauschale gegen 1.000 frei: die Zinsen nehmen
+    ihre 600, der Rest geht an die Vorabpauschale."""
+    k = jm.kaskade(60_000_00, 100_000_00, 0, pauschbetrag=1_000_00,
+                   **_frei(satz_depot=0.05, vorab_satz=0.02))
+    assert k["zinssteuer"] == 0
+    assert k["steuer"] == round((2_000_00 - 400_00) * 0.25)
+    assert k["pauschbetrag"] == {"zinsen": 600_00, "vorab": 400_00, "verkauf": 0}
+    # Die Reihenfolge verschiebt nur, in welcher Zeile der Abzug steht: zusammen
+    # ist es eine Steuer auf den Rest.
+    assert k["zinssteuer"] + k["steuer"] == round(0.25 * (600_00 + 2_000_00 - 1_000_00))
+
+
+def test_what_is_left_of_the_allowance_goes_to_the_gain_of_a_sale():
+    """Einstand 60.000 bei Wert 100.000: von 10.000 verkauft sind 4.000 Gewinn."""
+    k = jm.kaskade(60_000_00, 100_000_00, 0, pauschbetrag=1_000_00, depot_abfluss=-10_000_00,
+                   einstand=60_000_00, **_frei())
+    assert k["pauschbetrag"] == {"zinsen": 600_00, "vorab": 0, "verkauf": 400_00}
+    assert k["verkaufsteuer"] == round((4_000_00 - 400_00) * 0.25)
+    assert k["zinssteuer"] + k["steuer"] + k["verkaufsteuer"] == round(
+        0.25 * (600_00 + 4_000_00 - 1_000_00))
+
+
+def test_an_allowance_larger_than_every_income_leaves_everything_untaxed():
+    k = jm.kaskade(60_000_00, 100_000_00, 0, pauschbetrag=50_000_00,
+                   depot_abfluss=-10_000_00, einstand=60_000_00,
+                   **_frei(satz_depot=0.05, vorab_satz=0.02))
+    assert (k["zinssteuer"], k["steuer"], k["verkaufsteuer"]) == (0, 0, 0)
+    assert sum(k["pauschbetrag"].values()) < 50_000_00, "er wird nicht aufgebraucht"
+
+
+def test_in_the_base_year_the_allowance_counts_in_proportion_to_the_months_left():
+    """Auch die Zinsen sind nur die der Restmonate: Ein Viertel der Zinsen
+    bekommt ein Viertel des Freibetrags, nicht den ganzen."""
+    k = jm.kaskade(1_000_000_00, 0, 0, pauschbetrag=1_000_00, anteil=0.25, **_frei())
+    assert k["zins_tagesgeld"] == 2_500_00
+    assert k["zinssteuer"] == round((2_500_00 - 250_00) * 0.25)
+
+
+@pytest.mark.parametrize("pauschbetrag", [0, 500_00, 5_000_00])
+def test_nothing_is_created_or_lost_when_the_allowance_applies(pauschbetrag):
+    k = jm.kaskade(40_000_00, 20_000_00, 30_000_00, sparrate=12_345_00, grenze=45_000_00,
+                   satz_tagesgeld=0.025, satz_depot=0.07, vorab_satz=0.02,
+                   steuer_quote=0.25, pauschbetrag=pauschbetrag)
+    vorher = 40_000_00 + 20_000_00 + 30_000_00
+    assert k["tagesgeld"] + k["depot"] + k["policen"] == vorher + k["rendite"] + 12_345_00
+    assert k["rendite"] == (k["zins_tagesgeld"] + k["zins_policen"] + k["gewinn_depot"]
+                            - k["zinssteuer"] - k["steuer"] - k["verkaufsteuer"])
+
+
+def _reich(conn, konten=None, saetze=None):
+    """Mit so viel Tagesgeld, dass es in keinem Jahr der Tests ins Minus rutscht,
+    wie auch immer das Hauptbuch aussieht -- sonst gaebe es keine Zinsen zu lesen."""
+    from finctl.forecast.zinsen import Konto
+
+    e = jm.eingaben(conn, base_year=2026, **_BESTAND)
+    return dataclasses.replace(
+        e, grenze=None,
+        monat=dataclasses.replace(
+            e.monat, tagesgeld=10_000_000_00,
+            tagesgeld_je_konto={k: Konto(*v) for k, v in (konten or {}).items()}),
+        zinssaetze=saetze or {})
+
+
+def test_the_tagesgeld_row_names_each_account_with_its_share_and_rate(conn):
+    from finctl.forecast.zinsen import Zinssatz
+
+    e = _reich(conn, {"tg-a": ("tagesgeld", 12_000_00), "giro-b": ("giro", 8_000_00)},
+               {"tg-a": (Zinssatz(date(2020, 1, 1), None, 0.03),)})
+    zeile = next(p for p in jm.rechnen(e, end_year=2030).year(2028).posten["rendite"]
+                 if p.label == "Tagesgeld")
+    assert "× 1,80 %" in zeile.herleitung, "60 % mit 3 % und 40 % mit 0 %"
+    assert "tg-a 3,00 % auf 60 %" in zeile.herleitung
+    assert "giro-b 0,00 % auf 40 %" in zeile.herleitung
+    assert "derselben Mischung" in zeile.herleitung
+
+
+def test_without_stands_per_account_the_pot_earns_the_long_term_rate(conn):
+    from finctl.forecast.herkunft import prozent
+
+    e = _reich(conn)
+    assert not e.monat.tagesgeld_je_konto
+    zeile = next(p for p in jm.rechnen(e, end_year=2030).year(2028).posten["rendite"]
+                 if p.label == "Tagesgeld")
+    assert f"× {prozent(e.annahmen.rendite_tagesgeld)}" in zeile.herleitung
+    assert "langfristiger Satz" in zeile.herleitung
+
+
+def _mit_pauschbetrag(e, cents: int):
+    return dataclasses.replace(
+        e, annahmen=dataclasses.replace(e.annahmen, pauschbetrag=cents))
+
+
+@pytest.mark.parametrize("pauschbetrag", [0, 1_000_00, 1_000_000_00])
+def test_the_rows_of_the_return_add_up_to_it_with_any_allowance(conn, pauschbetrag):
+    lauf = jm.rechnen(_mit_pauschbetrag(_reich(conn), pauschbetrag), end_year=2040)
+    for y in lauf.years:
+        assert sum(p.cents for p in y.posten["rendite"]) == y.return_cents, y.year
+
+
+def test_a_tax_the_allowance_covers_stays_as_a_row_with_zero(conn):
+    """Sonst saehe man den Pauschbetrag nicht wirken."""
+    def zeile(pauschbetrag):
+        lauf = jm.rechnen(_mit_pauschbetrag(_reich(conn), pauschbetrag), end_year=2030)
+        return next(p for p in lauf.year(2028).posten["rendite"]
+                    if p.label == "Kapitalertragsteuer auf Zinsen")
+
+    gedeckt, offen = zeile(1_000_000_00), zeile(0)
+    assert gedeckt.cents == 0 and "Sparerpauschbetrag" in gedeckt.herleitung
+    assert offen.cents < 0 and "Sparerpauschbetrag" not in offen.herleitung
+
+
+def test_a_larger_allowance_never_leaves_less_capital(conn):
+    e = jm.eingaben(conn, base_year=2026, **_BESTAND)
+
+    def endkapital(p: int) -> int:
+        return jm.rechnen(_mit_pauschbetrag(e, p), end_year=2040).final_cents
+
+    assert endkapital(0) <= endkapital(1_000_00) <= endkapital(2_000_00)
+    assert endkapital(1_000_00) < endkapital(1_000_000_00)
+
+
+def test_the_allowance_is_nominal_and_does_not_grow_with_inflation(conn):
+    """Bei so viel Zinsen, dass er ausgeschoepft wird, verbraucht jedes volle
+    Jahr genau denselben Betrag; das Basisjahr nur seinen Anteil."""
+    lauf = jm.rechnen(_mit_pauschbetrag(_reich(conn), 1_000_00), end_year=2045)
+    for y in lauf.years:
+        zeilen = [p for p in y.posten["rendite"] if "Sparerpauschbetrag" in p.herleitung]
+        verbraucht = sum(int(p.herleitung.split("Sparerpauschbetrag ")[1]
+                             .split(" €")[0].replace(".", "")) for p in zeilen)
+        erwartet = 1_000 * (3 / 12 if y.year == 2026 else 1)
+        assert verbraucht == pytest.approx(erwartet, abs=250), y.year
+
+
+def test_the_tagesgeld_pot_is_split_per_account_with_its_kind():
+    from finctl.forecast import ziele as zm
+    from finctl.forecast.zinsen import Konto
+
+    bestand = {"balances": [
+        {"kind": "giro", "account_id": "g", "cents": 1000},
+        {"kind": "tagesgeld", "account_id": "t", "cents": 5000},
+        {"kind": "tagesgeld", "name": "Nur Name", "cents": 700},
+        {"kind": "tagesgeld", "account_id": "offen", "cents": None},
+        {"kind": "depot", "account_id": "d", "cents": 9000}]}
+    assert zm.tagesgeld_je_konto(bestand) == {
+        "g": Konto("giro", 1000), "t": Konto("tagesgeld", 5000),
+        "Nur Name": Konto("tagesgeld", 700)}

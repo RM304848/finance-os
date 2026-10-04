@@ -116,6 +116,12 @@ def _konten_je_kategorie(conn: sqlite3.Connection) -> tuple[dict[str, int], dict
                            if a.get("kategorie") and not a["buchungen"]}}
 
 
+#: Zinsen und Kapitalertragsteuer schreibt die Jahresrechnung nicht fort, sie
+#: rechnet sie: Zinssatz je Konto, Steuer nach dem Sparerpauschbetrag.
+GERECHNET_GRUND = ("Jahresrechnung: nicht fortgeschrieben, gerechnet — "
+                   "Zinssatz je Konto, Steuer nach Sparerpauschbetrag")
+
+
 def vergleich(conn: sqlite3.Connection) -> dict:
     """Je Kategorie: gemessen, /konten, Jahresrechnung, Differenz mit Grund."""
     from finctl.forecast import abgleich as ag
@@ -153,7 +159,9 @@ def vergleich(conn: sqlite3.Connection) -> dict:
         block = block_von.get(kategorie) or _block_fuer(conn, kategorie)
         abgewaehlt = kategorie in aus
         # Jahresrechnung je Monat.
-        if block in jm.FROM_BASE:
+        if kategorie in jm.GERECHNET:
+            jahr = None
+        elif block in jm.FROM_BASE:
             jahr = round(basis.get(block, {}).get(kategorie, 0) / 12)
         elif block == "gehalt":
             # Die Jahresrechnung ersetzt den ganzen Block durch EINEN Median,
@@ -176,10 +184,10 @@ def vergleich(conn: sqlite3.Connection) -> dict:
             "konten": konto_wirksam, "jahr": jahr_wirksam,
             "konten_roh": konto, "jahr_roh": jahr,
             "delta": ((jahr_wirksam or 0) - (konto_wirksam or 0)),
-            "grund": _grund(kategorie, block, konto, jahr, abgewaehlt,
-                            ausgeschlossen_konten, min_vorkommen, fixkosten,
-                            kontext, fcfg.get("window_months"),
-                            str(fcfg.get("variable_kosten") or "") == "schnitt"),
+            "grund": GERECHNET_GRUND if kategorie in jm.GERECHNET else _grund(
+                kategorie, block, konto, jahr, abgewaehlt, ausgeschlossen_konten,
+                min_vorkommen, fixkosten, kontext, fcfg.get("window_months"),
+                str(fcfg.get("variable_kosten") or "") == "schnitt"),
             "unregelmaessig": unregelmaessig, "abgewaehlt": abgewaehlt,
             "abwaehlbar": block in jm.FROM_BASE,
         })

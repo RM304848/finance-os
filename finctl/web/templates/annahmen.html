@@ -37,6 +37,37 @@
 </table></div>
 <p class="muted klein">Prozente als Zahl: <code>2,5</code> für 2,5 %.</p>
 
+<h2 id="zinssaetze">Zinssätze je Konto</h2>
+<details class="hilfe">
+  <summary>Wann ein Satz gilt</summary>
+  <p>Im Zeitraum gilt der Eintrag, davor und danach der langfristige Satz oben.</p>
+  <p>Ein Konto ohne Eintrag: Tagesgeld verdient den langfristigen Satz, Girokonto nichts.</p>
+  <p>Die Hochrechnung mischt die Sätze nach den Ständen von heute.</p>
+</details>
+<div class="wrap"><table>
+  <tr><th style="width:230px">Konto</th><th style="width:150px">ab</th>
+      <th style="width:150px">bis</th><th class="num" style="width:110px">Satz</th><th></th></tr>
+  {% for z in zinssaetze %}
+  <tr>
+    <td><code>{{ z.konto }}</code></td><td>{{ z.ab }}</td><td>{{ z.bis or '—' }}</td>
+    <td class="num">{{ ('%.2f'|format(z.satz * 100))|replace('.', ',') }} %</td>
+    <td class="zeilen-knoepfe"><button type="button" class="ghost"
+        onclick="zinssatzLoeschen('{{ z.konto }}', {{ z.nr }}, this)">Löschen</button></td>
+  </tr>
+  {% endfor %}
+  {# Neue Zeilen werden in einer letzten Zeile direkt eingetragen -- Muster
+     `bearbeitungstabellen`. #}
+  <tr>
+    <td><select id="z-konto" data-no-combo style="width:100%">
+        {% for k in zinskonten %}<option value="{{ k }}">{{ k }}</option>{% endfor %}
+      </select></td>
+    <td><input id="z-ab" placeholder="2026-01" style="width:100%"></td>
+    <td><input id="z-bis" placeholder="2026-12" style="width:100%"></td>
+    <td><input id="z-satz" class="betrag" placeholder="3,0" style="width:100%"></td>
+    <td class="zeilen-knoepfe"><button type="button" onclick="zinssatzAnlegen(this)">Anlegen</button></td>
+  </tr>
+</table></div>
+
 <h2>Gemessen</h2>
 {# Der Median wird gemessen, nicht gepflegt: eine Zahl, die von Hand
    nachgefuehrt werden muss, wird nicht nachgefuehrt -- und im Endkapital
@@ -86,6 +117,23 @@ function speichern(key){
   senden(key, document.getElementById('a-' + key).value);
 }
 function zuruecksetzen(key){ senden(key, '', 'zurückgesetzt'); }
+async function zinssatzSenden(knopf, adresse, daten){
+  const r = await fetch(adresse, {method:'POST',
+    headers:{'Content-Type':'application/json'}, body: JSON.stringify(daten)});
+  const j = await r.json();
+  if (j.error){ meldenNeben(knopf, 'Fehler: ' + j.error, true); return; }
+  meldenNeben(knopf, 'gespeichert — neu rechnen …', false);
+  setTimeout(()=>location.reload(), 600);
+}
+function zinssatzAnlegen(knopf){
+  const f = n => document.getElementById('z-' + n).value;
+  zinssatzSenden(knopf, '/api/zinssatz',
+    {konto: f('konto'), ab: f('ab'), bis: f('bis'), satz_text: f('satz')});
+}
+function zinssatzLoeschen(konto, nr, knopf){
+  if (!confirm('Zinssatz von ' + konto + ' löschen?')) return;
+  zinssatzSenden(knopf, '/api/zinssatz-loeschen', {konto: konto, nr: nr});
+}
 </script>
 
 {# Die Prognosebasis ist ein Abschnitt und keine eigene Seite: sie beantwortet
@@ -199,6 +247,7 @@ window.addEventListener('load', () => {
   ('config/lebensplan_custom.yaml', 'Was auf der Einrichtung dazu gesetzt wurde.'),
   ('config/renten.yaml', 'Rentenquellen unter „Belegt“; Betrag und Stand im Monatsabschluss.'),
   ('config/settings_custom.yaml', 'Was von dieser Seite aus überschrieben wurde.'),
+  ('config/zinssaetze_custom.yaml', 'Die datierten Zinssätze je Konto.'),
   ('config/prognosebasis_custom.yaml', 'Was unter Prognosebasis abgewählt ist — gilt für /konten und die Jahresrechnung.'),
   ('config/forecast.yaml', 'Fenster, Mindestvorkommen und Ausschlüsse der Kontoprognose.'),
   ('config/abos.yaml', 'Abos mit Termin ersetzen ihren Median auf /konten.'),

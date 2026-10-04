@@ -31,11 +31,14 @@ router = APIRouter()
 STELLSCHRAUBEN = (
     ("inflation_pa", "Inflation", "prozent",
      "Ziele (Hochrechnung) und Konten ab Monat 13."),
-    ("rendite_nominal_pa", "Rendite Tagesgeld", "prozent",
-     "Ziele. Tagesgeld bis zur Puffergrenze, nach Steuer gemessen."),
+    ("rendite_nominal_pa", "Rendite Tagesgeld, langfristig", "prozent",
+     "Ziele, vor Steuer. Gilt, wo unten für ein Konto kein Zinssatz steht."),
     ("rendite_depot_pa", "Rendite Depot und Policen (vor Steuern)", "prozent",
      ("Ziele. Alles über dem Tagesgeld-Ziel fließt ins Depot. "
       "Steuer 26,375 %, ohne Teilfreistellung.")),
+    ("sparerpauschbetrag_cents", "Sparerpauschbetrag", "euro",
+     ("Ziele. So viel Zinsen, Vorabpauschale und Verkaufsgewinne bleiben im Jahr "
+      "steuerfrei; bei Zusammenveranlagung der doppelte.")),
     ("kostenschwelle_pa", "Kostenschwelle für Policen", "prozent",
      "Monatsabschluss: Warnzeichen an Policen mit höheren Effektivkosten."),
     ("gehalt_steigerung_pa", "Gehaltssteigerung p.a.", "prozent",
@@ -134,13 +137,37 @@ def annahmen(request: Request):
               f"{_person.GKV_SPERRE_ALTER} ({_person.pkv_sperre().isoformat()}). "
               "Danach ist die Rückkehr in die GKV ausgeschlossen.")))
     from finctl import objekte as _objekte
+    from finctl import zinssaetze as _zs
 
     return TEMPLATES.TemplateResponse(request, "annahmen.html", {
         "dreh": dreh, "belegt": belegt, "objekte": _objekte.prognosen(),
+        "zinssaetze": _zs.zeilen(), "zinskonten": _tagesgeldkonten(),
         "median": median, "median_monate": monate,
         "median_rueckfall": _ann.salary_median_cents(),
         **_prognosebasis(),
     })
+
+
+def _lies(name: str) -> dict:
+    """Eine YAML-Datei aus `config/`; leer, wo sie fehlt."""
+    import yaml as _y
+
+    pfad = CONFIG_DIR / name
+    return (_y.safe_load(pfad.read_text(encoding="utf-8")) or {}) if pfad.exists() else {}
+
+
+def _tagesgeldkonten() -> list[str]:
+    """Die Konten im Topf Tagesgeld: nur ihnen gibt die Seite einen Zinssatz."""
+    from finctl import bestaende as _best
+    from finctl.forecast import ziele as _zm
+
+    c = conn()
+    try:
+        merged = _best.zusammenfuehren(
+            c, _lies("balances.yaml"), _lies("balances_custom.yaml").get("overrides"))
+    finally:
+        c.close()
+    return sorted(_zm.tagesgeld_je_konto(merged))
 
 
 def _lebensende() -> list[int]:
@@ -159,16 +186,9 @@ def _jahresrechnung():
     Bis zum spaetesten Stichtag der Ziele und bis zur Lebenserwartung: erst
     dort zeigt sich, ob das Kapital neben den Renten reicht.
     """
-    import yaml as _y
-
     from finctl.forecast import abgleich as _ag
     from finctl.forecast import jahre as _jm
     from finctl.forecast import ziele as _zm
-
-    def _lies(name):
-        pfad = CONFIG_DIR / name
-        return (_y.safe_load(pfad.read_text(encoding="utf-8")) or {}) \
-            if pfad.exists() else {}
 
     ziele = _zm.merge_edits(_lies("goals.yaml"), _lies("ziele_custom.yaml"))
     stichtage = [int(str(g["stichtag"])[:4])
@@ -188,6 +208,7 @@ def _jahresrechnung():
                            depot_gewinn_cents=_zm.depot_gewinn(merged),
                            puffer_cents=_zm.puffer_cents(ziele),
                            policen_je_konto=_zm.policen_je_konto(merged),
+                           tagesgeld_je_konto=_zm.tagesgeld_je_konto(merged),
                            end_year=max([2045, *stichtage, *_lebensende()]))
     finally:
         c.close()
@@ -436,6 +457,45 @@ def _setting_pruefen(key: str, value) -> str | None:
     if einheit == "monat" and not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", str(value)):
         return "Monat als JJJJ-MM"
     return None
+
+
+@router.post("/api/zinssatz")
+async def api_zinssatz(request: Request):
+    """Einen datierten Zinssatz für ein Konto eintragen.
+
+    Der Satz kommt als Text und wird vom Server gelesen; gespeichert wird er
+    als Anteil, wie die übrigen Prozentwerte.
+    """
+    from finctl import zinssaetze as _zs
+
+    body = lies_texte(await request.json(), {"satz": "anteil"})
+    if body.get("satz") is None:
+        raise ledger.EingabeError("Zinssatz fehlt.", "satz")
+    konto = str(body.get("konto") or "").strip()
+    c = conn()
+    try:
+        bekannt = c.execute("SELECT 1 FROM accounts WHERE id = ?", (konto,)).fetchone()
+    finally:
+        c.close()
+    if not bekannt:
+        return JSONResponse({"error": f"unbekanntes Konto „{konto}“"}, status_code=400)
+    try:
+        _zs.anlegen(konto, body.get("ab"), body.get("bis"), body["satz"])
+    except ValueError as fehler:
+        return JSONResponse({"error": str(fehler)}, status_code=400)
+    return {"ok": True}
+
+
+@router.post("/api/zinssatz-loeschen")
+async def api_zinssatz_loeschen(request: Request):
+    from finctl import zinssaetze as _zs
+
+    body = await request.json()
+    try:
+        _zs.loeschen(str(body.get("konto") or ""), int(body.get("nr")))
+    except (TypeError, ValueError) as fehler:
+        return JSONResponse({"error": str(fehler)}, status_code=400)
+    return {"ok": True}
 
 
 @router.post("/api/rente")

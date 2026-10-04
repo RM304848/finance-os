@@ -771,7 +771,8 @@ def _fortschritt_zeile(c: sqlite3.Connection) -> dict:
                        toepfe=_ziele.toepfe(merged),
                        depot_gewinn_cents=_ziele.depot_gewinn(merged),
                        puffer_cents=_ziele.puffer_cents(goals), end_year=max(2045, jahr),
-                       policen_je_konto=_ziele.policen_je_konto(merged))
+                       policen_je_konto=_ziele.policen_je_konto(merged),
+                       tagesgeld_je_konto=_ziele.tagesgeld_je_konto(merged))
     kapital = lauf.year(min(jahr, lauf.years[-1].year)).frei_cents
     pct = 100.0 * kapital / ziel.target_cents if ziel.target_cents else 0.0
     return {"id": "ziele", "titel": "Fortschritt", "ziel": "/ziele",

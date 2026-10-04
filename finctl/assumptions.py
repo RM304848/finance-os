@@ -53,6 +53,7 @@ UEBERSCHREIBBAR: dict[str, tuple[str, ...]] = {
     "inflation_pa": ("inflation_pa",),
     "rendite_nominal_pa": ("kapital", "rendite_nominal_pa"),
     "rendite_depot_pa": ("kapital", "rendite_depot_pa"),
+    "sparerpauschbetrag_cents": ("kapital", "sparerpauschbetrag_cents"),
     "kostenschwelle_pa": ("kapital", "kostenschwelle_pa"),
     "gehalt_steigerung_pa": ("erwerbseinkommen", "gehalt_steigerung_pa"),
     "salary_floor_cents": ("erwerbseinkommen", "netto_floor_monatlich_cents"),
@@ -183,14 +184,25 @@ def salary_floor_cents(path: Path | str = PATH) -> int:
 #: Ohne Eintrag: ab welchen Effektivkosten eine Police ein Warnzeichen traegt.
 KOSTENSCHWELLE_VORGABE = 0.013
 
+#: Der gesetzliche Sparerpauschbetrag fuer eine Person, in Cent. Wer zusammen
+#: veranlagt wird, traegt den doppelten ein; aendert ihn das Gesetz, den neuen.
+SPARERPAUSCHBETRAG_VORGABE = 100_000
+
 #: Stellschrauben, die die Datei nicht nennen muss.
-VORGABEN: dict[str, float] = {"kostenschwelle_pa": KOSTENSCHWELLE_VORGABE}
+VORGABEN: dict[str, float] = {"kostenschwelle_pa": KOSTENSCHWELLE_VORGABE,
+                              "sparerpauschbetrag_cents": SPARERPAUSCHBETRAG_VORGABE}
 
 
 def kostenschwelle_pa(path: Path | str = PATH) -> float:
     """Effektivkosten, ab denen eine Police markiert wird -- eine Meinung, keine Norm."""
     return float(get("kapital", "kostenschwelle_pa", path=path,
                      default=KOSTENSCHWELLE_VORGABE))
+
+
+def sparerpauschbetrag_cents(path: Path | str = PATH) -> int:
+    """Was an Kapitalertraegen im Jahr steuerfrei bleibt. Nominal fest, kein Wachstum."""
+    return int(get("kapital", "sparerpauschbetrag_cents", path=path,
+                   default=SPARERPAUSCHBETRAG_VORGABE))
 
 
 def teilzeit_anteil(path: Path | str = PATH) -> float | None:

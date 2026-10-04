@@ -2947,6 +2947,71 @@ def test_an_assumption_turned_on_the_page_reaches_the_projection():
         ann.reset_cache()
 
 
+def test_the_allowance_set_on_the_page_reaches_the_projection():
+    """Der Sparerpauschbetrag ist eine Stellschraube wie die Rendite: ueber die
+    Seite gesetzt, sehen ihn alle Leser, und die Vorgabe bleibt, was sie war."""
+    from finctl import assumptions as ann
+    from finctl import overlays as ov
+    from finctl.forecast import jahre as jm
+    from finctl.web.server import conn
+
+    vorher = ov.einstellungen()
+    try:
+        assert ann.sparerpauschbetrag_cents() == ann.vorgabe("sparerpauschbetrag_cents")
+        assert client.post("/api/setting", json={
+            "key": "sparerpauschbetrag_cents", "text": "2.000,00"}).status_code == 200
+        ann.reset_cache()
+        assert ann.sparerpauschbetrag_cents() == 200_000
+        c = conn()
+        eingaben = jm.eingaben(c, opening_cents=0)
+        c.close()
+        assert eingaben.annahmen.pauschbetrag == 200_000
+        # Auf die Vorgabe zurueckgesetzt heisst: kein Eintrag.
+        client.post("/api/setting", json={
+            "key": "sparerpauschbetrag_cents",
+            "value": ann.vorgabe("sparerpauschbetrag_cents")})
+        assert "sparerpauschbetrag_cents" not in ov.einstellungen()
+    finally:
+        ov.schreiben("settings_custom.yaml", "einstellungen", vorher,
+                     ov.EINSTELLUNGEN_KOPF)
+        ann.reset_cache()
+
+
+def test_an_interest_rate_entered_on_the_page_is_stored_and_shown_and_can_go():
+    from datetime import date
+
+    from finctl import zinssaetze
+    from finctl.web.routen.annahmen import _tagesgeldkonten
+
+    konten = _tagesgeldkonten()
+    if not konten:
+        pytest.skip("kein Konto im Topf Tagesgeld")
+    konto = konten[0]
+    vorher = zinssaetze.lesen()
+    try:
+        antwort = client.post("/api/zinssatz", json={
+            "konto": konto, "ab": "2031-01", "bis": "2031-06", "satz_text": "3,25"})
+        assert antwort.status_code == 200, antwort.text
+        eintrag = zinssaetze.lesen()[konto][-1]
+        assert (eintrag.ab, eintrag.bis, eintrag.satz) == (
+            date(2031, 1, 1), date(2031, 6, 1), 0.0325)
+        seite = client.get("/annahmen").text
+        assert "2031-01" in seite and "3,25 %" in seite
+        # Sich ueberschneidend, ohne Satz, fuer ein unbekanntes Konto: abgelehnt.
+        for body in ({"konto": konto, "ab": "2031-03", "satz_text": "2"},
+                     {"konto": konto, "ab": "2032-01", "satz_text": ""},
+                     {"konto": "gibt-es-nicht", "ab": "2032-01", "satz_text": "2"}):
+            assert client.post("/api/zinssatz", json=body).status_code == 400, body
+        nr = len(zinssaetze.lesen()[konto]) - 1
+        assert client.post("/api/zinssatz-loeschen",
+                           json={"konto": konto, "nr": nr}).status_code == 200
+        assert zinssaetze.lesen().get(konto, ()) == vorher.get(konto, ())
+        assert client.post("/api/zinssatz-loeschen",
+                           json={"konto": konto, "nr": 99}).status_code == 400
+    finally:
+        zinssaetze._schreiben(vorher)
+
+
 def test_the_assumptions_page_separates_dials_from_facts():
     """Ein Formular, das alles gleich darstellt, lädt dazu ein, eine
     Standmitteilung zu überschreiben, weil sie neben der Inflationsrate steht.

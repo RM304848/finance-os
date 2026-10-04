@@ -32,6 +32,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date
 
+from finctl.forecast import zinsen
+
 # Everything the owner counts as their own free capital, by their decision:
 # accounts, savings, depots, crypto and the private pension policies.
 #
@@ -215,6 +217,23 @@ def policen_je_konto(balances: dict) -> dict[str, int]:
             for row in balances.get("balances") or []
             if (row.get("kind") or "").lower() == "rentenversicherung"
             and row.get("account_id") and row.get("cents") is not None}
+
+
+def tagesgeld_je_konto(balances: dict) -> dict[str, zinsen.Konto]:
+    """Der Topf `tagesgeld`, je Konto mit seiner Bestandsart -- damit die
+    Hochrechnung jedem Konto seinen Zinssatz geben kann und den Topf mit dem
+    Satz verzinst, der aus seinen Konten folgt.
+
+    Bei einem Konto ohne Kennung steht der Name. Ein Stand, den niemand
+    getippt hat, fehlt wie in `toepfe`.
+    """
+    out = {}
+    for row in balances.get("balances") or []:
+        art = (row.get("kind") or "").lower()
+        schluessel = str(row.get("account_id") or row.get("name") or "")
+        if TOPF.get(art) == "tagesgeld" and schluessel and row.get("cents") is not None:
+            out[schluessel] = zinsen.Konto(art, int(row["cents"]))
+    return out
 
 
 def toepfe_fuer_basis(kinds: tuple[str, ...] | None) -> tuple[str, ...] | None:

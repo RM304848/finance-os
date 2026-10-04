@@ -30,6 +30,11 @@ kapital:
     # nicht: lieber zu viel Steuer als zu wenig.
     basiszins_pa: 0.0253
     steuersatz: 0.26375
+  # Was an Zinsen, Vorabpauschale und Verkaufsgewinnen im Jahr steuerfrei
+  # bleibt: der gesetzliche Betrag fuer eine Person. Wer zusammen veranlagt
+  # wird, traegt den doppelten ein. Nominal fest, er waechst nicht mit der
+  # Inflation; aendert ihn das Gesetz, steht hier der neue.
+  sparerpauschbetrag_cents: 100000
 
 erwerbseinkommen:
   # Der FLOOR ist das, womit die Prognose rechnet -- nicht der Schnitt.

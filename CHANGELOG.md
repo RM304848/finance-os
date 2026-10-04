@@ -6,6 +6,21 @@ macht daraus beim Veröffentlichen die neue Version.
 
 ## Unveröffentlicht
 
+- **Hochrechnung, Zinsen und Steuer:** Zinsen auf dem Tagesgeld zählten bisher
+  doppelt: einmal mit dem Satz des Tagesgelds und noch einmal als gebuchte
+  Einnahme, die mit der Inflation fortgeschrieben wurde. Die gebuchte
+  Kapitalertragsteuer wurde ebenfalls fortgeschrieben, obwohl auf die
+  gerechneten Zinsen keine Steuer anfiel. Jetzt rechnet die Hochrechnung beides
+  selbst: Das Tagesgeld verdient den Satz seiner Konten, und die Steuer fällt auf
+  Zinsen, Vorabpauschale und Verkaufsgewinne erst nach dem Sparerpauschbetrag an.
+  Zahlen auf **Hochrechnung**, **Ziele** und in der Auswertung ändern sich.
+- **Annahmen, Zinssätze je Konto:** Neuer Abschnitt unter den Stellschrauben.
+  Je Konto ein Satz mit Zeitraum, etwa ein Aktionszins mit Ende. Ohne Eintrag
+  verdient ein Tagesgeld den langfristigen Satz („Rendite Tagesgeld,
+  langfristig“), ein Girokonto nichts.
+- **Annahmen, Sparerpauschbetrag:** Neue Stellschraube, vorbelegt mit dem
+  gesetzlichen Betrag für eine Person. Wer zusammen veranlagt wird, trägt den
+  doppelten ein.
 - **Kategorien:** Eine Kategorie-Kennung mit Großbuchstaben in der
   `taxonomy.yaml` wird beim Einlesen mit einer Meldung abgelehnt, die die
   Kennungen nennt. Kennungen sind klein geschrieben, damit Auswertungen eine

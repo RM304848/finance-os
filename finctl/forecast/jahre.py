@@ -24,6 +24,12 @@ verschieden schnell, und ein Satz fuer alles haette entweder das Depot mit
 Tagesgeldzinsen gerechnet oder das Tagesgeld mit Aktienrendite. Die Sparrate
 fuellt das Tagesgeld bis zum Tagesgeld-Ziel, alles darueber geht ins Depot --
 siehe `kaskade` und den Abschnitt kapital in assumptions.yaml.
+
+ZINSEN UND STEUER DARAUF WERDEN GERECHNET, nicht fortgeschrieben. Das Tagesgeld
+verdient den Satz seiner Konten (`zinsen.py`), und auf Zinsen, Vorabpauschale
+und Verkaufsgewinne faellt eine Steuer nach dem Sparerpauschbetrag an. Die
+gebuchten Zinsen und die gebuchte Kapitalertragsteuer bleiben aus der Basis
+(`GERECHNET`); beides fortzuschreiben zaehlte die Zinsen doppelt.
 """
 
 from __future__ import annotations
@@ -39,11 +45,13 @@ from finctl import assumptions as ann
 from finctl import objekte as _objekte
 from finctl import person as _person
 from finctl import renten as _renten
+from finctl import zinssaetze as _zs
 from finctl.forecast import abgleich as ag
 from finctl.forecast import fortschreibung as _fs
 from finctl.forecast import messung as _ms
 from finctl.forecast import szenarien as _sz
 from finctl.forecast import verfahren as _vf
+from finctl.forecast import zinsen as _zn
 from finctl.forecast.herkunft import Posten, eur, faktor, monat, prozent, summe
 from finctl.pfade import CONFIG_DIR
 
@@ -76,6 +84,16 @@ _EINNAHMEBLOECKE = ("gehalt", "miete", "einkommen_sonst", ag.OBJEKT, "rente")
 #: Was im Ruhestand hereinkommt. Kein Block des Ledgers -- gebucht ist noch
 #: keine Rente --, sondern aus config/renten.yaml.
 RENTE = "rente"
+
+#: Feste Kennungen der mitgelieferten Taxonomie, wie `einkommen/gehalt`.
+ZINSEN = "einkommen/zinsen"
+KAPITALERTRAGSTEUER = "steuern/kapitalertragsteuer"
+
+#: Was die Hochrechnung rechnet, statt es fortzuschreiben: der Topf Tagesgeld
+#: verdient seine Zinsen mit dem Satz je Konto, und auf sie faellt die Steuer
+#: nur nach dem Sparerpauschbetrag an. Beides fortzuschreiben zaehlte die
+#: Zinsen doppelt und die Steuer ohne den Freibetrag.
+GERECHNET = frozenset({ZINSEN, KAPITALERTRAGSTEUER})
 
 
 @dataclass(slots=True)
@@ -242,7 +260,8 @@ class Projection:
 
 def kaskade(tagesgeld: int, depot: int, policen: int, *, sparrate: int,
             grenze: int, satz_tagesgeld: float, satz_depot: float,
-            vorab_satz: float, steuer_quote: float, anteil: float = 1.0,
+            vorab_satz: float, steuer_quote: float, pauschbetrag: int = 0,
+            anteil: float = 1.0,
             abfluss_gewichtet: int = 0,
             depot_abfluss: int = 0, entnahme: bool = False,
             einstand: int | None = None) -> dict[str, int]:
@@ -278,6 +297,17 @@ def kaskade(tagesgeld: int, depot: int, policen: int, *, sparrate: int,
     Die Vorabpauschale faellt jedes Jahr an, auch ohne Verkauf, und hoechstens
     auf den tatsaechlichen Wertzuwachs.
 
+    EINE STEUER AUF ALLE KAPITALERTRAEGE des Jahres: Zinsen des Tagesgelds,
+    Vorabpauschale und der Gewinnanteil der Verkaeufe, abzueglich des
+    `pauschbetrag` (Sparerpauschbetrag), nicht unter null. Der Pauschbetrag
+    wird in dieser Reihenfolge verbraucht, und die Reihenfolge entscheidet nur,
+    in welcher Zeile er steht: Die drei Steuern ergeben dieselbe Summe wie eine
+    einzige auf den Rest. Jede Steuer zahlt der Topf, in dem der Ertrag
+    entstand -- die auf Zinsen das Tagesgeld, die beiden anderen das Depot.
+    Im Basisjahr gilt der Pauschbetrag nur anteilig, denn auch die Zinsen sind
+    nur die der Restmonate. `satz_tagesgeld` ist der Satz dieses Jahres, vom
+    Aufrufer aus den Konten gemischt (`zinsen.mischung`).
+
     Die Policen sind fondsgebunden und wachsen mit dem Depotsatz -- aber ohne
     Vorabpauschale, der Versicherungsmantel schuetzt sie davor. Aus der
     Sparrate gespeist werden sie nicht.
@@ -299,9 +329,11 @@ def kaskade(tagesgeld: int, depot: int, policen: int, *, sparrate: int,
     gewinn = round(depot * satz_depot * anteil)
     vorab = (round(depot * min(vorab_satz, max(satz_depot, 0.0)) * anteil)
              if depot > 0 else 0)
-    steuer = round(vorab * steuer_quote)
+    frei = round(max(pauschbetrag, 0) * anteil)
+    zinssteuer, frei_zinsen, frei = _steuer_auf(zins_tagesgeld, frei, steuer_quote)
+    steuer, frei_vorab, frei = _steuer_auf(vorab, frei, steuer_quote)
 
-    tg = tagesgeld + zins_tagesgeld + sparrate
+    tg = tagesgeld + zins_tagesgeld - zinssteuer + sparrate
     wert = depot + gewinn - steuer
     # Die eingetragene Entnahme wirkt VOR der Kaskade: was heute vom Depot
     # genommen wird, kann heute nicht mehr aus dem Tagesgeld dorthin fliessen.
@@ -311,38 +343,51 @@ def kaskade(tagesgeld: int, depot: int, policen: int, *, sparrate: int,
         ins_depot = tg - max(grenze, 0)
     elif entnahme and tg < grenze and dp > 0:
         ins_depot = -min(grenze - tg, dp)
-    verkauf, verkaufsteuer, einstand_neu = _verkaufsteuer(
+    verkauf, verkaufsteuer, einstand_neu, frei_verkauf = _verkaufsteuer(
         wert, depot if einstand is None else einstand, vorab, depot_abfluss,
-        ins_depot, steuer_quote)
+        ins_depot, steuer_quote, frei)
     verkaufsteuer = min(verkaufsteuer, max(dp + ins_depot, 0))
     return {"tagesgeld": tg - ins_depot, "depot": dp + ins_depot - verkaufsteuer,
             "policen": policen + zins_policen,
-            "rendite": zins_tagesgeld + zins_policen + gewinn - steuer - verkaufsteuer,
-            "steuer": steuer, "ins_depot": ins_depot,
+            "rendite": (zins_tagesgeld + zins_policen + gewinn - zinssteuer - steuer
+                        - verkaufsteuer),
+            "steuer": steuer, "zinssteuer": zinssteuer, "ins_depot": ins_depot,
+            "pauschbetrag": {"zinsen": frei_zinsen, "vorab": frei_vorab,
+                             "verkauf": frei_verkauf},
             "zins_tagesgeld": zins_tagesgeld, "zins_policen": zins_policen,
             "gewinn_depot": gewinn, "basis_tagesgeld": basis_tagesgeld,
             "tagesgeld_vor_kaskade": tg, "verkauf": verkauf,
             "verkaufsteuer": verkaufsteuer, "einstand": einstand_neu}
 
 
+def _steuer_auf(ertrag: int, frei: int, steuer_quote: float) -> tuple[int, int, int]:
+    """(Steuer, verbrauchter Pauschbetrag, Pauschbetrag danach) auf einen Ertrag."""
+    ertrag = max(ertrag, 0)
+    verbraucht = min(frei, ertrag)
+    return round((ertrag - verbraucht) * steuer_quote), verbraucht, frei - verbraucht
+
+
 def _verkaufsteuer(wert: int, einstand: int, vorab: int, depot_abfluss: int,
-                   ins_depot: int, steuer_quote: float) -> tuple[int, int, int]:
-    """(verkauft, Steuer darauf, Einstand danach) fuer ein Jahr.
+                   ins_depot: int, steuer_quote: float,
+                   frei: int = 0) -> tuple[int, int, int, int]:
+    """(verkauft, Steuer darauf, Einstand danach, verbrauchter Pauschbetrag).
 
     Der Gewinnanteil ist, was am Depotwert nicht Einstand ist; die schon
     gezahlte Vorabpauschale zaehlt zum Einstand, sie wird nicht zweimal
     versteuert. Ein Verkauf nimmt seinen Anteil am Einstand mit, ein Kauf
-    legt seinen Betrag dazu.
+    legt seinen Betrag dazu. `frei` ist, was vom Pauschbetrag nach Zinsen und
+    Vorabpauschale noch uebrig ist.
     """
     einstand = max(einstand, 0) + vorab
     verkauf = max(-depot_abfluss, 0) + max(-ins_depot, 0)
     kauf = max(depot_abfluss, 0) + max(ins_depot, 0)
     if wert <= 0:
-        return verkauf, 0, kauf
-    gewinnanteil = max(0.0, 1.0 - einstand / wert)
-    steuer = round(verkauf * gewinnanteil * steuer_quote)
+        return verkauf, 0, kauf, 0
+    gewinn = verkauf * max(0.0, 1.0 - einstand / wert)
+    verbraucht = min(frei, gewinn)
+    steuer = round((gewinn - verbraucht) * steuer_quote)
     rest = einstand * max(0.0, 1.0 - verkauf / wert)
-    return verkauf, steuer, round(rest) + kauf
+    return verkauf, steuer, round(rest) + kauf, round(verbraucht)
 
 
 def _covers(row: Year) -> bool:
@@ -370,14 +415,15 @@ def _hochrechnung(f, ohne: set[str] | None,
 
     `tempo="juengst"` rechnet die Kosten in `JUENGST_BLOECKE` nach den letzten
     drei Monaten des Fensters statt nach dem ganzen; alles andere bleibt beim
-    Schnitt des Fensters.
+    Schnitt des Fensters. Zinsen und Kapitalertragsteuer (`GERECHNET`) schreibt
+    sie nicht fort.
     """
     je_block = (dict.fromkeys(JUENGST_BLOECKE, _vf.HOCHRECHNUNG_JUENGST)
                 if tempo == "juengst" else {})
     return _fs.Vorschau(
         reihe="haushalt", regeln=_vf.HOCHRECHNUNG, regeln_je_block=je_block,
         ausschluss=_ms.Ausschluss(hashes=frozenset(ohne or ())), je_block=True,
-        since=f.von.isoformat(), until=f.bis.isoformat(), fenster_monate=f.monate)
+        ausser=GERECHNET, since=f.von.isoformat(), until=f.bis.isoformat(), fenster_monate=f.monate)
 
 
 def _base_kategorien(conn: sqlite3.Connection, f,
@@ -1089,6 +1135,8 @@ class Annahmen:
     #: None, wenn dort keiner steht.
     gehalt_vorgabe_cents: int | None
     rentenabzug: float
+    #: Der Sparerpauschbetrag in Cent je Jahr: nominal fest, kein Wachstum.
+    pauschbetrag: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -1113,6 +1161,9 @@ class Monat:
     #: Was im Depot als eingezahlt gilt; nur der Rest wird beim Verkauf versteuert.
     einstand: int
     policen_je_konto: Mapping[str, int]
+    #: Die Konten im Topf Tagesgeld mit ihrem Stand: daraus mischt sich der
+    #: Zinssatz des Topfs (`zinsen.mischung`).
+    tagesgeld_je_konto: Mapping[str, _zn.Konto]
 
 
 @dataclass(frozen=True, slots=True)
@@ -1148,9 +1199,10 @@ class Eingaben:
     * `gehalt_median`  der gemessene Median
     * `planzeilen` Messungen der Planzeilen, Vertragsenden, Verkaeufe
 
-    Alles darunter gilt in jeder Rechnung gleich: die Annahmen, die Planzeilen
-    selbst, Tilgungsplaene, Renten, Objekte und das Tagesgeld-Ziel. Das sind
-    keine Daten aus dem Hauptbuch, sondern Entscheidungen, wie sie heute stehen.
+    Alles darunter gilt in jeder Rechnung gleich: die Annahmen samt den
+    Zinssaetzen, die Planzeilen selbst, Tilgungsplaene, Renten, Objekte und das
+    Tagesgeld-Ziel. Das sind keine Daten aus dem Hauptbuch, sondern
+    Entscheidungen, wie sie heute stehen.
 
     `frozen` schuetzt die Felder, nicht ihren Inhalt: Mappings und Listen
     darin liest `rechnen` nur.
@@ -1162,6 +1214,8 @@ class Eingaben:
     planzeilen: Planzeilen
 
     annahmen: Annahmen
+    #: Je Konto die datierten Zinssaetze aus `zinssaetze_custom.yaml`.
+    zinssaetze: Mapping[str, tuple[_zn.Zinssatz, ...]]
     #: Das Tagesgeld-Ziel; None heisst: alles bleibt auf dem Tagesgeld.
     grenze: int | None
     depotkonten: frozenset[str]
@@ -1185,6 +1239,7 @@ def eingaben(conn: sqlite3.Connection, *, base_year: int | None = None,
              toepfe: dict[str, int] | None = None,
              puffer_cents: int | None = None,
              policen_je_konto: dict[str, int] | None = None,
+             tagesgeld_je_konto: Mapping[str, _zn.Konto] | None = None,
              depot_gewinn_cents: int = 0,
              tempo: Literal["schnitt", "juengst"] = "schnitt") -> Eingaben:
     """Liest, was `rechnen` braucht. Die Bedeutung der Argumente: siehe `project`.
@@ -1231,7 +1286,8 @@ def eingaben(conn: sqlite3.Connection, *, base_year: int | None = None,
             base_year=base_year,
             vergangen=ende.month if ende and ende.year == base_year else 0,
             fenster=f, tagesgeld=tg, depot=dp, policen=po, einstand=einstand,
-            policen_je_konto=dict(policen_je_konto or {})),
+            policen_je_konto=dict(policen_je_konto or {}),
+            tagesgeld_je_konto=dict(tagesgeld_je_konto or {})),
         base=base,
         # Einmal messen, nicht je Jahr: die Zahl haengt am Ledger und nicht am
         # projizierten Jahr.
@@ -1247,7 +1303,9 @@ def eingaben(conn: sqlite3.Connection, *, base_year: int | None = None,
             vorab_satz=vorab_satz, steuer_quote=steuer_quote,
             gehalt_steigerung=ann.salary_growth_pa(assumptions),
             gehalt_vorgabe_cents=vorgabe,
-            rentenabzug=ann.abzug_renten(assumptions)),
+            rentenabzug=ann.abzug_renten(assumptions),
+            pauschbetrag=ann.sparerpauschbetrag_cents(assumptions)),
+        zinssaetze=_zs.lesen(),
         grenze=max(int(puffer_cents), 0) if puffer_cents is not None else None,
         depotkonten=depotkonten,
         szenarien=tuple(geladen),
@@ -1291,6 +1349,88 @@ def _jahresposten_gemessen(e: Eingaben, year: int, share: float, anteil_text: st
                 herleitung=(f"{eur(jahr_cents)} gemessen {fenster_text}{hoch}"
                             f" × {faktor(fakt)} Inflation{anteil_text}")))
     return posten
+
+
+def _zinsmonate(year: int, nach: int) -> list[date]:
+    """Die Monate, deren Saetze der Topf in diesem Jahr mittelt: die noch
+    kommenden, im Basisjahr also die Restmonate. Sind keine mehr uebrig, alle."""
+    return [date(year, mm, 1) for mm in range(nach + 1, 13)] or [
+        date(year, mm, 1) for mm in range(1, 13)]
+
+
+def _mischung_text(mix: _zn.Mischung) -> str:
+    """Woraus der Satz des Topfs besteht -- und dass er auch fuer Neues gilt."""
+    if not mix.teile:
+        return " (langfristiger Satz: im Topf liegt heute nichts)"
+    teile = ", ".join(
+        f"{konto} {prozent(satz)} auf "
+        f"{f'{round(anteil * 100)} %' if anteil >= 0.005 else 'unter 1 %'}"
+        for konto, anteil, satz in mix.teile)
+    return f" ({teile}; was dazukommt, verzinst sich mit derselben Mischung)"
+
+
+def _renditeposten(k: dict, stand: tuple[int, int, int], a: Annahmen,
+                   mix: _zn.Mischung, anteil_text: str, abfluss: int) -> list[Posten]:
+    """Die Rendite des Jahres je Topf und die Steuern darauf, samt Rechenweg.
+
+    Ihre Summe ist `k["rendite"]`. Eine Steuer, die der Sparerpauschbetrag ganz
+    deckt, bleibt als Zeile mit null stehen: sonst saehe man ihn nicht wirken.
+    """
+    tg, dp, po = stand
+    frei = k["pauschbetrag"]
+    anteilig = " (anteilig, Restmonate)" if anteil_text else ""
+
+    def verbraucht(was: str) -> str:
+        return (f"; Sparerpauschbetrag {eur(frei[was])} verbraucht{anteilig}"
+                if frei[was] else "")
+
+    abzug = (f" − {eur(abfluss)} Einmalzahlungen, anteilig nach Monaten ohne das Geld"
+             if abfluss else "")
+    zeilen = [
+        Posten(label="Tagesgeld", cents=k["zins_tagesgeld"], quelle="rendite",
+               verweis="tagesgeld",
+               herleitung=(f"({eur(max(tg, 0))}{anteil_text}{abzug}) "
+                           f"= {eur(k['basis_tagesgeld'])} × {prozent(mix.satz)}"
+                           f"{_mischung_text(mix)}")),
+        Posten(label="Depot", cents=k["gewinn_depot"], quelle="rendite",
+               verweis="depot",
+               herleitung=f"{eur(dp)} × {prozent(a.rendite_depot)}{anteil_text}"),
+        Posten(label="Policen", cents=k["zins_policen"], quelle="rendite",
+               verweis="policen",
+               herleitung=f"{eur(po)} × {prozent(a.rendite_depot)}{anteil_text}"),
+    ]
+    steuern = [
+        Posten(label="Kapitalertragsteuer auf Zinsen", cents=-k["zinssteuer"],
+               quelle="regel", verweis="tagesgeld",
+               herleitung=(f"{eur(k['zins_tagesgeld'])} Zinsen × "
+                           f"{prozent(a.steuer_quote)} Steuer{verbraucht('zinsen')}")),
+        Posten(label="Vorabpauschale", cents=-k["steuer"], quelle="regel",
+               verweis="depot",
+               herleitung=(f"{eur(dp)} × "
+                           f"{prozent(min(a.vorab_satz, max(a.rendite_depot, 0.0)))}"
+                           f"{anteil_text} × {prozent(a.steuer_quote)} Steuer"
+                           f", ohne Teilfreistellung{verbraucht('vorab')}")),
+        Posten(label="Steuer auf Depotverkauf", cents=-k["verkaufsteuer"],
+               quelle="regel", verweis="depot",
+               herleitung=(f"{eur(k['verkauf'])} verkauft, davon Gewinnanteil laut "
+                           f"Einstand × {prozent(a.steuer_quote)}, ohne Teilfreistellung"
+                           f"{verbraucht('verkauf')}")),
+    ]
+    steuern = [p for p, was in zip(steuern, ("zinsen", "vorab", "verkauf"), strict=True)
+               if p.cents or frei[was]]
+    return [p for p in zeilen if p.cents] + steuern
+
+
+def _kaskadeposten(k: dict, grenze: int | None) -> list[Posten]:
+    """Was die Kaskade zwischen Tagesgeld und Depot bewegt."""
+    if not k["ins_depot"]:
+        return []
+    return [Posten(
+        label=("Tagesgeld über dem Ziel ins Depot" if k["ins_depot"] > 0
+               else "Im Ruhestand aus dem Depot entnommen"),
+        cents=k["ins_depot"], quelle="regel", verweis="tagesgeld-puffer",
+        herleitung=(f"Tagesgeld nach Sparrate und Zinsen {eur(k['tagesgeld_vor_kaskade'])}, "
+                    f"Grenze {eur(grenze or 0)}"))]
 
 
 def rechnen(e: Eingaben, *, end_year: int = 2045,
@@ -1402,48 +1542,18 @@ def rechnen(e: Eingaben, *, end_year: int = 2045,
         dp += zum_depot
         einstand += zum_depot
         tg += zum_tagesgeld
+        mix = _zn.mischung(m.tagesgeld_je_konto, e.zinssaetze,
+                           _zinsmonate(year, nach), a.rendite_tagesgeld)
         k = kaskade(tg, dp, po, sparrate=sum(blocks.values()),
                     depot_abfluss=summe(posten["depotentnahme"]),
                     grenze=grenze if grenze is not None else 2**62,
-                    satz_tagesgeld=a.rendite_tagesgeld, satz_depot=a.rendite_depot,
+                    satz_tagesgeld=mix.satz, satz_depot=a.rendite_depot,
                     vorab_satz=a.vorab_satz, steuer_quote=a.steuer_quote,
-                    anteil=share, abfluss_gewichtet=abfluss,
+                    pauschbetrag=a.pauschbetrag, anteil=share,
+                    abfluss_gewichtet=abfluss,
                     entnahme=_im_ruhestand(rente_ab, year), einstand=einstand)
-
-        abzug = (f" − {eur(abfluss)} Einmalzahlungen, anteilig nach Monaten ohne das Geld"
-                 if abfluss else "")
-        rendite = [
-            Posten(label="Tagesgeld", cents=k["zins_tagesgeld"], quelle="rendite",
-                   verweis="tagesgeld",
-                   herleitung=(f"({eur(max(tg, 0))}{anteil_text}{abzug}) "
-                               f"= {eur(k['basis_tagesgeld'])} × {prozent(a.rendite_tagesgeld)}")),
-            Posten(label="Depot", cents=k["gewinn_depot"], quelle="rendite",
-                   verweis="depot",
-                   herleitung=f"{eur(dp)} × {prozent(a.rendite_depot)}{anteil_text}"),
-            Posten(label="Policen", cents=k["zins_policen"], quelle="rendite",
-                   verweis="policen",
-                   herleitung=f"{eur(po)} × {prozent(a.rendite_depot)}{anteil_text}"),
-            Posten(label="Vorabpauschale", cents=-k["steuer"], quelle="regel",
-                   verweis="depot",
-                   herleitung=(f"{eur(dp)} × "
-                               f"{prozent(min(a.vorab_satz, max(a.rendite_depot, 0.0)))}"
-                               f"{anteil_text} × {prozent(a.steuer_quote)} Steuer"
-                               ", ohne Teilfreistellung")),
-            Posten(label="Steuer auf Depotverkauf", cents=-k["verkaufsteuer"],
-                   quelle="regel", verweis="depot",
-                   herleitung=(f"{eur(k['verkauf'])} verkauft, davon Gewinnanteil laut "
-                               f"Einstand × {prozent(a.steuer_quote)}, ohne Teilfreistellung")),
-        ]
-        posten["rendite"] = [p for p in rendite if p.cents]
-        posten["kaskade"] = []
-        if k["ins_depot"]:
-            vor = k["tagesgeld_vor_kaskade"]
-            posten["kaskade"].append(Posten(
-                label=("Tagesgeld über dem Ziel ins Depot" if k["ins_depot"] > 0
-                       else "Im Ruhestand aus dem Depot entnommen"),
-                cents=k["ins_depot"], quelle="regel", verweis="tagesgeld-puffer",
-                herleitung=(f"Tagesgeld nach Sparrate und Zinsen {eur(vor)}, "
-                            f"Grenze {eur(grenze or 0)}")))
+        posten["rendite"] = _renditeposten(k, (tg, dp, po), a, mix, anteil_text, abfluss)
+        posten["kaskade"] = _kaskadeposten(k, grenze)
 
         out.years.append(Year(
             year=year, blocks=blocks, opening_cents=anfang,
@@ -1464,6 +1574,7 @@ def project(conn: sqlite3.Connection, *, base_year: int | None = None,
             toepfe: dict[str, int] | None = None,
             puffer_cents: int | None = None,
             policen_je_konto: dict[str, int] | None = None,
+            tagesgeld_je_konto: Mapping[str, _zn.Konto] | None = None,
             depot_gewinn_cents: int = 0) -> Projection:
     """Jahr fuer Jahr bis zum Stichtag. Ein Szenario ist ein anderer Pfad.
 
@@ -1476,6 +1587,10 @@ def project(conn: sqlite3.Connection, *, base_year: int | None = None,
     `policen_je_konto` teilt den Topf `policen` auf (siehe
     `ziele.policen_je_konto`): ohne ihn bleibt eine auszahlende Police im Topf.
 
+    `tagesgeld_je_konto` teilt den Topf `tagesgeld` auf (siehe
+    `ziele.tagesgeld_je_konto`): daraus mischt sich sein Zinssatz. Ohne sie
+    verdient der Topf den langfristigen Satz aus den Annahmen.
+
     `puffer_cents` ist das Tagesgeld-Ziel, von Hand gesetzt (siehe
     `ziele.puffer_cents`). Was darueber liegt, geht ins Depot. Ohne Ziel
     bleibt alles auf dem Tagesgeld -- lieber zu wenig Rendite als eine, fuer
@@ -1485,5 +1600,6 @@ def project(conn: sqlite3.Connection, *, base_year: int | None = None,
         eingaben(conn, base_year=base_year, opening_cents=opening_cents,
                  assumptions=assumptions, szenarien=szenarien, toepfe=toepfe,
                  puffer_cents=puffer_cents, policen_je_konto=policen_je_konto,
+                 tagesgeld_je_konto=tagesgeld_je_konto,
                  depot_gewinn_cents=depot_gewinn_cents),
         end_year=end_year, target_cents=target_cents)

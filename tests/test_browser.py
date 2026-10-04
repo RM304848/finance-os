@@ -380,6 +380,40 @@ def test_prozent_und_anteil_gehen_als_text_an_den_server(seite, config, adresse)
     assert _yaml("settings_custom.yaml")["einstellungen"]["inflation_pa"] == 0.0235
 
 
+def test_sparerpauschbetrag_vom_feld_bis_in_die_datei(seite, config, adresse):
+    seite.goto(adresse + "/annahmen")
+    seite.locator("#a-sparerpauschbetrag_cents").fill("2.000,00")
+    _speichern_und_warten(seite, seite.locator(
+        "tr:has(#a-sparerpauschbetrag_cents) button[onclick^='speichern']"))
+    assert _yaml("settings_custom.yaml")["einstellungen"]["sparerpauschbetrag_cents"] == 200000
+
+
+def test_zinssatz_anlegen_und_loeschen_liest_prozent_als_text(seite, config, adresse):
+    seite.goto(adresse + "/annahmen")
+    konto = seite.locator("#z-konto option").first.get_attribute("value")
+    seite.locator("#z-ab").fill("2031-01")
+    seite.locator("#z-bis").fill("2031-06")
+    seite.locator("#z-satz").fill("3,25")
+    _speichern_und_warten(seite, seite.get_by_role("button", name="Anlegen"))
+    eintrag = _yaml("zinssaetze_custom.yaml")["zinssaetze"][konto]
+    assert eintrag == [{"ab": "2031-01", "bis": "2031-06", "satz": 0.0325}]
+    _neu_laden(seite, adresse, "/annahmen")
+    seite.once("dialog", lambda dialog: dialog.accept())
+    _speichern_und_warten(seite, seite.get_by_role("button", name="Löschen").first)
+    assert not (_yaml("zinssaetze_custom.yaml").get("zinssaetze") or {}).get(konto)
+
+
+def test_ein_zinssatz_mit_falschem_zeitraum_wird_gemeldet_und_nicht_gespeichert(
+        seite, config, adresse):
+    seite.goto(adresse + "/annahmen")
+    seite.locator("#z-ab").fill("2031-06")
+    seite.locator("#z-bis").fill("2031-01")
+    seite.locator("#z-satz").fill("3")
+    seite.get_by_role("button", name="Anlegen").click()
+    expect(seite.locator("tr:has(#z-satz) .meldung")).to_contain_text("bis liegt vor ab")
+    assert _dateien() == config
+
+
 def test_objekt_betraege_und_prozent_vom_feld_bis_in_die_datei(seite, config, adresse):
     seite.goto(adresse + _adresse("/immobilie/{objekt}"))
     seite.locator("#price").fill("250.000,00")

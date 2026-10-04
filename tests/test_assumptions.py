@@ -150,3 +150,29 @@ def test_the_shipped_seasonality_is_flat():
 
     for p in objekte.prognosen():
         assert p.saison == (1.0,) * 12, p.id
+
+
+def test_the_allowance_falls_back_to_the_statutory_amount(tmp_path):
+    """Eine Datei ohne den Eintrag rechnet mit dem gesetzlichen Betrag fuer eine
+    Person -- nicht mit null, das waere eine Steuer, die niemand gewaehlt hat."""
+    ohne = tmp_path / "ohne.yaml"
+    ohne.write_text(yaml.safe_dump({"kapital": {"rendite_nominal_pa": 0.02}}),
+                    encoding="utf-8")
+    assert ann.sparerpauschbetrag_cents(ohne) == ann.SPARERPAUSCHBETRAG_VORGABE
+    mit = tmp_path / "mit.yaml"
+    mit.write_text(yaml.safe_dump({"kapital": {"sparerpauschbetrag_cents": 200_000}}),
+                   encoding="utf-8")
+    assert ann.sparerpauschbetrag_cents(mit) == 200_000
+    null = tmp_path / "null.yaml"
+    null.write_text(yaml.safe_dump({"kapital": {"sparerpauschbetrag_cents": 0}}),
+                    encoding="utf-8")
+    assert ann.sparerpauschbetrag_cents(null) == 0, "null ist eine Antwort, kein Fehlen"
+
+
+def test_the_shipped_allowance_equals_the_fallback_in_the_code():
+    vorgabe = Path(ann.__file__).parent / "vorgaben" / "assumptions.yaml"
+    wert = yaml.safe_load(vorgabe.read_text(encoding="utf-8"))["kapital"][
+        "sparerpauschbetrag_cents"]
+    assert wert == ann.SPARERPAUSCHBETRAG_VORGABE
+    assert ann.vorgabe("sparerpauschbetrag_cents") in (
+        ann.basiswert("sparerpauschbetrag_cents"), ann.SPARERPAUSCHBETRAG_VORGABE)

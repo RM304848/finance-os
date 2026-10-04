@@ -71,7 +71,7 @@ hört auf und berichtet, statt ihn anders umzusetzen.
 
    | Ursache | Was ausgetauscht wird |
    |---|---|
-   | **Der Monat** | Anfangsbestand (alle Töpfe, Einstand, Policen je Konto) **zusammen** mit Basisjahr, vergangenen Monaten und der Mitte des Fensters |
+   | **Der Monat** | Anfangsbestand (alle Töpfe, Einstand, Policen und Tagesgeld je Konto) **zusammen** mit Basisjahr, vergangenen Monaten und der Mitte des Fensters |
    | **Tempo: <Block>** | je Block aus `FROM_BASE` dessen Jahreswerte je Kategorie, ein Tausch je Block, in der Reihenfolge von `FROM_BASE` |
    | **Gehalt** | der gemessene Median |
    | **Planzeilen** | die Messungen der Planzeilen, die Vertragsenden und die Verkäufe (`Eingaben.planzeilen`) |
@@ -507,3 +507,49 @@ Schritt es anfassen muss.
   Tempo gab. **Schritt:** 3.3; zeigt die Seite, welche Posten „im Tempo der
   letzten drei Monate“ auf null gefallen sind, muss die Zeile dort bleiben,
   mindestens für Jüngst.
+- **3.2b, Treffer-Check und Hochrechnung behandeln Zinsen verschieden:**
+  `treffer.jahresbasis` misst `einkommen/zinsen` und `steuern/kapitalertragsteuer`
+  wie jede Kategorie über `ag.measure`, also als Gebuchtes in den Blöcken
+  `einkommen_sonst` und `steuern`. Die Hochrechnung schreibt beide seit 3.2b nicht
+  mehr fort, sie rechnet sie. Eine Zahl des Treffer-Checks ändert das nicht.
+  **Warum:** Der Treffer-Check fragt, ob die Basis des Vormonats stimmte, und
+  gebucht ist gebucht; die Hochrechnung fragt, was ein Topf mit seinem Satz
+  verdient. **Schritt:** 3.6; die Hinweise unter „Der Monat“ zeigen Ist gegen Soll
+  je Block, und der Soll-Wert von `einkommen_sonst` und `steuern` enthält Beträge,
+  die in der Hochrechnung an anderer Stelle (Rendite) stehen. Der Hinweis sagt das
+  oder nimmt die zwei Kategorien aus.
+- **3.2b, die Kontoprognose schreibt die Zinsen weiter fort:** Ihre `Vorschau`
+  trägt kein `ausser` für `GERECHNET`; Dispo und Untergrenze fragen nach dem
+  Monat, nicht nach dem Kapital (Entscheidung 13). Ändert keine Zahl. **Warum:**
+  Die Kontoprognose bucht Termine auf Konten; ein Satz je Konto und Jahr hätte dort
+  keine Entsprechung. **Schritt:** keiner.
+- **3.2b, der Sparerpauschbetrag gilt im Basisjahr anteilig:** Entscheidung 16 sagt
+  nichts zum laufenden Jahr. Auch die Zinsen und die Vorabpauschale dort sind nur
+  die der Restmonate; den ganzen Betrag dagegenzuhalten schützte sie zu stark,
+  denn was im Jahr schon gebucht ist, hat ihn zum Teil verbraucht. `kaskade`
+  rechnet mit `pauschbetrag × anteil`, der Rechenweg schreibt „anteilig, Restmonate“.
+  **Warum:** Lieber zu viel Steuer als zu wenig (`assumptions.yaml`).
+  **Schritt:** keiner; wer es anders will, ändert eine Zeile in `kaskade`.
+- **3.2b, der Topf Tagesgeld enthält die Girokonten:** `ziele.TOPF` ordnet Giro und
+  Tagesgeld demselben Topf zu. Mit Entscheidung 14 verdient ein Girokonto im Topf
+  0 %, und sein Stand senkt den Satz des Topfs. Ohne Eintrag und ohne Girokonto im
+  Topf bleibt es bei dem Satz von vorher. **Schritt:** keiner.
+- **3.2b, `tagesgeld_je_konto` liefert die Bestandsart mit:** Entscheidung 14
+  entscheidet nach Art (Tagesgeld oder Giro), wenn ein Konto keinen Eintrag hat;
+  die Art steht in der Bestandszeile, nicht im Satz. `ziele.tagesgeld_je_konto`
+  gibt deshalb `Konto(art, cents)` zurück, keine nackten Stände. **Schritt:** 3.4
+  und 3.5; `bestaende.zum` muss für den Stichtag davor dieselbe Form liefern, und
+  „Der Monat“ tauscht `Monat.tagesgeld_je_konto` mit dem übrigen Bestand.
+- **3.2b, Prognosebasis auf /annahmen:** Für `einkommen/zinsen` und
+  `steuern/kapitalertragsteuer` zeigt die Spalte „Jahresrechnung“ jetzt „—“ und der
+  Grund sagt, dass die Jahresrechnung sie rechnet. Vorher stand dort der
+  fortgeschriebene Zwölftel. Die Summe „Jahresrechnung“ enthält sie nicht mehr.
+  **Warum:** Eine Zahl, die die Rechnung nicht benutzt, gehört nicht in die Spalte.
+  **Schritt:** keiner.
+- **3.2b, Browsertest auf dem Musterhaushalt:**
+  `test_split_gleichmaessig_verteilt_und_speichert_nichts` schlägt mit
+  `FINCTL_TESTDATEN=muster` fehl (ein Betragsfeld bleibt nach „gleichmäßig verteilen“
+  leer), auf der Entwicklungskopie nicht. Er schlägt auch auf `f554115` ohne
+  die Änderungen von 3.2b fehl und hat mit ihnen nichts zu tun. **Warum:** nicht
+  untersucht; vermutlich eine Buchung des Musterhaushalts, die der Test nicht
+  aufteilen kann. **Schritt:** keiner der Schritte 3; ein eigener Gleich-Schritt.

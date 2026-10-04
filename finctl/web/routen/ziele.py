@@ -64,6 +64,7 @@ def ziele(request: Request):
                            depot_gewinn_cents=_ziele.depot_gewinn(merged),
                            puffer_cents=_ziele.puffer_cents(goals),
                            policen_je_konto=_ziele.policen_je_konto(merged),
+                           tagesgeld_je_konto=_ziele.tagesgeld_je_konto(merged),
                            end_year=max([2045, *_ziel_jahre(goals), *_rentenjahr()]))
         goals, luecke = _rl.mit_ziel(goals, lauf)
         targets = []

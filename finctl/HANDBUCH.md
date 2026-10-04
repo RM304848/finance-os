@@ -561,6 +561,10 @@ Rechnungen.
 - Gespeichert wird in `config/settings_custom.yaml`; „zurück" stellt
   `config/assumptions.yaml` wieder her.
 - Was die Stellschrauben bewirken, zeigt die [Hochrechnung](#hochrechnung).
+- **Zinssätze je Konto**: Zeitraum und Satz, etwa ein Aktionszins. Ohne Eintrag zahlt ein
+  Tagesgeld den langfristigen Satz, ein Girokonto nichts; nach dem Zeitraum gilt wieder der
+  langfristige. Die Hochrechnung rechnet damit Zinsen und Steuer selbst, statt Gebuchtes
+  fortzuschreiben. Gespeichert in `config/zinssaetze_custom.yaml`.
 - Was ein Objekt abwirft, steht am Objekt ([/immobilie](#immobilie), Prognose).
 - **Prognosebasis** (unten, aufklappbar) zeigt je Kategorie, worin sich die beiden
   Rechnungen unterscheiden: **Konten** fragt, ob ein Konto ins Minus rutscht — Median der

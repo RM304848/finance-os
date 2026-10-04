@@ -825,7 +825,7 @@ regeln:
                     geteilt_custom.yaml, versicherungen_custom.yaml,
                     accounts_custom.yaml, backup_custom.yaml, module_custom.yaml,
                     csv_profile_custom.yaml, lebensplan_custom.yaml,
-                    renten_custom.yaml]
+                    renten_custom.yaml, zinssaetze_custom.yaml]
 
   - id: navigation
     regel: Jede Seite steht in genau einer Gruppe der Navigation.
