@@ -43,8 +43,28 @@ Schritt grün.
   sichtbar, wo der Code noch Einzelfälle kennt. Bekannt sind zwei Stellen:
   `"dkb-giro"` als Vorgabe für das Betriebskonto und für
   `finctl forecast --account`.
+- **Browserprobe (nachgetragen, offen):** Rund 3.000 Zeilen Skript in den
+  Vorlagen laufen in keinem Test; die Suite rendert nur HTML. Dass das
+  zählt, zeigt der Fehler in `finctl/web/basis.py`: Speichern ohne Änderung
+  machte einen Betrag hundertmal so groß. Deshalb `pytest-playwright` mit
+  Chromium, gegen dieselbe Datenkopie wie die übrige Suite, als langsamer
+  Test markiert. Geprüft wird nur, was Daten schreibt:
+  - **Speichern ohne Änderung ändert keine Datei**, für jedes Formular, das
+    schreibt.
+  - **Betragseingabe:** deutsche und Python-Schreibweise, Tausenderpunkte,
+    negative und leere Werte.
+  - Wenige Abläufe mit Zustand: Klammer an und aus, Auswahl im Kombifeld,
+    der Klappzustand nach dem Neuladen.
 
-**Erledigt am 04.10.2026.**
+  Gefunden wird über Feldnamen und Rollen, nicht über sichtbaren Text, sonst
+  bricht Schritt 6 jeden Test aus dem falschen Grund. Layout und Farben
+  bleiben bei `tests/test_design.py`. Die Probe deckt auch ab, was die
+  Zahlenebene nicht sieht: Werte in Eingabefeldern. Sie muss vor Schritt 5
+  stehen, der jeden Schreibweg umlegt. Vorher lohnt der Blick, welches
+  Skript auf den Server ziehen kann, wie es die Diagramme schon getan haben:
+  Jede verlegte Zeile braucht keinen Browsertest.
+
+**Erledigt am 04.10.2026** (bis auf die Browserprobe).
 
 - Tag `basis` auf fb61206, Arbeitsbaum `~/Projects/finctl-basis` mit eigenem
   `.venv` und dem echten Datenordner; Entwicklungskopie `Finance OS
