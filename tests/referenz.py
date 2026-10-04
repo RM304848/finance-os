@@ -10,6 +10,11 @@ Zahlen" heisst:
 - `seiten/`    -- der sichtbare Text jeder Seite und jeder GET-Schnittstelle
   ohne Pfadparameter. Dort stehen Prognose, Ziele, Kredite, Strom, Geteilt,
   Abos und Steuer so, wie man sie sieht.
+- `ableitung/` -- die Zwischenzahlen unter den Seiten: je Konto die
+  fortgeschriebenen Posten mit ihrem Rechenweg, die Kontoprognose auf zwoelf
+  und sechzig Monate, die Basis der Hochrechnung, ihre Jahre samt Posten, der
+  Abgleich, die Prognosebasis und der Treffer-Check. Auf einer Seite geht ein
+  Posten, der sich verschiebt, oft in einer Summe auf; hier faellt er auf.
 
 Der Vergleich liest jede Seite in zwei Ebenen: ihre ZAHLEN streng, ihr TEXT
 getrennt (`zahlen`, `unterschiede`). Ein Umbau nach dem Glossar aendert Text
@@ -131,6 +136,114 @@ def _relativ(pfad: str) -> str:
             if p.is_relative_to(w):
                 return p.relative_to(w).as_posix()
     return p.as_posix()
+
+
+def _roh(x):
+    """Ein Rechenergebnis als JSON-Wert: Dataclasses, Daten und Mengen
+    aufgeloest, Schluessel als Text. Nur die Felder, nie abgeleitete
+    Eigenschaften -- die folgen aus den Feldern."""
+    import dataclasses
+
+    if dataclasses.is_dataclass(x) and not isinstance(x, type):
+        return {f.name: _roh(getattr(x, f.name)) for f in dataclasses.fields(x)}
+    if isinstance(x, dict):
+        return {str(k): _roh(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [_roh(v) for v in x]
+    if isinstance(x, (set, frozenset)):
+        return sorted((_roh(v) for v in x), key=str)
+    if isinstance(x, (_dt.date, _dt.datetime)):
+        return x.isoformat()
+    if x is None or isinstance(x, (bool, int, float, str)):
+        return x
+    return str(x)
+
+
+def _herkunft(h) -> dict | None:
+    """Der Rechenweg eines Postens in genau den drei Schluesseln, die auf den
+    Seiten ankommen -- gleich, ob er als Dict oder als eigener Typ vorliegt."""
+    if h is None:
+        return None
+    holen = h.get if isinstance(h, dict) else lambda k: getattr(h, k, None)
+    return {k: holen(k) for k in ("quelle", "herleitung", "verweis")}
+
+
+def _posten_zeile(p) -> dict:
+    return {"kategorie": p.category, "label": p.label, "betrag_cents": p.amount_cents,
+            "every_months": p.every_months, "starts": _roh(p.starts), "ends": _roh(p.ends),
+            "escalation_pa": p.escalation_pa, "herkunft": _herkunft(p.herkunft)}
+
+
+def _sortiert(zeilen: list) -> list:
+    return sorted(zeilen, key=lambda z: json.dumps(z, sort_keys=True, ensure_ascii=False))
+
+
+def _konten_posten(conn, konten: list[str]) -> dict:
+    from finctl.forecast import konten as k
+
+    fcfg = k.forecast_config()
+    return {a: _sortiert([_posten_zeile(p) for p in k.abgeleitete_posten(conn, a, fcfg)])
+            for a in konten}
+
+
+def _kontoprognose(conn, konten: list[str], monate: int) -> dict:
+    from finctl.forecast import konten as k
+
+    aus = {}
+    for a in konten:
+        try:
+            f = k.account_forecast(conn, a, months=monate)
+        except Exception as exc:
+            # Ein Konto ohne Prognose ist selbst ein Stand und kein Abbruch.
+            aus[a] = {"fehler": f"{type(exc).__name__}: {exc}"}
+            continue
+        aus[a] = {"tiefster_monat": f["worst_month"], "tiefpunkt_cents": f["worst_trough_cents"],
+                  "monate": [{"monat": r["month"], "endstand_cents": r["closing_cents"],
+                              "tiefpunkt_cents": r["trough_cents"],
+                              "kosten_cents": r["costs_cents"],
+                              "einnahmen_cents": r["income_cents"]} for r in f["rows"]]}
+    return aus
+
+
+def _hochrechnung(conn) -> dict:
+    from finctl.forecast import abgleich as ag
+    from finctl.forecast import jahre as jm
+    from finctl.forecast import szenarien as sz
+    from finctl.web.routen.annahmen import _jahresrechnung
+
+    f = ag.fenster(conn)
+    ohne = sz.einmalig_zugeordnet(jm._szenarien_laden())
+    basis = {"mit_abwahl": jm._base_kategorien(conn, f, ohne),
+             "ohne_abwahl": jm._base_kategorien(conn, f, ohne, auch_abgewaehlte=True)}
+    lauf = _jahresrechnung()[0]
+    jahre = {str(y.year): {"bloecke": y.blocks, "endstand_cents": y.closing_cents,
+                           "posten": {b: [{"label": p.label, "cents": p.cents,
+                                           "quelle": p.quelle, "verweis": p.verweis,
+                                           "herleitung": p.herleitung, "einmalig": p.einmalig}
+                                          for p in zeile] for b, zeile in y.posten.items()}}
+             for y in lauf.years}
+    return {"basis": _roh(basis), "jahre": _roh(jahre)}
+
+
+def _ableitung(conn) -> dict[str, object]:
+    """Was `ableitung/` festhaelt, eine Datei je Schluessel."""
+    from finctl.forecast import abgleich as ag
+    from finctl.forecast import prognosebasis as pb
+    from finctl.forecast import treffer
+
+    konten = [r[0] for r in conn.execute(
+        "SELECT id FROM accounts WHERE ingest_mode='parsed' AND active=1 ORDER BY id")]
+    hoch = _hochrechnung(conn)
+    return {
+        "posten_je_konto": _konten_posten(conn, konten),
+        "kontoprognose_12": _kontoprognose(conn, konten, 12),
+        "kontoprognose_60": _kontoprognose(conn, konten, 60),
+        "hochrechnung_basis": hoch["basis"],
+        "hochrechnung_jahre": hoch["jahre"],
+        "abgleich": _roh(ag.build(conn, ag.planned(conn))),
+        "prognosebasis": _roh(pb.vergleich(conn)),
+        "treffer": _roh(treffer.pruefen(conn)),
+    }
 
 
 def _hauptbuch(conn) -> dict[str, list]:
@@ -298,13 +411,17 @@ def bauen(quelle: Path, ziel: Path, stichtag: _dt.date) -> None:
         bericht = ops.update(conn)
         conn.commit()
         buch = _hauptbuch(conn)
+        ableitung = _ableitung(conn)
     finally:
         conn.close()
 
     (ziel / "hauptbuch").mkdir(parents=True)
     (ziel / "seiten").mkdir()
+    (ziel / "ableitung").mkdir()
     for name, zeilen in buch.items():
         _schreiben(ziel / "hauptbuch" / f"{name}.json", zeilen)
+    for name, inhalt in ableitung.items():
+        _schreiben(ziel / "ableitung" / f"{name}.json", inhalt)
     for pfad, zeilen in _seiten(stichtag).items():
         datei = (pfad.strip("/").replace("/", "__") or "start") + ".txt"
         (ziel / "seiten" / datei).write_text("\n".join(zeilen) + "\n", encoding="utf-8")
