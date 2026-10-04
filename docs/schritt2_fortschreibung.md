@@ -471,3 +471,13 @@ Zahl ändern würde. Nichts davon wird in Schritt 2 behoben.
   „Kredit-Etikett“ und „ohne hinterlegte Herleitung“ gibt es keinen einen Betrag;
   `cents` ist dort die erste Rate beziehungsweise der Betrag im ersten Monat und
   geht nirgends in eine Zahl ein. Ändert nichts.
+- **2.4, `verfahren.summe` gegen die anderen Verfahren:** Eine Kategorie, deren
+  Fenster sich auf null aufhebt, bleibt in „summe“ ein Posten mit null (die
+  Hochrechnung führt sie so weiter). Median, Schnitt und Jahresposten lassen
+  einen Betrag von null herausfallen. Ändert keine Zahl, aber einen Posten mit
+  null Cent, der nur in der Hochrechnung vorkommt.
+- **2.4, Rückgabe der Fortschreibung:** Der Plan nennt `list[Posten]`. Umgesetzt
+  ist `list[Fortgeschrieben]` (Konto, Kategorie, Block, `verfahren.Ergebnis`, Ende,
+  letzter gemessener Monat), weil `herkunft.Posten` weder Schlüssel noch Takt noch
+  Beginn trägt und ein zweiter Typ gleichen Namens verwechselt würde. Der Posten
+  der Kontoprognose (`RecurringItem`) entsteht daraus in `engine.recurring_items`.

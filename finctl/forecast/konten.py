@@ -506,82 +506,14 @@ def abgeleitete_posten(conn, account: str, fcfg: dict,
     `ohne_reihen` laesst diese Buchungen aus der Messung -- so rechnet
     `wegfall_posten`, was eine Reihe in der Prognose ausmacht.
     """
-
-    from finctl import abos as _ab
     from finctl.forecast import engine as fc
-    from finctl.forecast import prognosebasis as _pb
+    from finctl.forecast import fortschreibung as fs
 
-    # Rolling window, not a fixed start. A pattern that stopped -- an account
-    # goes quiet when its standing orders move to another one -- has
-    # to decay out of the baseline on its own, or the forecast keeps charging
-    # for spending that no longer happens.
-    window = int(fcfg.get("window_months", 0) or 0)
-    window_since = "2026-01-01"
-    # NUR VOLLSTAENDIGE MONATE. Ab heute zurueckgerechnet lag der angebrochene
-    # Monat im Fenster: ein September mit Miete, aber noch ohne Gehalt, ging
-    # als eigener Monat in den Median ein. Das Fenster endet deshalb mit dem
-    # letzten Monat, den der Auszug dieses Kontos ganz abdeckt.
-    heute = stichtag or _erster_offener_monat(conn, account)
-    if window:
-        cutoff = fc.add_months(heute, -window)
-        window_since = cutoff.isoformat()
-    # Fixkosten ueber ein eigenes, laengeres Fenster: eine Jahrespraemie aus
-    # dem Januar muss im September noch sichtbar sein. Siehe derive_recurring.
-    fenster_fix = int(fcfg.get("window_months_fixkosten", 0) or 0)
-    since_fix = (fc.add_months(heute, -fenster_fix).isoformat()
-                 if fenster_fix else None)
-    bis = date_vor(heute).isoformat()
-
-    if erklaerte_abos is None:
-        erklaerte_abos = _ab.alle_vertraege()
-
-    # Konten, die nichts halten. Geld dorthin ist ausgegeben, nicht geparkt --
-    # und auf ihnen selbst ist die Deckung ein echter Zufluss.
-    durchlaufend = {k for k, v in (fcfg.get("account_roles") or {}).items()
-                    if (v or {}).get("role") == "durchlaufend"}
-
-    return fc.derive_recurring(
-        conn, account,
-        durchlaufend=durchlaufend,
-        include_transfers=account in durchlaufend,
-        min_occurrences=int(fcfg.get("min_occurrences", 5)),
-        # kredit/* comes from the amortisation schedules below, never from
-        # history. A loan account carried BOTH: the rate inferred from its own
-        # payments plus the full rate from the schedule, so an account that is
-        # neutral by construction -- the rate in by standing order, the rate out
-        # again -- projected into the red. The household forecast fixed this long ago; the
-        # per-account one never did.
-        #
-        # Was durch eine Entscheidung AUFHOERT, steht nicht hier, sondern als
-        # Wegfall-Zeile auf /planung oder als Kuendigung auf /abos -- siehe
-        # `wegfall_posten`. Bis 02.10.2026 stand es als `discontinued` in
-        # forecast.yaml und strich hier die ganze Kategorie: wirksam, aber im
-        # Frontend nirgends zu sehen.
-        exclude=set(fcfg.get("exclude_from_recurring", []) or []) | {
-            r["id"] for r in conn.execute(
-                "SELECT id FROM mgmt_categories WHERE parent_id = 'kredit'")} | (
-            # Unter Prognosebasis abgewaehlt: gilt fuer BEIDE Rechnungen.
-            _pb.nicht_fortschreiben() if abwahl else set()),
-        # Transfers stay OUT of the inferred baseline even here. Inferring them
-        # looked right for an account whose 100 a month is a standing allocation,
-        # and was nonsense for a savings account with lumpy one-off moves --
-        # +90.000 in one month against -20.000 in another. A median of that is not a
-        # run rate. An account's allocation is DECLARED below instead.
-        since=window_since,
-        # Bekannte Enden, wo eines belegt ist. Ueber zwoelf Monate
-        # entbehrlich, ueber sechzig nicht.
-        ends={cat: _as_month(when)
-              for cat, when in (fcfg.get("enden") or {}).items()},
-        # Was in `abos.yaml` mit Termin erklaert ist, wird nicht zusaetzlich
-        # gemessen -- sonst stuende derselbe Betrag zweimal da.
-        ohne=_ab.ausschluesse(conn, erklaerte_abos) + (
-            [{"dedup_hashes": sorted(ohne_reihen)}] if ohne_reihen else []),
-        until=bis,
-        # Variable Kosten als Schnitt ueber das Fenster, siehe derive_recurring.
-        variabel_als_schnitt=str(fcfg.get("variable_kosten") or "") == "schnitt",
-        since_fixkosten=since_fix,
-    )
-
+    vorschau = fs.kontoprognose(
+        conn, account, fcfg, erklaerte_abos, abwahl=abwahl,
+        heute=stichtag or _erster_offener_monat(conn, account),
+        ohne_reihen=ohne_reihen)
+    return fc.recurring_items(conn, account, vorschau)
 
 
 def forecast_config() -> dict:

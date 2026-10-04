@@ -25,9 +25,8 @@ import sqlite3
 from dataclasses import dataclass, field
 from datetime import date
 
-from finctl.forecast import messung, verfahren
+from finctl.forecast import fortschreibung
 from finctl.forecast.herkunft import Posten
-from finctl.forecast.messung import Monatssumme
 from finctl.forecast.verfahren import add_months
 from finctl.realestate.loan import Schedule
 
@@ -218,44 +217,6 @@ class Projection:
         return [r for r in self.rows if r.breaches_dispo]
 
 
-def _nach_kategorie(zeilen: list[Monatssumme], is_fixed: set[str],
-                    since: str) -> tuple[dict[str, list[int]],
-                                         dict[str, list[str]], date | None]:
-    """Die gemessenen Monate je Kategorie, und der letzte davon."""
-    by_category: dict[str, list[int]] = {}
-    months_seen: dict[str, list[str]] = {}
-    letzter_monat: date | None = None
-    for zeile in zeilen:
-        by_category.setdefault(zeile.kategorie, []).append(zeile.cents)
-        months_seen.setdefault(zeile.kategorie, []).append(zeile.monat)
-        # Das lange Fenster gilt nur fuer Fixkosten und zaehlt nicht fuer
-        # den letzten gemessenen Monat der uebrigen.
-        if zeile.kategorie not in is_fixed and zeile.monat < since[:7]:
-            by_category[zeile.kategorie].pop()
-            months_seen[zeile.kategorie].pop()
-            if not by_category[zeile.kategorie]:
-                del by_category[zeile.kategorie], months_seen[zeile.kategorie]
-            continue
-        monat = date(int(zeile.monat[:4]), int(zeile.monat[5:7]), 1)
-        letzter_monat = monat if letzter_monat is None else max(letzter_monat, monat)
-    return by_category, months_seen, letzter_monat
-
-
-def _steigerung(escalation_pa: float | None) -> float:
-    """Die Steigerung kommt aus assumptions.yaml, wenn der Aufrufer keine nennt.
-
-    An genau einer Stelle, wie jede andere Annahme auch.
-    """
-    if escalation_pa is not None:
-        return float(escalation_pa)
-    from finctl import assumptions as _ann
-
-    try:
-        return float(_ann.inflation_pa())
-    except Exception:
-        return 0.0
-
-
 def derive_recurring(
     conn: sqlite3.Connection,
     account_id: str,
@@ -333,71 +294,25 @@ def derive_recurring(
     # zu stehen -- sonst zaehlt derselbe Betrag zweimal. Genau diese Buchungen
     # und keine anderen: bei einem Haendler stehen Einkauf und Abo unter
     # demselben Namen, und nur die zugeordnete Buchung gehoert zum Abo.
-    hashes = frozenset(h for regel in (ohne or [])
-                       for h in regel.get("dedup_hashes") or ())
-    zeilen = messung.monatssummen(
-        conn, von=min(since, since_fixkosten or since), bis=until or None,
-        konten=frozenset({account_id}),
-        ausschluss=messung.Ausschluss(
-            umbuchung="art", umbuchungen_zaehlen=include_transfers,
-            durchlaufend=frozenset(durchlaufend or ()),
-            ohne_kategorie=False, hashes=hashes))
-
-    # Welche Kategorien vertraglich wiederkehren. Entscheidet, ob eine
-    # Position mit zwei Buchungen eine Jahreszahlung ist oder ein Zufall --
-    # und welches Fenster fuer sie gilt.
-    is_fixed = {r[0] for r in conn.execute(
-        "SELECT id FROM mgmt_categories WHERE fixkosten = 1")}
-
-    by_category, months_seen, letzter_monat = _nach_kategorie(zeilen, is_fixed, since)
-
-    cfg = verfahren.Einstellung(
-        rate=_steigerung(escalation_pa),
-        min_occurrences=min_occurrences,
-        since=since,
-        since_fixkosten=since_fixkosten,
-        ende_monat=(until[:7] if until else
-                    (f"{letzter_monat.year}-{letzter_monat.month:02d}"
-                     if letzter_monat else "")),
-        fenster_monate=_fenstermonate(conn, account_id, since, until, letzter_monat),
-        is_fixed=is_fixed,
-    )
-    regeln = verfahren.kontoprognose_regeln(variabel_als_schnitt=variabel_als_schnitt)
-
-    skip = exclude or set()
-    items: list[RecurringItem] = []
-    for category, values in by_category.items():
-        if category in skip:
-            continue
-        ende = (ends or {}).get(category)
-        erg = verfahren.wahl(category, months_seen[category], values, cfg, ende, regeln)
-        if erg is not None:
-            items.append(RecurringItem(
-                label=category, account_id=account_id, amount_cents=erg.cents,
-                category=category, escalation_pa=cfg.rate, ends=ende,
-                measured_until=letzter_monat, herkunft=erg.herkunft,
-                starts=erg.starts, every_months=erg.every_months))
-    return items
+    vorschau = fortschreibung.vorschau_konto(
+        since=since, until=until, since_fixkosten=since_fixkosten,
+        min_occurrences=min_occurrences, exclude=exclude,
+        include_transfers=include_transfers, durchlaufend=durchlaufend,
+        escalation_pa=escalation_pa, ends=ends, ohne=ohne,
+        variabel_als_schnitt=variabel_als_schnitt)
+    return recurring_items(conn, account_id, vorschau)
 
 
-def _fenstermonate(conn, account_id: str, since: str, until: str | None,
-                   letzter: date | None) -> int:
-    """Wie viele Monate das Fenster umfasst -- ab dem ersten Auszug des Kontos."""
-    if letzter is None and until is None:
-        return 0
-    von = date.fromisoformat(since).replace(day=1)
-    try:
-        erster = conn.execute(
-            "SELECT MIN(period_start) FROM statements WHERE account_id = ? "
-            "AND status = 'imported'", (account_id,)).fetchone()[0]
-    except sqlite3.OperationalError:
-        erster = None
-    if erster:
-        e = date.fromisoformat(erster)
-        voll = e if e.day == 1 else add_months(e.replace(day=1), 1)
-        von = max(von, voll)
-    bis = date.fromisoformat(until).replace(day=1) if until else letzter
-    return max(0, (bis.year - von.year) * 12 + bis.month - von.month + 1)
+def recurring_items(conn: sqlite3.Connection, account_id: str,
+                    vorschau: fortschreibung.Vorschau) -> list[RecurringItem]:
+    """Die Fortschreibung eines Kontos als Posten der Kontoprognose."""
+    return [RecurringItem(
+        label=p.kategorie, account_id=account_id, amount_cents=p.ergebnis.cents,
+        category=p.kategorie, escalation_pa=vorschau.steigerung, ends=p.ende,
+        measured_until=p.gemessen_bis, herkunft=p.ergebnis.herkunft,
+        starts=p.ergebnis.starts, every_months=p.ergebnis.every_months)
+        for p in fortschreibung.fortschreibung(
+            conn, vorschau, konten=frozenset({account_id}))]
 
 
 def _korrektur_tage(recurring: list[RecurringItem]) -> dict[tuple[str, bool], int]:

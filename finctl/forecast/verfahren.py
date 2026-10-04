@@ -127,6 +127,23 @@ def summe_aufs_jahr(cents: int, monate: int) -> int:
     return round(cents / monate * 12)
 
 
+def summe(kategorie: str, betraege: list[int], cfg: Einstellung) -> Ergebnis | None:
+    """Die Hochrechnung: Summe des Fensters aufs Jahr, ohne Mindestzahl.
+
+    Auch eine Nullsumme bleibt ein Ergebnis: die Hochrechnung fuehrt eine
+    Kategorie, die sich im Fenster aufhebt, weiter mit null, und ihre Bloecke
+    sind die Summe ihrer Kategorien. Ohne Monate im Fenster gibt es nichts,
+    wodurch die Summe zu teilen waere.
+    """
+    if not cfg.fenster_monate:
+        return None
+    gesamt = sum(betraege)
+    jahr = summe_aufs_jahr(gesamt, cfg.fenster_monate)
+    text = (f"Summe {eur_genau(gesamt)} über {cfg.fenster_monate} Monate, "
+            f"aufs Jahr {eur_genau(jahr)}")
+    return Ergebnis(jahr, _gemessen(kategorie, jahr, text))
+
+
 def verrutschter_buchungstag(kategorie: str, paare: list[tuple[str, int]],
                              cfg: Einstellung) -> Ergebnis | None:
     """Monatlich mit verrutschtem Buchungstag: Summe ueber die Monate seit der
@@ -322,6 +339,8 @@ def wahl(kategorie: str, monate: list[str], betraege: list[int],
          cfg: Einstellung, ende: date | None, regeln: Regeln) -> Ergebnis | None:
     """Welcher Weg fuer diese Kategorie gilt -- nach der Tabelle der Vorschau."""
     regel = regeln[art_der_kategorie(kategorie, betraege, cfg.is_fixed)]
+    if regel.verfahren == "summe":
+        return summe(kategorie, betraege, cfg)
     fix_lang = False
     if regel.fenster == "lang" and cfg.since_fixkosten:
         kurz, fix_lang, fertig = langes_fenster(kategorie, monate, betraege, cfg)

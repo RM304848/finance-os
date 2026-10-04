@@ -268,3 +268,26 @@ def test_the_kind_of_a_category_follows_the_flag_and_the_sign():
     assert vf.art_der_kategorie("v", [100], {"v"}) == vf.FIXKOSTEN
     assert vf.art_der_kategorie("l", [-100, 40], set()) == vf.KOSTEN
     assert vf.art_der_kategorie("l", [-100, 100], set()) == vf.EINNAHME
+
+
+def test_wahl_with_the_hochrechnung_table_sums_every_kind_onto_the_year():
+    """Ohne Mindestzahl, ohne Median, ohne langes Fenster: jede Art Kategorie
+    wird zur Summe des Fensters aufs Jahr, auch eine, die nur einmal vorkam."""
+    kosten = _wahl("laden", [("2026-05", -3000)], vf.HOCHRECHNUNG)
+    assert kosten.cents == vf.summe_aufs_jahr(-3000, 6) == -6000
+    einnahme = _wahl("lohn", [("2026-04", 100), ("2026-05", 100), ("2026-06", 100),
+                              ("2026-07", 100), ("2026-08", 100), ("2026-09", 700)],
+                     vf.HOCHRECHNUNG)
+    assert einnahme.cents == vf.summe_aufs_jahr(1200, 6) == 2400
+    fix = _wahl("vers", [("2026-01", -60000)], vf.HOCHRECHNUNG, is_fixed=FIX)
+    assert fix.cents == -120000 and fix.every_months == 1 and fix.starts is None
+
+
+def test_wahl_with_the_hochrechnung_table_keeps_a_sum_of_zero():
+    erg = _wahl("laden", [("2026-04", -100), ("2026-05", 100)], vf.HOCHRECHNUNG)
+    assert erg is not None and erg.cents == 0
+
+
+def test_summe_without_months_in_the_window_is_no_item():
+    assert _wahl("laden", [("2026-05", -3000)], vf.HOCHRECHNUNG,
+                 fenster_monate=0) is None
