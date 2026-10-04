@@ -169,7 +169,7 @@ def _passt(row: dict, erlaubt: tuple[str, ...]) -> bool:
     """Zaehlt diese Position zur Basis?
 
     Eine Basis nennt entweder eine ART ("alle Depots") oder eine einzelne
-    POSITION ("dkb-giro"). Beides in einer Liste, weil beides gemeint sein
+    POSITION (die Kennung eines Kontos). Beides in einer Liste, weil beides gemeint sein
     kann und man in Konten denkt, nicht in Kategorien: ein Notgroschen ist
     oft "diese vier Konten" und nicht "alles Tagesgeld".
     """

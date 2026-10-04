@@ -41,6 +41,7 @@ from finctl.forecast.konten import (  # noqa: F401 -- weitergereicht, siehe dort
     _sweep_ceiling,
     abgeleitete_posten,
     account_forecast,
+    betriebskonto,
     date_vor,
     forecast_config,
     household_accounts,

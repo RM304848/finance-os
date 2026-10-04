@@ -16,7 +16,7 @@ PRAGMA foreign_keys = ON;
 -- ---------------------------------------------------------------- accounts --
 
 CREATE TABLE IF NOT EXISTS accounts (
-    id              TEXT PRIMARY KEY,          -- 'dkb-giro'
+    id              TEXT PRIMARY KEY,          -- die Kennung, wie config/accounts.yaml sie vergibt
     display_name    TEXT NOT NULL,
     institution     TEXT NOT NULL,
     account_type    TEXT NOT NULL CHECK (account_type IN

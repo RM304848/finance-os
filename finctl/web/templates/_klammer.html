@@ -123,7 +123,7 @@
               {% if c.id == z.category_id %}selected{% endif %}>{{ c.label }}</option>{% endfor %}
           </select></label>
           <label>Konto<select id="e-konto-{{ zid }}" data-no-combo>
-            <option value="">{{ betriebskonto }} (Betriebskonto)</option>
+            <option value="">{{ betriebskonto ~ " (Betriebskonto)" if betriebskonto else "Betriebskonto" }}</option>
             {% for a in accounts %}<option value="{{ a }}"
               {% if a == z.account_id %}selected{% endif %}>{{ a }}</option>{% endfor %}
           </select></label>
@@ -237,7 +237,7 @@
             {% for c in categories %}<option value="{{ c.id }}">{{ c.label }}</option>{% endfor %}
           </select></label>
           <label>Konto<select id="e-konto-{{ nid }}" data-no-combo>
-            <option value="">{{ betriebskonto }} (Betriebskonto)</option>
+            <option value="">{{ betriebskonto ~ " (Betriebskonto)" if betriebskonto else "Betriebskonto" }}</option>
             {% for a in accounts %}<option value="{{ a }}">{{ a }}</option>{% endfor %}
           </select></label>
           <label>Frequenz<select id="e-freq-{{ nid }}" data-no-combo>

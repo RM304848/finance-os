@@ -99,7 +99,7 @@ def _bedingungen(m: dict) -> None:
 
 
 def _norm(v: Any, key: str = "") -> Any:
-    """Vergleichsform, damit "c24" und ["c24"] oder 12 und 12.0 gleich sind."""
+    """Vergleichsform, damit "abc" und ["abc"] oder 12 und 12.0 gleich sind."""
     if isinstance(v, dict):
         return {k: _norm(x, k) for k, x in v.items() if x not in (None, "", [], {})}
     if key in _LISTEN:

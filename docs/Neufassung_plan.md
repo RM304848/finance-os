@@ -113,6 +113,25 @@ verschwinden, das Betriebskonto ist das mit dieser Rolle. Ein Konto lässt
 sich archivieren, wenn der Anbieter wechselt. Danach besteht die
 Umbenennungsprobe.
 
+**Erledigt am 04.10.2026.** Das Betriebskonto ist das aktive Konto mit der
+Rolle `operating` (`_operating_account`); ein archiviertes zählt nicht. Ohne
+Rolle gilt das erste aktive Giro mit Auszügen, ohne das kein Betriebskonto.
+`finctl forecast` nimmt ohne `--account` das Betriebskonto. Erklärungen,
+Kommentar und Formular-Platzhalter nennen keine Kennung mehr; `BEKANNT` in
+`tests/test_umbenennung.py` ist leer. Referenz, Zahlen und Text, unverändert.
+
+Offen, bewusst nicht in diesem Schritt:
+- `finctl/ingest/paypal.py` kennt die Kennung `paypal` fest (SQL auf
+  `account_id`). Das ist der Umhänger für PayPal-Zahlungen, ein Modul für eine
+  Plattform, und gehört zu Schritt 8; die Kennungsprüfung nimmt `ingest/` aus.
+- `web/routen/planung.py` liest das Betriebskonto aus `forecast.yaml` allein,
+  ohne die Kontenseite darüber (`forecast_config()` täte das). Ein Wechsel der
+  Rolle auf `/konten` kommt dort nicht an. Es zu ändern verschiebt Zahlen, wenn
+  Basis und Kontenseite verschieden sind; hier waren sie es nicht.
+- Tests und das Handbuch nennen noch echte Kennungen als Beispiel
+  (`tests/test_forecast.py`, `finctl/HANDBUCH.md`); das ist Schritt 6 und die
+  Weitergabe.
+
 ### 2. Eine Fortschreibung für beide Vorschauen (gleich)
 
 Kontoprognose und Hochrechnung leiten ihre Posten heute getrennt her, und

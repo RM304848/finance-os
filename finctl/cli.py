@@ -1373,13 +1373,19 @@ def loans(
 
 @app.command()
 def forecast(
-    account: str = typer.Option("dkb-giro", "--account"),
+    account: str | None = typer.Option(None, "--account",
+                                       help="Kennung des Kontos; ohne Angabe das Betriebskonto."),
     months: int = typer.Option(12, "--months"),
     json: bool = typer.Option(False, "--json"),
 ) -> None:
     """Project cash flow, reporting the intra-month trough."""
     from finctl import ops
 
+    account = account or ops.betriebskonto()
+    if not account:
+        typer.secho("Kein Betriebskonto: --account angeben oder einem Konto die Rolle "
+                    "`operating` geben.", fg=typer.colors.RED, err=True)
+        raise typer.Exit(2)
     conn = _require_db()
     try:
         payload = ops.account_forecast(conn, account, months=months)

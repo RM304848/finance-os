@@ -299,14 +299,7 @@ IM_CODE_AUSSER = ("ingest",)
 #: selbst, die steht in `config/` und nirgends sonst. Die Liste wird kuerzer,
 #: nie laenger -- auf echten Daten ist sie auch eine Untergrenze: eine Stelle,
 #: die nicht mehr vorkommt, wird gestrichen.
-BEKANNT: dict[str, int] = {
-    "finctl/cli.py": 1,                    # Vorgabe von `forecast --account`
-    "finctl/forecast/konten.py": 1,        # Rueckfall fuer das Betriebskonto
-    "finctl/forecast/ziele.py": 1,         # Beispiel in einer Erklaerung
-    "finctl/ledger/schema.sql": 1,         # Beispiel in einem Kommentar
-    "finctl/rules/regelwerk.py": 2,        # Beispiel in einer Erklaerung
-    "finctl/web/templates/regeln.html": 2,  # Platzhalter im Formular
-}
+BEKANNT: dict[str, int] = {}
 
 
 def kennungen_im_code(config: Path) -> Counter:

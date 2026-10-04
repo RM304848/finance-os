@@ -59,17 +59,43 @@ def _as_month(value):
     return date.fromisoformat(text + "-01" if len(text) == 7 else text).replace(day=1)
 
 
-def _operating_account(fcfg: dict) -> str:
-    """Where an unassigned obligation lands.
+def _operating_account(fcfg: dict) -> str | None:
+    """Where an unassigned obligation lands: the Betriebskonto.
 
     Declared rather than guessed: the roles in forecast.yaml already say which
     account runs salary and fixed costs, and that is the one a new rate would
     be debited from.
+
+    Ein ARCHIVIERTES Konto zaehlt nicht. Wechselt der Anbieter, behaelt das alte
+    Konto seinen Eintrag in forecast.yaml, und die Rolle gehoert dem neuen --
+    gewaenne das erste in der Datei, buchte jede neue Rate auf ein
+    geschlossenes Konto. Hat kein aktives Konto die Rolle, gilt das erste aktive
+    Giro mit Auszuegen, nach Kennung: eine Regel statt einer Kennung. Gibt es
+    auch das nicht, gibt es kein Betriebskonto (`None`).
+
+    Liest das Kontenregister: in einer Schleife einmal davor aufrufen.
     """
+    from finctl import konten
+
+    register = konten.laden()
+    archiviert = {str(k["id"]) for k in register if _archiviert(k)}
     for account, role in (fcfg.get("account_roles") or {}).items():
-        if (role or {}).get("role") == "operating":
+        if (role or {}).get("role") == "operating" and str(account) not in archiviert:
             return account
-    return "dkb-giro"
+    giros = sorted(str(k["id"]) for k in register
+                   if not _archiviert(k) and k.get("account_type") == "giro"
+                   and k.get("ingest_mode") == "parsed")
+    return giros[0] if giros else None
+
+
+def _archiviert(konto: dict) -> bool:
+    """Wie `konten` es beim Einlesen entscheidet: `active: false` oder ein Schlusstag."""
+    return konto.get("active") is False or bool(konto.get("closed_on"))
+
+
+def betriebskonto() -> str | None:
+    """Das Betriebskonto nach der geltenden Konfiguration (Basis plus Kontenseite)."""
+    return _operating_account(forecast_config())
 
 
 def _rate_floor(loan_id: str, month=None) -> int | None:
@@ -269,6 +295,7 @@ def _planposten(conn, account: str, fcfg: dict, as_of: str, months: int) -> list
     gemessen = {k: _sz.messung(conn, line, fenster) for k, line in zeilen.items()}
     horizon = fc.add_months(_date.fromisoformat(as_of).replace(day=1), months + 1)
 
+    betrieb = _operating_account(fcfg)
     out = []
     for row in _sz.dated_amounts(geladen, horizon):
         # Ein Wegfall rechnet hier nicht mit seiner Jahresmessung, sondern in
@@ -280,7 +307,7 @@ def _planposten(conn, account: str, fcfg: dict, as_of: str, months: int) -> list
         # would make a plan look free.
         schluessel = (row["scenario_id"], row["zeile"])
         betrag = _sz.restbetrag_je_termin(zeilen[schluessel], gemessen[schluessel])
-        if (row["account_id"] or _operating_account(fcfg)) != account or not betrag:
+        if (row["account_id"] or betrieb) != account or not betrag:
             continue
         out.append(fc.OneOff(
             label=row["label"], account_id=account, month=row["month"],
@@ -614,13 +641,14 @@ def account_forecast(conn, account: str, *, months: int = HORIZON_DEFAULT,
     # ran: a fixed allocation in, observed spending out. It has to be declared
     # because history cannot see a decision -- an allocation cut from 100 to 50
     # last month, and no median over the preceding months knows that.
+    betrieb = _operating_account(fcfg)
     for account_id, cents in (fcfg.get("account_budgets") or {}).items():
         # DIE GEGENSEITE. Die Zuweisung kommt per Dauerauftrag vom
         # Betriebskonto, und dort ist sie ein Abgang. Ohne diese Zeile zaehlte
         # die Prognose das Geld auf dem Zielkonto als Zufluss und liess es auf
         # dem Betriebskonto trotzdem liegen -- jeden Monat die ganze Zuweisung,
         # die der Treffer-Check als systematisch zu optimistische Prognose zeigte.
-        if cents and account == _operating_account(fcfg) and account_id != account:
+        if cents and account == betrieb and account_id != account:
             recurring.append(fc.RecurringItem(
                 label=f"budget:{account_id}", account_id=account,
                 amount_cents=-int(cents), category="transfer/eigenkonto",
