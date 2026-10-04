@@ -47,7 +47,8 @@ class Vorschau:
     #: Eigenes, laengeres Fenster fuer Kategorien mit Fixkosten-Merkmal.
     since_fixkosten: str | None = None
     min_occurrences: int = 5
-    #: Jaehrliche Steigerung, nur fuer den Text des Rechenwegs.
+    #: Jaehrliche Steigerung. Die Kontoprognose bucht damit (`escalation_pa`
+    #: jedes Postens); im Verfahren erscheint sie nur im Text des Rechenwegs.
     steigerung: float = 0.0
     #: Kategorien, die NACH der Messung herausfallen (Kredite, Abwahl).
     ausser: frozenset[str] = frozenset()
