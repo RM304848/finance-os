@@ -362,6 +362,22 @@ Entwicklungskopie grün, `pruefen` gegen die alte Referenz zeigt Unterschiede
 nur auf den Seiten und Ableitungen, die 3.2b schon nennt, sowie auf
 `/planung`. Bericht: Sparrate im ersten vollen Jahr nach 3.2b und nach 3.2c.
 
+**Stand bei der Umsetzung (04.10.2026):**
+- **Eine Funktion entscheidet:** `jahre.gilt_in_hochrechnung(line)` ist falsch, wenn die
+  Kategorie der Zeile in `GERECHNET` liegt, gleich welche Art sie hat. `_planposten` und
+  die Wegfall-Menge in `_vertragsenden` fragen sie; `jahre.ohne_wirkung_in_hochrechnung`
+  liefert dieselben Zeilen für die Seiten. Die Kontoprognose (`konten._planposten`,
+  `wegfall_posten`) fragt sie nicht und bleibt, wie sie war.
+- **/planung:** Der Satz steht in der Spalte „zählt“ der Zeile, aus der Route
+  (`_gerechnet_hinweise`), weil `_klammer.html` als Teilvorlage keinen Erklärtext trägt.
+  Für Kapitalertragsteuer lautet er „… rechnet die Kapitalertragsteuer selbst“.
+- **/annahmen:** Der Hinweis erscheint nur für Zeilen auf Zinsen, je Zeile eine Notiz
+  unter der Tabelle (`div.note`), auch bei einem Konto ohne eigenen Satz. Eine Zeile ohne
+  Konto nennt das Betriebskonto, wie die Kontoprognose. Für Kapitalertragsteuer gibt es
+  dort keinen Hinweis: ein Zinssatz ersetzt sie nicht, der Steuersatz steht darüber.
+- **Handbuch:** Der Satz dazu steht unter `/annahmen`, nicht unter `/planung`; der
+  Abschnitt zur Planung ist schon an der Grenze von 200 Wörtern.
+
 ### 3.3 Jüngst auf `/hochrechnung` und `/ziele` (gewollt)
 
 - **`/hochrechnung`:** `?tempo=juengst` rechnet die ganze Seite im Tempo der
@@ -596,3 +612,15 @@ Schritt es anfassen muss.
   die Änderungen von 3.2b fehl und hat mit ihnen nichts zu tun. **Warum:** nicht
   untersucht; vermutlich eine Buchung des Musterhaushalts, die der Test nicht
   aufteilen kann. **Schritt:** keiner der Schritte 3; ein eigener Gleich-Schritt.
+- **3.2c, Kopf der Klammer und Barista-FIRE auf /planung:** „wirkt noch … /Monat“ in der
+  Kopfzeile und `monthly_impact_cents` (der Streifen gegen das Ziel) summieren eine Zeile
+  auf Zinsen oder Kapitalertragsteuer weiter mit, obwohl die Hochrechnung sie nicht mehr
+  auswertet. Keine Zahl der Hochrechnung ändert das; der Streifen auf /planung bildet die
+  Zeile ab, die Kontoprognose bucht. **Warum:** Beide Summen beschreiben die Zeile als
+  Betrag je Monat, nicht ihre Wirkung in einer Rechnung. **Schritt:** keiner der Schritte 3;
+  wer den Streifen an die Hochrechnung binden will, nimmt die Zeilen aus
+  `ohne_wirkung_in_hochrechnung` heraus.
+- **3.2c, `eingaben` misst die Zeilen weiter:** `Planzeilen.messungen` enthält auch die
+  Messung einer Zeile, die `_planposten` überspringt: eine Abfrage je Zeile, ohne
+  Wirkung. **Warum:** Die Auswahl steht an einer Stelle (`gilt_in_hochrechnung`) und nicht
+  zusätzlich beim Lesen. **Schritt:** keiner.

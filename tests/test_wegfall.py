@@ -136,6 +136,19 @@ def test_nur_kontoprognose_leaves_the_other_accounts_alone(db):
                          nur="mobilitaet/kraftstoff") == [0] * 12
 
 
+def test_a_wegfall_on_a_category_the_projection_calculates_still_applies_here(db):
+    """Die Jahresrechnung rechnet Zinsen aus dem Zinssatz und wertet eine Zeile
+    auf ihnen nicht aus. Die Kontoprognose bucht Termine auf Konten; dort gilt
+    der Wegfall wie bisher, wie auch immer die Zeile heisst."""
+    from finctl.forecast import jahre as jm
+
+    klammern = _klammer(_wegfall(["k1"], kategorie=jm.ZINSEN, account_id="karte"),
+                        _wegfall(["w1"], kategorie=jm.KAPITALERTRAGSTEUER,
+                                 account_id="karte"))
+    assert _posten(db, "karte", klammern)
+    assert _monatssummen(db, "karte", klammern) == [0] * 12
+
+
 def test_nur_kontoprognose_does_not_touch_the_yearly_plan():
     """Der Haushalt gibt weiter aus, nur von einem anderen Konto. Die
     Jahresrechnung misst den Haushalt und sieht keinen Unterschied."""

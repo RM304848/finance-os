@@ -14,6 +14,14 @@ macht daraus beim Veröffentlichen die neue Version.
   selbst: Das Tagesgeld verdient den Satz seiner Konten, und die Steuer fällt auf
   Zinsen, Vorabpauschale und Verkaufsgewinne erst nach dem Sparerpauschbetrag an.
   Zahlen auf **Hochrechnung**, **Ziele** und in der Auswertung ändern sich.
+- **Planung, Zeilen auf Zinsen und Kapitalertragsteuer:** Eine Planzeile in
+  einer dieser beiden Kategorien, etwa „Konto X zahlt ein Jahr lang keine
+  Zinsen“, gilt nur noch für die **Kontoprognose** unter /konten. Die
+  Hochrechnung rechnet Zinsen aus dem Zinssatz des Kontos und die Steuer selbst;
+  die Zeile zog dort einen Betrag ab, der nirgends mehr stand. Auf **/planung**
+  steht das an der Zeile, auf **/annahmen** unter „Zinssätze je Konto“ beim Konto.
+  Den Zinssatz, der die Zeile ersetzt, trägt der Haushalt selbst ein. Zahlen auf
+  **Hochrechnung** und **Ziele** ändern sich, wo es solche Zeilen gibt.
 - **Annahmen, Zinssätze je Konto:** Neuer Abschnitt unter den Stellschrauben.
   Je Konto ein Satz mit Zeitraum, etwa ein Aktionszins mit Ende. Ohne Eintrag
   verdient ein Tagesgeld den langfristigen Satz („Rendite Tagesgeld,

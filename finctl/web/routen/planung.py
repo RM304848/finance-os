@@ -91,6 +91,22 @@ def _sz_kinds():
     return KINDS
 
 
+def _gerechnet_hinweise(scenarios: list) -> dict[str, str]:
+    """Je Planzeile, die die Hochrechnung nicht auswertet, der Satz dazu.
+
+    Der Schluessel ist die Zeilenkennung der Vorlage (`<klammer>-<nummer>`).
+    Der Satz steht hier und nicht in `_klammer.html`: Teilvorlagen tragen
+    keinen Erklaertext, sie werden je Zeile gerendert.
+    """
+    from finctl.forecast import jahre as _jm
+
+    gilt_nur = "gilt nur für /konten; die Hochrechnung rechnet "
+    text = {_jm.ZINSEN: gilt_nur + "Zinsen aus dem Zinssatz des Kontos (/annahmen)",
+            _jm.KAPITALERTRAGSTEUER: gilt_nur + "die Kapitalertragsteuer selbst (/annahmen)"}
+    return {f"{s.id}-{i}": text[line.category_id]
+            for s, i, line in _jm.ohne_wirkung_in_hochrechnung(scenarios)}
+
+
 @router.get("/planung", response_class=HTMLResponse)
 def planung(request: Request):
     """Everything that is not yet in the ledger: commitments and plans.
@@ -260,6 +276,7 @@ def planung(request: Request):
         "offen": offen, "scenarios": plaene, "kinds": _sz_kinds(),
         "impact": impact, "categories": cats,
         "messungen": messungen, "zuordnung": zuordnung,
+        "gerechnet": _gerechnet_hinweise(scenarios),
         # Namen statt Kennungen in den Buchungslisten, wie im Filterfeld darueber.
         "kategorie_namen": {c["id"]: c["label"] for c in cats},
         "accounts": accounts, "betriebskonto": betriebskonto,

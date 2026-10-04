@@ -1068,6 +1068,35 @@ def test_a_toggled_scenario_reaches_the_account_forecast():
         client.post("/api/szenario", json={"id": sid, "loeschen": True})
 
 
+def test_a_plan_line_on_interest_says_where_it_applies_and_where_not():
+    """Die Hochrechnung rechnet Zinsen aus dem Zinssatz des Kontos. Eine Zeile
+    darauf gilt nur auf /konten, und beide Seiten sagen es an der Zeile."""
+    sid = "pytest-zinsen"
+    client.post("/api/szenario", json={"id": sid, "loeschen": True})
+    # Ein Haushalt kann solche Zeilen schon haben; gezaehlt wird, was dazukommt.
+    vorher = (client.get("/planung").text.count("gilt nur für /konten"),
+              client.get("/annahmen").text.count("gilt in der Hochrechnung nicht"))
+    try:
+        client.post("/api/szenario", json={"neu": True, "name": "Pytest Zinsen"})
+        for label, kategorie in (("Zins aus", "einkommen/zinsen"),
+                                 ("Kosten dazu", "konsum/sonstiges")):
+            res = client.post("/api/szenario-zeile", json={
+                "szenario": sid, "label": label, "frequenz": "monatlich",
+                "amount_cents": -5000, "start": "2027-03", "ende": "2027-12",
+                "konto": "pytest-tagesgeld", "kategorie": kategorie})
+            assert res.status_code == 200, res.text
+        planung = client.get("/planung").text
+        assert planung.count("gilt nur für /konten") == vorher[0] + 1
+        annahmen = client.get("/annahmen").text
+        assert annahmen.count("gilt in der Hochrechnung nicht") == vorher[1] + 1
+        for teil in ("pytest-tagesgeld", "Pytest Zinsen: Zins aus", "ab 2027-03, bis 2027-12"):
+            assert teil in annahmen, teil
+        assert "Kosten dazu" not in annahmen.split("Zinssätze je Konto")[1].split("Gemessen")[0]
+    finally:
+        client.post("/api/szenario", json={"id": sid, "loeschen": True})
+    assert client.get("/annahmen").text.count("gilt in der Hochrechnung nicht") == vorher[1]
+
+
 def test_the_goals_page_carries_no_settings_any_more():
     """Every field there was either a second way to say what a goal says, or
     an editor that wrote where nothing reads it."""

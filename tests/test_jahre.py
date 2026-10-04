@@ -819,3 +819,84 @@ def test_the_tagesgeld_pot_is_split_per_account_with_its_kind():
     assert zm.tagesgeld_je_konto(bestand) == {
         "g": Konto("giro", 1000), "t": Konto("tagesgeld", 5000),
         "Nur Name": Konto("tagesgeld", 700)}
+
+
+# -------------------- Planzeilen auf Kategorien, die die Hochrechnung rechnet
+
+def _zeile_auf(kategorie: str, art: str = "betrag", **zeile) -> list:
+    """Eine eingeschaltete Klammer mit genau einer Zeile auf `kategorie`."""
+    from finctl.forecast import szenarien as sz
+
+    roh = {"label": "Zeile", "art": art, "frequenz": "monatlich", "start": "2027-01",
+           "kategorie": kategorie, "konto": "tg-a", **zeile}
+    if art == "betrag":
+        roh.setdefault("amount_cents", -50_00)
+    return sz.load({"szenarien": [
+        {"id": "k", "name": "Klammer", "aktiv": True, "zeilen": [roh]}]})
+
+
+def _abzug(geladen: list, jahr: int, messung: dict | None = None) -> int:
+    """Was die Planzeilen in `jahr` in der Hochrechnung beitragen (`_planposten`)."""
+    messungen = {("k", 0): messung} if messung else {}
+    posten, _, aus_depot = jm._planposten(geladen, messungen, jahr, 0)
+    return sum(p.cents for p in [*posten, *aus_depot])
+
+
+@pytest.mark.parametrize("kategorie", sorted(jm.GERECHNET))
+def test_a_betrag_line_on_a_calculated_category_does_not_apply(kategorie):
+    """Seit die Zinsen gerechnet werden, steht in der Basis nichts mehr, was die
+    Zeile korrigieren koennte; sie zoege einen Betrag ab, der nirgends steht."""
+    assert _abzug(_zeile_auf(kategorie), 2028) == 0
+    assert _abzug(_zeile_auf(kategorie, frequenz="einmalig"), 2027) == 0
+    # Mit anderer Kategorie gilt dieselbe Zeile.
+    assert _abzug(_zeile_auf("konsum/sonstiges"), 2028) == -600_00
+    assert _abzug(_zeile_auf("konsum/sonstiges", frequenz="einmalig"), 2027) == -50_00
+
+
+@pytest.mark.parametrize("kategorie", sorted(jm.GERECHNET))
+def test_a_wegfall_on_a_calculated_category_does_not_apply(kategorie):
+    gemessen = {"cents": -600_00, "monate": 12, "buchungen": [], "quelle": "zugeordnet"}
+    assert _abzug(_zeile_auf(kategorie, "wegfall"), 2028, gemessen) == 0
+    assert _abzug(_zeile_auf("konsum/sonstiges", "wegfall"), 2028, gemessen) == 600_00
+
+
+def test_the_projection_ignores_a_line_on_interest_and_the_account_forecast_does_not(
+        conn, tmp_path, monkeypatch):
+    """Dieselbe Zeile, zwei Rechnungen: die Hochrechnung rechnet Zinsen aus dem
+    Satz des Kontos, die Kontoprognose misst sie weiter und bucht die Zeile."""
+    from finctl.forecast import konten
+
+    def schreiben(name: str, kategorie: str | None) -> Path:
+        zeilen = [] if kategorie is None else [{
+            "label": "Zeile", "art": "betrag", "amount_cents": -500_00,
+            "frequenz": "monatlich", "start": "2027-01", "kategorie": kategorie,
+            "konto": "tg-a"}]
+        pfad = tmp_path / name
+        pfad.write_text(yaml.safe_dump({"szenarien": [
+            {"id": "k", "name": "Klammer", "aktiv": True, "zeilen": zeilen}]}),
+            encoding="utf-8")
+        return pfad
+
+    def hochrechnung(pfad: Path):
+        e = jm.eingaben(conn, base_year=2026, szenarien=pfad, **_BESTAND)
+        return jm.rechnen(e, end_year=2035)
+
+    ohne = hochrechnung(schreiben("leer.yaml", None))
+    auf_zinsen = schreiben("zinsen.yaml", jm.ZINSEN)
+    assert hochrechnung(auf_zinsen) == ohne, "die Zeile auf Zinsen aendert nichts"
+    assert hochrechnung(schreiben("konsum.yaml", "konsum/sonstiges")) != ohne
+
+    monkeypatch.setattr(konten, "CONFIG_DIR", tmp_path)
+    (tmp_path / "szenarien.yaml").write_text(auf_zinsen.read_text(encoding="utf-8"),
+                                             encoding="utf-8")
+    posten = konten._planposten(conn, "tg-a", {}, "2026-10-01", 18)
+    assert [(p.month, p.amount_cents, p.category) for p in posten][:2] == [
+        (date(2027, 1, 1), -500_00, jm.ZINSEN), (date(2027, 2, 1), -500_00, jm.ZINSEN)]
+
+
+def test_the_pages_list_lines_of_every_klammer_even_a_switched_off_one():
+    ausgeschaltet = _zeile_auf(jm.ZINSEN)
+    ausgeschaltet[0].active = False
+    [(klammer, nr, line)] = jm.ohne_wirkung_in_hochrechnung(ausgeschaltet)
+    assert (klammer.id, nr, line.category_id) == ("k", 0, jm.ZINSEN)
+    assert jm.ohne_wirkung_in_hochrechnung(_zeile_auf("konsum/sonstiges")) == []

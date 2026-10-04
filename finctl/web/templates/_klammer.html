@@ -60,7 +60,8 @@
           {%- if m and m.reihe %} + {{ m.reihe|length }} gleiche Reihe{% endif %}
           {%- if z.nur_kontoprognose %} · nur Kontoprognose{% endif %}
         {%- elif z.kind == 'wegfall' %}nichts zugeordnet — zieht nichts ab
-        {%- else %}nichts zugeordnet — zählt voll{% endif %}</td>
+        {%- else %}nichts zugeordnet — zählt voll{% endif %}
+        {%- if gerechnet.get(zid) %} · {{ gerechnet[zid] }}{% endif %}</td>
       {% set geplant = 0 if z.kind == 'wegfall' else (z.amount_cents if z.kind == 'verkauf'
            or z.frequency == 'einmalig' else z.monthly_equivalent_cents()) %}
       <td class="num {{ geplant|vz }}">{% if z.kind == 'teilzeit' %}{{ (z.anteil * 100)|round|int if z.anteil is not none else '—' }} % Gehalt

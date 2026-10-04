@@ -142,6 +142,7 @@ def annahmen(request: Request):
     return TEMPLATES.TemplateResponse(request, "annahmen.html", {
         "dreh": dreh, "belegt": belegt, "objekte": _objekte.prognosen(),
         "zinssaetze": _zs.zeilen(), "zinskonten": _tagesgeldkonten(),
+        "zinsen_ohne_wirkung": _zinszeilen_ohne_wirkung(),
         "median": median, "median_monate": monate,
         "median_rueckfall": _ann.salary_median_cents(),
         **_prognosebasis(),
@@ -168,6 +169,33 @@ def _tagesgeldkonten() -> list[str]:
     finally:
         c.close()
     return sorted(_zm.tagesgeld_je_konto(merged))
+
+
+def _zinszeilen_ohne_wirkung() -> list[dict]:
+    """Planzeilen auf Zinsen: die Hochrechnung wertet sie nicht aus, der Satz des Kontos tut es.
+
+    Die Seite trägt nichts selbst ein; den Satz setzt der Haushalt. Eine Zeile ohne
+    Konto bucht auf dem Betriebskonto, wie in der Kontoprognose.
+    """
+    from finctl.forecast import jahre as _jm
+    from finctl.forecast import konten as _kf
+    from finctl.forecast import szenarien as _sz
+
+    zeilen = [(s, line) for s, _, line in _jm.ohne_wirkung_in_hochrechnung(
+        _sz.load(_lies("szenarien.yaml"))) if line.category_id == _jm.ZINSEN]
+    if not zeilen:
+        return []
+    betrieb = _kf.betriebskonto()
+
+    def zeitraum(line) -> str:
+        ab = f"{line.start:%Y-%m}" if line.start else "ohne Beginn"
+        if line.frequency == "einmalig":
+            return f"einmalig {ab}"
+        return f"ab {ab}" + (f", bis {line.end:%Y-%m}" if line.end else "")
+
+    return [{"konto": line.account_id or betrieb or "—",
+             "name": f"{s.name}: {line.label}", "zeitraum": zeitraum(line)}
+            for s, line in zeilen]
 
 
 def _lebensende() -> list[int]:

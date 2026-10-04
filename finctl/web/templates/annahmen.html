@@ -67,6 +67,10 @@
     <td class="zeilen-knoepfe"><button type="button" onclick="zinssatzAnlegen(this)">Anlegen</button></td>
   </tr>
 </table></div>
+{% for h in zinsen_ohne_wirkung %}
+<div class="note">Konto <code>{{ h.konto }}</code>: Die Planzeile „{{ h.name }}“ ({{ h.zeitraum }})
+  gilt in der Hochrechnung nicht, dort bestimmt der Zinssatz des Kontos die Zinsen.</div>
+{% endfor %}
 
 <h2>Gemessen</h2>
 {# Der Median wird gemessen, nicht gepflegt: eine Zahl, die von Hand

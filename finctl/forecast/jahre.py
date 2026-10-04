@@ -96,6 +96,29 @@ KAPITALERTRAGSTEUER = "steuern/kapitalertragsteuer"
 GERECHNET = frozenset({ZINSEN, KAPITALERTRAGSTEUER})
 
 
+def gilt_in_hochrechnung(line: _sz.Line) -> bool:
+    """Ob die Hochrechnung eine Planzeile auswertet.
+
+    Eine Zeile auf einer gerechneten Kategorie (`GERECHNET`) korrigierte, solange
+    die gebuchten Zinsen fortgeschrieben wurden, genau diese. Seit sie nicht mehr
+    in der Basis stehen, zoege sie einen Betrag ab, der nirgends steht; ihre
+    Aufgabe uebernimmt der Zinssatz des Kontos. Die Kontoprognose misst
+    die Zinsen weiter und wertet die Zeile wie bisher aus.
+    """
+    return line.category_id not in GERECHNET
+
+
+def ohne_wirkung_in_hochrechnung(
+        geladen: list) -> list[tuple[_sz.Scenario, int, _sz.Line]]:
+    """Die Planzeilen aller Klammern, die die Hochrechnung nicht auswertet.
+
+    Auch die einer ausgeschalteten Klammer: die Seiten sagen es an der Zeile,
+    nicht erst, wenn sie wirkt.
+    """
+    return [(s, i, line) for s in geladen for i, line in enumerate(s.lines)
+            if not gilt_in_hochrechnung(line)]
+
+
 @dataclass(slots=True)
 class Year:
     year: int
@@ -682,6 +705,8 @@ def _planposten(geladen: list, messungen: dict, year: int, after_month: int,
     abfluss = 0.0
     for s in _sz.active(geladen):
         for i, line in enumerate(s.lines):
+            if not gilt_in_hochrechnung(line):
+                continue
             m = messungen.get((s.id, i), leer)
             cents = _sz.jahreswirkung(line, m, year, after_month, horizon)
             if not cents:
@@ -745,6 +770,7 @@ def _vertragsenden(conn: sqlite3.Connection, f, geladen: list,
     schon = {b["dedup_hash"]
              for s in _sz.active(geladen) for line in s.lines
              if line.kind == "wegfall" and not line.nur_kontoprognose
+             and gilt_in_hochrechnung(line)
              for b in (_sz.messung(conn, line, f).get("buchungen") or [])}
     block_je_kategorie = {k: block for block, kats in base.items() for k in kats}
 
