@@ -219,6 +219,15 @@ ersetzt die Kategorie „Sondereffekt“. Jüngst überspringt jetzt Reihen mit
 festem Takt statt Kategorien mit Fixkosten-Merkmal. Gewollt sind
 Verschiebungen in der Kontoprognose, wo eine Reihe ihren Takt bekommt.
 
+Dazu die Hochrechnung: Sie summiert heute zwölf Monate je Kategorie. Eine
+Monatszahlung, deren Buchungstag über das Monatsende rutscht, steht dort
+dreizehn- oder elfmal, und eine Miete, die einmal einen Monat zu spät
+kommt, verschiebt den Jahreswert. Die Wirkung aus Schritt 3 hat das
+sichtbar gemacht: Der Kalender bewegte die Ziele stärker als das Verhalten.
+Mit Takt rechnet eine monatliche Reihe Betrag je Termin mal zwölf, wie es
+die Kontoprognose mit dem verrutschten Buchungstag schon tut. Das ist der
+wichtigste Grund, Schritt 4 direkt nach Schritt 3 zu machen.
+
 ### 5. Notiz statt Kommentar (gleich)
 
 ADR 0001. Jeder Eintrag hat einen Ort und eine datierte Notiz. Die

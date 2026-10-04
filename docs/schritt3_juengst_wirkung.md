@@ -635,6 +635,22 @@ Neues Modul `finctl/forecast/wirkung.py`, ohne Seite.
   Viertel einer Monatsrate (Begründung im Test: ein Zwölftel Inflation auf die Kosten der
   übrigen Jahre).
 
+**Abgenommen am 05.10.2026** (`4075c4a`). Die Ursachen summieren sich
+exakt, der heutige Wert stimmt mit `/ziele` überein, und die Laufzeit
+(beide Tempi, alle Ziele, rund 0,3 s) passt.
+
+**Befund aus dem Review:** In einer Wegwerfkopie mit angenommenem Verlauf
+waren die größten Ursachen nicht Verhalten, sondern der Kalender. Ein
+Monat, der aus dem Zwölfmonatsfenster fiel, und einer, der dazukam,
+verschoben die Jahreswerte von Mieteinnahmen und Fixkosten so, dass die
+Wirkung auf ein Ziel mit fernem Stichdatum in die Zehntausende ging:
+Mieten kamen in einem Monat mit einer Zahlung mehr oder weniger, und eine
+Monatszahlung, deren Buchungstag über das Monatsende rutscht, stand im
+Fenster dreizehnmal. Die Rechnung ist richtig; sie macht eine Schwäche der
+Summe über zwölf Monate sichtbar, die Schritt 4 (Takt je Reihe) behebt.
+Bis dahin muss die Seite zeigen, woher eine Tempo-Ursache kommt, sonst
+liest man „Miete gesunken“, wo nur ein Zahlungstag gewandert ist.
+
 ### 3.6 Die Wirkung im Monatsabschluss (gewollt)
 
 - `/monatsabschluss` zeigt einen Abschnitt „Wirkung auf deine Ziele“: je Ziel
@@ -642,7 +658,20 @@ Neues Modul `finctl/forecast/wirkung.py`, ohne Seite.
   Ursachen, mit dem Satz „unter den heutigen Annahmen“.
 - Unter „Der Monat“ die Hinweise aus Entscheidung 10, als Hinweis
   gekennzeichnet, nicht als Rechenweg.
+- **Jede Tempo-Ursache nennt ihre Kategorien** (nach dem Review von 3.5):
+  je Kategorie, deren Jahreswert sich zwischen den Stichtagen geändert hat,
+  der Jahreswert vorher und nachher, der Monat, der aus dem Fenster fiel,
+  und der, der dazukam, je mit Betrag und Zahl der Buchungen. Damit sieht
+  man auf einen Blick, ob sich ein Betrag geändert hat oder nur ein
+  Zahlungstag. Ein Text, der das deutet, gehört nicht dazu: Die Zahlen
+  stehen da, das Urteil trifft der Haushalt. Die Werte liefert
+  `wirkung.py`, die Seite rechnet nichts.
 - Fehlen Stände von damals: der Satz aus 3.5 statt der Zahlen.
+- Ist das Modul Ziele aus, fehlt der Abschnitt.
+- Der Musterhaushalt bekommt einen erfundenen Verlauf, sodass der Lauf mit
+  `FINCTL_TESTDATEN=muster` den Abschnitt mit Zahlen zeigt und testet. Die
+  Entwicklungskopie bekommt keinen: Sie zeigt den Satz, bis jemand dort
+  einen Monatsabschluss macht, und die Referenz bleibt davon frei.
 - Stimmt der Stichtag nicht mit der Periode überein, die der Abschluss gerade
   schließt (Auszüge fehlen noch), sagt die Seite, auf welchen Stichtag sich
   die Wirkung bezieht.
