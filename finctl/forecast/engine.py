@@ -381,9 +381,8 @@ def _langes_fenster(kategorie: str, monate: list[str], betraege: list[int],
        Januar, die Grundsteuer im Quartal, auch wenn eine Nachbuchung sie auf
        fuenf Monate bringt.
 
-    Regelmaessig, aber nicht mehr gebucht, faellt heraus: die C24-Abos, die im
-    August zu Trade Republic gewandert sind, kaemen sonst als Monatskosten auf
-    C24 zurueck.
+    Regelmaessig, aber nicht mehr gebucht, faellt heraus: Abos, die auf ein anderes
+    Konto gewandert sind, kaemen sonst als Monatskosten auf das alte zurueck.
 
     Zurueck kommen die weiter zu verwendenden Paare, ob das lange Fenster
     gilt, und ein fertiger Posten, wo dieser Weg hier schon endet.
@@ -502,7 +501,7 @@ def _jahresposten(kategorie: str, monate: list[str], betraege: list[int],
     takt = _takt(bloecke)
     anker = bloecke[-1][-1][0]
     # Ein Takt, dessen naechster Termin im langen Fenster schon verstrichen
-    # ist, ist beendet: das Abo auf C24, das im Dezember zuletzt kam, liefe
+    # ist, ist beendet: ein Abo, das vor Monaten zuletzt kam, liefe
     # sonst alle zwei Monate weiter.
     if fix_lang and cfg.ende_monat and add_months(anker, takt) <= date(
             int(cfg.ende_monat[:4]), int(cfg.ende_monat[5:7]), 1):
@@ -592,10 +591,10 @@ def derive_recurring(
 
     `include_transfers` is the difference between the two questions this gets
     asked. At HOUSEHOLD level a transfer is not income and not a cost -- a euro
-    moved from DKB to Scalable appears on both sides and counting it would
+    moved from the giro account to savings appears on both sides and counting it would
     inflate income and spending equally. At ACCOUNT level the same euro is
-    entirely real: C24 receives 100 every month and spends about 70, and
-    dropping the inflow projected it to -356 by February on an account that is
+    entirely real: an account that receives 100 every month and spends about
+    70 projected deep into the red within months once the inflow was dropped, on an account that is
     in fact stable. That is the budget model the owner ran in the spreadsheet
     -- a fixed allocation in, observed spending out -- and it only works if the
     allocation is allowed to count.
@@ -626,7 +625,7 @@ def derive_recurring(
 
     # EINE UMBUCHUNG AUF EIN DURCHLAUFENDES KONTO IST EINE AUSGABE.
     #
-    # Sonst ist sie es nicht: ein Euro von DKB aufs Tagesgeld ist auf beiden
+    # Sonst ist sie es nicht: ein Euro vom Girokonto aufs Tagesgeld ist auf beiden
     # Seiten real und auf keiner ein Verbrauch. Geld auf PayPal dagegen ist
     # weg -- das Konto haelt nichts, es reicht im selben Moment weiter. Die
     # Karte zu belasten, um eine PayPal-Zahlung zu decken, aus dem Budget
@@ -780,8 +779,8 @@ def _platz(event: OneOff, korrektur_tage: dict[tuple[str, bool], int]) -> tuple[
         # EIN DATIERTER EINGANG STEHT VOR DEN KOSTEN SEINES TAGES.
         # Die Auffuellung am 1. existiert, damit die Kosten vom 1.
         # gedeckt sind. Nach ihnen einsortiert, bildete sich der
-        # Tiefpunkt vor dem Geld: Trade Republic fiel mit Auffuellung
-        # auf -735 und die Warnung blieb stehen, obwohl die Regel sie
+        # Tiefpunkt vor dem Geld: ein Konto fiel trotz Auffuellung
+        # ins Minus, und die Warnung blieb stehen, obwohl die Regel sie
         # beheben sollte. Undatierte Eingaenge bleiben am 28.
         return event.day, positiv
     gegen = korrektur_tage.get((getattr(event, "category", None), positiv))

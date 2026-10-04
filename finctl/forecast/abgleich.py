@@ -237,8 +237,8 @@ def letzter_vollstaendiger_monat(conn: sqlite3.Connection) -> date | None:
     """Der letzte Monat, den ALLE Konten vollstaendig abdecken.
 
     Fuer jedes Konto ist das der Monat seines letzten Auszugsendes, wenn das
-    auf den Monatsletzten faellt, sonst der Monat davor: der DKB-Auszug bis
-    04.09. deckt vom September ein Fuenftel ab, und das Gehalt dafuer ist noch
+    auf den Monatsletzten faellt, sonst der Monat davor: ein Auszug bis zum
+    4. deckt von seinem Monat ein Fuenftel ab, und das Gehalt dafuer ist noch
     nicht gezahlt. Ein Monat ist erst vollstaendig, wenn er es ueberall ist.
     """
     rows = conn.execute(

@@ -519,7 +519,7 @@ async def api_bestand(request: Request):
     spec = (_y.safe_load(path.read_text(encoding="utf-8")) or {}) if path.exists() else {}
     overrides = spec.get("overrides") or {}
 
-    # Konten mit Auszug -- Girokonten, Scalable -- kommen aus dem Auszug. Ein
+    # Konten mit Auszug -- Girokonten, Tagesgeld -- kommen aus dem Auszug. Ein
     # getippter Stand daneben waere eine zweite Wahrheit.
     from finctl import bestaende as _best
 

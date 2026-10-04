@@ -16,8 +16,8 @@ def stichtag(conn):
     """Der letzte Tag, bis zu dem ALLE Konten vollstaendig belegt sind.
 
     /konten rechnet ab hier. Was danach gebucht oder per Snapshot erfasst
-    ist, zaehlt nicht: ein angebrochener Monat -- DKB bis 04.09., ein
-    Snapshot vom 11.09. -- liess die Prognose erst im Oktober beginnen und
+    ist, zaehlt nicht: ein angebrochener Monat -- ein Auszug bis zum 4., ein
+    Snapshot vom 11. -- liess die Prognose erst im Oktober beginnen und
     den September weg, obwohl dessen Gehalt und Kosten noch ausstanden. Ein
     Monat zaehlt ganz oder gar nicht, und fuer alle Konten derselbe.
     """

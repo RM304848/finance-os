@@ -476,8 +476,8 @@ def abgeleitete_posten(conn, account: str, fcfg: dict,
     from finctl.forecast import engine as fc
     from finctl.forecast import prognosebasis as _pb
 
-    # Rolling window, not a fixed start. A pattern that stopped -- C24 went
-    # quiet in August when its standing orders moved to Trade Republic -- has
+    # Rolling window, not a fixed start. A pattern that stopped -- an account
+    # goes quiet when its standing orders move to another one -- has
     # to decay out of the baseline on its own, or the forecast keeps charging
     # for spending that no longer happens.
     window = int(fcfg.get("window_months", 0) or 0)
@@ -658,8 +658,8 @@ def account_forecast(conn, account: str, *, months: int = HORIZON_DEFAULT,
     #
     # WAS DAMIT WEGFAELLT und im Zeilenmodell fehlt, falls es wieder gebraucht
     # wird: Fremdwaehrung (amount_foreign/fx_rate, der Eurobetrag abgeleitet)
-    # und zweiseitige Deckung (`funding`: Geld verlaesst Scalable am 07.10.
-    # und kommt bei DKB an). Eine Klammerzeile gehoert zu EINEM Konto.
+    # und zweiseitige Deckung (`funding`: Geld verlaesst das Tagesgeld am 7.
+    # und kommt auf dem Girokonto an). Eine Klammerzeile gehoert zu EINEM Konto.
     #
     # engine.planned_amount_cents und engine.funding_legs bleiben stehen und
     # getestet -- sie sind die Bausteine dafuer, und sie wegzuwerfen hiesse,
@@ -843,9 +843,9 @@ def household_accounts(conn, *, months: int = HORIZON_DEFAULT) -> list[dict]:
         if account_id == operator:
             continue
         # Je Monat gelesen, nicht einmal fuer die ganze Projektion: ein Floor,
-        # der aus einer Kreditrate stammt, aendert sich mit ihr. Sparda
-        # braucht ab April 2027 757 statt 540, und ein einmal gelesener Wert
-        # fuellte danach zu wenig auf.
+        # der aus einer Kreditrate stammt, aendert sich mit ihr. Steigt die
+        # Rate mit der Anschlussfinanzierung, fuellte ein einmal gelesener
+        # Wert danach zu wenig auf.
         rolle = (fcfg_cache.get("account_roles") or {}).get(account_id) or {}
         # Abgeschaltet je Konto: dann zaehlen nur die Dauerauftraege, und
         # eine Unterschreitung bleibt sichtbar statt still gedeckt.

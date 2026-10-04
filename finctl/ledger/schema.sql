@@ -143,7 +143,7 @@ CREATE TABLE IF NOT EXISTS tax_categories (
 -- ------------------------------------------------------- properties, loans --
 
 CREATE TABLE IF NOT EXISTS properties (
-    id              TEXT PRIMARY KEY,          -- 'w82a'
+    id              TEXT PRIMARY KEY,          -- 'wohnung-1'
     name            TEXT NOT NULL,
     address         TEXT,
     acquired_on     TEXT,

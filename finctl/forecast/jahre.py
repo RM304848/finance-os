@@ -1047,8 +1047,8 @@ def project(conn: sqlite3.Connection, *, base_year: int | None = None,
     # ab heute. Einmalige Planpositionen, die schon gebucht sind, gehoeren
     # nicht in die Basis -- sonst kaeme die Anzahlung jedes Jahr wieder.
     # Welche Konten ein Depot sind. Dieselbe Sprache wie die Toepfe der
-    # Bestaende (ziele.TOPF): `depot` ist eines, `broker` NICHT -- aus
-    # Trade Republic wird laufend bezahlt, das waere ein stiller Umweg.
+    # Bestaende (ziele.TOPF): `depot` ist eines, `broker` NICHT -- von
+    # einem Verrechnungskonto wird laufend bezahlt, das waere ein stiller Umweg.
     depotkonten = frozenset(r[0] for r in conn.execute(
         "SELECT id FROM accounts WHERE active = 1 AND account_type = 'depot'"))
     f = ag.fenster(conn)

@@ -170,9 +170,8 @@ def _passt(row: dict, erlaubt: tuple[str, ...]) -> bool:
 
     Eine Basis nennt entweder eine ART ("alle Depots") oder eine einzelne
     POSITION ("dkb-giro"). Beides in einer Liste, weil beides gemeint sein
-    kann und der Eigentuemer in Konten denkt, nicht in Kategorien: sein
-    Notgroschen ist "DKB, TR, C24, Scalable, Sparda" und nicht "alles
-    Tagesgeld".
+    kann und man in Konten denkt, nicht in Kategorien: ein Notgroschen ist
+    oft "diese vier Konten" und nicht "alles Tagesgeld".
     """
     erlaubt = tuple(art(k) for k in erlaubt)
     return (art(row.get("kind")) in erlaubt

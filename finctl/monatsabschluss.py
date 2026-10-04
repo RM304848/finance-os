@@ -85,7 +85,7 @@ def konten(conn: sqlite3.Connection, heute: date, periode: str,
     """Geparste Konten: der Auszug ist der Beleg, kein Haken noetig.
 
     Der getippte Livestand desselben Kontos steht als Zusatz in derselben
-    Zeile und nicht als eigene Aufgabe. Zwei Zeilen fuer "DKB Giro" -- eine
+    Zeile und nicht als eigene Aufgabe. Zwei Zeilen fuer dasselbe Girokonto -- eine
     fuer den Auszug, eine fuer den Stand aus der Banking-App -- waeren zwei
     Haken fuer einen Handgriff.
     """

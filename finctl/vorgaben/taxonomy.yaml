@@ -324,7 +324,7 @@ management:
     kind: expense
     children:
       einkommensteuer:    Einkommensteuer
-      # What the Scalable and TR deductions actually are. They were landing in
+      # What the deductions on savings and broker accounts actually are. They were landing in
       # Einkommensteuer, which conflates withholding on interest with income
       # tax proper.
       kapitalertragsteuer: Kapitalertragsteuer & Soli

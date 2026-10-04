@@ -149,10 +149,10 @@ def ziele(request: Request):
         c.close()
     # Woraus eine Basis bestehen KANN: erst die Arten, dann die einzelnen
     # Positionen. Beides in einer Liste, weil der Eigentuemer in Konten denkt
-    # und nicht in Kategorien -- sein Notgroschen ist "DKB, TR, C24, Scalable,
-    # Sparda" und nicht "alles Tagesgeld".
+    # und nicht in Kategorien -- ein Notgroschen ist oft "diese vier Konten"
+    # und nicht "alles Tagesgeld".
     # Die Konten heissen im Dashboard anders als in balances.yaml -- dort
-    # steht die Kennung, hier soll "DKB Girokonto" stehen. Ein Haken, den man
+    # steht die Kennung, hier soll der Anzeigename stehen. Ein Haken, den man
     # setzt, muss so heissen wie das, was man meint.
     anzeige = {r["id"]: (r["display_name"] or r["id"]) for r in kontenamen}
     arten, gesehen = [], set()

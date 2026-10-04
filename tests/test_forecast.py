@@ -104,12 +104,12 @@ def test_funding_dates_survive_the_yaml_boolean_trap():
 
 
 def test_a_servicing_account_does_not_pay_its_loan_twice():
-    """Sparda is neutral by construction and projected to -2.664.
+    """A loan account is neutral by construction and projected into the red.
 
     The rate appeared twice: once inferred from its own payment history, once
     from the amortisation schedule. The household forecast fixed this long ago
     and the per-account one never did, so the account that exists purely to
-    pass 540 through looked like it was bleeding.
+    pass the rate through looked like it was bleeding.
     """
     import sqlite3
 
@@ -130,11 +130,11 @@ def test_a_servicing_account_does_not_pay_its_loan_twice():
     for n in range(6):
         db.execute("INSERT INTO transactions (id, account_id, statement_id, booking_date, "
                    "amount_cents, raw_text, seq_in_statement, dedup_hash, created_at) "
-                   "VALUES (?, 's', 1, ?, -54000, 'x', ?, ?, 't')",
+                   "VALUES (?, 's', 1, ?, -50000, 'x', ?, ?, 't')",
                    (n, f"2026-0{n+1}-02", n, f"h{n}"))
         db.execute("INSERT INTO splits (transaction_id, seq, amount_cents, "
                    "mgmt_category_id, source, created_at, updated_at) "
-                   "VALUES (?, 0, -54000, 'kredit/zinsen', 'rule', 't', 't')", (n,))
+                   "VALUES (?, 0, -50000, 'kredit/zinsen', 'rule', 't', 't')", (n,))
 
     # Without the exclusion the loan is in the baseline AND in the schedule.
     assert [i.label for i in derive_recurring(db, "s")] == ["kredit/zinsen"]
@@ -497,12 +497,12 @@ def test_an_annual_item_is_summed_not_medianed():
                              amount_cents INTEGER);
         INSERT INTO mgmt_categories VALUES ('versicherung/hausrat', NULL, 1);
         INSERT INTO transactions VALUES (1,'a','2026-03-01'),(2,'a','2026-04-01');
-        INSERT INTO splits VALUES (1,'versicherung/hausrat',-54000),
-                                  (2,'versicherung/hausrat',-10016);
+        INSERT INTO splits VALUES (1,'versicherung/hausrat',-50000),
+                                  (2,'versicherung/hausrat',-10000);
     """)
     items = derive_recurring(conn, "a", since="2026-01-01", escalation_pa=0.0)
     hausrat = next(i for i in items if i.label == "versicherung/hausrat")
-    assert hausrat.amount_cents == -64016
+    assert hausrat.amount_cents == -60000
     assert hausrat.every_months == 12
 
 
@@ -591,8 +591,8 @@ def test_an_ordinary_purchase_that_happened_twice_is_not_an_obligation():
                              amount_cents INTEGER);
         INSERT INTO mgmt_categories VALUES ('konsum/moebel', NULL, 0);
         INSERT INTO transactions VALUES (1,'a','2026-03-01'),(2,'a','2026-04-01');
-        INSERT INTO splits VALUES (1,'konsum/moebel',-54000),
-                                  (2,'konsum/moebel',-10016);
+        INSERT INTO splits VALUES (1,'konsum/moebel',-50000),
+                                  (2,'konsum/moebel',-10000);
     """)
     assert derive_recurring(conn, "a", since="2026-01-01") == []
 
@@ -661,10 +661,10 @@ def test_topping_up_never_leaves_the_account_below_its_floor():
 def test_a_servicing_floor_follows_its_loan_rate():
     """Ein Konto, das nur eine Rate ausführt, soll genau eine Rate halten.
 
-    Eine Rate springt im April 2027 von 540 auf 757. Vorher stand der Floor
-    fest auf 540, mit dem Kommentar "steigt die Rate, gehört auch dieser Wert
-    hoch" -- genau solche Kommentare werden übersehen. Abgeleitet steigt er
-    von selbst mit.
+    Eine Rate steigt mit der Anschlussfinanzierung, etwa von 500 auf 700.
+    Vorher stand der Floor fest auf der alten Rate, mit dem Kommentar
+    "steigt die Rate, gehört auch dieser Wert hoch" -- genau solche Kommentare
+    werden übersehen. Abgeleitet steigt er von selbst mit.
     """
     from datetime import date
     from pathlib import Path

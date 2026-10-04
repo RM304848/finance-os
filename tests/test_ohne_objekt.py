@@ -58,8 +58,8 @@ def test_the_forecast_sums_counting_items_across_accounts():
                       "familie/gemeinschaftskonto": {"quelle": "gemessen"},
                       "einkommen/gehalt": {"quelle": "annahme"}},
          "rows": [{"month": "2026-10-01", "detail": {
-             "budget:c24": -5000, "familie/gemeinschaftskonto": -40000,
-             "einkommen/gehalt": 400000}}]},
+             "budget:c24": -5000, "familie/gemeinschaftskonto": -30000,
+             "einkommen/gehalt": 300000}}]},
         {"id": "c24",
          "herkunft": {"budget/zuweisung": {"quelle": "regel"},
                       "abo/video": {"quelle": "gemessen"}},
@@ -69,8 +69,8 @@ def test_the_forecast_sums_counting_items_across_accounts():
     ]
     [monat] = ob.vorausgerechnet(views, OBJEKT)
     assert monat.monat == date(2026, 10, 1) and not monat.gemessen
-    assert monat.cents == 400000 - 40000 - 1000
-    assert monat.gemeinschaftskonto_cents == -40000
+    assert monat.cents == 300000 - 30000 - 1000
+    assert monat.gemeinschaftskonto_cents == -30000
 
 
 def _ledger() -> sqlite3.Connection:
@@ -88,9 +88,9 @@ def _ledger() -> sqlite3.Connection:
     """)
     buchungen = [
         ("2026-07-28", 500000, "einkommen/gehalt", None),
-        ("2026-07-03", -40000, "familie/gemeinschaftskonto", None),
+        ("2026-07-03", -30000, "familie/gemeinschaftskonto", None),
         ("2026-07-10", -2000000, "immobilie/kaufnebenkosten", None),  # Kaufrate
-        ("2026-07-31", 290000, "immobilie/mieteinnahme", OBJEKT),
+        ("2026-07-31", 250000, "immobilie/mieteinnahme", OBJEKT),
         ("2026-07-15", -100000, "investment/wertpapier", None),
         ("2026-07-16", -300000, "transfer/eigenkonto", None),
         ("2026-08-28", 500000, "einkommen/gehalt", None),
@@ -113,12 +113,12 @@ def test_measured_months_leave_out_object_purchases_investments_and_transfers(
                                          f"s.property_id = '{OBJEKT}'"))
     juli, august = ob.gemessen(_ledger(), 12)
     assert (juli.monat, august.monat) == (date(2026, 7, 1), date(2026, 8, 1))
-    assert juli.cents == 500000 - 40000
-    assert juli.gemeinschaftskonto_cents == -40000
+    assert juli.cents == 500000 - 30000
+    assert juli.gemeinschaftskonto_cents == -30000
     assert august.cents == 500000 - 110000 - 450000
     k = ob.kennzahl(_ledger(), [], {"cashflow_ohne_objekt": {
-        "label": "Inselhaus", "gemeinschaftskonto_soll_cents": 40000}})
+        "label": "Inselhaus", "gemeinschaftskonto_soll_cents": 30000}})
     assert k["letzter"] == august and k["gemessen_erreicht"] == 1
-    assert k["gemeinschaftskonto_soll_cents"] == 40000
+    assert k["gemeinschaftskonto_soll_cents"] == 30000
     assert k["label"] == "Inselhaus"
     assert k["schnitt_prognose_cents"] is None

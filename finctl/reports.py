@@ -23,8 +23,8 @@ def _iso_within(a: str, b: str, days: int) -> bool:
 def transfer_pairs(conn: sqlite3.Connection, *, window_days: int = 5) -> dict:
     """Match transfer legs across parsed accounts.
 
-    An unmatched leg is not necessarily an error: money moving to Sparda,
-    Scalable or the joint account leaves the parsed set entirely, and there is
+    An unmatched leg is not necessarily an error: money moving to an account
+    without statements, such as a joint account, leaves the parsed set entirely, and there is
     no second leg to find. Those are reported separately from legs that should
     have paired and did not.
     """

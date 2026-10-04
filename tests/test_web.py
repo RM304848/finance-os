@@ -2526,11 +2526,11 @@ def test_what_the_dashboard_writes_survives_a_rebuilt_database():
             "sale_price_cents": 15_000_000,
             "purchase_price_cents": 13_500_000}).status_code == 200
         assert client.post(f"/api/floor/{konto}",
-                           json={"cents": 75_700}).status_code == 200
+                           json={"cents": 70_000}).status_code == 200
 
         # In der Datei, nicht nur in der Datenbank.
         assert ov.objekte()[objekt]["sale_price_cents"] == 15_000_000
-        assert ov.einstellungen()[f"floor_cents:{konto}"] == 75_700
+        assert ov.einstellungen()[f"floor_cents:{konto}"] == 70_000
 
         # Und jetzt der Punkt: alles aus der Datenbank raus, dann zurueck.
         c.execute("UPDATE properties SET sale_price_cents = NULL, "
@@ -2545,7 +2545,7 @@ def test_what_the_dashboard_writes_survives_a_rebuilt_database():
         assert wieder["sale_price_cents"] == 15_000_000
         assert wieder["purchase_price_cents"] == 13_500_000
         assert c.execute("SELECT value FROM settings WHERE key = ?",
-                         (f"floor_cents:{konto}",)).fetchone()[0] == "75700"
+                         (f"floor_cents:{konto}",)).fetchone()[0] == "70000"
     finally:
         ov.schreiben("properties_custom.yaml", "objekte", props_vorher,
                      ov.OBJEKTE_KOPF)
@@ -2819,9 +2819,9 @@ def test_a_narrowed_goal_names_what_it_could_not_count():
 def test_a_goal_basis_can_name_single_accounts_not_just_kinds():
     """Niemand denkt in Kategorien.
 
-    Der Notgroschen des Eigentuemers ist "DKB, TR, C24, Scalable, Sparda" und
-    nicht "alles Tagesgeld". `basis` in goals.yaml nimmt deshalb beides --
-    Bestandsarten und einzelne Positionen, gemischt. Eine Position zaehlt
+    Ein Notgroschen ist oft "diese vier Konten" und nicht "alles Tagesgeld".
+    `basis` in goals.yaml nimmt deshalb beides -- Bestandsarten und einzelne
+    Positionen, gemischt. Eine Position zaehlt
     hoechstens einmal, Ueberschneidungen sind also harmlos.
     """
     # Girokonten tragen ihren Wert nicht mehr in der Datei, sondern aus dem
@@ -2872,7 +2872,17 @@ def test_the_basis_picker_offers_kinds_and_not_every_single_holding():
     # Krypto ist ein Depot und kein eigener Haken (ziele.GLEICHE_ART).
     assert 'value="krypto"' not in html
     # Und eben NICHT jede einzelne Position.
-    for konto in ("dkb-giro", "sparda-giro", "deutsche-bank-depot"):
+    import sqlite3
+
+    db = sqlite3.connect(DB)
+    try:
+        konten = [r[0] for r in db.execute("SELECT id FROM accounts")]
+    finally:
+        db.close()
+    # Ein Konto, das so heisst wie eine Art ("depot"), ist der Haken der Art.
+    einzeln = set(konten) - {"giro", "tagesgeld", "depot", "rentenversicherung", "krypto"}
+    assert einzeln
+    for konto in einzeln:
         assert f'value="{konto}"' not in html, konto
 
     # Speichern schreibt ins Overlay und leer loescht den Eintrag wieder.

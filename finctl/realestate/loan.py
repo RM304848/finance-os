@@ -51,7 +51,7 @@ def an_szenario_gebunden(loan: dict) -> str | None:
 def nur_wirksame(loans: list[dict], aktive_klammern: set[str]) -> list[dict]:
     """Kredite ohne Klammer, plus die, deren Klammer eingeschaltet ist.
 
-    Damit ist "Eigenheim 2030" gegen "Eigenheim 2034" eine Frage von zwei
+    Damit ist "Kauf frueh" gegen "Kauf spaet" eine Frage von zwei
     Klammern und zwei Kreditsaetzen, nicht von auskommentiertem YAML.
     """
     return [kredit for kredit in loans

@@ -420,8 +420,8 @@ def _planzeile(body: dict, label: str, freq: str):
              "kategorie": kategorie}
     # Which account it is debited from. Optional, and the fallback is the
     # operating account -- but saying it matters, because Konten warns per
-    # account and per day. A rate charged to Trade Republic that the model
-    # books against DKB shows no breach where a real one would happen.
+    # account and per day. A rate charged to one account that the model
+    # books against another shows no breach where a real one would happen.
     if (body.get("konto") or "").strip():
         entry["konto"] = str(body["konto"]).strip()
     if (body.get("ende") or "").strip() and freq != "einmalig":
