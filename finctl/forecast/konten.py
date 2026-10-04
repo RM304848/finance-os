@@ -10,8 +10,10 @@ Prognose musste die App importieren, um mit derselben Basis zu rechnen
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Iterable, Mapping
 from datetime import date, timedelta
 
+from finctl.forecast import messung, verfahren
 from finctl.forecast.fortschreibung import Vorschau
 from finctl.forecast.herkunft import Posten
 from finctl.forecast.stichtag import saldo_zum as _saldo_zum
@@ -485,9 +487,53 @@ def _erster_offener_monat(conn, account: str | None = None):
     return _stichtag(conn) + timedelta(days=1)
 
 
-def date_vor(tag):
-    """Der Tag vor `tag`."""
-    return tag - timedelta(days=1)
+def steigerung(escalation_pa: float | None) -> float:
+    """Die Steigerung kommt aus assumptions.yaml, wenn der Aufrufer keine nennt.
+
+    An genau einer Stelle, wie jede andere Annahme auch.
+    """
+    if escalation_pa is not None:
+        return float(escalation_pa)
+    from finctl import assumptions as _ann
+
+    try:
+        return float(_ann.inflation_pa())
+    except Exception:
+        return 0.0
+
+
+def hashes_aus(ohne: Iterable[Mapping] | None) -> frozenset[str]:
+    """Die Buchungen, die ausgeschlossene Regeln nennen, als eine Menge.
+
+    Vertrags-Hashes und Wegfall-Hashes sind dasselbe: einzelne Buchungen, die
+    die Messung nicht sieht.
+    """
+    return frozenset(h for regel in (ohne or ())
+                     for h in regel.get("dedup_hashes") or ())
+
+
+def vorschau_konto(*, since: str, until: str | None, since_fixkosten: str | None,
+                   min_occurrences: int, exclude: set[str] | None,
+                   include_transfers: bool, durchlaufend: set[str] | None,
+                   escalation_pa: float | None, ends: Mapping[str, date] | None,
+                   ohne: Iterable[Mapping] | None,
+                   variabel_als_schnitt: bool) -> Vorschau:
+    """Die Vorschau der Kontoprognose.
+
+    Teile ohne Kategorie fallen heraus, Umbuchungen nach ihrer Art (ausser auf
+    einem durchlaufenden Konto), und was `ohne` nennt, ersetzt der Vertrag.
+    """
+    return Vorschau(
+        reihe="konto",
+        regeln=verfahren.kontoprognose_regeln(variabel_als_schnitt=variabel_als_schnitt),
+        ausschluss=messung.Ausschluss(
+            umbuchung="art", umbuchungen_zaehlen=include_transfers,
+            durchlaufend=frozenset(durchlaufend or ()),
+            ohne_kategorie=False, hashes=hashes_aus(ohne)),
+        je_block=False, since=since, until=until or None,
+        since_fixkosten=since_fixkosten, min_occurrences=min_occurrences,
+        steigerung=steigerung(escalation_pa),
+        ausser=frozenset(exclude or ()), enden=dict(ends or {}))
 
 
 def kontoprognose(conn: sqlite3.Connection, account: str, fcfg: dict,
@@ -506,7 +552,6 @@ def kontoprognose(conn: sqlite3.Connection, account: str, fcfg: dict,
     dem Stichtag, und das Fenster endet am Tag davor.
     """
     from finctl import abos as _ab
-    from finctl.forecast import engine as fc
     from finctl.forecast import prognosebasis as _pb
 
     window = int(fcfg.get("window_months", 0) or 0)
@@ -535,7 +580,7 @@ def kontoprognose(conn: sqlite3.Connection, account: str, fcfg: dict,
     # Unter Prognosebasis abgewaehlt: gilt fuer BEIDE Rechnungen.
     abgewaehlt = _pb.nicht_fortschreiben() if abwahl else set()
 
-    return fc.vorschau_konto(
+    return vorschau_konto(
         since=since, until=(heute - timedelta(days=1)).isoformat(),
         since_fixkosten=since_fix,
         min_occurrences=int(fcfg.get("min_occurrences", 5)),

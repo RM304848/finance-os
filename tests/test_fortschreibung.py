@@ -12,8 +12,8 @@ import pytest
 
 from finctl.forecast import fortschreibung as kern
 from finctl.forecast import verfahren as vf
-from finctl.forecast.engine import vorschau_konto
 from finctl.forecast.fortschreibung import Vorschau, fortschreibung
+from finctl.forecast.konten import vorschau_konto
 from finctl.forecast.messung import Ausschluss
 
 
@@ -137,6 +137,24 @@ def test_the_kontoprognose_preset_drops_uncategorised_parts_and_names_its_table(
         umbuchung="art", durchlaufend=frozenset({"pp"}), ohne_kategorie=False,
         hashes=frozenset({"x", "y", "z"}))
     assert v.ausser == {"kredit/zinsen"} and v.steigerung == 0.0
+
+
+def test_the_window_is_worked_out_once_per_account_not_once_per_series(conn):
+    """Das Fenster haengt am Konto. Je Kategorie nachgefragt, kostete jede
+    Reihe eine Abfrage auf `statements`."""
+    conn.execute("CREATE TABLE statements (account_id TEXT, period_start TEXT, status TEXT)")
+    conn.execute("INSERT INTO statements VALUES ('a', '2026-01-01', 'imported')")
+    conn.execute("INSERT INTO statements VALUES ('b', '2026-02-01', 'imported')")
+    for konto in ("a", "b"):
+        for kategorie in ("konsum/essen", "konsum/kleidung", "einkommen/gehalt"):
+            _buche(conn, "2026-03-05", konto, kategorie, -50)
+    abfragen: list[str] = []
+    conn.set_trace_callback(lambda sql: abfragen.append(sql) if "statements" in sql else None)
+    posten = fortschreibung(conn, Vorschau(
+        reihe="konto", regeln=vf.kontoprognose_regeln(variabel_als_schnitt=True),
+        ausschluss=Ausschluss(), je_block=False, since="2026-01-01", until="2026-07-31"))
+    assert len(posten) == 6
+    assert len(abfragen) == 2
 
 
 def _importe(pfad: Path) -> set[str]:

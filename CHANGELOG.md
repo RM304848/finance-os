@@ -6,6 +6,12 @@ macht daraus beim Veröffentlichen die neue Version.
 
 ## Unveröffentlicht
 
+- **Kategorien:** Eine Kategorie-Kennung mit Großbuchstaben in der
+  `taxonomy.yaml` wird beim Einlesen mit einer Meldung abgelehnt, die die
+  Kennungen nennt. Kennungen sind klein geschrieben, damit Auswertungen eine
+  Kategorie nicht übersehen; der Anzeigename darf Großbuchstaben haben. Was die
+  Oberfläche anlegt, ist es schon.
+
 ## 0.4.1 – 2026-10-02
 
 - **Prognose, tiefster Stand im Monat:** Eine Planzeile, die eine

@@ -192,8 +192,30 @@ def rules_referencing(category_id: str, path: Path | None = None) -> list[str]:
     return hits
 
 
+def kennungen_pruefen(spec: dict) -> None:
+    """Jede Kategorie-Kennung ist klein geschrieben, sonst wird nichts geladen.
+
+    Vergleiche auf Kennungen laufen an zwei Stellen: in SQL (`LIKE`, fuer ASCII
+    ohne Unterschied zwischen Gross und Klein) und in Python (`startswith`, mit
+    Unterschied). Die Oberflaeche legt Kennungen klein an, eine von Hand
+    geschriebene taxonomy.yaml nicht zwingend. Statt jeden Vergleich einzeln
+    abzusichern, gibt es hier nur noch kleine Kennungen -- danach ist jeder
+    Praefixvergleich in Python so sicher wie der in SQL, auch die kuenftigen.
+    """
+    falsche = []
+    for parent, node in (spec.get("management") or {}).items():
+        falsche += [kennung for kennung in
+                    (parent, *(f"{parent}/{leaf}" for leaf in (node.get("children") or {})))
+                    if kennung != kennung.lower()]
+    if falsche:
+        raise ValueError(
+            "Kategorie-Kennungen mit Großbuchstaben: " + ", ".join(falsche)
+            + ". Kennungen sind klein geschrieben; der Anzeigename darf Großbuchstaben haben.")
+
+
 def load_into_db(conn: sqlite3.Connection, path: Path = TAXONOMY_PATH) -> dict[str, int]:
     spec = load_spec(path)
+    kennungen_pruefen(spec)
     counts = {"mgmt": 0, "tax": 0}
 
     for order, (parent_id, node) in enumerate(spec.get("management", {}).items()):

@@ -973,6 +973,7 @@ def test_account_forecast_starts_after_the_last_complete_month(tmp_path):
     import sqlite3
 
     from finctl import ops
+    from finctl.forecast.stichtag import saldo_zum, stichtag
 
     db = sqlite3.connect(tmp_path / "t.db")
     db.row_factory = sqlite3.Row
@@ -988,11 +989,11 @@ def test_account_forecast_starts_after_the_last_complete_month(tmp_path):
         INSERT INTO transactions VALUES ('giro', '2026-09-04', 5000);
         INSERT INTO balance_snapshots VALUES ('giro', '2026-09-11', 99999);
     """)
-    assert ops._stichtag(db) == date(2026, 8, 31)
+    assert stichtag(db) == date(2026, 8, 31)
     assert ops._erster_offener_monat(db) == date(2026, 9, 1)
     # 500 am 04.09., davor -300 und +50 im September: 750 am 31.08.
-    assert ops._saldo_zum(db, "giro", date(2026, 8, 31)) == 75000
-    assert ops._saldo_zum(db, "spar", date(2026, 8, 31)) == 7000
+    assert saldo_zum(db, "giro", date(2026, 8, 31)) == 75000
+    assert saldo_zum(db, "spar", date(2026, 8, 31)) == 7000
 
 
 def _konto_mit_rolle(rolle: str) -> str:

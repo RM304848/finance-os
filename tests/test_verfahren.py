@@ -291,3 +291,25 @@ def test_wahl_with_the_hochrechnung_table_keeps_a_sum_of_zero():
 def test_summe_without_months_in_the_window_is_no_item():
     assert _wahl("laden", [("2026-05", -3000)], vf.HOCHRECHNUNG,
                  fenster_monate=0) is None
+
+
+def test_herkunft_summe_is_only_used_where_posten_are_summands():
+    """`Posten.cents` ist in der Hochrechnung ein Summand, in der Kontoprognose
+    der Betrag je Termin (siehe `herkunft.Posten`). Die Summe ueber Posten der
+    Kontoprognose waere eine Zahl ohne Sinn; `summe` kommt deshalb nur in der
+    Jahresrechnung vor."""
+    import ast
+    from pathlib import Path
+
+    wurzel = Path(vf.__file__).resolve().parents[1]
+    nutzer = set()
+    for datei in wurzel.rglob("*.py"):
+        for knoten in ast.walk(ast.parse(datei.read_text(encoding="utf-8"))):
+            holt = (isinstance(knoten, ast.ImportFrom)
+                    and knoten.module == "finctl.forecast.herkunft"
+                    and any(a.name == "summe" for a in knoten.names))
+            ruft = (isinstance(knoten, ast.Attribute) and knoten.attr == "summe"
+                    and isinstance(knoten.value, ast.Name) and knoten.value.id == "herkunft")
+            if holt or ruft:
+                nutzer.add(datei.relative_to(wurzel).as_posix())
+    assert nutzer == {"forecast/jahre.py"}

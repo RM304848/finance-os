@@ -126,6 +126,7 @@ def konten(request: Request, months: int = 12, konto: str = ""):
     of a month and salary at the end.
     """
     from finctl import ops
+    from finctl.forecast.stichtag import stichtag as _stichtag
 
     c = conn()
     try:
@@ -135,7 +136,7 @@ def konten(request: Request, months: int = 12, konto: str = ""):
         # Derselbe Stichtag, an dem die Prognose beginnt: das Ende des letzten
         # Monats, den alle Konten ganz abdecken. Spaetere Buchungen zaehlen
         # nicht, auch wenn schon ein Auszug bis zum 4. da ist.
-        gemessen_bis = ops._stichtag(c).isoformat()
+        gemessen_bis = _stichtag(c).isoformat()
         # Ob sich der Haushalt ohne das Objekt traegt -- gemessen und aus denselben
         # Posten vorausgerechnet, die unten je Konto stehen.
         from finctl import kontenregeln as _krk

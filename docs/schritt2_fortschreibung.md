@@ -458,6 +458,43 @@ der ersten Art addieren. Ein Test hält fest, dass `herkunft.summe` nie auf
 Posten der Kontoprognose angewendet wird, oder die zwei Bedeutungen werden
 zwei Felder.
 
+**Stand bei der Umsetzung (04.10.2026):**
+- **Bauer an einen Ort:** `steigerung`, `hashes_aus` und `vorschau_konto` stehen
+  jetzt in `konten.py` vor `kontoprognose()`, das `vorschau_konto` direkt ruft.
+  `engine.derive_recurring` importiert es erst in der Funktion; `konten`
+  importiert `engine` ebenso nur in Funktionen, ein Kreis, der beim Laden nicht
+  zuschlägt. `engine.py` kennt weder `messung` noch `verfahren` mehr.
+- **Fenstermonate:** `fortschreibung()` rechnet die `Einstellung` je Konto einmal
+  und gibt sie weiter; ein Test zählt die Abfragen auf `statements` (zwei Konten,
+  sechs Reihen, zwei Abfragen).
+- **Kleine Kennungen:** `taxonomy.kennungen_pruefen` lehnt eine Kategorie-Kennung
+  mit Großbuchstaben ab, bevor `load_into_db` etwas schreibt; zwei Tests in
+  `tests/test_rules.py` (Ablehnung ohne halb geladene Kategorien, und die
+  mitgelieferte Taxonomie besteht).
+- **`Posten.cents`:** Der Docstring von `herkunft.Posten` nennt die zwei
+  Bedeutungen. Ein Test in `tests/test_verfahren.py` liest den Syntaxbaum von
+  `finctl/` und verlangt, dass nur `jahre.py` `herkunft.summe` benutzt. Es blieb
+  bei einem Feld; wer in Schritt 3 die Wirkung nach Ursachen aufteilt und dafür
+  Posten der Kontoprognose addieren will, trennt sie dann in zwei Felder.
+- **Tot und gelöscht:** `konten.date_vor` (nirgends gerufen); in `ops.py` zehn
+  durchgereichte Namen, die niemand über `ops` las (`_FREQ`, `_anzeigenamen`,
+  `_as_month`, `_floor_for`, `_herkunft_konto`, `_herkunft_planzeile`,
+  `_income_overrides`, `_planposten`, `date_vor`, `forecast_config`) und die zwei
+  Aliase `_stichtag` und `_saldo_zum`, deren letzte Nutzer (`/konten`, zwei
+  Tests) jetzt `forecast.stichtag` ansprechen.
+- **Tot und bewusst geblieben:** `engine.planned_amount_cents` und
+  `engine.funding_legs` (nur Tests rufen sie, `konten.py` begründet bei
+  `account_forecast`, warum sie als Bausteine bleiben) sowie `jahre.SPECIAL` und
+  `jahre.IGNORED` (nur `tests/test_jahre.py` liest sie, dort halten sie die
+  Aufteilung der Blöcke zusammen). `derive_recurring` hat keinen Aufrufer im Code
+  mehr, nur in Tests; es bleibt die Schnittstelle, die der Plan in 2.1 zugesagt hat.
+- **`ZU_VERZWEIGT`:** Kein Eintrag rutschte unter die Schwelle, keiner kam dazu.
+  Vier Einträge standen höher, als gemessen wird, und sind auf den Wert von
+  heute gesenkt (`cli.init`, `categorize`, `api_szenario_zeile`,
+  `_zwecktext_funde`); sie stammen aus früheren Umbauten, nicht aus Schritt 2.
+- **Gefundene Abweichungen:** Jeder Eintrag unten hat jetzt ein „Warum“ und sagt,
+  ob Schritt 3 oder 4 ihn berührt.
+
 **Fertig wenn:** Beide Läufe der Suite und `pruefen` grün, `ruff` ohne Fund.
 
 ## Wo ein stärkeres Modell sich lohnt
@@ -482,7 +519,10 @@ Alles andere ist Abarbeiten gegen die Referenz.
 
 Hier tragen die Sitzungen ein, was zwischen den Vorschauen verschieden ist
 und vielleicht nicht sein sollte. Jeder Eintrag: wo, was, und ob es eine
-Zahl ändern würde. Nichts davon wird in Schritt 2 behoben.
+Zahl ändern würde. Nichts davon wird in Schritt 2 behoben. Seit 2.7 hat jeder
+Eintrag ein **Warum** (der eine Satz, der die Abweichung erklärt) und ein
+**Schritt** (ob 3 oder 4 sie anfassen muss, und sonst „keiner“). Die Liste ist
+die Eingabe für diese beiden gewollten Schritte.
 
 - **2.1, `treffer.konten` (Ist je Konto):** Eine dritte Umbuchungsregel. Sie
   schließt Präfix `transfer/` UND Art `transfer` aus, dazu `investment/` und
@@ -492,22 +532,43 @@ Zahl ändern würde. Nichts davon wird in Schritt 2 behoben.
   Kategorie NACH der Messung. Die dritte Regel ist damit benannt, nicht
   angeglichen. Eine Zahl ändert das nicht. Das `LIKE` von SQLite unterscheidet
   ASCII-Groß- und Kleinschreibung nicht, `startswith` schon; alle Kategorien
-  stehen klein.
+  stehen klein (seit 2.7 lehnt `taxonomy.kennungen_pruefen` andere ab).
+  **Warum:** Das Ist beantwortet „was hat das Konto verbraucht?“ und lässt aus,
+  was keine Fortschreibung beschreiben kann; die beiden anderen Regeln
+  beantworten „was schreibt die Vorschau fort?“. **Schritt:** keiner; wer die
+  Regeln angleicht, ändert den Treffer-Check, den auch die Wirkung in Schritt 3
+  als Vorbild nimmt.
 - **2.1, `jahre.gehalt_median_cents`:** Eigene Kategorie, eigenes Fenster, eigene
   Abfrage; gehört nicht zur Fortschreibung (Median beziehungsweise Untergrenze).
-  Bleibt bis auf Weiteres, ändert keine Zahl.
+  Bleibt bis auf Weiteres, ändert keine Zahl. **Warum:** Das Gehalt zählt je
+  Gehaltsmonat über vierundzwanzig Monate, nicht je Kategorie über das
+  Fenster der Vorschau, und der Haushalt kann es mit einer Untergrenze
+  überstimmen. **Schritt:** 4; sobald jede Reihe einen Takt hat, ist das Gehalt
+  eine Reihe mit Takt „monatlich“, und zu prüfen ist, ob der Median dann ein
+  Verfahren der Fortschreibung wird.
 - **2.1, `szenarien.messung`, `szenarien.vorschlaege`, `jahre._vertragsenden`,
   `jahre.verkaeufe`:** Sie lesen Buchungen einer Reihe oder eines Objekts, keine
-  Monatssummen, und bleiben deshalb bei ihren eigenen Abfragen.
+  Monatssummen, und bleiben deshalb bei ihren eigenen Abfragen. **Warum:** Sie
+  brauchen Datum, Gegenpartei und Hash der einzelnen Buchung (eine Planzeile
+  misst „diese Reihe“, ein Wegfall nimmt „genau diese Buchungen“), und
+  `messung.monatssummen` verwirft das beim Summieren. **Schritt:** 4; mit dem
+  Takt je Reihe wird die Reihe ein Wert, und dann lässt sich entscheiden, ob
+  ihre Abfrage zur Messung gehört.
 - **2.1, `total_excluding_transfers`:** Der Plan nennt „wie oben“ (mit Block).
   Umgesetzt ohne Block (`je_block=False`): die Gesamtsumme hängt nicht an der
   Zuordnung, und der Summentest in `abgleich.build` soll sie gerade daran
   messen. Gleiche Zahl, ein Konfigurationszugriff weniger je Aufruf.
+  **Warum:** Mit Block gebildet, prüfte der Summentest die Zuordnung gegen sich
+  selbst. **Schritt:** keiner.
 - **2.2, `jahre.verkaeufe` und `jahre._vertragsenden`:** Beide rechnen
   `round(c / monate * 12)` selbst (Miete und Kosten eines Objekts, gemessene
   Jahressumme eines Vertrags), nicht über `verfahren.summe_aufs_jahr`. Gleiche
-  Formel, andere Eingabe (eine Buchungsreihe statt Monatssummen); sie ziehen
-  mit, wenn 2.6 diese Lesezugriffe auf die Messung umstellt. Ändert keine Zahl.
+  Formel, andere Eingabe (eine Buchungsreihe statt Monatssummen). Auch 2.6 hat
+  sie nicht umgestellt, weil sie keine der fünf Nebenrechnungen sind; Stand 2.7:
+  unverändert. Ändert keine Zahl. **Warum:** Die Eingabe ist eine Buchungsreihe
+  eines Objekts oder Vertrags, nicht die Monatsreihe einer Kategorie, die
+  `summe_aufs_jahr` im Verfahren bekommt. **Schritt:** 4, zusammen mit dem
+  Eintrag davor.
 - **2.3, Ausgabe der Kontoprognose:** Intern trägt jeder Posten (`RecurringItem`,
   `OneOff`, `verfahren.Ergebnis`) ein `herkunft.Posten`. Die Ansicht
   (`account_forecast["herkunft"]`) bleibt ein Dict je Etikett, gebildet mit
@@ -515,14 +576,35 @@ Zahl ändern würde. Nichts davon wird in Schritt 2 behoben.
   den heutigen Schlüsseln (bei Planposten dazu `kategorie`). Für die Zeilen
   „Kredit-Etikett“ und „ohne hinterlegte Herleitung“ gibt es keinen einen Betrag;
   `cents` ist dort die erste Rate beziehungsweise der Betrag im ersten Monat und
-  geht nirgends in eine Zahl ein. Ändert nichts.
+  geht nirgends in eine Zahl ein. Ändert nichts. **Warum:** Die Seite und die
+  Schnittstelle stehen in der Referenz und dürfen in Schritt 2 weder Schlüssel
+  gewinnen noch verlieren; `Posten.cents` ist in der Kontoprognose der Betrag je
+  Termin, nicht ein Summand (Docstring von `herkunft.Posten`, Test in
+  `tests/test_verfahren.py`). **Schritt:** 3; wer die Wirkung nach Ursachen
+  aufteilt, addiert nur Posten der Hochrechnung, und muss er dabei Posten der
+  Kontoprognose addieren, werden aus `cents` zwei Felder.
 - **2.4, `verfahren.summe` gegen die anderen Verfahren:** Eine Kategorie, deren
   Fenster sich auf null aufhebt, bleibt in „summe“ ein Posten mit null (die
   Hochrechnung führt sie so weiter). Median, Schnitt und Jahresposten lassen
   einen Betrag von null herausfallen. Ändert keine Zahl, aber einen Posten mit
-  null Cent, der nur in der Hochrechnung vorkommt.
+  null Cent, der nur in der Hochrechnung vorkommt. **Warum:** Die Blöcke der
+  Hochrechnung sind die Summe ihrer Kategorien, und ein Posten weniger ließe
+  den Rechenweg einer Kategorie verschwinden, die in der Anzeige stand.
+  **Schritt:** 3; zeigt die Seite „im Schnitt“ neben „im Tempo der letzten
+  drei Monate“, hat ein Verfahren einen Posten mit null, wo das andere keinen
+  hat, und beide Spalten müssen dieselbe Menge Posten zeigen.
 - **2.4, Rückgabe der Fortschreibung:** Der Plan nennt `list[Posten]`. Umgesetzt
   ist `list[Fortgeschrieben]` (Konto, Kategorie, Block, `verfahren.Ergebnis`, Ende,
   letzter gemessener Monat), weil `herkunft.Posten` weder Schlüssel noch Takt noch
   Beginn trägt und ein zweiter Typ gleichen Namens verwechselt würde. Der Posten
   der Kontoprognose (`RecurringItem`) entsteht daraus in `engine.recurring_items`.
+  **Warum:** Der Schlüssel (Konto, Kategorie, Block) und Takt und Beginn
+  gehören zum Ergebnis, nicht zum Rechenweg. **Schritt:** 4; der Takt je Reihe
+  ist ein Feld von `Fortgeschrieben`, nicht von `herkunft.Posten`.
+- **2.7, ungerufene Bausteine:** `engine.planned_amount_cents`,
+  `engine.funding_legs`, `jahre.SPECIAL` und `jahre.IGNORED` hat im Code niemand
+  im Aufruf, nur Tests; gelöscht wurden sie nicht. **Warum:** Die beiden
+  `engine`-Funktionen sind die Bausteine für Fremdwährung und Deckung, die das
+  Klammerzeilenmodell nicht hat (Begründung bei `konten.account_forecast`), und
+  die beiden Tupel halten im Test `test_jahre` die Aufteilung der Blöcke
+  zusammen. **Schritt:** keiner.

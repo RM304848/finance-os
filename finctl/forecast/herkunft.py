@@ -28,6 +28,21 @@ QUELLEN = {
 
 @dataclass(frozen=True, slots=True)
 class Posten:
+    """Ein Posten im Rechenweg einer angezeigten Zahl.
+
+    `cents` hat zwei Bedeutungen, je nachdem, wer den Posten baut:
+
+    - **Hochrechnung:** ein Summand. Die Posten eines Blocks ergeben seine
+      Zahl, `summe` bildet sie, und nichts daneben rechnet.
+    - **Kontoprognose:** die Beschreibung einer Reihe. `cents` ist der Betrag
+      je Termin, beim Kredit die erste Rate. Keine Summe dieser Posten ergibt
+      eine angezeigte Zahl, weil die Reihen verschieden oft zahlen.
+
+    Wer Posten addiert, etwa fuer die Wirkung nach Ursachen, darf nur die der
+    ersten Art nehmen. `tests/test_verfahren.py` haelt fest, dass `summe` nur
+    dort vorkommt, wo Posten Summanden sind.
+    """
+
     label: str
     #: Vorzeichen wie im Ledger.
     cents: int

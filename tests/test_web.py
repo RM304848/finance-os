@@ -1781,7 +1781,7 @@ def test_the_long_horizon_says_where_measurement_ends():
     """
     import sqlite3
 
-    from finctl import ops
+    from finctl.forecast.stichtag import stichtag as _stichtag
 
     kurz = client.get("/konten").text
     lang = client.get("/konten?months=60").text
@@ -1790,7 +1790,7 @@ def test_the_long_horizon_says_where_measurement_ends():
     c = sqlite3.connect("data/finance.db")
     c.row_factory = sqlite3.Row
     try:
-        stichtag = ops._stichtag(c).isoformat()
+        stichtag = _stichtag(c).isoformat()
     finally:
         c.close()
     hinweis = lang[lang.index('id="gemessen-bis"'):]
@@ -3554,7 +3554,7 @@ def test_accounts_with_statements_come_only_from_statements():
     import yaml
 
     from finctl import bestaende as best
-    from finctl import ops
+    from finctl.forecast.stichtag import stichtag as _stichtag
 
     if not Path("data/finance.db").exists():
         pytest.skip("no ledger present")
@@ -3571,7 +3571,7 @@ def test_accounts_with_statements_come_only_from_statements():
             assert "cents" not in b and "as_of" not in b, b["account_id"]
         merged = best.zusammenfuehren(db, spec, {g["account_id"]: {"cents": 1}
                                                   for g in giros})
-        stichtag = ops._stichtag(db).isoformat()
+        stichtag = _stichtag(db).isoformat()
         for row in merged["balances"]:
             if not row.get("aus_auszug"):
                 continue

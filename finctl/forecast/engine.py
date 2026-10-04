@@ -22,11 +22,10 @@ not materialise costs nothing, while missing one costs Dispo interest.
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import date
 
-from finctl.forecast import fortschreibung, messung, verfahren
+from finctl.forecast import fortschreibung
 from finctl.forecast.herkunft import Posten
 from finctl.forecast.verfahren import add_months
 from finctl.realestate.loan import Schedule
@@ -218,55 +217,6 @@ class Projection:
         return [r for r in self.rows if r.breaches_dispo]
 
 
-def steigerung(escalation_pa: float | None) -> float:
-    """Die Steigerung kommt aus assumptions.yaml, wenn der Aufrufer keine nennt.
-
-    An genau einer Stelle, wie jede andere Annahme auch.
-    """
-    if escalation_pa is not None:
-        return float(escalation_pa)
-    from finctl import assumptions as _ann
-
-    try:
-        return float(_ann.inflation_pa())
-    except Exception:
-        return 0.0
-
-
-def hashes_aus(ohne: Iterable[Mapping] | None) -> frozenset[str]:
-    """Die Buchungen, die ausgeschlossene Regeln nennen, als eine Menge.
-
-    Vertrags-Hashes und Wegfall-Hashes sind dasselbe: einzelne Buchungen, die
-    die Messung nicht sieht.
-    """
-    return frozenset(h for regel in (ohne or ())
-                     for h in regel.get("dedup_hashes") or ())
-
-
-def vorschau_konto(*, since: str, until: str | None, since_fixkosten: str | None,
-                   min_occurrences: int, exclude: set[str] | None,
-                   include_transfers: bool, durchlaufend: set[str] | None,
-                   escalation_pa: float | None, ends: Mapping[str, date] | None,
-                   ohne: Iterable[Mapping] | None,
-                   variabel_als_schnitt: bool) -> fortschreibung.Vorschau:
-    """Die Vorschau der Kontoprognose.
-
-    Teile ohne Kategorie fallen heraus, Umbuchungen nach ihrer Art (ausser auf
-    einem durchlaufenden Konto), und was `ohne` nennt, ersetzt der Vertrag.
-    """
-    return fortschreibung.Vorschau(
-        reihe="konto",
-        regeln=verfahren.kontoprognose_regeln(variabel_als_schnitt=variabel_als_schnitt),
-        ausschluss=messung.Ausschluss(
-            umbuchung="art", umbuchungen_zaehlen=include_transfers,
-            durchlaufend=frozenset(durchlaufend or ()),
-            ohne_kategorie=False, hashes=hashes_aus(ohne)),
-        je_block=False, since=since, until=until or None,
-        since_fixkosten=since_fixkosten, min_occurrences=min_occurrences,
-        steigerung=steigerung(escalation_pa),
-        ausser=frozenset(exclude or ()), enden=dict(ends or {}))
-
-
 def derive_recurring(
     conn: sqlite3.Connection,
     account_id: str,
@@ -344,6 +294,8 @@ def derive_recurring(
     # zu stehen -- sonst zaehlt derselbe Betrag zweimal. Genau diese Buchungen
     # und keine anderen: bei einem Haendler stehen Einkauf und Abo unter
     # demselben Namen, und nur die zugeordnete Buchung gehoert zum Abo.
+    from finctl.forecast.konten import vorschau_konto
+
     vorschau = vorschau_konto(
         since=since, until=until, since_fixkosten=since_fixkosten,
         min_occurrences=min_occurrences, exclude=exclude,

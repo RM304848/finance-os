@@ -176,6 +176,14 @@ Das ist der größte Schritt und der riskanteste. Er wird in Teilen gebaut,
 jeder Teil gleich. Der Arbeitsplan dazu, mit den Unterschieden, die erhalten
 bleiben müssen, steht in `docs/schritt2_fortschreibung.md`.
 
+**Erledigt am 04.10.2026** (Teilschritte 2.0 bis 2.7, jeder gegen die Referenz,
+Zahlen und Text). Offen geblieben: Gehalt, `szenarien.messung`,
+`jahre._vertragsenden` und `jahre.verkaeufe` messen noch mit eigenen Abfragen,
+und die benannten Unterschiede zwischen den Vorschauen (Fenster, Umbuchungsregeln,
+Verträge, Einmaliges) sind nicht angeglichen; beides steht mit Begründung unter
+„Gefundene Abweichungen“ in `docs/schritt2_fortschreibung.md` und ist die
+Eingabe für Schritt 3 und 4.
+
 ### 3. Jüngst und Wirkung (gewollt)
 
 Das ist der Schritt, der geändertes Verhalten sichtbar macht.

@@ -50,7 +50,7 @@ def test_ruff_finds_nothing():
 # Schwelle zu reissen, sieht man es hier.
 ZU_VERZWEIGT = {
     "finctl/abos.py::abrechnung": 11,
-    "finctl/cli.py::init": 17,
+    "finctl/cli.py::init": 16,
     "finctl/forecast/abgleich.py::planned": 11,
     "finctl/forecast/engine.py::project": 15,
     "finctl/forecast/jahre.py::project": 13,
@@ -62,14 +62,14 @@ ZU_VERZWEIGT = {
     "finctl/ingest/profiles/c24_giro.py::parse": 16,
     "finctl/ingest/profiles/dkb_giro.py::parse": 16,
     "finctl/ingest/profiles/sparda_giro.py::parse": 13,
-    "finctl/rules/categorize.py::categorize": 15,
+    "finctl/rules/categorize.py::categorize": 14,
     "finctl/web/handbuch.py::als_html": 19,
     "finctl/web/routen/kategorien.py::api_category": 18,
-    "finctl/web/routen/planung.py::api_szenario_zeile": 24,
+    "finctl/web/routen/planung.py::api_szenario_zeile": 17,
     "finctl/web/routen/planung.py::planung": 11,
     "finctl/web/routen/ziele.py::api_ziel": 21,
     "finctl/web/routen/ziele.py::ziele": 12,
-    "tests/test_design.py::_zwecktext_funde": 19,
+    "tests/test_design.py::_zwecktext_funde": 15,
 }
 
 _ZEILE = re.compile(r"^(?P<datei>[^:]+):\d+:\d+: C901 `(?P<name>[^`]+)` "

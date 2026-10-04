@@ -97,6 +97,8 @@ def fortschreibung(conn: sqlite3.Connection, vorschau: Vorschau, *,
     summen = messung.summiere(zeilen, lambda z: (konto_von(z), z.kategorie, z.block, z.monat))
     letzter = _letzte_monate(zeilen, konto_von)
 
+    # Das Fenster haengt am Konto, nicht an der Kategorie: einmal rechnen.
+    einstellungen: dict[str, verfahren.Einstellung] = {}
     ergebnis: list[Fortgeschrieben] = []
     for (konto, kategorie, block), gruppe in itertools.groupby(
             sorted(summen), key=lambda k: k[:3]):
@@ -104,10 +106,12 @@ def fortschreibung(conn: sqlite3.Connection, vorschau: Vorschau, *,
             continue
         monate_und_cents = [(k[3], summen[k]) for k in gruppe]
         ende = vorschau.enden.get(kategorie)
+        if konto not in einstellungen:
+            einstellungen[konto] = _einstellung(
+                conn, vorschau, konto, letzter.get(konto), is_fixed)
         erg = verfahren.wahl(
             kategorie, [m for m, _ in monate_und_cents],
-            [c for _, c in monate_und_cents],
-            _einstellung(conn, vorschau, konto, letzter.get(konto), is_fixed),
+            [c for _, c in monate_und_cents], einstellungen[konto],
             ende, vorschau.regeln)
         if erg is not None:
             ergebnis.append(Fortgeschrieben(

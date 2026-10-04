@@ -634,3 +634,29 @@ def test_a_rule_can_require_that_another_account_covers_the_date():
     assert engine.matches(regel, tx("2026-08-31"), {}, abdeckung)
     assert not engine.matches(regel, tx("2026-09-02"), {}, abdeckung)
     assert not engine.matches(regel, tx("2025-05-01"), {}, {})
+
+
+def test_a_category_id_with_capitals_is_refused_before_anything_loads(tmp_path):
+    """Kennungen sind klein: `startswith` in Python unterscheidet Gross und
+    Klein, das `LIKE` in SQL nicht, und nur eine kleine Kennung macht beide
+    gleich. Nichts wird halb geladen."""
+    from finctl.ledger import db as ledger
+    from finctl.tax import taxonomy as tx
+
+    ledger.init_db(tmp_path / "t.db")
+    conn = ledger.connect(tmp_path / "t.db")
+    spec = tmp_path / "tax.yaml"
+    spec.write_text(
+        "management:\n  wohnen:\n    name: Wohnen\n    kind: expense\n"
+        "    children:\n      miete: Miete\n      Nebenkosten: Nebenkosten\n"
+        "  Transfer:\n    name: Transfer\n    kind: transfer\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="wohnen/Nebenkosten, Transfer"):
+        tx.load_into_db(conn, spec)
+    assert conn.execute("SELECT COUNT(*) FROM mgmt_categories").fetchone()[0] == 0
+    conn.close()
+
+
+def test_the_shipped_taxonomy_has_only_small_ids():
+    from finctl.tax import taxonomy as tx
+
+    tx.kennungen_pruefen(tx.load_spec())
