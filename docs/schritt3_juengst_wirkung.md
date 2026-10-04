@@ -540,6 +540,12 @@ wie in Entscheidung 8, nur vom anderen Ende her benannt. Folge: Wer den
 Abschluss für September erst im November macht, hat für Ende September
 keinen Eintrag, und die Wirkung meldet `fehlt`. Das ist ehrlich und bleibt so.
 
+Für 3.5 festgelegt: **Ein Konto, dessen erster Auszug nach dem Stichtag davor
+beginnt, steht in `fehlt`**, außer der erste Auszug beginnt mit Saldo null
+(dann war es wirklich leer). Sonst erschiene ein Konto, das nur später
+eingelesen wurde, als großer Zufluss unter „Der Monat“. Das gilt einen Monat
+lang, danach haben beide Stichtage Auszüge.
+
 ### 3.5 Die Wirkung rechnen (gleich)
 
 Neues Modul `finctl/forecast/wirkung.py`, ohne Seite.
