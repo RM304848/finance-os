@@ -1,0 +1,129 @@
+# Neufassung: Reihenfolge
+
+Stand: 04.10.2026. Die Begriffe stehen in `CONTEXT.md`, die Entscheidungen
+in `docs/adr/`. Dieser Plan sagt, in welcher Reihenfolge die App dorthin
+kommt und was jeden Schritt absichert.
+
+## Grundsatz: ein Code, ein festgehaltener Stand
+
+Keine zweite Codebasis. Der heutige Stand wird als Tag `basis` festgehalten
+und läuft für den Monatsalltag aus einem eigenen Arbeitsbaum, mit dem echten
+Datenordner. Die Neufassung entsteht auf `main`, Schritt für Schritt, und
+arbeitet bis zum Umstieg auf einer Kopie des Datenordners (`FINCTL_DATEN`).
+Umgestiegen wird, wenn die Neufassung alles kann, was `basis` kann.
+
+Warum nicht neu anfangen: Parser, Hauptbuch, Regeln und Sicherung sind
+belegt und bleiben. Neu gedacht wird die Schicht darüber, und die lässt sich
+gegen den alten Stand messen. Zwei Codebasen müssten dagegen beide gepflegt
+werden, solange die alte im Einsatz ist.
+
+## Jeder Schritt ist einer von zwei Sorten
+
+- **Gleich:** Umbau ohne neue Zahl. `tests/referenz.py pruefen` muss
+  unverändert grün bleiben.
+- **Gewollt:** Eine Zahl ändert sich mit Absicht. Der Schritt nennt vorher,
+  welche Zahlen sich wie bewegen. Die Referenz wird danach in einem eigenen
+  Commit neu geschrieben, nie im selben.
+
+Beide Läufe der Suite (echte Daten und Musterhaushalt) sind nach jedem
+Schritt grün.
+
+## Die Schritte
+
+### 0. Absichern
+
+- Tag `basis` setzen, Arbeitsbaum für den Alltag einrichten, Datenordner für
+  die Entwicklung kopieren.
+- **Die Referenz bekommt eine Zahlenebene.** Heute vergleicht sie den
+  sichtbaren Text der Seiten. Jede Umbenennung nach dem Glossar wäre damit
+  ein Unterschied, und eine echte Zahlenänderung ginge darin unter. Künftig
+  wird jede Seite zweimal verglichen: ihre Zahlen streng, ihr Text getrennt.
+- **Umbenennungsprobe:** Ein Test benennt in einer Kopie jedes Konto, jedes
+  Objekt und jeden Kredit um. Alle Zahlen müssen gleich bleiben. So wird
+  sichtbar, wo der Code noch Einzelfälle kennt. Bekannt sind zwei Stellen:
+  `"dkb-giro"` als Vorgabe für das Betriebskonto und für
+  `finctl forecast --account`.
+
+### 1. Rollen statt Banken (gleich)
+
+Prognose und Planung kennen nur Rollen. Feste Kontokennungen im Code
+verschwinden, das Betriebskonto ist das mit dieser Rolle. Ein Konto lässt
+sich archivieren, wenn der Anbieter wechselt. Danach besteht die
+Umbenennungsprobe.
+
+### 2. Eine Fortschreibung für beide Vorschauen (gleich)
+
+Kontoprognose und Hochrechnung leiten ihre Posten heute getrennt her, und
+mehrere Seiten erklären nur, warum beide auseinanderlaufen. Künftig gibt es
+eine Herleitung je Kategorie mit Verfahren und Fenster als Eingaben. Jede
+Vorschau wählt ihre Eingaben: die Kontoprognose den Schnitt über ein halbes
+Jahr, die Hochrechnung die Zwölfmonatssumme, wie heute. Deshalb bleiben alle
+Zahlen gleich. Jede angezeigte Zahl hat einen Rechenweg, dessen Posten sie
+ergeben.
+
+Das ist der größte Schritt und der riskanteste. Er wird in Teilen gebaut,
+jeder Teil gleich.
+
+### 3. Jüngst und Wirkung (gewollt)
+
+Das ist der Schritt, der geändertes Verhalten sichtbar macht.
+
+- **Jüngst** als drittes Verfahren: die letzten drei vollständigen Monate,
+  gleich gewichtet, nur für Kategorien ohne Fixkosten-Merkmal. Bis Schritt 4
+  ersetzt das Merkmal den Takt.
+- Ziele und Hochrechnung zeigen beide Werte nebeneinander: „im Schnitt“ und
+  „in deinem Tempo der letzten drei Monate“.
+- **Wirkung:** Der Monatsabschluss zeigt, wie weit sich jedes Ziel seit dem
+  letzten Abschluss bewegt hat, aufgeteilt nach Ursache. Die Hochrechnung
+  wird dafür so nachgerechnet, wie sie am letzten Stichtag aussah, mit Daten
+  nur bis dahin, wie es der Treffer-Check schon tut. Es wird kein Stand
+  gespeichert, der veralten könnte.
+
+Gewollt sind neue Zahlen auf `/ziele`, `/hochrechnung` und
+`/monatsabschluss`. Alle bestehenden Zahlen bleiben gleich, weil „im Schnitt“
+weiter so rechnet wie heute.
+
+### 4. Reihe und Takt (gewollt)
+
+Jede Reihe hat einen Takt, den die App erkennt oder der Haushalt per
+Handentscheidung festlegt: jährlich, einmalig und so weiter. Einmalig
+ersetzt die Kategorie „Sondereffekt“. Jüngst überspringt jetzt Reihen mit
+festem Takt statt Kategorien mit Fixkosten-Merkmal. Gewollt sind
+Verschiebungen in der Kontoprognose, wo eine Reihe ihren Takt bekommt.
+
+### 5. Notiz statt Kommentar (gleich)
+
+ADR 0001. Jeder Eintrag hat einen Ort und eine datierte Notiz. Die
+Kommentare der Basisdateien werden einmal in Notizen übernommen; das ist der
+einzige Schritt, der persönlichen Text anfasst, und er läuft nur im
+Datenordner. Die Zweiteilung in Basisdatei und `_custom`-Datei entfällt.
+Gleich, weil sich nur der Ort der Begründungen ändert.
+
+### 6. Oberfläche nach dem Glossar (gleich in den Zahlen)
+
+Begriffe nach `CONTEXT.md` (Themenkasse, Vorgang, Anlageklasse,
+Untergrenze), Text nur über Begriffe, Notizen sichtbar und datiert. Die
+Zahlenebene der Referenz bleibt gleich, die Textebene wird mit Absicht neu
+geschrieben. `docs/design_conventions.yaml` bekommt die Regel, dass fester
+Text keine Einzelfälle nennt.
+
+Kleine Umbenennungen dürfen schon mit den Schritten davor kommen; hier wird
+der Rest erledigt.
+
+### 7. KI über die Schnittstelle
+
+ADR 0002, in dieser Reihenfolge: erst die Kopiervorlage, dann der
+MCP-Zugang mit lokalem Modell, dann eine API nach Wahl. Erst jetzt, weil die
+Schnittstelle die Handentscheidungen aus Schritt 1 bis 5 ausdrücken muss.
+
+### 8. Die schlanke Fassung
+
+Basis und Module, Einrichtung ohne Texteditor, ein Paket zum Weitergeben.
+Voraussetzung ist, dass die Umbenennungsprobe und der Musterhaushalt zeigen,
+dass der Code keinen Einzelfall mehr kennt.
+
+## Umstieg
+
+Wenn Schritt 5 durch ist, kann der Alltag auf `main` wechseln: Der echte
+Datenordner wird einmal umgestellt (Sicherung vorher), der Arbeitsbaum
+`basis` bleibt zum Nachsehen stehen.
