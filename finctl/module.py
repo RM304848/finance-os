@@ -117,7 +117,8 @@ MODULE: tuple[Modul, ...] = (
           eintraege=("szenarien.yaml", "balances_custom.yaml", "renten_custom.yaml",
                      "zinssaetze_custom.yaml")),
     Modul("ziele", "Ziele", "Ob du bis zu einem Stichtag ankommst.",
-          seiten=("/ziele",), dateien=("finctl/forecast/ziele.py",),
+          seiten=("/ziele",),
+          dateien=("finctl/forecast/ziele.py", "finctl/forecast/wirkung.py"),
           benoetigt=("prognose",), eintraege=("goals.yaml", "ziele_custom.yaml")),
 )
 

@@ -579,6 +579,62 @@ Neues Modul `finctl/forecast/wirkung.py`, ohne Seite.
 
 **Fertig wenn:** gleich.
 
+**Stand bei der Umsetzung (04.10.2026):**
+- **Aufrufe:** `wirkung.wirkung(conn, ziele, *, tempo)` wie im Plan, dazu
+  `wirkung_je_tempo(conn, ziele, *, tempi=beide)`, das beide Stichtage nur einmal liest
+  (die Lesezeit ist fast die ganze Laufzeit). `ziele` ist das Ziel-Dokument, wie
+  `ziele.progress` es nimmt und wie `/ziele` es nach `rentenluecke.mit_ziel` hat: der
+  Zielbetrag steht darin fest und gilt zu beiden Stichtagen und in beiden Tempi
+  (Review 3.3). Es braucht das Dokument und keine `Progress`-Liste, weil der Balken zum
+  Stichtag davor mit den Ständen von damals neu gerechnet wird und die Grenze der Kaskade
+  (`puffer_cents`) aus ihm kommt. `basis` (`balances.yaml`) und `assumptions` lassen sich
+  hereinreichen, die Tests tun es.
+- **`ZielWirkung`:** Ziel (`Progress`), `stichtag` (S) und `davor`, `vorher` und `heute`
+  (der Wert, den `/ziele` als Hochrechnung zeigt), `ursachen` (Posten, Summe = `heute −
+  vorher`), `balken_vorher` und `balken_heute` (Bestand gegen Bestand, auch für ein Ziel
+  ohne Stichdatum), `fehlt`, `fehlt_grund`, `ab` und `satz` (der Satz für die Seite).
+  `vorher` ist `None`, wo Stände fehlen, `heute` ist immer da. `Posten.verweis` trägt die
+  Block-Kennung bei „Tempo: <Block>“; das Etikett nennt den Block mit dem Namen aus der
+  Oberfläche („Tempo: Konsum und Rest“).
+- **Die Rechnung selbst steht in `wirkung.tauschen(davor, heute, messen, von, bis)`**,
+  ohne Datenbank und Dateien: Die Tests rechnen dort mit Eingaben von Hand. Die Reihenfolge
+  ist die aus Entscheidung 9. Ein Tausch, der die Eingaben nicht ändert, kostet keine
+  Rechnung (Gleichheit der Eingaben), erscheint also nie als Ursache; ebenso fällt eine
+  Ursache mit Wirkung null auf einem Ziel für dieses Ziel heraus. Am Ende werden die
+  Eingaben auf Gleichheit mit denen von heute geprüft; der Rest von `base` (Blöcke außerhalb
+  von `FROM_BASE`, die `rechnen` nicht liest) wird dafür still mit getauscht.
+- **Felder, die nicht getauscht werden** (Annahmen samt Zinssätzen, Planzeilen selbst,
+  Kredite, Renten, Objekte, Grenze, Depotkonten): `tauschen` prüft sie auf Gleichheit
+  und wirft sonst `ValueError` mit dem Feldnamen.
+- **Fehlt etwas, fehlt es für alle Ziele:** Ein getippter Stand von damals, ein später
+  eingelesenes Konto (`bestaende.zum`, Festlegung aus der Abnahme 3.4) oder ein Hauptbuch,
+  das vor dem Stichtag davor noch kein Fenster hat. Die Kaskade schiebt, was das
+  Tagesgeld-Ziel übersteigt, ins Depot, also kann ein fehlender Stand jedes Ziel
+  bewegen, auch eines, das nur das Depot zählt. Die Wirkung gibt dann `vorher=None`,
+  keine Ursachen, `fehlt` mit den Namen und `ab` mit dem ersten Stichtag, zu dem der
+  Vergleich möglich ist. `bestaende.zum` liefert dafür `fehlt_grund` (`stand` oder
+  `konto`) und `fehlt_ab`: bei einem Stand der Monatsletzte der Periode seines nächsten
+  Eintrags, sonst der übernächste Monatsletzte nach dem Stichtag davor (im nächsten
+  Abschluss eingetragen, ist der Stand dann der Vormonat); bei einem Konto der Monatsletzte
+  des Monats nach dem Beginn seines ersten Auszugs.
+- **Horizont:** Die Wirkung rechnet bis zum spätesten Stichdatum (mindestens 2045), die
+  Seite bis ins erste Rentenjahr. Spätere Jahre ändern frühere nicht; eine Gegenprobe gegen
+  die Rechnung der Seite auf der Entwicklungskopie ergab für jedes Ziel und beide Tempi
+  dieselbe Zahl.
+- **Modul:** `finctl/forecast/wirkung.py` gehört zum Modul `ziele` (`finctl/module.py`),
+  denn es braucht `ziele.hochgerechnet`, und die Prognose darf kein Modul importieren.
+  `finctl/monatsabschluss.py` ist App und darf es importieren (3.6), muss aber den Abschnitt
+  weglassen, wenn das Modul ausgeschaltet ist.
+- **Laufzeit** (Entwicklungskopie, Wegwerfkopie mit nachgetragenem Verlauf, zweiter Aufruf):
+  beide Tempi für alle Ziele rund 0,32 s mit 18 Rechnungen, ein Tempo rund 0,25 s mit 9. Eine
+  Rechnung (`rechnen`) dauert rund 5 ms; die zwei Lesevorgänge der Eingaben sind der Rest.
+  Unter einer Sekunde, nichts zu optimieren. Ohne Verlauf (der Entwicklungskopie, wie sie
+  ist) bricht `wirkung_je_tempo` vor der zweiten Lesung ab: rund 0,11 s.
+- Tests: `tests/test_wirkung.py` (17), darunter die vom Plan genannten fünf. „Der Monat“
+  ist ohne Inflation und Rendite exakt null; mit 2 % Inflation bleibt er unter einem
+  Viertel einer Monatsrate (Begründung im Test: ein Zwölftel Inflation auf die Kosten der
+  übrigen Jahre).
+
 ### 3.6 Die Wirkung im Monatsabschluss (gewollt)
 
 - `/monatsabschluss` zeigt einen Abschnitt „Wirkung auf deine Ziele“: je Ziel
@@ -769,3 +825,20 @@ Schritt es anfassen muss.
   `Eingaben.base_monate` tragen, über wie viele Monate eine Kategorie gemessen ist; der
   Rechenweg nennt dieses Fenster statt des ganzen. **Schritt:** 3.5; „Tempo: <Block>“
   tauscht `base` und `base_monate` zusammen.
+- **3.5, die Entwicklungskopie hat keinen Verlauf:** Niemand hat dort seit 3.4 einen
+  Stand gespeichert, also fehlt jeder getippte Stand von damals und die Wirkung nennt für
+  jedes Ziel nur `fehlt`. Das ist 3.4 so entschieden („wer nie speichert, hat keinen Verlauf“).
+  Sichtbar werden Zahlen auf der Kopie, sobald im Monatsabschluss ein Stand gespeichert ist
+  und ein Monat später der nächste Abschluss kommt. **Schritt:** 3.6 sagt den Satz; der
+  Review kann einen Verlauf von Hand eintragen, um Zahlen zu sehen.
+- **3.5, ein Abschluss nach dem Jahreswechsel:** Liegt heute im neuen Jahr und fehlen die
+  Auszüge des alten noch, hat die Rechnung von heute ein anderes Basisjahr als die zum
+  Stichtag davor (`eingaben` nimmt das Jahr von `date.today()` ohne `bis`, das Jahr des
+  Folgetags mit). „Der Monat“ trägt dann den Sprung des Basisjahrs mit, und das ist
+  dasselbe, was `/ziele` heute schon tut (die Monate zwischen Stichtag und Jahreswechsel
+  stehen weder im Bestand noch in den Restmonaten). Nicht mit Daten nachgestellt.
+  Ändert keine Zahl. **Schritt:** keiner der Schritte 3; ein eigener Gleich-Schritt für
+  die Hochrechnung bei verspäteten Auszügen.
+- **3.5, `Posten` der Wirkung tragen den Block in `verweis`:** Wer in 3.6 „Tempo: <Block>“
+  verlinken will (etwa auf die Zeile im Rechenweg der Hochrechnung), nimmt `verweis`; das
+  Etikett ist der Name aus der Oberfläche und kein Schlüssel.

@@ -89,6 +89,15 @@ def overlay(pfad: Path | None = None) -> dict:
             "verlauf": spec.get("verlauf") or {}}
 
 
+def basisdatei() -> dict:
+    """`balances.yaml`: die Positionen und Verpflichtungen, wie sie genannt sind."""
+    import yaml
+
+    quelle = CONFIG_DIR / "balances.yaml"
+    return (yaml.safe_load(quelle.read_text(encoding="utf-8")) or {}) \
+        if quelle.exists() else {}
+
+
 def verpflichtungen(basis: dict, eigene: dict | None = None) -> list[dict]:
     """Die Verbindlichkeiten aus balances.yaml, mit den eigenen Aenderungen.
 
@@ -255,32 +264,50 @@ def zum(conn: sqlite3.Connection, stichtag: date,
     nennt) und NICHT in `balances`: ein Stand, den niemand kennt, zaehlt nicht
     als null. Eine Position, die heute keinen Betrag hat, braucht auch damals
     keinen.
-    """
-    import yaml
 
+    Ebenso ein Konto aus dem Auszug, dessen erster Auszug erst NACH dem Stichtag
+    beginnt -- es wurde nur spaeter eingelesen, und sein Anfangsstand erschiene
+    sonst als Zufluss des Monats. Beginnt dieser erste Auszug mit Saldo null,
+    war das Konto wirklich leer und zaehlt als null. Das gilt einen Monat lang;
+    danach haben beide Stichtage Auszuege.
+
+    `fehlt_grund` sagt je Name, woran es liegt ("stand": kein Eintrag im
+    Verlauf, "konto": spaeter eingelesen), und `fehlt_ab` ab welchem Stichtag
+    jede dieser Luecken geschlossen ist -- bei einem Stand, sobald sein
+    naechster Eintrag eine Periode abdeckt, sonst unter der Annahme, dass er im
+    naechsten Abschluss eingetragen wird. None, wenn nichts fehlt.
+    """
     from finctl.forecast import abgleich as _ag
     from finctl.forecast import stichtag as _st
 
     if basis is None:
-        quelle = CONFIG_DIR / "balances.yaml"
-        basis = (yaml.safe_load(quelle.read_text(encoding="utf-8")) or {}) \
-            if quelle.exists() else {}
+        basis = basisdatei()
     folge = _ag.folgetag(stichtag)
     ende = folge - timedelta(days=1)
     heute = zusammenfuehren(conn, basis)
     verlauf = overlay()["verlauf"]
-    zeilen, fehlt = [], []
+    zeilen, fehlt, grund, ab = [], [], {}, []
     for zeile in heute["balances"]:
         zeile = dict(zeile)
+        name = str(zeile.get("name") or zeile.get("account_id"))
         if zeile.get("aus_auszug"):
+            erster = _erster_auszug(conn, zeile["account_id"])
+            if erster and erster[0] > ende and erster[1] != 0:
+                fehlt.append(name)
+                grund[name] = "konto"
+                ab.append(_ag.folgetag(_ag.folgetag(erster[0])) - timedelta(days=1))
+                continue
             zeile.update(cents=_st.saldo_zum(conn, zeile["account_id"], ende),
                          as_of=ende.isoformat())
             zeile.pop("auszug_bis", None)
         elif zeile.get("cents") is not None:
-            eintrag = (verlauf.get(schluessel(zeile)) or {}).get(
-                periode(zeile.get("kind"), folge))
+            eintraege = verlauf.get(schluessel(zeile)) or {}
+            eintrag = eintraege.get(periode(zeile.get("kind"), folge))
             if eintrag is None:
-                fehlt.append(str(zeile.get("name") or zeile.get("account_id")))
+                fehlt.append(name)
+                grund[name] = "stand"
+                ab.append(_ab_stichtag(eintraege, periode(zeile.get("kind"), folge),
+                                       ende))
                 continue
             zeile.update(cents=eintrag["cents"],
                          as_of=eintrag.get("as_of") or zeile.get("as_of"))
@@ -288,4 +315,35 @@ def zum(conn: sqlite3.Connection, stichtag: date,
             if eintrag.get("gewinn_cents") is not None:
                 zeile["gewinn_cents"] = eintrag["gewinn_cents"]
         zeilen.append(zeile)
-    return {**heute, "balances": zeilen, "fehlt": fehlt}
+    return {**heute, "balances": zeilen, "fehlt": fehlt, "fehlt_grund": grund,
+            "fehlt_ab": max(ab) if ab else None}
+
+
+def _erster_auszug(conn: sqlite3.Connection, konto: str) -> tuple[date, int] | None:
+    """Wann der erste eingelesene Auszug eines Kontos beginnt und mit welchem Saldo."""
+    r = conn.execute(
+        "SELECT period_start, balance_start_cents FROM statements "
+        "WHERE account_id = ? AND status = 'imported' "
+        "ORDER BY period_start ASC LIMIT 1", (konto,)).fetchone()
+    return (date.fromisoformat(r[0]), int(r[1] or 0)) if r else None
+
+
+def _ab_stichtag(eintraege: dict, fehlende: str, ende: date) -> date:
+    """Der erste Stichtag, zu dem der Vormonat einer Position bekannt ist.
+
+    Ein Eintrag unter der Periode P haelt den Stand vom Ende des Monats davor
+    fest; er ist Vormonat fuer den Stichtag am Ende von P (bei einer Police
+    ab Januar des Jahres). Gibt es noch keinen spaeteren Eintrag, gilt der
+    uebernaechste Monatsletzte nach `ende`: der Stand, im naechsten Abschluss
+    eingetragen, ist dann der Vormonat.
+    """
+    from finctl.forecast import abgleich as _ag
+
+    spaeter = sorted(p for p in eintraege if p > fehlende)
+    if spaeter:
+        p = spaeter[0]
+        if len(p) == 4:
+            return date(int(p), 1, 31)
+        erster = date(int(p[:4]), int(p[5:7]), 1)
+        return _ag.folgetag(erster) - timedelta(days=1)
+    return _ag.folgetag(_ag.folgetag(_ag.folgetag(ende))) - timedelta(days=1)
