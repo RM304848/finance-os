@@ -74,7 +74,14 @@ hört auf und berichtet, statt ihn anders umzusetzen.
    | **Der Monat** | Anfangsbestand (alle Töpfe, Einstand, Policen je Konto) **zusammen** mit Basisjahr, vergangenen Monaten und der Mitte des Fensters |
    | **Tempo: <Block>** | je Block aus `FROM_BASE` dessen Jahreswerte je Kategorie, ein Tausch je Block, in der Reihenfolge von `FROM_BASE` |
    | **Gehalt** | der gemessene Median |
-   | **Planzeilen** | die Messungen der Planzeilen, die Vertragsenden, die Verkäufe und die einmaligen Planzeilen, die die Messung auslässt |
+   | **Planzeilen** | die Messungen der Planzeilen, die Vertragsenden und die Verkäufe (`Eingaben.planzeilen`) |
+
+   Nach dem Review von 3.1 festgelegt: Die einmaligen Planzeilen, die die
+   Messung auslässt, sind keine eigene Eingabe. Der Ausschluss wirkt beim
+   Messen und steckt in `base`, und weil die Planzeilen für beide Stichtage
+   gelten, wie sie heute stehen (Entscheidung 7), schließen beide Rechnungen
+   dieselben Buchungen aus. Eine Wirkung davon erscheint unter „Tempo“ des
+   Blocks, in dem die Buchung lag.
 
    Anfangsbestand und Zeit stehen in **einer** Gruppe. Getrennt zeigte „Zeit“
    ein großes Minus (ein Monat Sparen fehlt in der Rechnung) und „Bestand“ ein
@@ -425,7 +432,15 @@ nur hinzugefügte Zeilen auf `/monatsabschluss`. Bericht mit dem Diff.
 ### 3.7 Aufräumen
 
 - Die Closure-Reste in `finctl/web/routen/ziele.py`, die 3.3 übrig ließ.
-- `ZU_VERZWEIGT` auf gemessene Werte; `project` sollte unter 15 fallen.
+- `ZU_VERZWEIGT` auf gemessene Werte (`project` ist seit 3.1 heraus).
+- Der Test `test_the_calculation_touches_neither_the_ledger_nor_config`
+  sperrt Dateien, aber nicht die Datenbank: `sqlite3.connect` öffnet die
+  Datei ohne Python-`open`. Er sperrt auch `sqlite3.connect`, sonst hält er
+  sein „neither the ledger“ nicht.
+- Seitenzeiten von `/konten` und `/monatsabschluss` messen und nach dem
+  Muster aus 3.1 suchen (Annahmen, die in einer Schleife je Aufruf Datei und
+  Overlay lesen). Nur berichten und unter „Gefundene Abweichungen“
+  eintragen; behoben wird es in einem eigenen Gleich-Schritt.
 - „Gefundene Abweichungen“ unten: jeder Eintrag mit Warum und Schritt.
 - `docs/Neufassung_plan.md`: Schritt 3 als erledigt markieren, mit Datum und
   dem, was offen bleibt.
