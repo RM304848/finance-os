@@ -416,6 +416,22 @@ gewollt.
 nur hinzugefügte Zeilen auf `/ziele` und `/hochrechnung` (ohne Parameter).
 Bericht mit dem Diff. Die Referenz schreibt der Review.
 
+**Abgenommen am 04.10.2026** (`e9611f7`), Referenz danach neu geschrieben.
+Festgelegt im Review:
+- **Der Zielbetrag ist einer, in beiden Tempi.** Auch beim Ziel aus der
+  Rentenlücke, dessen Betrag aus der Hochrechnung im Schnitt folgt. Das
+  Tempo zeigt, wo du am Stichdatum stehst, nicht wohin du willst; wanderte
+  der Zielbetrag mit, bewegten sich Zähler und Nenner zugleich, und der
+  Vergleich der Tempi wäre schwer zu lesen. Der Eintrag unter „Gefundene
+  Abweichungen“ ist damit entschieden, nicht offen.
+- **`base` und `base_monate` sind eine Gruppe.** 3.5 tauscht sie je Block
+  zusammen, sonst nennt der Rechenweg das Fenster des anderen Stichtags.
+- **Ein Test fiel im Muster-Lauf einmal aus**
+  (`test_herkunft_summe_is_only_used_where_posten_are_summands`) und danach
+  nicht wieder. Er liest den Syntaxbaum von `finctl/`; zur selben Zeit
+  schrieb eine andere Sitzung im Checkout. Fällt er wieder aus, ohne dass
+  jemand parallel schreibt: aufhören und berichten.
+
 ### 3.4 Stichtag als Eingabe und Verlauf der getippten Stände (gleich)
 
 - **`eingaben(conn, *, bis: date | None = None, ...)`:** liest alles, was aus
