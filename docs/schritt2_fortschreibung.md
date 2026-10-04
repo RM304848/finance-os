@@ -325,28 +325,66 @@ Textebene.
 
 ### 2.4 Die Fortschreibung als Ergebnis
 
-**Was:** In `finctl/forecast/fortschreibung.py` eine Funktion, die für eine
-Vorschau die Posten liefert: je Konto und Kategorie Betrag, Takt, Start,
-Ende, Verfahren, Fenster und Rechenweg. Sie ruft Messung und Verfahren. Die
-Konfiguration der Vorschau (Fenster, Verfahrenstabelle, Ausschluss) ist ein
-Wert, der hineingeht, kein Wissen, das darin steht.
+**Festgelegt nach 2.2 (04.10.2026):** Ein Verfahren rechnet auf einer
+Monatsreihe. **Welche Reihe** das ist, entscheidet die Vorschau, nicht das
+Verfahren: die Reihe eines Kontos (Kontoprognose) oder die Reihe des
+Haushalts, über alle Konten addiert (Hochrechnung). Damit rundet die
+Hochrechnung von selbst einmal auf der Haushaltssumme (Punkt 8 der Liste
+oben), und Jüngst aus Schritt 3 lässt sich in beiden Vorschauen benutzen,
+ohne neu gebaut zu werden.
 
-`konten.abgeleitete_posten` wird zum Aufruf dieser Funktion mit der
-Konfiguration „Kontoprognose“, aus `forecast.yaml` gelesen wie heute.
+**Was:** In `finctl/forecast/fortschreibung.py`:
+
+```python
+@dataclass(frozen=True, slots=True)
+class Vorschau:
+    """Wie eine Vorschau fortschreibt. Ein Wert, kein Wissen im Code."""
+    reihe: Literal["konto", "haushalt"]
+    regeln: verfahren.Regeln
+    ausschluss: messung.Ausschluss
+    je_block: bool          # Hochrechnung: ja, Kontoprognose: nein
+    # dazu die Fenster und Grenzen, die heute in abgeleitete_posten und
+    # derive_recurring zusammengesucht werden
+
+
+def fortschreibung(conn, vorschau: Vorschau, *, konten, ...) -> list[Posten]:
+    """Messung, Reihe bilden, je Reihe `verfahren.wahl`."""
+```
+
+- Ein Posten trägt seinen Schlüssel: Konto (bei `reihe="haushalt"` leer),
+  Kategorie und Block (bei `je_block=False` leer). Eine Kategorie kann in der
+  Hochrechnung in zwei Blöcken stehen, etwa Kosten eines Objekts mit
+  Prognose und eines ohne. Der Block gehört deshalb zum Schlüssel der Reihe.
+- **`verfahren.wahl` lernt „summe“.** Heute deklariert die Tabelle
+  `HOCHRECHNUNG` das Verfahren, `wahl` kennt es aber nicht: Mit dieser
+  Tabelle aufgerufen fiele jede Kategorie unter der Mindestzahl stumm
+  heraus, der Rest bekäme einen Median. „summe“ heißt:
+  `summe_aufs_jahr(sum(betraege), fenster_monate)`, ohne Mindestzahl, ohne
+  langes Fenster. Ein Test ruft `wahl` mit `HOCHRECHNUNG` und prüft genau
+  das.
+- `konten.abgeleitete_posten` wird zum Aufruf mit `reihe="konto"` und der
+  Konfiguration aus `forecast.yaml`, gelesen wie heute.
 
 **Fertig wenn:** `abgeleitete_posten` ist höchstens ein Dutzend Zeilen und
-liefert dieselben Posten. `pruefen` grün, Ableitungsebene eingeschlossen.
+liefert dieselben Posten; `wahl` rechnet „summe“. `pruefen` grün,
+Ableitungsebene eingeschlossen.
 
 ### 2.5 Die Hochrechnung liest dieselbe Fortschreibung
 
-**Was:** `jahre._base_kategorien` ruft die Fortschreibung mit der
-Konfiguration „Hochrechnung“: Haushaltsfenster, Verfahren „Summe aufs Jahr“,
-Ausschluss nach den Punkten 2, 5, 6 und 7 der Liste oben. Die Fortschreibung
-liefert je Konto; `_base_kategorien` summiert über die Konten und rundet
-**danach** (Punkt 8).
+**Was:** `jahre._base_kategorien` ruft die Fortschreibung mit
+`reihe="haushalt"`, `je_block=True`, den Regeln `HOCHRECHNUNG`, dem
+Haushaltsfenster (`abgleich.fenster`) und dem Ausschluss nach den Punkten 2,
+5 und 7 der Liste oben. Die Abwahl (Punkt 6) bleibt in `_base_kategorien`,
+weil sie nur für die Blöcke aus `FROM_BASE` gilt. Die Fortschreibung
+addiert die Konten, bevor das Verfahren rechnet; `_base_kategorien` rundet
+nichts mehr selbst.
+
+**Falle:** `fenster_monate` ist hier die Zahl der Monate des
+Haushaltsfensters (`f.monate`), nicht die eines Kontos. Konten, die später
+beginnen, verkürzen das Haushaltsfenster nicht; so ist es heute.
 
 **Fertig wenn:** `jahre.py` fragt das Hauptbuch für die Basis nicht mehr
-selbst ab. `pruefen` grün.
+selbst ab und ruft `summe_aufs_jahr` nicht mehr selbst auf. `pruefen` grün.
 
 ### 2.6 Die Nebenrechnungen umstellen
 
