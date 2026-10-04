@@ -430,6 +430,24 @@ senken oder streichen, wo die Funktionen kleiner geworden sind. Die Liste
 „Gefundene Abweichungen“ unten durchsehen und jeden Eintrag mit einem Satz
 begründen. Sie ist die Eingabe für die gewollten Schritte 3 und 4.
 
+**Aus dem Review nach 2.5 und 2.6 (04.10.2026):**
+- **Der Bauer der Kontoprognose an einen Ort.** `kontoprognose()` steht in
+  `konten.py`, seine Helfer `vorschau_konto`, `hashes_aus` und `steigerung`
+  in `engine.py`. Sie ziehen zu `kontoprognose()`; `derive_recurring` ruft
+  sie von dort.
+- **`_fenstermonate` einmal je Konto.** Seit 2.4 fragt `_einstellung` die
+  Monatszahl je Kategorie neu ab, eine Abfrage auf `statements` je Reihe.
+  Ohne messbare Wirkung, aber unnötig: je Konto einmal rechnen und
+  weitergeben.
+- **Kategorie-Kennungen sind klein, und das wird geprüft.** Seit 2.6 filtert
+  `treffer` Kategorien in Python mit `startswith`; vorher tat es `LIKE` in
+  SQLite, das Groß- und Kleinschreibung bei ASCII nicht unterscheidet. Die
+  Oberfläche legt Kennungen klein an, eine von Hand geschriebene
+  `taxonomy.yaml` aber nicht zwingend. Statt jeden Vergleich abzusichern:
+  `taxonomy.load_into_db` lehnt eine Kennung mit Großbuchstaben mit einer
+  Meldung ab, und ein Test hält das fest. Danach ist jeder Präfixvergleich in
+  Python so sicher wie der in SQL, auch die künftigen.
+
 **`Posten.cents` hat seit 2.3 zwei Bedeutungen**, und das gehört in den
 Docstring von `herkunft.Posten`: In der Hochrechnung ist ein Posten ein
 Summand, die Posten eines Blocks ergeben seine Zahl. In der Kontoprognose
