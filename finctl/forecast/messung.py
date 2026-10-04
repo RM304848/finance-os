@@ -1,0 +1,152 @@
+"""Die eine Messung: was das Hauptbuch je Konto, Kategorie und Monat sagt.
+
+Jede Vorschau misst dasselbe und entscheidet nur, was sie nicht sehen will.
+Frueher stand die Abfrage fuenfmal da, jedes Mal mit ihrer eigenen Umbuchungs-
+regel und ihrem eigenen Ausschluss, und jede Kopie konnte sich um eine Buchung
+von den anderen unterscheiden. Hier steht sie einmal; wer misst, ruft
+`monatssummen` und fasst in Python mit `summiere` zusammen. Summen ueber ganze
+Cent sind exakt, egal in welcher Reihenfolge addiert wird.
+
+Was HIER entschieden wird, ist nur, was je Buchung entschieden werden muss
+(`Ausschluss`). Was je Kategorie entschieden wird -- Kredite, `exclude_from_
+recurring`, die Abwahl auf /annahmen --, geschieht NACH der Messung und bleibt
+Sache jeder Vorschau.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
+from datetime import date
+from typing import Literal
+
+#: Das Praefix, an dem die Umbuchungsregel "praefix" eine Umbuchung erkennt.
+UMBUCHUNG_PRAEFIX = "transfer/"
+
+
+@dataclass(frozen=True, slots=True)
+class Ausschluss:
+    """Welche Teile eine Messung nicht sieht, VOR dem Summieren.
+
+    Nur was je Buchung entschieden werden muss. Kategorien fallen NACH der
+    Messung heraus (Kredite, `exclude_from_recurring`, Abwahl auf /annahmen),
+    wie heute auch: dort entscheidet jede Vorschau selbst.
+    """
+
+    #: "praefix": COALESCE(s.mgmt_category_id, '') NOT LIKE 'transfer/%'
+    #:            (Hochrechnung, Abgleich, Prognosebasis)
+    #: "art":     c.kind IS NULL OR c.kind <> 'transfer', dazu Teile mit
+    #:            transfer_account_id auf ein durchlaufendes Konto (Kontoprognose)
+    umbuchung: Literal["praefix", "art"] = "praefix"
+    #: Nur bei "art": das Konto ist selbst durchlaufend, Umbuchungen zaehlen.
+    umbuchungen_zaehlen: bool = False
+    #: Nur bei "art": Konten mit der Rolle `durchlaufend`.
+    durchlaufend: frozenset[str] = frozenset()
+    #: False: Teile ohne Kategorie fallen heraus (Kontoprognose).
+    #: True:  sie zaehlen unter der Kategorie '' (alle anderen).
+    ohne_kategorie: bool = True
+    #: Einzelne Buchungen raus: erklaerte Vertraege samt Reihe, Wegfall-Reihen,
+    #: einmalige Planzeilen.
+    hashes: frozenset[str] = frozenset()
+
+
+#: Kein Ausschluss ausser der Umbuchungsregel "praefix": die Vorgabe der Messung.
+KEIN_AUSSCHLUSS = Ausschluss()
+
+
+@dataclass(frozen=True, slots=True)
+class Monatssumme:
+    konto: str
+    kategorie: str          # '' fuer Teile ohne Kategorie
+    block: str | None       # nur mit je_block=True, sonst None
+    monat: str              # 'JJJJ-MM'
+    cents: int
+
+
+def _tag(tag: date | str) -> str:
+    return tag.isoformat() if isinstance(tag, date) else tag
+
+
+def _umbuchung(ausschluss: Ausschluss) -> tuple[str, list[str]]:
+    """Die Bedingung, die Umbuchungen nach der gewaehlten Regel behandelt."""
+    if ausschluss.umbuchung == "praefix":
+        return ("COALESCE(s.mgmt_category_id, '') NOT LIKE "
+                f"'{UMBUCHUNG_PRAEFIX}%'"), []
+    if ausschluss.umbuchungen_zaehlen:
+        return "", []
+    durchlaufend = sorted(ausschluss.durchlaufend)
+    # Die Spalte kommt nur ins Spiel, wenn es durchlaufende Konten gibt: sonst
+    # bleibt die Abfrage so schmal, wie sie war.
+    auf_durchlauf = (
+        f" OR s.transfer_account_id IN ({','.join('?' * len(durchlaufend))})"
+        if durchlaufend else "")
+    return f"(m.kind IS NULL OR m.kind <> 'transfer'{auf_durchlauf})", durchlaufend
+
+
+def monatssummen(conn: sqlite3.Connection, *, von: date | str,
+                 bis: date | str | None = None,
+                 ausschluss: Ausschluss = KEIN_AUSSCHLUSS,
+                 konten: frozenset[str] | None = None,
+                 je_block: bool = False) -> list[Monatssumme]:
+    """Monatssummen der Teile je Konto, Kategorie, (optional) Block und Monat.
+
+    `von` und `bis` gelten einschliesslich, auf dem Buchungstag. `bis=None`
+    heisst: kein Ende. `konten=None`: jede Buchung im Hauptbuch. Sortiert nach
+    (konto, kategorie, block, monat) -- fest, damit niemand von der Reihenfolge
+    abhaengt, die `GROUP BY` zufaellig liefert.
+
+    Den Block rechnet nur, wer ihn braucht: die Zuordnung liest die
+    Konfiguration der Objekte, und `abgleich` importiert dieses Modul.
+    """
+    bedingungen = ["t.booking_date >= ?"]
+    args: list[str] = [_tag(von)]
+    if bis is not None:
+        bedingungen.append("t.booking_date <= ?")
+        args.append(_tag(bis))
+    if konten is not None:
+        bedingungen.append(f"t.account_id IN ({','.join('?' * len(konten))})")
+        args.extend(sorted(konten))
+    if not ausschluss.ohne_kategorie:
+        bedingungen.append("s.mgmt_category_id IS NOT NULL")
+    umbuchung, umbuchung_args = _umbuchung(ausschluss)
+    if umbuchung:
+        bedingungen.append(umbuchung)
+        args.extend(umbuchung_args)
+    if ausschluss.hashes:
+        bedingungen.append(
+            f"t.dedup_hash NOT IN ({','.join('?' * len(ausschluss.hashes))})")
+        args.extend(sorted(ausschluss.hashes))
+
+    if je_block:
+        from finctl.forecast import abgleich as _ag
+
+        block = _ag._case_expression()
+    else:
+        block = "NULL"
+    wo = "\n          AND  ".join(bedingungen)
+    zeilen = conn.execute(f"""
+        SELECT t.account_id AS konto,
+               COALESCE(s.mgmt_category_id, '') AS kategorie,
+               {block} AS block,
+               substr(t.booking_date, 1, 7) AS monat,
+               SUM(s.amount_cents) AS cents
+        FROM   splits s
+        JOIN   transactions t ON t.id = s.transaction_id
+        LEFT   JOIN mgmt_categories m ON m.id = s.mgmt_category_id
+        WHERE  {wo}
+        GROUP  BY konto, kategorie, block, monat
+        ORDER  BY konto, kategorie, block, monat
+    """, args).fetchall()
+    return [Monatssumme(konto, kategorie, blk, monat, int(cents or 0))
+            for konto, kategorie, blk, monat, cents in zeilen]
+
+
+def summiere[K](zeilen: Iterable[Monatssumme],
+                schluessel: Callable[[Monatssumme], K]) -> dict[K, int]:
+    """Cent je Schluessel. Nullsummen bleiben drin, wie bei SQL-GROUP BY."""
+    summen: dict[K, int] = {}
+    for zeile in zeilen:
+        k = schluessel(zeile)
+        summen[k] = summen.get(k, 0) + zeile.cents
+    return summen

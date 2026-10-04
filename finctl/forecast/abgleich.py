@@ -27,11 +27,8 @@ import sqlite3
 from dataclasses import dataclass, field
 from datetime import date
 
+from finctl.forecast import messung
 from finctl.pfade import CONFIG_DIR
-
-# Internal movements are not income or cost on either side, so they are
-# excluded from the partition entirely rather than given a block.
-EXCLUDED_PREFIX = "transfer/"
 
 
 @dataclass(frozen=True, slots=True)
@@ -275,10 +272,17 @@ def fenster(conn: sqlite3.Connection, monate: int = 12) -> Fenster | None:
     return Fenster(von=von, bis=ende, monate=anzahl)
 
 
-def _ohne(ohne: set[str] | None) -> tuple[str, list[str]]:
-    if not ohne:
-        return "", []
-    return f" AND t.dedup_hash NOT IN ({','.join('?' * len(ohne))})", sorted(ohne)
+def _gemessen(conn: sqlite3.Connection, f: Fenster, ohne: set[str] | None,
+              *, je_block: bool = True) -> list[messung.Monatssumme]:
+    """Die Monatssummen im Fenster, je Block und Kategorie.
+
+    Umbuchungen sind weder Einnahme noch Kosten, also kommen sie in keinen Block
+    (Regel "praefix" der Messung) statt in einen eigenen.
+    """
+    return messung.monatssummen(
+        conn, von=f.von, bis=f.bis,
+        ausschluss=messung.Ausschluss(hashes=frozenset(ohne or ())),
+        je_block=je_block)
 
 
 def measure(conn: sqlite3.Connection, f: Fenster,
@@ -289,17 +293,8 @@ def measure(conn: sqlite3.Connection, f: Fenster,
     Planposition. Eine Anzahlung, die im Fenster gebucht ist, wuerde sonst
     als laufender Posten jedes Jahr wiederkehren.
     """
-    extra, args = _ohne(ohne)
-    rows = conn.execute(f"""
-        SELECT {_case_expression()} AS block, SUM(s.amount_cents) AS cents
-        FROM   splits s
-        JOIN   transactions t ON t.id = s.transaction_id
-        LEFT   JOIN mgmt_categories m ON m.id = s.mgmt_category_id
-        WHERE  t.booking_date BETWEEN ? AND ?
-          AND  COALESCE(s.mgmt_category_id, '') NOT LIKE '{EXCLUDED_PREFIX}%'{extra}
-        GROUP  BY block
-    """, (f.von.isoformat(), f.bis.isoformat(), *args)).fetchall()
-    return {r["block"]: int(r["cents"] or 0) for r in rows}
+    summen = messung.summiere(_gemessen(conn, f, ohne), lambda z: z.block)
+    return dict(sorted(summen.items()))
 
 
 def measure_kategorien(conn: sqlite3.Connection, f: Fenster,
@@ -313,34 +308,19 @@ def measure_kategorien(conn: sqlite3.Connection, f: Fenster,
 
     Eine Buchung ohne Kategorie steht unter dem leeren Schluessel.
     """
-    extra, args = _ohne(ohne)
-    rows = conn.execute(f"""
-        SELECT {_case_expression()} AS block,
-               COALESCE(s.mgmt_category_id, '') AS kategorie,
-               SUM(s.amount_cents) AS cents
-        FROM   splits s
-        JOIN   transactions t ON t.id = s.transaction_id
-        LEFT   JOIN mgmt_categories m ON m.id = s.mgmt_category_id
-        WHERE  t.booking_date BETWEEN ? AND ?
-          AND  COALESCE(s.mgmt_category_id, '') NOT LIKE '{EXCLUDED_PREFIX}%'{extra}
-        GROUP  BY block, kategorie
-    """, (f.von.isoformat(), f.bis.isoformat(), *args)).fetchall()
+    summen = messung.summiere(_gemessen(conn, f, ohne),
+                              lambda z: (z.block, z.kategorie))
     out: dict[str, dict[str, int]] = {}
-    for r in rows:
-        out.setdefault(r["block"], {})[r["kategorie"]] = int(r["cents"] or 0)
+    for (block, kategorie), cents in sorted(summen.items()):
+        out.setdefault(block, {})[kategorie] = cents
     return out
 
 
 def total_excluding_transfers(conn: sqlite3.Connection, f: Fenster,
                               ohne: set[str] | None = None) -> int:
-    extra, args = _ohne(ohne)
-    row = conn.execute(f"""
-        SELECT COALESCE(SUM(s.amount_cents), 0)
-        FROM   splits s JOIN transactions t ON t.id = s.transaction_id
-        WHERE  t.booking_date BETWEEN ? AND ?
-          AND  COALESCE(s.mgmt_category_id, '') NOT LIKE '{EXCLUDED_PREFIX}%'{extra}
-    """, (f.von.isoformat(), f.bis.isoformat(), *args)).fetchone()
-    return int(row[0] or 0)
+    # Ohne Block: die Gesamtsumme haengt nicht an der Zuordnung, und der
+    # Summentest in `build` soll sie gerade daran messen.
+    return sum(z.cents for z in _gemessen(conn, f, ohne, je_block=False))
 
 
 def build(conn: sqlite3.Connection, planned: dict | None = None,

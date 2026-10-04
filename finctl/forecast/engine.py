@@ -26,6 +26,8 @@ import sqlite3
 from dataclasses import dataclass, field
 from datetime import date
 
+from finctl.forecast import messung
+from finctl.forecast.messung import Monatssumme
 from finctl.realestate.loan import Schedule
 
 # Days used when an item carries none. Pessimistic by design: costs assumed
@@ -261,64 +263,25 @@ class _Ableitung:
             herkunft=herkunft, **weitere)
 
 
-def _ausschluss(ohne: list[dict] | None, until: str | None) -> tuple[str, list]:
-    """WAS ERKLAERT IST, WIRD NICHT GEMESSEN.
-
-    Ein Posten, dessen Termin in `config/abos.yaml` steht, ersetzt seine Spur
-    im Ledger, statt neben ihr zu stehen -- sonst zaehlt derselbe Betrag
-    zweimal. Je Kategorie UND Gegenpartei, weil eine Kategorie mehrere Abos
-    haelt: die ganze Kategorie auszuschliessen loeschte zwei Posten, um einen
-    zu ersetzen.
-    """
-    bedingungen: list[str] = []
-    weitere: list = []
-    for regel in (ohne or []):
-        # Zugeordnete Buchungen, genau diese und keine anderen: bei Amazon
-        # stehen Einkauf und Abo unter demselben Namen, und nur die
-        # angehakte Buchung gehoert zum Abo.
-        if regel.get("dedup_hashes"):
-            bedingungen.append(
-                f"t.dedup_hash NOT IN ({','.join('?' * len(regel['dedup_hashes']))})")
-            weitere.extend(regel["dedup_hashes"])
-            continue
-        teile = []
-        if regel.get("kategorie"):
-            teile.append("s.mgmt_category_id = ?")
-            weitere.append(regel["kategorie"])
-        if regel.get("gegenpartei"):
-            teile.append("t.counterparty_norm LIKE ?")
-            weitere.append(f"%{regel['gegenpartei']}%")
-        if regel.get("betrag_cents") is not None:
-            teile.append("s.amount_cents = ?")
-            weitere.append(int(regel["betrag_cents"]))
-        if teile:
-            bedingungen.append("NOT (" + " AND ".join(teile) + ")")
-    if until:
-        bedingungen.append("t.booking_date <= ?")
-        weitere.append(until)
-    trenner = "\n          AND       "
-    return (trenner + trenner.join(bedingungen) if bedingungen else ""), weitere
-
-
-def _nach_kategorie(rows, is_fixed: set[str],
+def _nach_kategorie(zeilen: list[Monatssumme], is_fixed: set[str],
                     since: str) -> tuple[dict[str, list[int]],
                                          dict[str, list[str]], date | None]:
     """Die gemessenen Monate je Kategorie, und der letzte davon."""
     by_category: dict[str, list[int]] = {}
     months_seen: dict[str, list[str]] = {}
     letzter_monat: date | None = None
-    for row in rows:
-        by_category.setdefault(row["cat"], []).append(row["cents"])
-        months_seen.setdefault(row["cat"], []).append(row["month"])
+    for zeile in zeilen:
+        by_category.setdefault(zeile.kategorie, []).append(zeile.cents)
+        months_seen.setdefault(zeile.kategorie, []).append(zeile.monat)
         # Das lange Fenster gilt nur fuer Fixkosten und zaehlt nicht fuer
         # den letzten gemessenen Monat der uebrigen.
-        if row["cat"] not in is_fixed and row["month"] < since[:7]:
-            by_category[row["cat"]].pop()
-            months_seen[row["cat"]].pop()
-            if not by_category[row["cat"]]:
-                del by_category[row["cat"]], months_seen[row["cat"]]
+        if zeile.kategorie not in is_fixed and zeile.monat < since[:7]:
+            by_category[zeile.kategorie].pop()
+            months_seen[zeile.kategorie].pop()
+            if not by_category[zeile.kategorie]:
+                del by_category[zeile.kategorie], months_seen[zeile.kategorie]
             continue
-        monat = date(int(row["month"][:4]), int(row["month"][5:7]), 1)
+        monat = date(int(zeile.monat[:4]), int(zeile.monat[5:7]), 1)
         letzter_monat = monat if letzter_monat is None else max(letzter_monat, monat)
     return by_category, months_seen, letzter_monat
 
@@ -621,8 +584,6 @@ def derive_recurring(
     davor ausgesehen haette -- ohne eine Buchung aus dem Monat, den sie
     vorhersagen soll.
     """
-    filter_sql, weitere = _ausschluss(ohne, until)
-
     # EINE UMBUCHUNG AUF EIN DURCHLAUFENDES KONTO IST EINE AUSGABE.
     #
     # Sonst ist sie es nicht: ein Euro vom Girokonto aufs Tagesgeld ist auf beiden
@@ -630,28 +591,22 @@ def derive_recurring(
     # weg -- das Konto haelt nichts, es reicht im selben Moment weiter. Die
     # Karte zu belasten, um eine PayPal-Zahlung zu decken, aus dem Budget
     # herauszurechnen, machte die Ausgabe unsichtbar, obwohl sie stattfand.
-    # Nur wenn es solche Konten gibt: sonst bleibt die Abfrage, wie sie war.
-    durchlauf_sql = (
-        f"\n                      OR s.transfer_account_id IN "
-        f"({','.join('?' * len(durchlaufend))})" if durchlaufend else "")
-
-    rows = conn.execute(
-        f"""
-        SELECT s.mgmt_category_id AS cat,
-               substr(t.booking_date, 1, 7) AS month,
-               SUM(s.amount_cents) AS cents
-        FROM        splits s
-        JOIN        transactions t ON t.id = s.transaction_id
-        LEFT JOIN   mgmt_categories c ON c.id = s.mgmt_category_id
-        WHERE       t.account_id = ?
-          AND       t.booking_date >= ?
-          AND       s.mgmt_category_id IS NOT NULL
-          AND       (? = 1 OR c.kind IS NULL OR c.kind <> 'transfer'{durchlauf_sql}){filter_sql}
-        GROUP BY    cat, month
-        """,
-        (account_id, min(since, since_fixkosten or since), 1 if include_transfers else 0,
-         *sorted(durchlaufend or []), *weitere),
-    ).fetchall()
+    # Die Regel "art" der Messung tut das; hier steht nur, fuer wen sie gilt.
+    #
+    # WAS ERKLAERT IST, WIRD NICHT GEMESSEN. Ein Posten, dessen Termin in
+    # `config/abos.yaml` steht, ersetzt seine Spur im Ledger, statt neben ihr
+    # zu stehen -- sonst zaehlt derselbe Betrag zweimal. Genau diese Buchungen
+    # und keine anderen: bei einem Haendler stehen Einkauf und Abo unter
+    # demselben Namen, und nur die zugeordnete Buchung gehoert zum Abo.
+    hashes = frozenset(h for regel in (ohne or [])
+                       for h in regel.get("dedup_hashes") or ())
+    zeilen = messung.monatssummen(
+        conn, von=min(since, since_fixkosten or since), bis=until or None,
+        konten=frozenset({account_id}),
+        ausschluss=messung.Ausschluss(
+            umbuchung="art", umbuchungen_zaehlen=include_transfers,
+            durchlaufend=frozenset(durchlaufend or ()),
+            ohne_kategorie=False, hashes=hashes))
 
     # Welche Kategorien vertraglich wiederkehren. Entscheidet, ob eine
     # Position mit zwei Buchungen eine Jahreszahlung ist oder ein Zufall --
@@ -659,7 +614,7 @@ def derive_recurring(
     is_fixed = {r[0] for r in conn.execute(
         "SELECT id FROM mgmt_categories WHERE fixkosten = 1")}
 
-    by_category, months_seen, letzter_monat = _nach_kategorie(rows, is_fixed, since)
+    by_category, months_seen, letzter_monat = _nach_kategorie(zeilen, is_fixed, since)
 
     cfg = _Ableitung(
         konto=account_id,

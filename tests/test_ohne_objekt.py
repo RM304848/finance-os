@@ -79,8 +79,8 @@ def _ledger() -> sqlite3.Connection:
     conn.executescript("""
         CREATE TABLE statements (id INTEGER PRIMARY KEY, account_id TEXT,
             period_start TEXT, period_end TEXT, status TEXT);
-        CREATE TABLE transactions (id INTEGER PRIMARY KEY, booking_date TEXT,
-            dedup_hash TEXT);
+        CREATE TABLE transactions (id INTEGER PRIMARY KEY, account_id TEXT,
+            booking_date TEXT, dedup_hash TEXT);
         CREATE TABLE splits (transaction_id INTEGER, amount_cents INTEGER,
             mgmt_category_id TEXT, property_id TEXT);
         CREATE TABLE mgmt_categories (id TEXT PRIMARY KEY, fixkosten INTEGER);
@@ -98,7 +98,8 @@ def _ledger() -> sqlite3.Connection:
         ("2026-08-12", -450000, "konsum/sonstiges", None),
     ]
     for i, (tag, cents, kat, objekt) in enumerate(buchungen, 1):
-        conn.execute("INSERT INTO transactions VALUES (?,?,?)", (i, tag, f"h{i}"))
+        conn.execute("INSERT INTO transactions VALUES (?,?,?,?)",
+                     (i, "dkb", tag, f"h{i}"))
         conn.execute("INSERT INTO splits VALUES (?,?,?,?)", (i, cents, kat, objekt))
     return conn
 

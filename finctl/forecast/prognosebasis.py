@@ -23,6 +23,7 @@ from datetime import date
 
 from finctl import overlays
 from finctl.forecast import abgleich as _ag
+from finctl.forecast import messung
 
 DATEI = "prognosebasis_custom.yaml"
 SCHLUESSEL = "nicht_fortschreiben"
@@ -75,18 +76,11 @@ def setzen(kategorie: str, fortschreiben: bool) -> set[str]:
 
 def _monate(conn: sqlite3.Connection, f) -> dict[str, dict[str, int]]:
     """Je Kategorie die Monatssummen im Fenster, haushaltsweit."""
-    from finctl.forecast import abgleich as ag
-
     out: dict[str, dict[str, int]] = {}
-    for r in conn.execute(f"""
-            SELECT COALESCE(s.mgmt_category_id, '') AS kategorie,
-                   substr(t.booking_date, 1, 7) AS monat,
-                   SUM(s.amount_cents) AS cents
-            FROM   splits s JOIN transactions t ON t.id = s.transaction_id
-            WHERE  t.booking_date BETWEEN ? AND ?
-              AND  COALESCE(s.mgmt_category_id, '') NOT LIKE '{ag.EXCLUDED_PREFIX}%'
-            GROUP  BY kategorie, monat""", (f.von.isoformat(), f.bis.isoformat())):
-        out.setdefault(r["kategorie"], {})[r["monat"]] = int(r["cents"] or 0)
+    summen = messung.summiere(messung.monatssummen(conn, von=f.von, bis=f.bis),
+                              lambda z: (z.kategorie, z.monat))
+    for (kategorie, monat), cents in sorted(summen.items()):
+        out.setdefault(kategorie, {})[monat] = cents
     return out
 
 

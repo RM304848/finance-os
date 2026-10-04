@@ -391,4 +391,18 @@ Hier tragen die Sitzungen ein, was zwischen den Vorschauen verschieden ist
 und vielleicht nicht sein sollte. Jeder Eintrag: wo, was, und ob es eine
 Zahl ändern würde. Nichts davon wird in Schritt 2 behoben.
 
-- (noch keine)
+- **2.1, `treffer.konten` (Ist je Konto):** Eine dritte Umbuchungsregel. Sie
+  schließt Präfix `transfer/` UND Art `transfer` aus, dazu `investment/` und
+  Kaufnebenkosten. Die Messung kennt nur „praefix“ und „art“. Kommt in 2.6 mit
+  eigenem Feld im `Ausschluss`; heute misst `treffer` dafür noch selbst. Ändert
+  keine Zahl, solange sie nicht angeglichen wird.
+- **2.1, `jahre.gehalt_median_cents`:** Eigene Kategorie, eigenes Fenster, eigene
+  Abfrage; gehört nicht zur Fortschreibung (Median beziehungsweise Untergrenze).
+  Bleibt bis auf Weiteres, ändert keine Zahl.
+- **2.1, `szenarien.messung`, `szenarien.vorschlaege`, `jahre._vertragsenden`,
+  `jahre.verkaeufe`:** Sie lesen Buchungen einer Reihe oder eines Objekts, keine
+  Monatssummen, und bleiben deshalb bei ihren eigenen Abfragen.
+- **2.1, `total_excluding_transfers`:** Der Plan nennt „wie oben“ (mit Block).
+  Umgesetzt ohne Block (`je_block=False`): die Gesamtsumme hängt nicht an der
+  Zuordnung, und der Summentest in `abgleich.build` soll sie gerade daran
+  messen. Gleiche Zahl, ein Konfigurationszugriff weniger je Aufruf.
