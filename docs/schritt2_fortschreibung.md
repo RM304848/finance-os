@@ -407,6 +407,16 @@ senken oder streichen, wo die Funktionen kleiner geworden sind. Die Liste
 „Gefundene Abweichungen“ unten durchsehen und jeden Eintrag mit einem Satz
 begründen. Sie ist die Eingabe für die gewollten Schritte 3 und 4.
 
+**`Posten.cents` hat seit 2.3 zwei Bedeutungen**, und das gehört in den
+Docstring von `herkunft.Posten`: In der Hochrechnung ist ein Posten ein
+Summand, die Posten eines Blocks ergeben seine Zahl. In der Kontoprognose
+beschreibt ein Posten eine Reihe, und `cents` ist der Betrag je Termin, beim
+Kredit die erste Rate. Dort ergibt keine Summe von Posten eine angezeigte
+Zahl. Wer in Schritt 3 die Wirkung nach Ursachen aufteilt, darf nur Posten
+der ersten Art addieren. Ein Test hält fest, dass `herkunft.summe` nie auf
+Posten der Kontoprognose angewendet wird, oder die zwei Bedeutungen werden
+zwei Felder.
+
 **Fertig wenn:** Beide Läufe der Suite und `pruefen` grün, `ruff` ohne Fund.
 
 ## Wo ein stärkeres Modell sich lohnt
