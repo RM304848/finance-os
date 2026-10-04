@@ -9,9 +9,14 @@ Prognose musste die App importieren, um mit derselben Basis zu rechnen
 
 from __future__ import annotations
 
+import sqlite3
+from datetime import date, timedelta
+
+from finctl.forecast.fortschreibung import Vorschau
 from finctl.forecast.herkunft import Posten
 from finctl.forecast.stichtag import saldo_zum as _saldo_zum
 from finctl.forecast.stichtag import stichtag as _stichtag
+from finctl.forecast.verfahren import add_months
 from finctl.pfade import CONFIG_DIR
 
 
@@ -52,8 +57,6 @@ def _income_overrides(fcfg: dict) -> dict[str, int]:
 
 def _as_month(value):
     """YYYY-MM oder ein YAML-Datum, auf den Monatsersten normalisiert."""
-    from datetime import date
-
     if isinstance(value, date):
         return value.replace(day=1)
     text = str(value)
@@ -479,16 +482,75 @@ def _herkunft_konto(conn, fcfg: dict, recurring, one_offs, schedules,
 
 def _erster_offener_monat(conn, account: str | None = None):
     """Der erste Monat nach dem Stichtag -- fuer alle Konten derselbe."""
-    from datetime import timedelta
-
     return _stichtag(conn) + timedelta(days=1)
 
 
 def date_vor(tag):
     """Der Tag vor `tag`."""
-    from datetime import timedelta
-
     return tag - timedelta(days=1)
+
+
+def kontoprognose(conn: sqlite3.Connection, account: str, fcfg: dict,
+                  erklaerte_abos: list | None, *, abwahl: bool, heute: date,
+                  ohne_reihen: frozenset[str]) -> Vorschau:
+    """Die Vorschau eines Kontos aus `forecast.yaml`.
+
+    Rolling window, not a fixed start. A pattern that stopped -- an account
+    goes quiet when its standing orders move to another one -- has to decay out
+    of the baseline on its own, or the forecast keeps charging for spending
+    that no longer happens.
+
+    NUR VOLLSTAENDIGE MONATE. Ab heute zurueckgerechnet lag der angebrochene
+    Monat im Fenster: ein September mit Miete, aber noch ohne Gehalt, ging als
+    eigener Monat in den Median ein. `heute` ist deshalb der erste Monat nach
+    dem Stichtag, und das Fenster endet am Tag davor.
+    """
+    from finctl import abos as _ab
+    from finctl.forecast import engine as fc
+    from finctl.forecast import prognosebasis as _pb
+
+    window = int(fcfg.get("window_months", 0) or 0)
+    since = add_months(heute, -window).isoformat() if window else "2026-01-01"
+    # Fixkosten ueber ein eigenes, laengeres Fenster: eine Jahrespraemie aus dem
+    # Januar muss im September noch sichtbar sein.
+    fenster_fix = int(fcfg.get("window_months_fixkosten", 0) or 0)
+    since_fix = add_months(heute, -fenster_fix).isoformat() if fenster_fix else None
+    if erklaerte_abos is None:
+        erklaerte_abos = _ab.alle_vertraege()
+
+    # Konten, die nichts halten. Geld dorthin ist ausgegeben, nicht geparkt --
+    # und auf ihnen selbst ist die Deckung ein echter Zufluss.
+    durchlaufend = {k for k, v in (fcfg.get("account_roles") or {}).items()
+                    if (v or {}).get("role") == "durchlaufend"}
+    # kredit/* comes from the amortisation schedules, never from history. A loan
+    # account carried BOTH: the rate inferred from its own payments plus the full
+    # rate from the schedule, so an account that is neutral by construction
+    # projected into the red.
+    #
+    # Was durch eine Entscheidung AUFHOERT, steht nicht hier, sondern als
+    # Wegfall-Zeile auf /planung oder als Kuendigung auf /abos -- siehe
+    # `wegfall_posten`.
+    kredite = {r["id"] for r in conn.execute(
+        "SELECT id FROM mgmt_categories WHERE parent_id = 'kredit'")}
+    # Unter Prognosebasis abgewaehlt: gilt fuer BEIDE Rechnungen.
+    abgewaehlt = _pb.nicht_fortschreiben() if abwahl else set()
+
+    return fc.vorschau_konto(
+        since=since, until=(heute - timedelta(days=1)).isoformat(),
+        since_fixkosten=since_fix,
+        min_occurrences=int(fcfg.get("min_occurrences", 5)),
+        exclude=set(fcfg.get("exclude_from_recurring", []) or []) | kredite | abgewaehlt,
+        include_transfers=account in durchlaufend, durchlaufend=durchlaufend,
+        escalation_pa=None,
+        # Bekannte Enden, wo eines belegt ist. Ueber zwoelf Monate entbehrlich,
+        # ueber sechzig nicht.
+        ends={cat: _as_month(when) for cat, when in (fcfg.get("enden") or {}).items()},
+        # Was in `abos.yaml` mit Termin erklaert ist, wird nicht zusaetzlich
+        # gemessen -- sonst stuende derselbe Betrag zweimal da.
+        ohne=[*_ab.ausschluesse(conn, erklaerte_abos),
+              *([{"dedup_hashes": sorted(ohne_reihen)}] if ohne_reihen else [])],
+        # Variable Kosten als Schnitt ueber das Fenster, siehe `verfahren`.
+        variabel_als_schnitt=str(fcfg.get("variable_kosten") or "") == "schnitt")
 
 
 def abgeleitete_posten(conn, account: str, fcfg: dict,
@@ -507,9 +569,8 @@ def abgeleitete_posten(conn, account: str, fcfg: dict,
     `wegfall_posten`, was eine Reihe in der Prognose ausmacht.
     """
     from finctl.forecast import engine as fc
-    from finctl.forecast import fortschreibung as fs
 
-    vorschau = fs.kontoprognose(
+    vorschau = kontoprognose(
         conn, account, fcfg, erklaerte_abos, abwahl=abwahl,
         heute=stichtag or _erster_offener_monat(conn, account),
         ohne_reihen=ohne_reihen)

@@ -38,6 +38,8 @@ from finctl import objekte as _objekte
 from finctl import person as _person
 from finctl import renten as _renten
 from finctl.forecast import abgleich as ag
+from finctl.forecast import fortschreibung as _fs
+from finctl.forecast import messung as _ms
 from finctl.forecast import szenarien as _sz
 from finctl.forecast import verfahren as _vf
 from finctl.forecast.herkunft import Posten, eur, faktor, monat, prozent, summe
@@ -348,6 +350,21 @@ def _covers(row: Year) -> bool:
     return passiv >= bedarf
 
 
+def _hochrechnung(f, ohne: set[str] | None) -> _fs.Vorschau:
+    """Die Vorschau der Hochrechnung: ein Fenster fuer den Haushalt.
+
+    Die Reihe ist die des Haushalts, ueber alle Konten addiert, und die
+    Kategorie steht je Block fuer sich. Umbuchungen erkennt die Messung am
+    Praefix, Teile ohne Kategorie zaehlen unter dem leeren Schluessel, und die
+    einmaligen Planzeilen (`ohne`) sieht sie nicht. Das Fenster hat `f.monate`
+    Monate, auch wenn ein Konto spaeter beginnt.
+    """
+    return _fs.Vorschau(
+        reihe="haushalt", regeln=_vf.HOCHRECHNUNG,
+        ausschluss=_ms.Ausschluss(hashes=frozenset(ohne or ())), je_block=True,
+        since=f.von.isoformat(), until=f.bis.isoformat(), fenster_monate=f.monate)
+
+
 def _base_kategorien(conn: sqlite3.Connection, f,
                      ohne: set[str] | None = None, *,
                      auch_abgewaehlte: bool = False) -> dict[str, dict[str, int]]:
@@ -358,16 +375,23 @@ def _base_kategorien(conn: sqlite3.Connection, f,
     Rechenweg exakt aufgeht.
 
     Was unter Prognosebasis (/annahmen) abgewaehlt ist, faellt heraus -- in den laufenden
-    Bloecken. Gehalt, Kredit und Sondereffekte haben ihre eigene Quelle.
+    Bloecken. Gehalt, Kredit und Sondereffekte haben ihre eigene Quelle. Das
+    gilt nur dort, deshalb faellt es erst hier heraus und nicht in der
+    Fortschreibung, die eine Kategorie in allen Bloecken streichen wuerde.
     """
     from finctl.forecast import prognosebasis as _pb
 
     if f is None:
         return {}
     aus = set() if auch_abgewaehlte else _pb.nicht_fortschreiben()
-    return {block: {k: _vf.summe_aufs_jahr(c, f.monate) for k, c in kat.items()
-                    if not (block in FROM_BASE and k in aus)}
-            for block, kat in ag.measure_kategorien(conn, f, ohne).items()}
+    out: dict[str, dict[str, int]] = {}
+    for p in _fs.fortschreibung(conn, _hochrechnung(f, ohne)):
+        kategorien = out.setdefault(p.block, {})
+        if not (p.block in FROM_BASE and p.kategorie in aus):
+            kategorien[p.kategorie] = p.ergebnis.cents
+    # Nach Block und Kategorie, wie die Messung sie vor der Fortschreibung
+    # lieferte: Anzeige und Rechenweg lesen in dieser Reihenfolge.
+    return {block: dict(sorted(kat.items())) for block, kat in sorted(out.items())}
 
 
 def _tilgungsplaene(aktive_klammern: set[str] | None) -> list[tuple[dict, object]]:

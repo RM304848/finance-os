@@ -3,13 +3,17 @@ Tabelle und Ausschluss wechseln. Ein Hauptbuch im Speicher, alles erfunden."""
 
 from __future__ import annotations
 
+import ast
 import sqlite3
 from datetime import date
+from pathlib import Path
 
 import pytest
 
+from finctl.forecast import fortschreibung as kern
 from finctl.forecast import verfahren as vf
-from finctl.forecast.fortschreibung import Vorschau, fortschreibung, vorschau_konto
+from finctl.forecast.engine import vorschau_konto
+from finctl.forecast.fortschreibung import Vorschau, fortschreibung
 from finctl.forecast.messung import Ausschluss
 
 
@@ -133,3 +137,24 @@ def test_the_kontoprognose_preset_drops_uncategorised_parts_and_names_its_table(
         umbuchung="art", durchlaufend=frozenset({"pp"}), ohne_kategorie=False,
         hashes=frozenset({"x", "y", "z"}))
     assert v.ausser == {"kredit/zinsen"} and v.steigerung == 0.0
+
+
+def _importe(pfad: Path) -> set[str]:
+    """Jedes Modul aus `finctl`, das eine Datei importiert -- auch in Funktionen."""
+    out: set[str] = set()
+    for knoten in ast.walk(ast.parse(pfad.read_text(encoding="utf-8"))):
+        if isinstance(knoten, ast.Import):
+            out |= {a.name for a in knoten.names}
+        elif isinstance(knoten, ast.ImportFrom) and knoten.module:
+            if knoten.module in ("finctl", "finctl.forecast"):
+                out |= {f"{knoten.module}.{a.name}" for a in knoten.names}
+            else:
+                out.add(knoten.module)
+    return {m for m in out if m == "finctl" or m.startswith("finctl.")}
+
+
+def test_the_core_knows_only_the_measurement_and_the_methods():
+    """Wer eine Vorschau baut, steht bei seiner Vorschau. Importiert der Kern
+    Konfiguration, Vertraege oder `konten`, kennt er wieder, wer ihn ruft."""
+    assert _importe(Path(kern.__file__)) == {
+        "finctl.forecast.messung", "finctl.forecast.verfahren"}
