@@ -386,6 +386,20 @@ beginnen, verkürzen das Haushaltsfenster nicht; so ist es heute.
 **Fertig wenn:** `jahre.py` fragt das Hauptbuch für die Basis nicht mehr
 selbst ab und ruft `summe_aufs_jahr` nicht mehr selbst auf. `pruefen` grün.
 
+**Dazu, nach 2.4 festgelegt:** Wer eine Vorschau baut, steht bei seiner
+Vorschau, nicht im Kern. Seit 2.4 liegt `fortschreibung.kontoprognose()` im
+Kern und importiert von dort `abos`, `prognosebasis` und sogar `konten`
+(`_as_month`), obwohl `konten` selbst den Kern importiert. Damit kennt der
+Kern doch wieder die Konfiguration, die als Wert hineingehen sollte.
+- `kontoprognose()` zieht nach `konten.py`, neben `abgeleitete_posten`.
+- Der Bauer der Hochrechnung entsteht in `jahre.py`, nicht im Kern.
+- Die Vorgabe der Steigerung (`fortschreibung.steigerung`, liest
+  `assumptions`) wandert mit: Der Bauer setzt `escalation_pa`, der Kern
+  nimmt den Wert.
+- `fortschreibung.py` importiert danach aus `finctl` nur `messung` und
+  `verfahren`. Ein Test in `tests/test_fortschreibung.py` prüft das über den
+  Syntaxbaum der Datei, damit es so bleibt.
+
 ### 2.6 Die Nebenrechnungen umstellen
 
 **Was:** `prognosebasis.vergleich`, `treffer`, `ohne_objekt`,
