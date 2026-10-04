@@ -192,6 +192,9 @@ Der Arbeitsplan mit den festgelegten Entscheidungen steht in
 `docs/schritt3_juengst_wirkung.md`. Abweichend von der Skizze unten gilt
 Jüngst dort zunächst nur für Kosten im Block Konsum, und die Wirkung
 rechnet beide Stichtage unter den heutigen Annahmen.
+Eingeschoben ist dort 3.2b: Zinsen je Konto und Kapitalertragsteuer mit
+Sparerpauschbetrag. Die Hochrechnung zählte Tagesgeldzinsen doppelt
+(Satz auf den Topf und gebuchte Zinsen fortgeschrieben).
 
 - **Jüngst** als drittes Verfahren: die letzten drei vollständigen Monate,
   gleich gewichtet, nur für Kategorien ohne Fixkosten-Merkmal. Bis Schritt 4

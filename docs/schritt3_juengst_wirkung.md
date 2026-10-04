@@ -101,6 +101,60 @@ hört auf und berichtet, statt ihn anders umzusetzen.
     konsum“ klein (ein Monat von zwölf), im Tempo der letzten drei Monate
     groß. Genau dieser Unterschied ist der Grund für Schritt 3.
 
+13. **Zinsen auf Tagesgeld werden gerechnet, nicht fortgeschrieben (3.2b).**
+    Heute zählt die Hochrechnung sie doppelt: Der Topf Tagesgeld wächst mit
+    `kapital.rendite_nominal_pa`, und die gebuchten Zinsen der letzten zwölf
+    Monate (`einkommen/zinsen`, Block `einkommen_sonst`) werden zusätzlich als
+    Einnahme fortgeschrieben, mit der Inflation statt mit dem Stand. Ebenso
+    wird die gebuchte Kapitalertragsteuer (`steuern/kapitalertragsteuer`)
+    fortgeschrieben, während auf die gerechneten Zinsen keine Steuer anfällt.
+    Ab 3.2b fallen beide Kategorien aus der Fortschreibung der Hochrechnung
+    (`Vorschau.ausser`), und die Rechnung bildet Zinsen und Steuer selbst. Die
+    Kennungen stehen als Konstante neben den anderen festen Kennungen der
+    mitgelieferten Taxonomie (wie `einkommen/gehalt`). Die Kontoprognose
+    bleibt, wie sie ist: Für die Frage nach dem Dispo genügen die gemessenen
+    Monatszinsen. Der Treffer-Check bleibt auch, er vergleicht Gebuchtes.
+14. **Ein Zinssatz je Konto, datiert.** In `config/zinssaetze_custom.yaml`
+    steht je Konto eine Liste von Sätzen mit `ab` und optional `bis`
+    (Aktionszins). Bearbeitet wird sie auf `/annahmen` im Abschnitt Kapital,
+    neben dem langfristigen Satz. Welcher Satz in einem Monat gilt:
+    - der Eintrag, in dessen Zeitraum der Monat fällt;
+    - sonst, wenn das Konto überhaupt Einträge hat, der langfristige Satz
+      (`kapital.rendite_nominal_pa`): ein Aktionszins endet, das Konto zahlt
+      danach weiter etwas;
+    - sonst nach Art: ein Tagesgeld bekommt den langfristigen Satz, ein
+      Girokonto 0 %. Ein Verrechnungskonto mit Zinsen hat die Art `giro` und
+      bekommt seinen Satz deshalb nur über einen Eintrag.
+    Ohne jeden Eintrag rechnet ein Haushalt also wie heute, nur dass
+    Girokonten nichts mehr verdienen.
+15. **Der Topf hat einen Satz je Jahr, gewichtet mit den heutigen Ständen.**
+    Die Hochrechnung kennt nur den Topf Tagesgeld, keine einzelnen Konten.
+    Satz des Jahres = Summe über die Konten im Topf (positive Stände heute)
+    von Stand mal Satz des Kontos in diesem Jahr, geteilt durch die Summe der
+    Stände. Der Satz eines Kontos in einem Jahr ist das Mittel seiner zwölf
+    Monatssätze, im Basisjahr das der Restmonate. Was künftig dazukommt,
+    verzinst sich mit derselben Mischung; das ist eine Vereinfachung, und der
+    Rechenweg sagt es. Ist der Topf heute leer, gilt der langfristige Satz.
+    Der Rechenweg der Zinszeile nennt je Konto Anteil und Satz.
+16. **Kapitalertragsteuer einmal im Jahr über alle Kapitalerträge, mit dem
+    Sparerpauschbetrag.** Steuer = Steuersatz mal (Zinsen Tagesgeld +
+    Vorabpauschale + Gewinnanteil der Verkäufe − Pauschbetrag), nicht unter
+    null. Der Pauschbetrag wird in dieser Reihenfolge verbraucht: Zinsen,
+    Vorabpauschale, Verkauf. Die Reihenfolge entscheidet nur, in welcher Zeile
+    des Rechenwegs der Abzug steht; die Summe ist dieselbe. Jede Steuer wird
+    aus dem Topf bezahlt, in dem der Ertrag entstand.
+    - `kapital.sparerpauschbetrag_cents`, Vorgabe in
+      `finctl/vorgaben/assumptions.yaml`: der gesetzliche Betrag für eine
+      Person. Wer zusammen veranlagt wird, trägt den doppelten auf `/annahmen`
+      ein. Der Betrag ist nominal fest und wächst nicht mit der Inflation;
+      ändert ihn das Gesetz, trägt der Haushalt den neuen ein.
+    - Kirchensteuer steckt im Steuersatz, den der Haushalt auf `/annahmen`
+      setzt. Eine eigene Zahl gibt es dafür nicht.
+    - Freistellungsaufträge je Bank werden nicht nachgebildet. Über das Jahr
+      zählt die Summe, den Rest holt die Steuererklärung zurück.
+    - Policen bleiben ohne Steuer (Versicherungsmantel), die Teilfreistellung
+      bleibt draußen, wie bisher.
+
 ## Was „gleich“ und was „gewollt“ heißt
 
 Die Teilschritte 3.1, 3.2 und 3.4 sind **gleich**: Keine Zahl und kein Text
@@ -123,6 +177,13 @@ genau benannten Seiten hinzu. Für sie gilt:
    legt dem Bericht die Ausgabe von `pruefen` bei (gekürzt auf die
    Unterschiede). Nach dem Review wird die Referenz in einem eigenen Commit
    neu geschrieben (`schreiben`).
+
+Teilschritt 3.2b ist **gewollt** und **ändert** Zahlen, statt nur welche
+hinzuzufügen. Für ihn gilt: `pruefen` zeigt Unterschiede nur auf Seiten und
+Ableitungen, die aus der Hochrechnung lesen (`/hochrechnung`, `/ziele`,
+`/annahmen`, die Auswertung, die sie zeigt, und `ableitung/` der
+Hochrechnung), und keinen im Hauptbuch, auf `/konten` oder in der Ableitung
+der Kontoprognose. Der Bericht nennt die Unterschiede und erklärt die größten.
 
 Ändert ein Teilschritt Vorlagen, Routen oder Skripte, kommt
 `.venv/bin/python -m pytest -m browser -n 0` dazu.
@@ -197,6 +258,59 @@ Mal. Die Eingaben dürfen dafür nur einmal gelesen werden.
 - Keine Seite benutzt `"juengst"` in diesem Teilschritt.
 
 **Fertig wenn:** gleich.
+
+### 3.2b Zinsen je Konto und Kapitalertragsteuer (gewollt)
+
+Eingeschoben nach 3.2, mit eigener Nummer, damit die Verweise auf 3.3 bis 3.7
+stimmen. Grundlage sind die Entscheidungen 13 bis 16. Läuft nach 3.2 und vor
+3.3, damit die Referenz für diese Änderung allein neu geschrieben wird und der
+Diff von 3.3 nur Jüngst zeigt.
+
+- **Eingaben:** `Eingaben` bekommt die Zinssätze (gelesen) und die heutigen
+  Stände je Konto im Topf Tagesgeld. Die Stände reicht der Aufrufer herein,
+  wie heute `policen_je_konto` (`ziele.tagesgeld_je_konto(balances)` neben
+  `ziele.policen_je_konto`). Aufrufer von `project()` sind die Routen
+  `ziele`, `annahmen` und `auswertung` und `cli`; jeder reicht sie durch.
+- **Fortschreibung:** Die zwei Kategorien aus Entscheidung 13 kommen in
+  `Vorschau.ausser` der Hochrechnung. Der Rechenweg der Blöcke
+  `einkommen_sonst` und `steuern` verliert damit je eine Zeile.
+- **`kaskade`:** bekommt den Satz des Jahres (Entscheidung 15) statt des
+  festen Satzes und `pauschbetrag`. Die Steuer auf Zinsen, Vorabpauschale und
+  Verkauf wird nach Entscheidung 16 gemeinsam gerechnet. `kaskade` bleibt
+  rein; ihre bisherigen Tests werden auf die neue Regel umgeschrieben, nicht
+  gelöscht, und jede Änderung an einem erwarteten Wert steht im Bericht mit
+  ihrem Grund.
+- **Rechenweg:** Die Zeile „Tagesgeld“ nennt Topf, Satz des Jahres und dessen
+  Zusammensetzung („Konto A 2,0 % auf 60 %, Konto B 0 % auf 40 %“). Neue
+  Zeile „Kapitalertragsteuer auf Zinsen“. Die Zeilen „Vorabpauschale“ und
+  „Steuer auf Depotverkauf“ nennen, wie viel Pauschbetrag sie verbraucht
+  haben. Der feste Satz „ohne Teilfreistellung“ bleibt stehen.
+- **`/annahmen`, Abschnitt Kapital:** eine Tabelle der Konten im Topf
+  Tagesgeld mit ihren Sätzen (`ab`, `bis`, Satz), Hinzufügen und Löschen
+  einer Zeile, und das Feld Sparerpauschbetrag. Schreiben über
+  `finctl/dateien.py`, Prozent und Betrag als Text an den Server
+  (`docs/design_conventions.yaml` vorher lesen). Speichern ohne Änderung
+  ändert keine Datei (Browsertest).
+- **Texte:** Der Satz auf `/hochrechnung` zu Depot und Steuer
+  („26,375 % auf Gewinne, ohne Teilfreistellung“) nennt den Pauschbetrag.
+- **Tests mit erfundenen, runden Zahlen:**
+  - Zinsen unter dem Pauschbetrag: keine Steuer;
+  - Zinsen darüber: Steuer nur auf den Rest;
+  - Zinsen und Vorabpauschale teilen sich den Pauschbetrag in der Reihenfolge
+    der Entscheidung;
+  - die drei Regeln für den Satz eines Monats aus Entscheidung 14, auch
+    Aktionszins mit `bis` und ein Monat vor dem ersten `ab`;
+  - die Gewichtung aus Entscheidung 15, auch mit leerem Topf;
+  - die Basis der Hochrechnung enthält keine der zwei Kategorien mehr.
+- Der Musterhaushalt bekommt eine `zinssaetze_custom.yaml` mit einem
+  Aktionszins, damit beide Läufe den Weg mit Einträgen gehen.
+- Unter „Gefundene Abweichungen“: Treffer-Check und Hochrechnung behandeln
+  Zinsen ab jetzt verschieden (gebucht gegen gerechnet).
+
+**Fertig wenn:** Suite beide Läufe grün, Browsertests grün, `pruefen` wie
+oben unter „gewollt“ für 3.2b beschrieben. Bericht mit dem Diff und für das
+erste volle Jahr: Zinsen, Steuer und Sparrate vorher und nachher. Die
+Referenz schreibt der Review.
 
 ### 3.3 Jüngst auf `/hochrechnung` und `/ziele` (gewollt)
 
@@ -320,7 +434,7 @@ nur hinzugefügte Zeilen auf `/monatsabschluss`. Bericht mit dem Diff.
 
 ## Wo ein stärkeres Modell sich lohnt
 
-- **Nach 3.3 und nach 3.6:** Review des Diffs von `pruefen`, dann schreibt
+- **Nach 3.2b, 3.3 und 3.6:** Review des Diffs von `pruefen`, dann schreibt
   Opus die Referenz neu.
 - **Vor 3.5, falls `rechnen()` in 3.1 langsamer als 50 ms war:** wie die
   Wirkung schneller wird, ohne Entscheidung 9 aufzugeben.
