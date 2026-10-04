@@ -9,6 +9,7 @@ Prognose musste die App importieren, um mit derselben Basis zu rechnen
 
 from __future__ import annotations
 
+from finctl.forecast.herkunft import Posten
 from finctl.forecast.stichtag import saldo_zum as _saldo_zum
 from finctl.forecast.stichtag import stichtag as _stichtag
 from finctl.pfade import CONFIG_DIR
@@ -234,7 +235,7 @@ _FREQ = {"monatlich": "monatlich", "quartalsweise": "quartalsweise",
          "jaehrlich": "jährlich", "einmalig": "einmalig"}
 
 
-def _herkunft_planzeile(row: dict, konto: str) -> dict:
+def _herkunft_planzeile(row: dict, konto: str) -> Posten:
     """Wie eine Planzeile auf diesem Konto ankommt."""
     from finctl.forecast.herkunft import eur_genau as eur
     from finctl.forecast.herkunft import monat
@@ -262,8 +263,9 @@ def _herkunft_planzeile(row: dict, konto: str) -> dict:
             text += f"; gekürzt um {belege}, die schon in der Messung stehen"
         if not row.get("account_id"):
             text += f"; ohne Konto in der Zeile, deshalb auf {konto}"
-    return {"quelle": "plan", "herleitung": text, "verweis": verweis,
-            "kategorie": row.get("category_id")}
+    return Posten(label=row["label"], cents=row["amount_cents"], quelle="plan",
+                  herleitung=text, verweis=verweis,
+                  kategorie=row.get("category_id"))
 
 
 def _planposten(conn, account: str, fcfg: dict, as_of: str, months: int) -> list:
@@ -389,14 +391,10 @@ def wegfall_posten(conn, account: str, klammern: list, abgeleitet: list,
             genommen |= reihe
             nachher = ableiten(frozenset(genommen))
             n = len(line.buchungen)
-            herkunft = {
-                "quelle": "plan", "verweis": f"{klammer.id}:{index}",
-                "kategorie": line.category_id,
-                "herleitung": (
-                    f"entfällt ab {monat(line.start)}: genau, was die Prognose "
+            text = (f"entfällt ab {monat(line.start)}: genau, was die Prognose "
                     f"für diese Reihe auf {account} sonst bucht — "
                     f"{n} zugeordnete Buchung{'' if n == 1 else 'en'}, "
-                    f"{len(reihe)} in der Reihe")}
+                    f"{len(reihe)} in der Reihe")
             for wann in line.months(horizont):
                 if wann < start:
                     continue
@@ -405,12 +403,16 @@ def wegfall_posten(conn, account: str, klammern: list, abgeleitet: list,
                     continue
                 # Faellt eine Ausgabe weg, steht das vor den Kosten des Tages;
                 # faellt eine Einnahme weg, dort, wo sie gekommen waere.
+                etikett = f"{klammer.name}: {line.label}"
                 out.append(fc.OneOff(
-                    label=f"{klammer.name}: {line.label}", account_id=account,
+                    label=etikett, account_id=account,
                     month=wann, amount_cents=-differenz,
                     reduces_cost=differenz < 0,
                     day=None if differenz < 0 else fc.UNDATED_INCOME_DAY,
-                    herkunft=herkunft))
+                    herkunft=Posten(
+                        label=etikett, cents=-differenz, quelle="plan",
+                        herleitung=text, verweis=f"{klammer.id}:{index}",
+                        kategorie=line.category_id)))
             vorher = nachher
     return out
 
@@ -434,7 +436,7 @@ def _herkunft_konto(conn, fcfg: dict, recurring, one_offs, schedules,
     from finctl.forecast import jahre as _jm
     from finctl.forecast.herkunft import eur_genau as eur
 
-    out: dict[str, dict] = {}
+    out: dict[str, Posten] = {}
     for item in recurring:
         if item.herkunft:
             out[item.label] = item.herkunft
@@ -442,31 +444,37 @@ def _herkunft_konto(conn, fcfg: dict, recurring, one_offs, schedules,
         if getattr(event, "herkunft", None):
             out.setdefault(event.label, event.herkunft)
     for sched in schedules:
-        out[f"loan:{sched.loan_id}"] = {
-            "quelle": "vertrag", "verweis": str(sched.loan_id),
-            "herleitung": "Rate laut Tilgungsplan in loans.yaml, im Monat der "
-                          "Fälligkeit, nicht gesteigert"}
+        # Eine Rate je Monat, nicht eine Zahl: die erste steht fuer die Zeile.
+        erste = sched.payments[0].payment_cents if sched.payments else 0
+        out[f"loan:{sched.loan_id}"] = Posten(
+            label=f"loan:{sched.loan_id}", cents=-erste, quelle="vertrag",
+            verweis=str(sched.loan_id),
+            herleitung="Rate laut Tilgungsplan in loans.yaml, im Monat der "
+                       "Fälligkeit, nicht gesteigert")
 
     overrides = {k: int(v) for k, v in (fcfg.get("overrides") or {}).items()}
     for label, cents in _income_overrides(fcfg).items():
         if label in overrides:
-            out[label] = {"quelle": "regel", "verweis": label,
-                          "herleitung": f"fest {eur(cents)} aus forecast.yaml "
-                                        "(overrides), ersetzt den Median"}
+            out[label] = Posten(
+                label=label, cents=cents, quelle="regel", verweis=label,
+                herleitung=f"fest {eur(cents)} aus forecast.yaml "
+                           "(overrides), ersetzt den Median")
         elif label == "einkommen/gehalt":
             median = _jm.gehalt_median_cents(conn)
-            out[label] = {
-                "quelle": "annahme", "verweis": "salary_floor_cents",
-                "herleitung": (f"Gehalts-Untergrenze {eur(cents)} aus den Annahmen, "
-                               "bewusst vorsichtig für die Dispo-Frage; nicht "
-                               "gesteigert"
-                               + (f". Die Jahresrechnung nutzt den Median "
-                                  f"{eur(median)}" if median else ""))}
+            out[label] = Posten(
+                label=label, cents=cents, quelle="annahme",
+                verweis="salary_floor_cents",
+                herleitung=(f"Gehalts-Untergrenze {eur(cents)} aus den Annahmen, "
+                            "bewusst vorsichtig für die Dispo-Frage; nicht "
+                            "gesteigert"
+                            + (f". Die Jahresrechnung nutzt den Median "
+                               f"{eur(median)}" if median else "")))
 
-    etiketten = {e for r in rows for e in r.detail}
-    return {e: out.get(e) or {"quelle": "regel", "verweis": None,
-                              "herleitung": "ohne hinterlegte Herleitung"}
-            for e in etiketten}
+    betraege = {e: c for r in reversed(rows) for e, c in r.detail.items()}
+    return {e: (out.get(e) or Posten(
+                label=e, cents=betraege[e], quelle="regel", verweis=None,
+                herleitung="ohne hinterlegte Herleitung")).als_herkunft()
+            for e in betraege}
 
 
 def _erster_offener_monat(conn, account: str | None = None):
@@ -652,17 +660,21 @@ def account_forecast(conn, account: str, *, months: int = HORIZON_DEFAULT,
             recurring.append(fc.RecurringItem(
                 label=f"budget:{account_id}", account_id=account,
                 amount_cents=-int(cents), category="transfer/eigenkonto",
-                herkunft={"quelle": "regel", "verweis": "account_budgets",
-                          "herleitung": f"Dauerauftrag an {account_id} laut "
-                                        "forecast.yaml (account_budgets)"}))
+                herkunft=Posten(
+                    label=f"budget:{account_id}", cents=-int(cents),
+                    quelle="regel", verweis="account_budgets",
+                    herleitung=f"Dauerauftrag an {account_id} laut "
+                               "forecast.yaml (account_budgets)")))
         if account_id != account or not cents:
             continue
         recurring.append(fc.RecurringItem(
             label="budget/zuweisung", account_id=account,
             amount_cents=int(cents), category="transfer/eigenkonto",
-            herkunft={"quelle": "regel", "verweis": "account_budgets",
-                      "herleitung": "feste Zuweisung je Monat aus forecast.yaml "
-                                    "(account_budgets), nicht gemessen"}))
+            herkunft=Posten(
+                label="budget/zuweisung", cents=int(cents), quelle="regel",
+                verweis="account_budgets",
+                herleitung="feste Zuweisung je Monat aus forecast.yaml "
+                           "(account_budgets), nicht gemessen")))
 
     from finctl.forecast import szenarien as _szk
     from finctl.realestate.loan import lade_kredite as _lade
@@ -721,11 +733,13 @@ def account_forecast(conn, account: str, *, months: int = HORIZON_DEFAULT,
             label=f"abo:{termin['abo']['id']}", account_id=account,
             month=termin["faellig"], amount_cents=termin["betrag_cents"],
             day=termin["faellig"].day,
-            herkunft={"quelle": "vertrag", "verweis": f"abo:{termin['abo']['id']}",
-                      "herleitung": f"Termin und Betrag aus "
-                                    f"{_ab.ARTEN[termin['abo'].get('art', 'abo')][0]}; die "
-                                    "zugeordneten Buchungen zählen dafür nicht "
-                                    "mehr im Median"}))
+            herkunft=Posten(
+                label=f"abo:{termin['abo']['id']}", cents=termin["betrag_cents"],
+                quelle="vertrag", verweis=f"abo:{termin['abo']['id']}",
+                herleitung=f"Termin und Betrag aus "
+                           f"{_ab.ARTEN[termin['abo'].get('art', 'abo')][0]}; die "
+                           "zugeordneten Buchungen zählen dafür nicht "
+                           "mehr im Median")))
 
     # Und was Mitzahler noch schulden -- nur der offene Teil, im Einsammel-
     # Monat. Ist das Geld da, faellt der Posten von selbst heraus.
@@ -735,10 +749,12 @@ def account_forecast(conn, account: str, *, months: int = HORIZON_DEFAULT,
         one_offs.append(fc.OneOff(
             label=f"abo-zurueck:{rueck['abo']['id']}", account_id=account,
             month=rueck["monat"], amount_cents=rueck["cents"],
-            herkunft={"quelle": "regel", "verweis": f"abo:{rueck['abo']['id']}",
-                      "herleitung": "offener Anteil der Mitzahler laut "
-                                    f"{_ab.ARTEN[rueck['abo'].get('art', 'abo')][0]}, "
-                                    "im Einsammel-Monat"}))
+            herkunft=Posten(
+                label=f"abo-zurueck:{rueck['abo']['id']}", cents=rueck["cents"],
+                quelle="regel", verweis=f"abo:{rueck['abo']['id']}",
+                herleitung="offener Anteil der Mitzahler laut "
+                           f"{_ab.ARTEN[rueck['abo'].get('art', 'abo')][0]}, "
+                           "im Einsammel-Monat")))
 
     # Money swept in from another account is real income here. Without it the
     # savings account shows the target but never the deposits that reach it.
@@ -906,15 +922,19 @@ def household_accounts(conn, *, months: int = HORIZON_DEFAULT) -> list[dict]:
             topups.setdefault(account_id, []).append(
                 OneOff(label=label, account_id=account_id, month=when,
                        amount_cents=short, day=1,
-                       herkunft={"quelle": "regel", "verweis": operator,
-                                 "herleitung": f"Tiefpunkt läge unter dem Floor; "
-                                               f"{operator} füllt am 1. auf"}))
+                       herkunft=Posten(
+                           label=label, cents=short, quelle="regel",
+                           verweis=operator,
+                           herleitung=f"Tiefpunkt läge unter dem Floor; "
+                                      f"{operator} füllt am 1. auf")))
             operator_cost.append(
                 OneOff(label=label, account_id=operator, month=when,
                        amount_cents=-short, day=1,
-                       herkunft={"quelle": "regel", "verweis": account_id,
-                                 "herleitung": f"an {account_id}, damit dessen "
-                                               "Floor hält — vor dem Abräumen"}))
+                       herkunft=Posten(
+                           label=label, cents=-short, quelle="regel",
+                           verweis=account_id,
+                           herleitung=f"an {account_id}, damit dessen "
+                                      "Floor hält — vor dem Abräumen")))
 
     out = []
     op_view = None
@@ -928,9 +948,11 @@ def household_accounts(conn, *, months: int = HORIZON_DEFAULT) -> list[dict]:
                     label=f"Übertrag von {operator}", account_id=op_view["sweeps_to"],
                     month=_d.fromisoformat(row["month"]),
                     amount_cents=row["swept_cents"], day=28,
-                    herkunft={"quelle": "regel", "verweis": operator,
-                              "herleitung": f"was auf {operator} über dem Deckel "
-                                            "liegt, am Monatsende abgeräumt"}))
+                    herkunft=Posten(
+                        label=f"Übertrag von {operator}",
+                        cents=row["swept_cents"], quelle="regel", verweis=operator,
+                        herleitung=f"was auf {operator} über dem Deckel "
+                                   "liegt, am Monatsende abgeräumt")))
 
     for a in accounts:
         if a["id"] in errors:

@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Literal
 
-from finctl.forecast.herkunft import eur_genau, prozent
+from finctl.forecast.herkunft import Posten, eur_genau, prozent
 
 #: Die Arten, in die eine Kategorie fuer die Tabelle faellt.
 FIXKOSTEN, KOSTEN, EINNAHME = "fixkosten", "kosten", "einnahme"
@@ -69,7 +69,7 @@ class Ergebnis:
     """
 
     cents: int
-    herkunft: dict
+    herkunft: Posten
     every_months: int = 1
     starts: date | None = None
 
@@ -145,8 +145,7 @@ def verrutschter_buchungstag(kategorie: str, paare: list[tuple[str, int]],
             + ", ".join(f"{_mm(m)} {eur_genau(c)}" for m, c in paare)
             + ")" + (f"; steigt jährlich um {prozent(cfg.rate)}"
                      if cfg.rate else ""))
-    return Ergebnis(betrag, {"quelle": "gemessen", "herleitung": text,
-                             "verweis": kategorie})
+    return Ergebnis(betrag, _gemessen(kategorie, betrag, text))
 
 
 def langes_fenster(kategorie: str, monate: list[str], betraege: list[int],
@@ -200,8 +199,7 @@ def schnitt(kategorie: str, monate: list[str], betraege: list[int],
             f"Monate ({len(verlauf)} mit Buchung): "
             + ", ".join(f"{_mm(m)} {eur_genau(c)}" for m, c in verlauf)
             + (f"; steigt jährlich um {prozent(cfg.rate)}" if cfg.rate else ""))
-    return Ergebnis(durchschnitt, {"quelle": "gemessen", "herleitung": text,
-                                   "verweis": kategorie})
+    return Ergebnis(durchschnitt, _gemessen(kategorie, durchschnitt, text))
 
 
 def _bloecke(fenster: list[tuple[date, int]]) -> list[list[tuple[date, int]]]:
@@ -345,9 +343,15 @@ def wahl(kategorie: str, monate: list[str], betraege: list[int],
     return median(kategorie, monate, betraege, cfg, fix_lang=fix_lang, ende=ende)
 
 
+def _gemessen(kategorie: str, cents: int, herleitung: str) -> Posten:
+    """Der Rechenweg einer aus Monatssummen gemessenen Kategorie."""
+    return Posten(label=kategorie, cents=cents, quelle="gemessen",
+                  herleitung=herleitung, verweis=kategorie)
+
+
 def _herkunft_median(kategorie: str, verlauf: list[tuple[str, int]], mitte: int,
                      since: str, mindestens: int, rate: float,
-                     ende: date | None) -> dict:
+                     ende: date | None) -> Posten:
     """Wie ein Median entstand -- mit den Monatswerten, aus denen er stammt."""
     werte = ", ".join(f"{_mm(m)} {eur_genau(c)}" for m, c in verlauf)
     text = (f"Median {eur_genau(mitte)} aus {len(verlauf)} Monaten mit Buchungen "
@@ -356,12 +360,12 @@ def _herkunft_median(kategorie: str, verlauf: list[tuple[str, int]], mitte: int,
         text += f"; steigt jährlich um {prozent(rate)}"
     if ende:
         text += f"; endet {ende.month:02d}/{ende.year}"
-    return {"quelle": "gemessen", "herleitung": text, "verweis": kategorie}
+    return _gemessen(kategorie, mitte, text)
 
 
 def _herkunft_jahresposten(kategorie: str, bloecke, betrag: int, takt: int,
                            naechster: date, rate: float,
-                           ende: date | None) -> dict:
+                           ende: date | None) -> Posten:
     """Wie ein seltener Fixkostenposten zu Betrag und Takt kam."""
     zahlungen = ", ".join(
         f"{b[0][0].month:02d}/{b[0][0].year} {eur_genau(sum(c for _, c in b))}"
@@ -373,4 +377,4 @@ def _herkunft_jahresposten(kategorie: str, bloecke, betrag: int, takt: int,
         text += f"; steigt jährlich um {prozent(rate)}"
     if ende:
         text += f"; endet {ende.month:02d}/{ende.year}"
-    return {"quelle": "gemessen", "herleitung": text, "verweis": kategorie}
+    return _gemessen(kategorie, betrag, text)

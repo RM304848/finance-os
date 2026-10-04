@@ -69,6 +69,19 @@ def test_an_unknown_source_is_refused():
         Posten(label="x", cents=1, quelle="geraten", herleitung="")
 
 
+def test_the_forecast_view_gets_exactly_the_keys_it_always_had():
+    """Die Kontoprognose gibt den Rechenweg als Dict aus, und die Seite, die
+    Schnittstelle und die Kennzahl lesen genau diese Schluessel."""
+    messung = Posten(label="x", cents=-100, quelle="gemessen",
+                     herleitung="Schnitt", verweis="x", kategorie="y")
+    assert messung.als_herkunft() == {"quelle": "gemessen", "herleitung": "Schnitt",
+                                      "verweis": "x"}
+    plan = Posten(label="x", cents=-100, quelle="plan", herleitung="monatlich",
+                  verweis="k:0")
+    assert plan.als_herkunft() == {"quelle": "plan", "herleitung": "monatlich",
+                                   "verweis": "k:0", "kategorie": None}
+
+
 # ---------------------------------------------------------- das Basisjahr
 
 _SAETZE = dict(satz_tagesgeld=0.03, satz_depot=0.06, vorab_satz=0.0,

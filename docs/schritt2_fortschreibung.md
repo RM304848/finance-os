@@ -453,3 +453,11 @@ Zahl ändern würde. Nichts davon wird in Schritt 2 behoben.
   Jahressumme eines Vertrags), nicht über `verfahren.summe_aufs_jahr`. Gleiche
   Formel, andere Eingabe (eine Buchungsreihe statt Monatssummen); sie ziehen
   mit, wenn 2.6 diese Lesezugriffe auf die Messung umstellt. Ändert keine Zahl.
+- **2.3, Ausgabe der Kontoprognose:** Intern trägt jeder Posten (`RecurringItem`,
+  `OneOff`, `verfahren.Ergebnis`) ein `herkunft.Posten`. Die Ansicht
+  (`account_forecast["herkunft"]`) bleibt ein Dict je Etikett, gebildet mit
+  `Posten.als_herkunft()`: Seite, `/api/…` und `ohne_objekt` lesen es als JSON mit
+  den heutigen Schlüsseln (bei Planposten dazu `kategorie`). Für die Zeilen
+  „Kredit-Etikett“ und „ohne hinterlegte Herleitung“ gibt es keinen einen Betrag;
+  `cents` ist dort die erste Rate beziehungsweise der Betrag im ersten Monat und
+  geht nirgends in eine Zahl ein. Ändert nichts.

@@ -37,6 +37,9 @@ class Posten:
     verweis: str | None = None
     #: Einmalig statt laufend -- fuer "einmalig rein/raus" auf /annahmen.
     einmalig: bool = False
+    #: Nur bei Planposten: die Kategorie der Planzeile, damit die Kennzahl
+    #: "ohne Objekt" sie von Kaufnebenkosten unterscheiden kann.
+    kategorie: str | None = None
 
     def __post_init__(self) -> None:
         if self.quelle not in QUELLEN:
@@ -46,6 +49,16 @@ class Posten:
         return {"label": self.label, "cents": self.cents, "quelle": self.quelle,
                 "herleitung": self.herleitung, "verweis": self.verweis,
                 "einmalig": self.einmalig}
+
+    def als_herkunft(self) -> dict:
+        """Der Rechenweg, wie ihn die Kontoprognose ausgibt: je Etikett drei
+        Schluessel, bei Planposten dazu die Kategorie. Die Seite, ihre
+        Schnittstelle und die Kennzahl lesen genau diese Schluessel."""
+        out = {"quelle": self.quelle, "herleitung": self.herleitung,
+               "verweis": self.verweis}
+        if self.quelle == "plan":
+            out["kategorie"] = self.kategorie
+        return out
 
 
 def summe(posten: list[Posten]) -> int:

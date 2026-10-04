@@ -26,6 +26,7 @@ from dataclasses import dataclass, field
 from datetime import date
 
 from finctl.forecast import messung, verfahren
+from finctl.forecast.herkunft import Posten
 from finctl.forecast.messung import Monatssumme
 from finctl.forecast.verfahren import add_months
 from finctl.realestate.loan import Schedule
@@ -58,9 +59,8 @@ class RecurringItem:
     #: `/konten` markiert damit, wo die Zahlen aufhoeren, aus Auszuegen zu
     #: stammen.
     measured_until: date | None = None
-    #: Woher der Betrag kommt: {"quelle", "herleitung", "verweis"}. Die
-    #: Quellen sind derselbe feste Satz wie in herkunft.QUELLEN.
-    herkunft: dict | None = None
+    #: Woher der Betrag kommt, derselbe Rechenweg-Typ wie in der Hochrechnung.
+    herkunft: Posten | None = None
 
     def amount_in(self, month: date, anchor: date) -> int:
         """Der Betrag in diesem Monat, mit der Steigerung seit `anchor`.
@@ -184,7 +184,7 @@ class OneOff:
     #: siehe `_korrektur_tage`.
     category: str | None = None
     #: Woher der Betrag kommt, wie bei RecurringItem.
-    herkunft: dict | None = None
+    herkunft: Posten | None = None
 
 
 @dataclass(slots=True)

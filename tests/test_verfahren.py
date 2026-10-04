@@ -53,18 +53,18 @@ def test_median_names_window_rate_and_end_in_its_text():
                               ("2026-06", -1000))
     erg = vf.median("x", monate, betraege, _cfg(rate=0.025), fix_lang=False,
                     ende=date(2027, 3, 1))
-    assert erg.herkunft["herleitung"] == (
+    assert erg.herkunft.herleitung == (
         "Median −10,00 € aus 3 Monaten mit Buchungen (Fenster ab 04/2026, "
         "mindestens 3): 04/2026 −10,00 €, 05/2026 −10,00 €, 06/2026 −10,00 €"
         "; steigt jährlich um 2,50 %; endet 03/2027")
-    assert erg.herkunft["verweis"] == "x"
+    assert erg.herkunft.verweis == "x"
 
 
 def test_a_long_window_median_names_the_fixkosten_start():
     monate, betraege = _reihe(("2026-01", -1000), ("2026-02", -1000),
                               ("2026-03", -1000))
     erg = vf.median("x", monate, betraege, _cfg(), fix_lang=True, ende=None)
-    assert "Fenster ab 10/2025" in erg.herkunft["herleitung"]
+    assert "Fenster ab 10/2025" in erg.herkunft.herleitung
 
 
 # --- Schnitt ---------------------------------------------------------------
@@ -75,7 +75,7 @@ def test_schnitt_counts_months_without_booking_as_zero():
     monate, betraege = _reihe(("2026-05", -3000), ("2026-08", -3000))
     erg = vf.schnitt("x", monate, betraege, _cfg())
     assert erg.cents == -1000
-    assert "über 6 vollständige Monate (2 mit Buchung)" in erg.herkunft["herleitung"]
+    assert "über 6 vollständige Monate (2 mit Buchung)" in erg.herkunft.herleitung
 
 
 def test_schnitt_rounds_half_to_even():
@@ -178,7 +178,7 @@ def test_a_shifted_booking_day_is_summed_over_the_months_since_the_first():
         "vers", monate, betraege, _cfg(min_occurrences=5, since="2026-08-01"))
     assert kurz is None and not lang
     assert fertig.cents == -667
-    assert fertig.herkunft["herleitung"].startswith(
+    assert fertig.herkunft.herleitung.startswith(
         "Fixkosten mit verrutschtem Buchungstag: −60,00 € über 9 Monate seit 01/2026")
 
 
