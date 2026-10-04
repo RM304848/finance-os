@@ -21,6 +21,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from finctl.dateien import schreiben_wenn_geaendert
 from finctl.pfade import CONFIG_DIR
 
 
@@ -44,10 +45,9 @@ def schreiben(datei: str, schluessel: str, daten: dict[str, Any],
     import yaml
 
     sauber = {k: v for k, v in daten.items() if v not in (None, {}, "")}
-    (CONFIG_DIR / datei).write_text(
-        kopf + yaml.safe_dump({schluessel: sauber}, allow_unicode=True,
-                              sort_keys=True),
-        encoding="utf-8")
+    schreiben_wenn_geaendert(
+        CONFIG_DIR / datei,
+        kopf + yaml.safe_dump({schluessel: sauber}, allow_unicode=True, sort_keys=True))
 
 
 EINSTELLUNGEN_KOPF = """# Im Dashboard gesetzte Stellschrauben.

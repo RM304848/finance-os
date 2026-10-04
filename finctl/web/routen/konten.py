@@ -8,6 +8,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
 from finctl import konten as _kn
+from finctl.dateien import schreiben_wenn_geaendert
 from finctl.ledger import db as ledger
 from finctl.web import diagramm as _dg
 from finctl.web.basis import (
@@ -459,8 +460,8 @@ OVERLAY_KOPF = (
 def _overlay_schreiben(path, spec: dict) -> None:
     import yaml as _y
 
-    path.write_text(OVERLAY_KOPF + _y.safe_dump(spec, allow_unicode=True, sort_keys=True),
-                    encoding="utf-8")
+    schreiben_wenn_geaendert(
+        path, OVERLAY_KOPF + _y.safe_dump(spec, allow_unicode=True, sort_keys=True))
 
 
 #: Eine Bestandsnotiz ist oft die Begruendung aus balances.yaml, mehrere

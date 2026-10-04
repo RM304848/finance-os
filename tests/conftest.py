@@ -154,7 +154,7 @@ LANGSAM = {
     "test_web.py", "test_design.py", "test_parsers_golden.py", "test_dkb_parser.py",
     "test_referenz.py", "test_jahre.py", "test_forecast.py", "test_ziele_seite.py",
     "test_determinism.py", "test_einrichtung.py", "test_rechenweg.py", "test_erstlauf.py",
-    "test_regeln.py", "test_umbenennung.py",
+    "test_regeln.py", "test_umbenennung.py", "test_server_rechnet.py",
 }
 
 
@@ -162,6 +162,25 @@ def pytest_collection_modifyitems(items):
     for item in items:
         if item.path.name in LANGSAM:
             item.add_marker(pytest.mark.langsam)
+
+
+# ------------------------------------------------------------------ Browser
+#
+# `tests/test_browser.py` fuehrt die Skripte der Vorlagen in einem echten
+# Browser aus. Ein gebuendeltes Chromium (`playwright install chromium`) wird
+# genommen, wenn es da ist; sonst das Chrome des Systems, damit die Probe nicht
+# an einem Download haengt, den nicht jeder Rechner will.
+@pytest.fixture(scope="session")
+def browser_type_launch_args(browser_type_launch_args, pytestconfig):
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        return browser_type_launch_args
+    with sync_playwright() as p:
+        gebuendelt = Path(p.chromium.executable_path)
+    if gebuendelt.exists() or pytestconfig.getoption("--browser-channel", default=None):
+        return browser_type_launch_args
+    return {**browser_type_launch_args, "channel": "chrome"}
 
 
 @pytest.fixture(autouse=True)

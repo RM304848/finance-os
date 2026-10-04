@@ -110,6 +110,17 @@ def basiswert(key: str, path: Path | str = PATH):
     return knoten
 
 
+def vorgabe(key: str, path: Path | str = PATH):
+    """Was gilt, wenn nichts ueberschrieben ist: die Datei, sonst der Wert im Code.
+
+    `basiswert` kennt nur die Datei. Fuer eine Stellschraube, die sie nicht
+    nennt (die Kostenschwelle), gilt der Vorgabewert im Code -- und ein Feld, das
+    ihn zeigt, darf beim Speichern keinen Eintrag erzeugen.
+    """
+    wert = basiswert(key, path)
+    return VORGABEN.get(key) if wert is None else wert
+
+
 def reset_cache() -> None:
     """Forget what was read. For tests and for a file edited while serving."""
     _load.cache_clear()
@@ -171,6 +182,9 @@ def salary_floor_cents(path: Path | str = PATH) -> int:
 
 #: Ohne Eintrag: ab welchen Effektivkosten eine Police ein Warnzeichen traegt.
 KOSTENSCHWELLE_VORGABE = 0.013
+
+#: Stellschrauben, die die Datei nicht nennen muss.
+VORGABEN: dict[str, float] = {"kostenschwelle_pa": KOSTENSCHWELLE_VORGABE}
 
 
 def kostenschwelle_pa(path: Path | str = PATH) -> float:

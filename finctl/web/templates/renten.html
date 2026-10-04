@@ -95,16 +95,15 @@ function renteGeaendert(el){
   const k = tr.querySelector('[data-knopf]');
   k.textContent = 'Speichern'; k.title = '';
 }
-// Prozent als Anteil; leer heisst "nicht bekannt" und geht als '' an den Server.
-function prozentAus(text){
-  const t = String(text).replace('%', '').trim();
-  return t === '' ? '' : parseFloat(t.replace(',', '.')) / 100;
-}
+function feldMarkieren(el){ if (el) el.classList.add('feld-fehlt'); }
 async function renteSenden(knopf, body){
   const r = await fetch('/api/rente', {method: 'POST',
     headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
   const j = await r.json();
-  if (j.error){ meldenNeben(knopf, j.error, true); return; }
+  if (j.error){
+    const tr = knopf.closest('tr');
+    feldMarkieren(j.feld === 'cents' ? renteFeld(tr, 'wert') : j.feld === 'kosten_pa' ? renteFeld(tr, 'kosten') : null);
+    meldenNeben(knopf, j.error, true); return; }
   meldenNeben(knopf, 'gespeichert');
   setTimeout(() => location.reload(), 700);
 }
@@ -118,17 +117,13 @@ function renteSpeichern(knopf){
     return;
   }
   if (geaendert.includes('wert') || geaendert.includes('stand')){
-    const cents = centsAus(renteFeld(tr, 'wert').value);
-    if (cents === null){ renteFeld(tr, 'wert').classList.add('feld-fehlt'); meldenNeben(knopf, 'keine Zahl', true); return; }
-    body.cents = cents;
+    body.cents_text = renteFeld(tr, 'wert').value;
     body.as_of = renteFeld(tr, 'stand').value.trim();
   }
   if (geaendert.includes('ab')) body.ab = renteFeld(tr, 'ab').value.trim();
   if (geaendert.includes('notiz')) body.note = renteFeld(tr, 'notiz').value;
   if (geaendert.includes('kosten')){
-    const k = prozentAus(renteFeld(tr, 'kosten').value);
-    if (Number.isNaN(k)){ renteFeld(tr, 'kosten').classList.add('feld-fehlt'); meldenNeben(knopf, 'keine Zahl', true); return; }
-    body.kosten_pa = k;
+    body.kosten_pa_text = renteFeld(tr, 'kosten').value;
   }
   renteSenden(knopf, body);
 }
@@ -139,15 +134,13 @@ function renteLoeschen(knopf){
 }
 async function renteAnlegen(knopf){
   const g = id => document.getElementById(id);
-  const cents = centsAus(g('rn-betrag').value);
-  if (cents === null){ g('rn-betrag').classList.add('feld-fehlt'); meldenNeben(knopf, 'Betrag fehlt', true); return; }
-  const kosten = prozentAus(g('rn-kosten').value);
-  if (Number.isNaN(kosten)){ g('rn-kosten').classList.add('feld-fehlt'); meldenNeben(knopf, 'keine Zahl', true); return; }
   const r = await fetch('/api/rente-neu', {method: 'POST', headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({name: g('rn-name').value, art: g('rn-art').value, cents,
-                          ab: g('rn-ab').value.trim(), kosten_pa: kosten})});
+    body: JSON.stringify({name: g('rn-name').value, art: g('rn-art').value,
+                          cents_text: g('rn-betrag').value, ab: g('rn-ab').value.trim(),
+                          kosten_pa_text: g('rn-kosten').value})});
   const j = await r.json();
-  if (j.error){ meldenNeben(knopf, j.error, true); return; }
+  if (j.error){ feldMarkieren(j.feld === 'cents' ? g('rn-betrag') : j.feld === 'kosten_pa' ? g('rn-kosten') : null);
+                meldenNeben(knopf, j.error, true); return; }
   meldenNeben(knopf, 'angelegt');
   setTimeout(() => location.reload(), 600);
 }

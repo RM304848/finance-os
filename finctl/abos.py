@@ -34,6 +34,7 @@ from pathlib import Path
 
 import yaml
 
+from finctl.dateien import gleicher_inhalt
 from finctl.ingest.base import normalize_counterparty
 from finctl.kalender import plus_monate
 from finctl.ledger.db import format_eur, parse_de_amount
@@ -203,6 +204,54 @@ def _cents(wert) -> int:
     return parse_de_amount(str(wert))
 
 
+def kennung_aus(text: str) -> str:
+    """Eine Kennung aus einem Namen: klein, ohne Umlaute, Bindestriche statt Sonderzeichen."""
+    import unicodedata
+
+    t = unicodedata.normalize("NFKD", str(text).lower().replace("ß", "ss"))
+    t = "".join(c for c in t if not unicodedata.combining(c))
+    return re.sub(r"[^a-z0-9]+", "-", t).strip("-")[:60].strip("-")
+
+
+def monat_plus(monat: str, n: int) -> str:
+    """JJJJ-MM plus n Monate."""
+    if not _MONAT.match(str(monat)):
+        raise ValueError(f"Monat als JJJJ-MM: {monat}")
+    return plus_monate(date.fromisoformat(f"{monat}-01"), int(n)).isoformat()[:7]
+
+
+def datum_plus(tag: str, n: int) -> str:
+    """JJJJ-MM-TT plus n Monate; der 31. bleibt im Februar der letzte Tag."""
+    return plus_monate(date.fromisoformat(str(tag)[:10]), int(n)).isoformat()
+
+
+def texte_lesen(abo: dict) -> dict:
+    """`betrag_text` und `anteil_text` -- wie getippt -- werden Cent.
+
+    Der Betrag eines Vertrags mit Termin ist immer eine Ausgabe: das Feld traegt
+    kein Vorzeichen, gespeichert wird negativ. Ein leerer Anteil ist null.
+    """
+    from finctl.ledger.db import EingabeError, parse_eingabe_betrag
+
+    def lesen(text: str, feld: str) -> int:
+        try:
+            return parse_eingabe_betrag(text)
+        except EingabeError as fehler:
+            raise EingabeError(str(fehler), feld) from None
+
+    if abo.get("betrag_text") is not None:
+        abo["betrag_cents"] = -abs(lesen(abo["betrag_text"], "betrag"))
+    geteilt = abo.get("geteilt") or {}
+    personen = list(geteilt.get("besetzung") or [])
+    for zeitraum in geteilt.get("zeitraeume") or []:
+        personen += zeitraum.get("personen") or []
+    for p in personen:
+        if p.get("anteil_text") is not None:
+            p["anteil_cents"] = (0 if str(p["anteil_text"]).strip() == ""
+                                 else lesen(p["anteil_text"], "anteil"))
+    return abo
+
+
 def _datum(wert) -> date:
     return wert if isinstance(wert, date) else date.fromisoformat(str(wert))
 
@@ -304,11 +353,12 @@ def entfernen(abo_id: str, basis: Path | None = None, custom: Path | None = None
 def _schreiben(pfad: Path, alle: dict, art: str = "abo") -> None:
     # Erst in eine Nachbardatei, dann umbenennen: bricht der Schreibvorgang ab,
     # bleibt die alte Datei ganz und nicht halb.
-    neu = pfad.with_suffix(pfad.suffix + ".neu")
     kopf = CUSTOM_KOPF.format(seite=ARTEN[art][2], basis=ARTEN[art][0])
-    neu.write_text(kopf + yaml.safe_dump({ARTEN[art][2]: alle}, allow_unicode=True,
-                                         sort_keys=False),
-                   encoding="utf-8")
+    text = kopf + yaml.safe_dump({ARTEN[art][2]: alle}, allow_unicode=True, sort_keys=False)
+    if gleicher_inhalt(pfad, text):
+        return
+    neu = pfad.with_suffix(pfad.suffix + ".neu")
+    neu.write_text(text, encoding="utf-8")
     os.replace(neu, pfad)
 
 

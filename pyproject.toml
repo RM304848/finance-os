@@ -23,7 +23,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0", "pytest-xdist>=3.6", "ruff>=0.6", "httpx>=0.27"]  # httpx: FastAPI TestClient
+dev = ["pytest>=8.0", "pytest-xdist>=3.6", "ruff>=0.6", "httpx>=0.27",  # httpx: FastAPI TestClient
+       "pytest-playwright>=0.5"]   # tests/test_browser.py; ohne es wird die Datei uebersprungen
 
 [project.scripts]
 finctl = "finctl.cli:app"

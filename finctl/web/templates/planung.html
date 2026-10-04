@@ -258,15 +258,11 @@ function artWechsel(zid){
   document.getElementById('e-amt-' + zid).placeholder =
     wegfall ? 'wird gemessen' : (verkauf ? 'Preis' : '350,00');
 }
-// "70" oder "70 %" heisst 0,7: der Anteil wird so getippt, wie er gesagt wird.
-function anteilAus(text){
-  const v = parseFloat(String(text).replace('%', '').replace(',', '.').trim());
-  return isNaN(v) ? null : v / 100;
-}
+// "70" oder "70 %" heisst 0,7 -- das liest der Server (`anteil_text`).
 function saveTeilzeit(id, i, zid){
   const g = s => document.getElementById(s + '-' + zid);
   post('/api/szenario-zeile', {szenario:id, index:i, ersetzen:true, art:'teilzeit',
-    label: g('e-label').value, anteil: anteilAus(g('e-anteil').value),
+    label: g('e-label').value, anteil_text: g('e-anteil').value,
     start: g('e-von').value, ende: g('e-bis').value}, true, 'meldung-' + zid);
 }
 function saveVerkauf(id, i, zid){
@@ -302,7 +298,7 @@ function neueZeile(kid){
   }
   if (art === 'teilzeit') {
     post('/api/szenario-zeile', {szenario: kid, art: art, label: g('e-label').value,
-      anteil: anteilAus(g('e-anteil').value), start: g('e-von').value, ende: g('e-bis').value},
+      anteil_text: g('e-anteil').value, start: g('e-von').value, ende: g('e-bis').value},
       true, 'meldung-' + zid);
     return;
   }

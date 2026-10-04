@@ -17,6 +17,7 @@ from finctl.web.basis import (
     CONFIG_DIR,
     TEMPLATES,
     conn,
+    lies_texte,
     umleiten,
 )
 
@@ -93,8 +94,9 @@ def annahmen(request: Request):
     ueber = _ov.einstellungen()
     dreh = []
     for key, label, einheit, wirkung in STELLSCHRAUBEN:
-        wert = _ann.get(*_ann.UEBERSCHREIBBAR[key], default="" if einheit == "monat" else 0)
-        basis = _ann.basiswert(key)
+        wert = _ann.get(*_ann.UEBERSCHREIBBAR[key],
+                        default=_ann.VORGABEN.get(key, "" if einheit == "monat" else 0))
+        basis = _ann.vorgabe(key)
         dreh.append({"key": key, "label": label,
                      "einheit": einheit,
                      "wirkung": wirkung, "wert": wert, "basis": basis,
@@ -445,7 +447,11 @@ async def api_rente(request: Request):
     """
     from finctl import renten as _renten
 
-    body = await request.json()
+    body = lies_texte(await request.json(), {"cents": "betrag", "kosten_pa": "anteil"})
+    if "cents_text" in body and body["cents"] is None:
+        raise ledger.EingabeError("Betrag fehlt.", "cents")
+    if "kosten_pa_text" in body and body["kosten_pa"] is None:
+        body["kosten_pa"] = ""          # leer heisst "nicht bekannt"
     felder = {"entfernen": bool(body.get("remove"))}
     if "cents" in body:
         felder["cents"] = body["cents"]
@@ -472,12 +478,36 @@ async def api_rente_neu(request: Request):
     """Eine Rente oder Police anlegen -- nominal, wie im Schreiben."""
     from finctl import renten as _renten
 
-    body = await request.json()
+    body = lies_texte(await request.json(), {"cents": "betrag", "kosten_pa": "anteil"})
+    if "cents_text" in body and body["cents"] is None:
+        raise ledger.EingabeError("Betrag fehlt.", "cents")
+    if "kosten_pa_text" in body and body["kosten_pa"] is None:
+        body["kosten_pa"] = ""
     try:
         kennung = _renten.anlegen(body)
     except (TypeError, ValueError) as fehler:
         return JSONResponse({"error": str(fehler)}, status_code=400)
     return {"ok": True, "id": kennung}
+
+
+def _setting_lesen(einheit: str | None, text) -> object:
+    """Was in das Feld getippt wurde, als Wert der Einstellung.
+
+    Welche Einheit gilt, weiss der Server: ein Prozentfeld speichert den Anteil
+    (2,5 -> 0,025), ein Eurofeld Cent, ein Jahrefeld ganze Jahre.
+    """
+    if str(text).strip() == "":
+        return ""                       # zuruecksetzen
+    if einheit == "prozent":
+        return ledger.prozent_als_anteil(text)
+    if einheit == "euro":
+        return ledger.parse_eingabe_betrag(text)
+    if einheit == "jahre":
+        zahl = ledger.parse_eingabe_zahl(text)
+        if zahl != int(zahl):
+            raise ledger.EingabeError(f"„{str(text).strip()}“: ganze Jahre, bitte.")
+        return int(zahl)
+    return str(text).strip()
 
 
 @router.post("/api/setting")
@@ -486,6 +516,12 @@ async def api_setting(request: Request):
     key, value = body.get("key"), body.get("value")
     if not key:
         return JSONResponse({"error": "key required"}, status_code=400)
+    if "text" in body:
+        einheit = next((e for k, _l, e, _w in STELLSCHRAUBEN if k == key), None)
+        try:
+            value = _setting_lesen(einheit, body["text"])
+        except ledger.EingabeError as fehler:
+            raise ledger.EingabeError(str(fehler), "value") from None
     from finctl import assumptions as _ann
     from finctl import overlays as _ov
 
@@ -498,7 +534,7 @@ async def api_setting(request: Request):
     # genau die Doppelung, wegen der assumptions.yaml ueberhaupt entstanden
     # ist -- und die Basis haette sich danach nicht mehr fortschreiben
     # koennen, ohne dass die Kopie sie still ueberstimmt.
-    standards = {k: (lambda kk=k: _ann.basiswert(kk))
+    standards = {k: (lambda kk=k: _ann.vorgabe(kk))
                  for k in _ann.UEBERSCHREIBBAR}
     if key in standards and value not in (None, "") and \
             str(value) == str(standards[key]()):

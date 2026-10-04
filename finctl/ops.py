@@ -525,8 +525,14 @@ def write_backup(to: Path | None = None, *, keep: int | None = None) -> dict:
         old.unlink()
         pruned.append(old.name)
 
-    return {"archive": str(archive), "bytes": archive.stat().st_size,
+    groesse = archive.stat().st_size
+    return {"archive": str(archive), "bytes": groesse, "groesse": groesse_text(groesse),
             "pruned": pruned, "kept": min(len(existing), keep)}
+
+
+def groesse_text(n: int) -> str:
+    """Wie gross ein Stand ist, fuer die Anzeige: ganze Kilobyte."""
+    return f"{int(n / 1024 + 0.5)} KB"
 
 
 def ziel_pruefen(ordner: Path | str) -> str:
@@ -570,6 +576,7 @@ def sicherungsstand() -> dict:
     if staende:
         stat = staende[0].stat()
         letzter = {"name": staende[0].name, "bytes": stat.st_size,
+                   "groesse": groesse_text(stat.st_size),
                    "am": datetime.fromtimestamp(stat.st_mtime).isoformat(" ", "seconds")}
     return {"ziel": str(ziel), "keep": anzahl, "grund": fehler,
             "erreichbar": ziel.is_dir() and not fehler,

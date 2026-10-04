@@ -43,7 +43,7 @@ Schritt grün.
   sichtbar, wo der Code noch Einzelfälle kennt. Bekannt sind zwei Stellen:
   `"dkb-giro"` als Vorgabe für das Betriebskonto und für
   `finctl forecast --account`.
-- **Rechnen auf dem Server (nachgetragen, offen, vor der Browserprobe):**
+- **Rechnen auf dem Server (nachgetragen, erledigt):**
   Der Server rechnet alles, was gespeichert wird oder worauf eine
   Entscheidung beruht. Der Browser nimmt Eingaben auf und zeigt, was der
   Server zurückgibt. Was er selbst tun darf: Tooltips platzieren, Tastatur,
@@ -65,7 +65,7 @@ Schritt grün.
   - **Sperre:** Ein Test verbietet `parseFloat`, `toFixed` und `* 100` in
     Skripten der Vorlagen. Was es heute noch hat, steht in einer Liste, die
     nur kürzer werden darf, wie `ZU_VERZWEIGT`.
-- **Browserprobe (nachgetragen, offen):** Rund 3.000 Zeilen Skript in den
+- **Browserprobe (nachgetragen, erledigt):** Rund 3.000 Zeilen Skript in den
   Vorlagen laufen in keinem Test; die Suite rendert nur HTML. Dass das
   zählt, zeigt der Fehler in `finctl/web/basis.py`: Speichern ohne Änderung
   machte einen Betrag hundertmal so groß. Deshalb `pytest-playwright` mit
@@ -86,7 +86,7 @@ Schritt grün.
   Skript auf den Server ziehen kann, wie es die Diagramme schon getan haben:
   Jede verlegte Zeile braucht keinen Browsertest.
 
-**Erledigt am 04.10.2026** (bis auf Rechnen auf dem Server und die Browserprobe).
+**Erledigt am 04.10.2026**, Rechnen auf dem Server und Browserprobe am selben Tag nachgeholt.
 
 - Tag `basis` auf fb61206, Arbeitsbaum `~/Projects/finctl-basis` mit eigenem
   `.venv` und dem echten Datenordner; Entwicklungskopie `Finance OS
@@ -105,6 +105,36 @@ Schritt grün.
   Beim Bau war der erste Fund keiner des Codes: Die Einstellungen im
   Dashboard legen Untergrenzen unter `floor_cents:<konto>` ab, eine Kennung in
   einem zusammengesetzten Schlüssel. Die Probe benennt auch diese um.
+
+- Rechnen auf dem Server: `parse_eingabe_betrag`, `parse_eingabe_zahl` und
+  `prozent_als_anteil` in `finctl/ledger/db.py` lesen, was getippt wurde, mit
+  der Auszugsfunktion `parse_de_amount` dahinter und einer Prüfung davor:
+  „1,234.56“ und „1,234“ werden mit Meldung abgelehnt statt geraten
+  (`EingabeError`, Antwort 400 mit `error` und `feld`). Die Seiten schicken
+  `<feld>_text` (`lies_texte` in `web/basis.py`); die alten `…_cents` gelten
+  weiter. Umgestellt sind `/split`, `/renten`, `/annahmen`, `/kredite`,
+  `/immobilie`, der Teilzeit-Anteil auf `/planung`, Betrag und Anteile auf
+  `/abos` und der Grundpreis auf `/energie`. Vorschauen vom Server: Summe und
+  gleichmäßiges Verteilen auf `/split` (`/api/split/<id>/vorschau`),
+  Termine und Kennung auf `/abos` (`/api/abos/vorschau`, die Kennung entsteht
+  beim Speichern). Sperre: `tests/test_rechnen_im_browser.py`; übrig ist
+  `centsAus` in `_betrag.html`, das noch fünfzehn Seiten rufen.
+- Browserprobe: `tests/test_browser.py`, Playwright mit dem Chrome des Systems
+  (ein gebündeltes Chromium wird genommen, wenn es da ist; `pytest-playwright`
+  steht in den Dev-Abhängigkeiten). Der Server läuft in einem Thread auf der
+  Datenkopie der Suite; `config/` und das Hauptbuch werden nach jedem Test
+  zurückgestellt. Geprüft: Speichern ohne Änderung für jede Seite mit
+  Formularen, Betragseingabe vom Feld bis in die Datei, Klammer an und aus,
+  Kombifeld, Klappzustand.
+- **Was die Browserprobe fand**, schon beim ersten Lauf, alles vor dem Umbau
+  vorhanden: `/annahmen` stürzte mit 500 ab, sobald die Kostenschwelle einmal
+  gespeichert war (die Seite zeigte 0,00 statt der Vorgabe und schrieb sie als
+  Eintrag); `/energie` verlor beim Speichern ohne Änderung vier Cent Grundpreis
+  im Jahr (gezeigt je Monat, gerundet, mal zwölf); `/immobilie` schrieb
+  Nullen als Einträge, `/kredite` friert die gerechnete Rate eines
+  Vorlagenkredits als Eingabe ein, `/regeln` schrieb `allgemeine_regeln: false`.
+  Eine Hilfe, `finctl/dateien.py`, schreibt die Dateien der Seiten nur noch,
+  wenn sich ihr Inhalt ändert (als Daten verglichen, nicht als Text).
 
 ### 1. Rollen statt Banken (gleich)
 

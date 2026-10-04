@@ -13,10 +13,12 @@ import datetime as _dtm
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
+from finctl.dateien import schreiben_wenn_geaendert
 from finctl.web.basis import (
     CONFIG_DIR,
     TEMPLATES,
     conn,
+    lies_texte,
 )
 from finctl.web.verkauf import _verkaeufe_aus_plan
 
@@ -364,7 +366,9 @@ async def api_kredit_neu(request: Request):
     """
     from finctl import kredite as _kr
 
-    body = await request.json()
+    body = lies_texte(await request.json(), {
+        "opening_balance_cents": "betrag", "annuity_cents": "betrag",
+        "annual_rate_pct": "zahl"})
     try:
         return {"ok": True, "kredit": _kr.anlegen(body)}
     except ValueError as fehler:
@@ -405,7 +409,7 @@ async def api_kredit_anschluss(request: Request):
     """
     import yaml as _y
 
-    body = await request.json()
+    body = lies_texte(await request.json(), {"zins_pct": "zahl", "tilgung_pct": "zahl"})
     loan_id = str(body.get("id") or "").strip()
     if not loan_id:
         return JSONResponse({"error": "Kredit fehlt"}, status_code=400)
@@ -432,7 +436,7 @@ async def api_kredit_anschluss(request: Request):
             entry["ab"] = str(body["ab"]).strip()
         entries[loan_id] = entry
 
-    path.write_text(
+    schreiben_wenn_geaendert(path,
         "# Anschlusskonditionen, im Dashboard gesetzt.\n"
         "#\n"
         "# Zins und anfängliche Tilgung in Prozent, so wie eine Bank ein\n"
@@ -440,8 +444,7 @@ async def api_kredit_anschluss(request: Request):
         "# LAUFZEIT ebenfalls -- sie ist ein Ergebnis dieser beiden Zahlen und\n"
         "# keine dritte Eingabe. Ein zusätzlich eingetipptes Enddatum könnte\n"
         "# der Rechnung nur widersprechen.\n\n"
-        + _y.safe_dump({"anschluss": entries}, allow_unicode=True, sort_keys=True),
-        encoding="utf-8")
+        + _y.safe_dump({"anschluss": entries}, allow_unicode=True, sort_keys=True))
     return {"ok": True}
 
 
@@ -461,7 +464,8 @@ async def api_kredit_vorlage(request: Request):
 
     from finctl.realestate.loan import an_szenario_gebunden, annuitaet_fuer_monate, monate_zwischen
 
-    body = await request.json()
+    body = lies_texte(await request.json(), {
+        "principal_cents": "betrag", "annual_rate_pct": "zahl", "annuitaet_cents": "betrag"})
     lid = str(body.get("id") or "").strip()
     basis = CONFIG_DIR / "loans.yaml"
     spec = (_y.safe_load(basis.read_text(encoding="utf-8")) or {}) if basis.exists() else {}
@@ -498,14 +502,17 @@ async def api_kredit_vorlage(request: Request):
                    "start": start, "ende": ende}
         # Die Rate ist ein Ergebnis, keine dritte Eingabe -- ausser sie wird
         # ausdruecklich gesetzt. Dann gilt sie, und das Ende verschiebt sich
-        # eben: wer eine Rate kennt, kennt sie aus einem Angebot.
-        if body.get("annuitaet_cents"):
+        # eben: wer eine Rate kennt, kennt sie aus einem Angebot. Steht im Feld die
+        # Rate, die aus den vier Angaben folgt, ist sie keine Angabe: sonst friert
+        # jedes Speichern ohne Aenderung ein Ergebnis zur Eingabe ein.
+        if body.get("annuitaet_cents") and int(body["annuitaet_cents"]) != annuitaet_fuer_monate(
+                betrag, zins, monate_zwischen(von, bis)):
             eintrag["annuitaet_cents"] = int(body["annuitaet_cents"])
         vorlagen[lid] = eintrag
 
     spec_c["vorlagen"] = vorlagen
     spec_c.setdefault("anschluss", {})
-    path.write_text(
+    schreiben_wenn_geaendert(path,
         "# Im Dashboard gesetzte Kreditkonditionen.\n"
         "#\n"
         "# `anschluss`: Anschlusskonditionen zu den echten Verträgen -- Zins und\n"
@@ -517,8 +524,7 @@ async def api_kredit_vorlage(request: Request):
         "# `vorlagen`: die Grundkonditionen der Szenario-Kredite. Nur diese sind\n"
         "# änderbar. loans.yaml bleibt unangetastet, weil dort 136 Zeilen\n"
         "# Herleitung stehen -- ein YAML-Schreiber wirft jede davon weg.\n\n"
-        + _y.safe_dump(spec_c, allow_unicode=True, sort_keys=True),
-        encoding="utf-8")
+        + _y.safe_dump(spec_c, allow_unicode=True, sort_keys=True))
     gerechnet = (annuitaet_fuer_monate(int(body["principal_cents"]),
                                        float(body["annual_rate_pct"]),
                                        monate_zwischen(von, bis))

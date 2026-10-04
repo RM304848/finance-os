@@ -33,7 +33,6 @@
 
 <script>
 const TXID = {{ tx.id }};
-const TOTAL = {{ tx.amount_cents }};
 const CATS = {{ categories|tojson }};
 const TAXES = {{ tax_categories|tojson }};
 const PROPS = {{ properties|tojson }};
@@ -56,7 +55,7 @@ function addRow(p){
   // Kategorie and Steuer are filtering comboboxes, not selects: 97 management
   // categories and 40 tax positions are unusable as dropdowns.
   tr.innerHTML = `
-    <td><input class="amt" style="width:110px" value="${p.amount_cents!=null?(p.amount_cents/100).toFixed(2):''}"></td>
+    <td><input class="amt" style="width:110px" value="${p.betrag || ''}"></td>
     <td><input class="mgmt" style="width:100%" autocomplete="off" placeholder="tippen zum Filtern…"></td>
     <td><input class="tax" style="width:100%" autocomplete="off" placeholder="tippen zum Filtern…"></td>
     <td><select class="prop" style="width:100%">${opts(PROPS, p.property_id, '—')}</select></td>
@@ -83,41 +82,34 @@ function addRow(p){
 
 function rows(){ return [...document.querySelectorAll('#parts tr')].slice(1); }
 
-function recalc(){
-  let sum = 0;
-  rows().forEach(r => {
-    const v = parseFloat((r.querySelector('.amt').value||'0').replace(',','.'));
-    if(!isNaN(v)) sum += Math.round(v*100);
-  });
-  const diff = sum - TOTAL;
+// Summe und gleichmaessiges Verteilen rechnet der Server: er liest die Betraege
+// wie bei den Auszuegen und sagt, wenn eine Eingabe mehrdeutig ist.
+let vorschauStand = 0;
+function teile(){ return rows().map(r => ({amount: r.querySelector('.amt').value})); }
+async function vorschau(gleichmaessig){
+  const mein = ++vorschauStand;
+  const res = await fetch('/api/split/' + TXID + '/vorschau', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({parts: teile(), gleichmaessig: !!gleichmaessig})});
+  const out = await res.json();
+  if(mein !== vorschauStand) return null;       // eine neuere Eingabe hat gewonnen
   const el = document.getElementById('balance');
-  const fmt = c => (c/100).toFixed(2).replace('.',',') + ' €';
-  if(diff === 0 && rows().length){
-    el.className = 'note ok';
-    el.textContent = `Teile zusammen ${fmt(sum)} — geht genau auf.`;
-  } else {
-    el.className = 'note bad';
-    el.textContent = `Teile zusammen ${fmt(sum)} gegen ${fmt(TOTAL)} — Differenz ${fmt(diff)}. `
-      + `Gespeichert wird erst, wenn die Teile die Buchung genau ergeben.`;
-  }
-  return diff;
+  if(!res.ok){ el.className = 'note bad'; el.textContent = out.error; return null; }
+  el.className = out.geht_auf && rows().length ? 'note ok' : 'note bad';
+  el.textContent = out.meldung;
+  return out;
 }
+function recalc(){ return vorschau(false); }
 
-function splitEven(){
-  const rs = rows(); if(!rs.length) return;
-  // Give the remainder to the last part so the total is exact to the cent.
-  const each = Math.trunc(TOTAL / rs.length);
-  rs.forEach((r,i) => {
-    const cents = (i === rs.length-1) ? TOTAL - each*(rs.length-1) : each;
-    r.querySelector('.amt').value = (cents/100).toFixed(2);
-  });
-  recalc();
+async function splitEven(){
+  if(!rows().length) return;
+  const out = await vorschau(true);
+  if(out && out.betraege) rows().forEach((r, i) => { r.querySelector('.amt').value = out.betraege[i]; });
 }
 
 async function save(){
-  if(recalc() !== 0){ return; }
   const parts = rows().map(r => ({
-    amount_cents: Math.round(parseFloat(r.querySelector('.amt').value.replace(',','.'))*100),
+    amount: r.querySelector('.amt').value,
     mgmt: r.querySelector('.mgmt').dataset.id || '',
     tax: r.querySelector('.tax').dataset.id || '',
     property: r.querySelector('.prop').value,

@@ -201,13 +201,14 @@
 </details>
 {% endfor %}
 <script>
-function pct(v){ const t=String(v||'').replace(',','.').trim(); return t===''?null:parseFloat(t); }
+// Was getippt wurde, geht unveraendert an den Server (`..._text`); der liest
+// Betraege und Prozent mit denselben Regeln wie die Auszuege.
 function vorlageKoerper(id, mitRate){
   const g = x => document.getElementById(x + '-' + id).value.trim();
-  const b = {id: id, principal_cents: centsAus(g('v-betrag')),
-             annual_rate_pct: pct(g('v-zins')),
+  const b = {id: id, principal_cents_text: g('v-betrag'),
+             annual_rate_pct_text: g('v-zins'),
              start: g('v-von'), ende: g('v-bis')};
-  if (mitRate) b.annuitaet_cents = centsAus(g('v-rate'));
+  if (mitRate) b.annuitaet_cents_text = g('v-rate');
   return b;
 }
 async function vorlageSenden(id, body){
@@ -244,8 +245,8 @@ async function send(body, knopf){
   location.reload();
 }
 function anschluss(knopf, id){
-  send({id:id, zins_pct: pct(document.getElementById('a-zins-'+id).value),
-        tilgung_pct: pct(document.getElementById('a-tilg-'+id).value),
+  send({id:id, zins_pct_text: document.getElementById('a-zins-'+id).value,
+        tilgung_pct_text: document.getElementById('a-tilg-'+id).value,
         ab: document.getElementById('a-ab-'+id).value}, knopf);
 }
 function anschlussWeg(knopf, id){ send({id:id, entfernen:true}, knopf); }
@@ -302,21 +303,13 @@ function neuerKredit(zeigen = true){
 }
 
 async function kreditAnlegen(){
-  const zahl = n => { const t = (kf_(n).value || '').trim();
-                      return t === '' ? null : centsAus(t); };
-  const rest = zahl('rest'), rate = zahl('rate'), zins = zahl('zins');
-  if(rest === null || rate === null || zins === null){
-    kf_('meldung').textContent = 'Restschuld, Rate und Zinssatz sind Zahlen.'; return;
-  }
   const res = await fetch('/api/kredit-neu', {method:'POST',
     headers:{'Content-Type':'application/json'},
     body: JSON.stringify({
       id: kf_('id').value, name: kf_('name').value, lender: kf_('geber').value,
       servicing_account_id: kf_('konto').value,
-      opening_balance_cents: rest, annuity_cents: rate,
-      /* Der Zinssatz ist Prozent, kein Geld -- centsAus() liest das Komma
-         richtig, und hundert macht daraus wieder Prozent. */
-      annual_rate_pct: zins / 100,
+      opening_balance_cents_text: kf_('rest').value, annuity_cents_text: kf_('rate').value,
+      annual_rate_pct_text: kf_('zins').value,
       start: kf_('start').value, ende: kf_('ende').value})});
   const o = await res.json();
   if(res.ok){ kf_('meldung').textContent = 'angelegt…';

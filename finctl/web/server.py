@@ -20,6 +20,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 from finctl import ops as _ops  # noqa: F401 -- schliesst die Module an
+from finctl.ledger import db as ledger
 
 # Namen, die ausserhalb an `finctl.web.server` haengen: die Tests holen sie
 # hier ab, und `finctl serve` startet `finctl.web.server:app`. Sie stehen
@@ -127,6 +128,12 @@ async def _tuer(request: Request, call_next):
             return JSONResponse({"error": "nicht angemeldet"}, status_code=401)
         return HTMLResponse(_anmeldeseite(), status_code=401)
     return await call_next(request)
+
+
+@app.exception_handler(ledger.EingabeError)
+async def _eingabefehler(request: Request, fehler: ledger.EingabeError) -> JSONResponse:
+    """Eine Zahl, die der Server nicht eindeutig lesen kann: Meldung statt Raten."""
+    return JSONResponse({"error": str(fehler), "feld": fehler.feld}, status_code=400)
 
 
 @app.get("/login", response_class=HTMLResponse)

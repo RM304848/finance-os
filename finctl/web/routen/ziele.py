@@ -5,6 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
+from finctl.dateien import schreiben_wenn_geaendert
 from finctl.web.basis import (
     CONFIG_DIR,
     TEMPLATES,
@@ -306,7 +307,7 @@ def _ziele_custom_schreiben(path, edits: dict, reihenfolge: list | None) -> None
     inhalt = {"ziele": edits}
     if reihenfolge:
         inhalt["reihenfolge"] = list(reihenfolge)
-    path.write_text(
+    schreiben_wenn_geaendert(path,
         "# Im Dashboard bearbeitete Ziele.\n"
         "#\n"
         "# Überschreibt goals.yaml je Ziel. Die Basisdatei bleibt unangetastet,\n"
@@ -317,8 +318,7 @@ def _ziele_custom_schreiben(path, edits: dict, reihenfolge: list | None) -> None
         "# Ziele, die es in goals.yaml nicht gibt, wurden hier angelegt;\n"
         "# `entfernt: true` blendet eines aus goals.yaml aus. `reihenfolge` ist\n"
         "# die auf der Seite gezogene Anordnung.\n\n"
-        + _y.safe_dump(inhalt, allow_unicode=True, sort_keys=True),
-        encoding="utf-8")
+        + _y.safe_dump(inhalt, allow_unicode=True, sort_keys=True))
 
 
 @router.post("/api/ziele/reihenfolge")

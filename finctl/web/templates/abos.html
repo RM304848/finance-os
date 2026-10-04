@@ -101,15 +101,11 @@ function kopie(a){
   }));
 }
 
-function slug(text){
-  return String(text).toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g,'')
-    .replace(/ß/g,'ss').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,60);
-}
-
-function monatPlus(jjjjmm, n){
-  const [j, m] = jjjjmm.split('-').map(Number);
-  const idx = j * 12 + (m - 1) + n;
-  return `${Math.floor(idx / 12)}-${String(idx % 12 + 1).padStart(2,'0')}`;
+// Termine und Kennungen rechnet der Server (`/api/abos/vorschau`).
+async function vorschau(frage){
+  const r = await fetch('/api/abos/vorschau', {method: 'POST',
+    headers: {'Content-Type': 'application/json'}, body: JSON.stringify(frage)});
+  return r.ok ? r.json() : {};
 }
 
 function feld(label, html, hinweis){
@@ -132,7 +128,7 @@ function editor(box, st, info, neu){
   // Der Betrag ohne Vorzeichen, wie die Richtung auf /planung: ein Vertrag
   // mit Termin ist immer Geld raus, und ein vergessenes Minus hat dort aus
   // einer Rate eine Einnahme gemacht.
-  h += feld('Betrag', `<input data-f="betrag" value="${st.betrag_cents ? centsAlsText(Math.abs(st.betrag_cents)) : ''}"
+  h += feld('Betrag', `<input data-f="betrag" value="${st.betrag_text ?? (st.betrag_cents ? centsAlsText(Math.abs(st.betrag_cents)) : '')}"
       placeholder="90,00" style="max-width:9rem"> <span class="hinweis">Ausgabe, ohne Vorzeichen</span>`,
     q.betrag || 'was bei der nächsten Verlängerung abgeht');
   h += feld('Konto', `<select data-f="konto" data-no-combo>${konto}</select>`, q.konto);
@@ -208,7 +204,7 @@ function teilenHtml(st, info){
     <table class="besetzung"><tr><th>Person</th><th class="num" style="width:120px">Anteil</th><th>Heißt auch</th><th style="width:110px">zahlt laufend seit</th><th style="width:40px"></th></tr>`;
   g.besetzung.forEach((p, i) => {
     h += `<tr><td><input data-b="${i}" data-k="name" value="${esc(p.name)}"></td>
-      <td class="num"><input data-b="${i}" data-k="anteil" value="${centsAlsText(p.anteil_cents)}" class="betrag"></td>
+      <td class="num"><input data-b="${i}" data-k="anteil" value="${p.anteil_text ?? centsAlsText(p.anteil_cents)}" class="betrag"></td>
       <td><input data-b="${i}" data-k="aliase" value="${esc((p.aliase || []).join(', '))}" placeholder="Name bei PayPal"></td>
       <td><input data-b="${i}" data-k="seit" value="${esc(p.seit || '')}" placeholder="2026-08"></td>
       <td><button class="ghost" data-a="b-weg" data-i="${i}" aria-label="Entfernen">×</button></td></tr>`;
@@ -257,7 +253,7 @@ function teilenHtml(st, info){
       const offen = rp ? rp.offen : null;
       const offenKlasse = offen === null ? 'muted' : !offen ? 'pos' : r.status === 'faellig' ? 'neg' : 'muted';
       h += `<tr><td>${esc(p.name)}</td>
-        <td class="num"><input data-zp="${i}:${j}" data-k="anteil" value="${centsAlsText(p.anteil_cents)}" class="betrag"></td>
+        <td class="num"><input data-zp="${i}:${j}" data-k="anteil" value="${p.anteil_text ?? centsAlsText(p.anteil_cents)}" class="betrag"></td>
         <td class="num">${rp ? eur(rp.zurueck) : '—'}</td>
         <td class="num ${offenKlasse}">${offen === null ? '—' : offen ? eur(offen) : '✓'}</td>
         <td class="aktionen"><button class="ghost" data-a="zahlung-suche" data-i="${i}:${j}">Zahlung zuordnen</button>
@@ -304,12 +300,12 @@ function zahlungPanel(rp, i, j, info){
 
 function lesen(box, st){
   const wert = f => { const el = box.querySelector(`[data-f="${f}"]`); return el ? el.value.trim() : ''; };
-  if(box.querySelector('[data-f="id"]')) st.id = wert('id') || slug(wert('name'));
+  // Leer gelassen, macht der Server die Kennung aus dem Namen.
+  if(box.querySelector('[data-f="id"]')) st.id = wert('id');
   st.name = wert('name');
-  // Immer Ausgabe: das Feld traegt kein Vorzeichen, gespeichert wird wie im
-  // Ledger negativ.
-  const betrag = centsAus(wert('betrag'));
-  st.betrag_cents = betrag === null ? null : -Math.abs(betrag);
+  // Der Betrag geht so zum Server, wie er getippt wurde. Immer Ausgabe: das
+  // Feld traegt kein Vorzeichen, gespeichert wird wie im Ledger negativ.
+  if(box.querySelector('[data-f="betrag"]')) st.betrag_text = wert('betrag');
   st.konto = wert('konto');
   // Wie auf Transaktionen: das Feld zeigt den Namen, gespeichert wird die
   // Kennung. Ein ausgeschriebener Treffer zählt wie ein angeklickter.
@@ -322,7 +318,7 @@ function lesen(box, st){
   st.takt = Number(wert('takt'));
   ['faellig','vorrat_bis','gekuendigt_zum','weg','warum'].forEach(f => st[f] = wert(f) || null);
   const person = (p, el) => {
-    if(el.dataset.k === 'anteil') p.anteil_cents = centsAus(el.value) ?? 0;
+    if(el.dataset.k === 'anteil') p.anteil_text = el.value;
     else if(el.dataset.k === 'aliase') p.aliase = el.value.split(',').map(s => s.trim()).filter(Boolean);
     else if(el.dataset.k === 'seit') p.seit = el.value.trim() || null;
     else p.name = el.value.trim();
@@ -339,8 +335,8 @@ function lesen(box, st){
     const name = el.value.trim();
     if(!name) return;
     const i = +el.dataset.zpNeuName;
-    const anteil = centsAus(box.querySelector(`[data-zp-neu-anteil="${i}"]`).value) ?? 0;
-    st.geteilt.zeitraeume[i].personen.push({name, anteil_cents: anteil, aliase: [], zahlungen: []});
+    const anteil = box.querySelector(`[data-zp-neu-anteil="${i}"]`).value;
+    st.geteilt.zeitraeume[i].personen.push({name, anteil_text: anteil, aliase: [], zahlungen: []});
     el.value = '';
     box.querySelector(`[data-zp-neu-anteil="${i}"]`).value = '';
   });
@@ -417,7 +413,7 @@ function verdrahten(box, st, info, neu){
       msg.textContent = 'Name der Person fehlt.'; return;
     }
     lesen(box, st);
-    if(a === 'preis'){ st.betrag_cents = -Math.abs(info.preis.gebucht); info.preis = null; return neuZeichnen(); }
+    if(a === 'preis'){ st.betrag_cents = -Math.abs(info.preis.gebucht); delete st.betrag_text; info.preis = null; return neuZeichnen(); }
     if(a === 'vorschlag'){
       zuordnen(st, info, info.vorschlaege[+i]);
       neuZeichnen();
@@ -449,7 +445,8 @@ function verdrahten(box, st, info, neu){
     if(a === 'zr-neu'){
       const letzte = [...st.geteilt.zeitraeume].sort((x, y) => y.von.localeCompare(x.von))[0];
       const von = letzte ? letzte.bis : (st.faellig || new Date().toISOString()).slice(0, 7);
-      st.geteilt.zeitraeume.push({von, bis: monatPlus(von, st.takt || 12), einsammeln: von,
+      const bis = (await vorschau({monat: von, plus: st.takt || 12})).monat || '';
+      st.geteilt.zeitraeume.push({von, bis, einsammeln: von,
         personen: st.geteilt.besetzung.map(p => ({...JSON.parse(JSON.stringify(p)), zahlungen: [], seit: null}))});
       return neuZeichnen();
     }
@@ -494,7 +491,6 @@ function verdrahten(box, st, info, neu){
 
 async function speichern(st, msg){
   if(!st.name){ msg.textContent = 'Name fehlt.'; return; }
-  if(st.betrag_cents === null){ msg.textContent = 'Betrag ist keine Zahl.'; return; }
   for(const [f, label] of [['faellig','Nächster Termin'],['vorrat_bis','Vorrat bis'],['gekuendigt_zum','Gekündigt zum']]){
     if(f === 'faellig' && !st[f]){ msg.textContent = 'Nächster Termin fehlt.'; return; }
     if(st[f] && !DATUM.test(st[f])){ msg.textContent = `${label} als Jahr-Monat-Tag, etwa 2027-04-13.`; return; }
@@ -505,7 +501,7 @@ async function speichern(st, msg){
   const out = await r.json();
   if(!r.ok){ msg.textContent = out.error || 'fehlgeschlagen'; return; }
   msg.textContent = 'gespeichert — neu rechnen …';
-  setTimeout(() => { location.hash = 'abo-' + st.id; location.reload(); }, 400);
+  setTimeout(() => { location.hash = 'abo-' + (out.id || st.id); location.reload(); }, 400);
 }
 
 // ------------------------------------------------------------ neues Abo
@@ -527,13 +523,16 @@ function neuesAbo(){
   const original = zuordnen;
   window.zuordnen = (s, inf, b) => {
     original(s, inf, b);
-    if(s === st && inf.belege.length === 1 && s.betrag_cents === null){
+    if(s === st && inf.belege.length === 1 && s.betrag_cents === null
+       && !(s.betrag_text || '').trim()){
       const takt = b.takt || 12;
-      const d = new Date(b.booking_date + 'T12:00:00'); d.setMonth(d.getMonth() + takt);
       Object.assign(s, {name: s.name || b.gegenpartei, betrag_cents: b.amount_cents,
-        konto: b.account_id, kategorie: s.kategorie || b.kategorie || '', takt,
-        faellig: d.toISOString().slice(0, 10)});
-      if(!s.id) s.id = slug(s.name);
+        konto: b.account_id, kategorie: s.kategorie || b.kategorie || '', takt});
+      delete s.betrag_text;
+      // Der naechste Termin ist Buchung plus Takt; das rechnet der Server.
+      vorschau({datum: b.booking_date, plus: takt}).then(o => {
+        if(o.datum && !s.faellig){ s.faellig = o.datum; editor(editorBox, st, inf, true); }
+      });
       inf.preis = null;
       inf.quelle = {betrag: 'aus Buchung', konto: 'aus Buchung', kategorie: b.kategorie ? 'aus Buchung' : '',
         takt: b.takt ? 'aus früheren Buchungen' : 'nur eine Buchung — bitte prüfen', faellig: 'Buchung plus Takt'};

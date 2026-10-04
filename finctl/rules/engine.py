@@ -220,6 +220,8 @@ def grundschicht_setzen(an: bool, path: Path = RULES_PATH) -> None:
     Wie `repoint_rule` ein Eingriff in den Text: rules.yaml traegt die
     Begruendung jeder Regel in Kommentaren.
     """
+    if grundschicht_an(path) == an:
+        return                  # schon so: nichts zu schreiben
     text = path.read_text(encoding="utf-8") if path.exists() else "rules: []\n"
     zeile = f"allgemeine_regeln: {'true' if an else 'false'}"
     if re.search(r"(?m)^allgemeine_regeln:.*$", text):

@@ -187,7 +187,7 @@ def test_split_must_balance(sample_tx):
     res = client.post(f"/api/split/{sample_tx}", json={
         "parts": [{"amount_cents": -1, "mgmt": "konsum/gaming"}]})
     assert res.status_code == 400
-    assert "off by" in res.json()["error"]
+    assert "Differenz" in res.json()["error"]
 
 
 def test_split_with_no_parts_is_refused(sample_tx):

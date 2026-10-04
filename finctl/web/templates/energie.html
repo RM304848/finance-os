@@ -367,7 +367,7 @@ function vertragSpeichern(knopf){
     preisgarantie_bis: feld('.v-garantie').value.trim() || null,
     tarife: [...v.querySelectorAll('table.tarife tr')].filter(tr => tr.querySelector('.t-ab'))
       .map(tr => ({ab: tr.querySelector('.t-ab').value.trim() || feld('.v-beginn').value.trim(),
-                   grundpreis_jahr_cents: centsAus(tr.querySelector('.t-grund').value) * 12,
+                   grundpreis_monat_text: tr.querySelector('.t-grund').value,
                    arbeitspreis_ct_kwh: kwhAus(tr.querySelector('.t-preis').value)})),
     abschlaege: [...v.querySelectorAll('table.abschlaege tr')].filter(tr => tr.querySelector('.a-ab'))
       .map(tr => ({ab: tr.querySelector('.a-ab').value.trim() || feld('.v-beginn').value.trim(),

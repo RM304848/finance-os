@@ -5,12 +5,14 @@ from __future__ import annotations
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
+from finctl.dateien import schreiben_wenn_geaendert
 from finctl.web.basis import (
     CONFIG_DIR,
     TEMPLATES,
     _slug,
     categories,
     conn,
+    lies_texte,
 )
 from finctl.web.verkauf import _verkauf_kontext
 
@@ -68,9 +70,8 @@ def _read_szenarien() -> dict:
 def _write_szenarien(spec: dict) -> None:
     import yaml as _y
 
-    SZENARIEN_PATH.write_text(
-        SZENARIEN_HEADER + _y.safe_dump(spec, allow_unicode=True, sort_keys=False),
-        encoding="utf-8")
+    schreiben_wenn_geaendert(
+        SZENARIEN_PATH, SZENARIEN_HEADER + _y.safe_dump(spec, allow_unicode=True, sort_keys=False))
 
 
 def _buchungen_nach_hash(c, hashes) -> list[dict]:
@@ -442,7 +443,7 @@ _SONDERZEILEN = {"verkauf": _verkaufszeile, "teilzeit": _teilzeitzeile}
 @router.post("/api/szenario-zeile")
 async def api_szenario_zeile(request: Request):
     """Add or remove one cost line inside a scenario."""
-    body = await request.json()
+    body = lies_texte(await request.json(), {"anteil": "anteil"})
     spec = _read_szenarien()
     # Die Klammer kommt als Kennung ODER als Name -- das Feld ist ein Textfeld
     # mit Vorschlagsliste, damit "bestehende ergaenzen" und "neue anlegen"

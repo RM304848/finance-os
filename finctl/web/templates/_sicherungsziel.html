@@ -38,7 +38,7 @@ async function zielZeigen(s){
   // man sonst nirgends sieht -- ob wirklich etwas darin liegt.
   let m;
   if(s.letzter) m = `Zuletzt ${s.letzter.am} · `
-                  + `${(s.letzter.bytes/1024).toFixed(0)} KB · `
+                  + `${s.letzter.groesse} · `
                   + `${s.anzahl_staende} Stände`;
   else m = 'Noch kein Stand in diesem Ordner.';
   if(s.grund) m += ' · ' + s.grund;

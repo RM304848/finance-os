@@ -12,6 +12,7 @@ from finctl.web.basis import (
     _summe,
     categories,
     conn,
+    lies_texte,
     tax_categories,
 )
 from finctl.web.verkauf import _verkaeufe_aus_plan, _verkauf_kontext
@@ -120,10 +121,20 @@ def immobilie(request: Request, property_id: str):
                                        "tax_label": {x["id"]: x["label"] for x in taxes}})
 
 
+def _anders(alt, neu) -> bool:
+    """Ob ein Feld sich aendert; leer, null und 0 sind dasselbe `nichts eingetragen`."""
+    def leer(x):
+        return x in (None, "", 0)
+    return not (leer(alt) and leer(neu)) and alt != neu
+
+
 @router.post("/api/property/{property_id}")
 async def api_property(property_id: str, request: Request):
     """Save acquisition data. Without it there is no AfA and no yield."""
-    body = await request.json()
+    body = lies_texte(await request.json(), {
+        "purchase_price_cents": "betrag", "incidental_costs_cents": "betrag",
+        "equity_cents": "betrag", "sale_price_cents": "betrag",
+        "land_share_pct": "zahl", "afa_rate_pct": "zahl"})
     fields = ("purchase_price_cents", "incidental_costs_cents", "equity_cents",
               "land_share_pct", "afa_rate_pct", "afa_start", "acquired_on",
               "planned_sale_on", "sale_price_cents")
@@ -139,9 +150,16 @@ async def api_property(property_id: str, request: Request):
     # wurde, was eingesetzt ist, was beim Verkauf erwartet wird -- stehen in
     # keinem Kontoauszug und liessen sich aus keinem wiederherstellen.
     from finctl import overlays as _ov
-    _ov.objekt_setzen(property_id, {f: body[f] for f in fields if f in body})
     c = conn()
     try:
+        # Was dem Stand gleicht, ist keine Entscheidung: die Felder zeigen 0,00,
+        # wo nichts eingetragen ist, und das als Eintrag abzulegen wuerde die
+        # Basisdatei uebertoenen.
+        stand = c.execute("SELECT * FROM properties WHERE id = ?", (property_id,)).fetchone()
+        geaendert = {f: body[f] for f in fields if f in body
+                     and (stand is None or _anders(stand[f], body[f]))}
+        if geaendert:
+            _ov.objekt_setzen(property_id, geaendert)
         c.execute(f"UPDATE properties SET {', '.join(sets)} WHERE id = ?", args)
         c.commit()
     finally:
@@ -158,7 +176,8 @@ async def api_objekt_prognose(property_id: str, request: Request):
     """
     from finctl import objekte as _objekte
 
-    body = await request.json()
+    body = lies_texte(await request.json(), {
+        "miete_monatlich_cents": "betrag", "kosten_monatlich_cents": "betrag"})
     try:
         _objekte.prognose_setzen(property_id, {f: body.get(f) for f in
                                                _objekte.PROGNOSE_FELDER if f in body})

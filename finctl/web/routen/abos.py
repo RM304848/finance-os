@@ -157,7 +157,9 @@ async def api_abo_speichern(request: Request, art: str = "abo"):
 
     if art not in _ab.ARTEN:
         return JSONResponse({"error": f"unbekannte Art {art}"}, status_code=400)
-    body = await request.json()
+    body = _ab.texte_lesen(await request.json())
+    if not body.get("id") and body.get("name"):
+        body["id"] = _ab.kennung_aus(body["name"])      # leer gelassen: aus dem Namen
     try:
         fremd = {a["id"] for andere in _ab.ARTEN if andere != art
                  for a in _ab.laden(art=andere)}
@@ -167,6 +169,29 @@ async def api_abo_speichern(request: Request, art: str = "abo"):
     except (ValueError, TypeError, KeyError) as exc:
         return JSONResponse({"error": str(exc)}, status_code=400)
     return {"ok": True, "id": body.get("id")}
+
+
+@router.post("/api/abos/vorschau")
+async def api_abo_vorschau(request: Request):
+    """Termine und Kennung eines Entwurfs -- gerechnet vom Server, nichts gespeichert.
+
+    `{"monat": "2026-05", "plus": 12}` gibt den Monat danach, `{"datum": ..., "plus": ...}`
+    den Tag, `{"name": ...}` die Kennung, die beim Speichern entstuende.
+    """
+    from finctl import abos as _ab
+
+    body = await request.json()
+    try:
+        out: dict = {}
+        if body.get("monat"):
+            out["monat"] = _ab.monat_plus(body["monat"], body.get("plus") or 0)
+        if body.get("datum"):
+            out["datum"] = _ab.datum_plus(body["datum"], body.get("plus") or 0)
+        if body.get("name"):
+            out["kennung"] = _ab.kennung_aus(body["name"])
+    except ValueError as fehler:
+        return JSONResponse({"error": str(fehler)}, status_code=400)
+    return out
 
 
 @router.post("/api/abos/{abo_id}/entfernen")

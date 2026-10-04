@@ -17,6 +17,7 @@ from finctl.web.basis import (
     TEMPLATES,
     _summe,
     adresse,
+    betrag,
     categories,
     conn,
     euro,
@@ -144,10 +145,69 @@ def transaction(request: Request, transaction_id: int):
         props = [dict(r) for r in c.execute("SELECT id, name FROM properties ORDER BY id")]
     finally:
         c.close()
+    for teil in parts:
+        teil["betrag"] = betrag(teil["amount_cents"])
     return TEMPLATES.TemplateResponse(request, "split.html", {
         "tx": dict(tx), "parts": parts,
         "categories": cats, "tax_categories": taxes, "properties": props,
     })
+
+
+def _teile_lesen(parts: list[dict]) -> list[dict]:
+    """Jeder Teil mit `amount_cents`: aus `amount` (getippt) oder, wie bisher,
+    aus der Zahl. Eine Zeile, die der Server nicht lesen kann, wird benannt."""
+    for i, teil in enumerate(parts, 1):
+        if "amount" in teil:
+            try:
+                teil["amount_cents"] = (0 if str(teil["amount"]).strip() == ""
+                                        else ledger.parse_eingabe_betrag(teil["amount"]))
+            except ledger.EingabeError as fehler:
+                raise ledger.EingabeError(f"Teil {i}: {fehler}", "amount") from None
+    return parts
+
+
+def _abgleich(summe: int, gesamt: int) -> dict:
+    """Ob die Teile die Buchung ergeben, mit dem Satz, den die Seite zeigt."""
+    diff = summe - gesamt
+    if diff == 0:
+        meldung = f"Teile zusammen {euro(summe)} — geht genau auf."
+    else:
+        meldung = (f"Teile zusammen {euro(summe)} gegen {euro(gesamt)} — "
+                   f"Differenz {euro(diff)}. Gespeichert wird erst, wenn die "
+                   "Teile die Buchung genau ergeben.")
+    return {"summe_cents": summe, "differenz_cents": diff, "geht_auf": diff == 0,
+            "meldung": meldung}
+
+
+@router.post("/api/split/{transaction_id}/vorschau")
+async def api_split_vorschau(transaction_id: int, request: Request):
+    """Summe der getippten Teile -- oder die Buchung gleichmaessig verteilt.
+
+    Speichert nichts. Die Seite rechnete beides selbst, und "1.234,56" wurde
+    dort als 1,23 gelesen.
+    """
+    body = await request.json()
+    parts = _teile_lesen(body.get("parts", []))
+    c = conn()
+    try:
+        tx = c.execute("SELECT amount_cents FROM transactions WHERE id = ?",
+                       (transaction_id,)).fetchone()
+    finally:
+        c.close()
+    if tx is None:
+        return JSONResponse({"error": "Buchung nicht gefunden."}, status_code=404)
+    gesamt = tx["amount_cents"]
+    out: dict = {}
+    if body.get("gleichmaessig") and parts:
+        from finctl.geteilt import _groesster_rest
+
+        # Das Vorzeichen bleibt draussen: der groesste Rest kennt nur positive Summen.
+        verteilt = _groesster_rest(abs(gesamt), {str(i): 1.0 for i in range(len(parts))})
+        vorzeichen = -1 if gesamt < 0 else 1
+        for i, teil in enumerate(parts):
+            teil["amount_cents"] = vorzeichen * verteilt[str(i)]
+        out["betraege"] = [betrag(t["amount_cents"]) for t in parts]
+    return {**out, **_abgleich(sum(int(t.get("amount_cents") or 0) for t in parts), gesamt)}
 
 
 @router.post("/api/split/{transaction_id}")
@@ -158,7 +218,7 @@ async def api_split(transaction_id: int, request: Request):
     splits, so an unbalanced breakdown corrupts totals silently.
     """
     body = await request.json()
-    parts = body.get("parts", [])
+    parts = _teile_lesen(body.get("parts", []))
     c = conn()
     try:
         tx = c.execute("SELECT amount_cents FROM transactions WHERE id = ?",
@@ -168,11 +228,8 @@ async def api_split(transaction_id: int, request: Request):
 
         total = sum(int(p["amount_cents"]) for p in parts)
         if total != tx["amount_cents"]:
-            return JSONResponse({
-                "error": (f"parts total {euro(total)} but the transaction is "
-                          f"{euro(tx['amount_cents'])} "
-                          f"(off by {euro(total - tx['amount_cents'])})")
-            }, status_code=400)
+            return JSONResponse({"error": _abgleich(total, tx["amount_cents"])["meldung"]},
+                                status_code=400)
         if not parts:
             return JSONResponse({"error": "at least one part is required"},
                                 status_code=400)

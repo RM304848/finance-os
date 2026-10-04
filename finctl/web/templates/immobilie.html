@@ -90,8 +90,8 @@
 async function speichernPrognose(knopf){
   const wert = id => document.getElementById(id).value.trim();
   const body = {
-    miete_monatlich_cents: wert('pg-miete') === '' ? null : centsAus(wert('pg-miete')),
-    kosten_monatlich_cents: wert('pg-kosten') === '' ? null : centsAus(wert('pg-kosten')),
+    miete_monatlich_cents_text: wert('pg-miete'),
+    kosten_monatlich_cents_text: wert('pg-kosten'),
     ab: wert('pg-ab') || null, bis: wert('pg-bis') || null,
   };
   const res = await fetch('/api/objekt-prognose/{{ p.id }}', {
@@ -175,28 +175,26 @@ async function saveSplit(sid){
 
 <script>
 async function savep(){
-  const num = id => {
-    return centsAus(document.getElementById(id).value);
-  };
-  const flt = id => {
-    const v = document.getElementById(id).value.replace(',','.').trim();
-    return v === '' ? null : parseFloat(v);
-  };
+  // Getippt wird an den Server geschickt; er liest die Zahlen.
+  const text = id => document.getElementById(id).value;
   const body = {
-    purchase_price_cents: num('price'),
-    incidental_costs_cents: num('incidental'),
-    equity_cents: num('equity'),
-    land_share_pct: flt('land'),
-    afa_rate_pct: flt('afa'),
+    purchase_price_cents_text: text('price'),
+    incidental_costs_cents_text: text('incidental'),
+    equity_cents_text: text('equity'),
+    land_share_pct_text: text('land'),
+    afa_rate_pct_text: text('afa'),
     afa_start: document.getElementById('afastart').value.trim() || null,
     planned_sale_on: document.getElementById('saleon').value.trim() || null,
-    sale_price_cents: num('saleprice'),
+    sale_price_cents_text: text('saleprice'),
   };
   const res = await fetch('/api/property/{{ p.id }}', {
     method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
   const st = document.getElementById('st');
   if(res.ok){ st.textContent='gespeichert, Seite lädt neu'; st.classList.remove('muted','neg'); st.classList.add('pos'); location.reload(); }
-  else { st.textContent='Speichern fehlgeschlagen'; st.classList.remove('muted','pos'); st.classList.add('neg'); }
+  else {
+    const out = await res.json().catch(() => ({}));
+    st.textContent = out.error || 'Speichern fehlgeschlagen'; st.classList.remove('muted','pos'); st.classList.add('neg');
+  }
 }
 </script>
 {% import "_konfig.html" as kf %}

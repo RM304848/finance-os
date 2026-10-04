@@ -119,6 +119,84 @@ def parse_de_amount(raw: str) -> int:
     return -cents if negative else cents
 
 
+class EingabeError(ValueError):
+    """Eine getippte Zahl, die der Server nicht eindeutig lesen kann.
+
+    Traegt das Feld mit, damit die Seite zeigen kann, welches gemeint ist.
+    """
+
+    def __init__(self, meldung: str, feld: str | None = None):
+        super().__init__(meldung)
+        self.feld = feld
+
+
+def parse_eingabe_betrag(text) -> int:
+    """Ein Betrag, wie ein Mensch ihn in ein Feld tippt, in Cent.
+
+    Dieselbe Funktion liest die Auszuege (`parse_de_amount`); hier kommt eine
+    Pruefung davor, die dort fehlt. Ein Auszug ist maschinell und hat feste
+    Formen, ein Feld nicht: "1,234" waere dort 1,23 EUR -- die dritte Stelle
+    faellt still weg --, und "1,234.56" scheitert erst im Dezimalparser mit
+    einer Meldung, die nichts erklaert. Hier wird gefragt, statt zu raten.
+
+    Gelesen werden die deutsche Schreibweise ("1.234,56"), die von Python
+    ("1234.56", "72.0") und ein Punkt vor genau drei Ziffern als
+    Tausendertrennung ("5.000").
+    """
+    roh = "" if text is None else str(text)
+    t = re.sub(r"[\s\u00a0\u202f€]|EUR", "", roh, flags=re.I)
+    if t == "":
+        raise EingabeError("Betrag fehlt.")
+    ziffern = t.lstrip("+-").rstrip("+-HShs")
+    if "," in ziffern and "." in ziffern and ziffern.rfind(".") > ziffern.rfind(","):
+        raise EingabeError(
+            f"„{roh.strip()}“ ist mehrdeutig. Deutsch geschrieben: "
+            f"{ziffern.replace(',', '').replace('.', ',', 1)} (Komma vor den Cent).")
+    if ziffern.count(",") > 1:
+        raise EingabeError(f"„{roh.strip()}“ hat mehrere Kommas.")
+    if "," in ziffern:
+        if len(ziffern.rsplit(",", 1)[1]) > 2:
+            raise EingabeError(
+                f"„{roh.strip()}“: höchstens zwei Nachkommastellen — oder ist der "
+                "Punkt als Tausendertrennung gemeint?")
+    elif ziffern.count(".") == 1 and not re.fullmatch(r"\d+\.\d{3}", ziffern):
+        if len(ziffern.rsplit(".", 1)[1]) > 2:
+            raise EingabeError(f"„{roh.strip()}“: höchstens zwei Nachkommastellen.")
+    elif ziffern.count(".") > 1 and not re.fullmatch(r"\d{1,3}(\.\d{3})+", ziffern):
+        raise EingabeError(f"„{roh.strip()}“: die Punkte trennen keine Tausendergruppen.")
+    try:
+        return parse_de_amount(t)
+    except ValueError:
+        raise EingabeError(f"„{roh.strip()}“ ist keine Zahl.") from None
+
+
+def parse_eingabe_zahl(text) -> float:
+    """Eine Zahl ohne Tausendertrennung -- Prozent, Jahre, Anteile --, wie getippt.
+
+    "2,5", "2.5" und "2,5 %" sind 2,5. Ein Prozentzeichen wird ueberlesen; ob
+    die Zahl danach durch hundert zu teilen ist, weiss nur der Aufrufer.
+    Gerechnet wird mit Decimal: 2,35 / 100 ist 0,0235 und nicht
+    0,023500000000000004.
+    """
+    roh = "" if text is None else str(text)
+    t = re.sub(r"[\s\u00a0%]", "", roh)
+    if t == "":
+        raise EingabeError("Zahl fehlt.")
+    if "," in t and "." in t:
+        raise EingabeError(f"„{roh.strip()}“ ist mehrdeutig: Komma oder Punkt, nicht beides.")
+    if not re.fullmatch(r"[+-]?(\d+([.,]\d*)?|[.,]\d+)", t):
+        raise EingabeError(f"„{roh.strip()}“ ist keine Zahl.")
+    return float(Decimal(t.replace(",", ".")))
+
+
+def prozent_als_anteil(text) -> float:
+    """"70", "70 %" und "0,5" sind 0,7 und 0,005: eine Prozentzahl als Anteil."""
+    roh = "" if text is None else str(text)
+    t = re.sub(r"[\s\u00a0%]", "", roh)
+    parse_eingabe_zahl(roh)
+    return float(Decimal(t.replace(",", ".")) / 100)
+
+
 def format_eur(cents: int) -> str:
     """Render cents as a German-formatted euro string."""
     sign = "-" if cents < 0 else ""

@@ -91,8 +91,9 @@ regeln:
   - id: vertragsbetrag-ohne-vorzeichen
     regel: >
       Auf /vertraege, Abos wie Versicherungen, traegt das Betragsfeld kein Vorzeichen.
-      Gelesen wird es als Ausgabe; gespeichert wird wie im Ledger negativ,
-      und ein positiver Betrag wird beim Laden abgelehnt.
+      Die Seite schickt den Text (`betrag_text`); der Server liest ihn als
+      Ausgabe (`abos.texte_lesen`) und speichert wie im Ledger negativ, und
+      ein positiver Betrag wird beim Laden abgelehnt.
     warum: >
       Dieselbe stille Fehlerquelle wie auf /planung, nur ohne Wahl: ein
       Vertrag mit Termin ist immer Geld raus. Ein vergessenes Minus haette
@@ -101,7 +102,7 @@ regeln:
     pruefung:
       art: datei_enthaelt
       datei: finctl/web/templates/abos.html
-      muss: ['Ausgabe, ohne Vorzeichen', '-Math.abs(betrag)']
+      muss: ['Ausgabe, ohne Vorzeichen', 'betrag_text']
 
   - id: vorschlagsliste
     regel: >

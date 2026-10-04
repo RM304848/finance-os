@@ -76,6 +76,14 @@ Kredit um und baut neu: alle Zahlen müssen gleich bleiben. Dazu ein Test, dass
 keine Kennung aus `config/` als Text in `finctl/` steht (ohne `ingest/`, dessen
 Leser nach Banken heißen); `BEKANNT` dort darf nur kürzer werden.
 
+`tests/test_browser.py` führt die Skripte der Vorlagen in einem echten Browser
+aus (Playwright, das Chrome des Systems; ohne `pytest-playwright` wird die Datei
+übersprungen). Sie sichert `config/` und das Hauptbuch und stellt sie zurück.
+Skripte rechnen nichts: `tests/test_rechnen_im_browser.py` verbietet `parseFloat`,
+`toFixed` und `* 100`; Beträge gehen als Text (`<feld>_text`) an den Server, der
+sie mit `parse_eingabe_betrag` liest. Dateien in `config/` schreibt eine Seite nur
+über `finctl/dateien.py`, damit Speichern ohne Änderung nichts verändert.
+
 Darin läuft `ruff` mit (`tests/test_lint.py`): null Funde, nicht „wenige".
 Was geduldet wird, gehört mit Begründung in `[tool.ruff.lint]` in
 `pyproject.toml`, nicht in eine Ausnahmeliste im Test.

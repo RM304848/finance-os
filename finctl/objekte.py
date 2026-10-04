@@ -39,6 +39,7 @@ from pathlib import Path
 
 import yaml
 
+from finctl.dateien import schreiben_wenn_geaendert
 from finctl.pfade import CONFIG_DIR
 
 BASIS = "properties.yaml"
@@ -140,9 +141,8 @@ def _speichern(config_dir: Path, eigene: dict) -> None:
     roh = _yaml(config_dir / EIGEN)
     roh["objekte"] = eigene
     config_dir.mkdir(parents=True, exist_ok=True)
-    (config_dir / EIGEN).write_text(
-        KOPF + yaml.safe_dump(roh, allow_unicode=True, sort_keys=True),
-        encoding="utf-8")
+    schreiben_wenn_geaendert(
+        config_dir / EIGEN, KOPF + yaml.safe_dump(roh, allow_unicode=True, sort_keys=True))
 
 
 def anlegen(felder: dict, config_dir: Path | None = None) -> dict:

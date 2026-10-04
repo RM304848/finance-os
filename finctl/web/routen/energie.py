@@ -136,6 +136,28 @@ async def api_ablesung_entfernen(request: Request):
     return {"ok": True}
 
 
+def _grundpreise_lesen(zeitraum: dict, bisher) -> None:
+    """Den Grundpreis, den die Seite je Monat zeigt, als Jahrespreis lesen.
+
+    Gespeichert wird je Jahr, gezeigt je Monat und auf den Cent gerundet. Wer
+    speichert, ohne das Feld anzufassen, schickt den gerundeten Monatswert
+    zurueck -- mal zwoelf waeren das vier Cent weniger im Jahr. Steht im Feld,
+    was die Seite gezeigt hat, bleibt der gespeicherte Jahrespreis.
+    """
+    from finctl.ledger.db import parse_eingabe_betrag
+
+    alt = list(getattr(bisher, "tarife", None) or [])
+    for i, tarif in enumerate(zeitraum.get("tarife") or []):
+        text = tarif.pop("grundpreis_monat_text", None)
+        if text is None:
+            continue
+        monat = parse_eingabe_betrag(text)
+        gezeigt = (round(alt[i].grundpreis_jahr_cents / 12)
+                   if i < len(alt) and alt[i].grundpreis_jahr_cents is not None else None)
+        tarif["grundpreis_jahr_cents"] = (alt[i].grundpreis_jahr_cents if monat == gezeigt
+                                          else monat * 12)
+
+
 @router.post("/api/strom/zeitraum")
 @router.post("/api/energie/zeitraum")
 async def api_zeitraum(request: Request):
@@ -148,6 +170,8 @@ async def api_zeitraum(request: Request):
         bestand = _laden()
         zid, z = _zaehler(bestand, body)
         nr = body.get("nr")
+        _grundpreise_lesen(body.get("zeitraum") or {},
+                           z.zeitraeume[nr] if nr is not None else None)
         neu = _z.zeitraum_aus(body.get("zeitraum") or {})
         _z.zeitraum_pruefen(neu, [o for i, o in enumerate(z.zeitraeume) if i != nr])
     except (ValueError, TypeError, AttributeError) as exc:

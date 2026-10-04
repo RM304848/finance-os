@@ -75,7 +75,7 @@ async function runBackup(){
     if(!res.ok){ opsSay('Backup fehlgeschlagen: ' + (out.error || res.status), 'bad'); }
     else {
       let m = `Backup geschrieben — <code>${out.archive}</code>, `
-            + `${(out.bytes/1024).toFixed(0)} KB, ${out.kept} Stände aufbewahrt`;
+            + `${out.groesse}, ${out.kept} Stände aufbewahrt`;
       if(out.pruned.length) m += `, ${out.pruned.length} ältere entfernt`;
       opsSay(m + '.', 'ok');
     }

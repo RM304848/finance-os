@@ -244,7 +244,9 @@ def test_a_tariff_or_prepayment_that_started_before_the_period_applies_from_its_
 def test_the_page_asks_for_the_base_price_per_month():
     seite = (Path("finctl/web/templates/energie.html")).read_text(encoding="utf-8")
     assert "Grundpreis €/Monat" in seite
-    assert "centsAus(tr.querySelector('.t-grund').value) * 12" in seite
+    # Mal zwoelf rechnet der Server (`_grundpreise_lesen`), nicht die Seite.
+    assert "grundpreis_monat_text: tr.querySelector('.t-grund').value" in seite
+    assert "* 12" not in seite
 
 
 # ------------------------------------------------------------ Heizprofil

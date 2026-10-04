@@ -37,6 +37,34 @@ TEMPLATES = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 NOTIZ_MAX = 200
 
 
+def lies_texte(body: dict, felder: dict[str, str]) -> dict:
+    """Eingaben, die als Text kommen, vom Server lesen lassen.
+
+    Der Browser nimmt auf, was getippt wurde, und schickt es unveraendert als
+    `<feld>_text`; die Zahl daraus bildet der Server, mit derselben Funktion
+    wie bei den Auszuegen. Frueher rechnete jede Seite selbst, und auf /split
+    wurde "1.234,56" als 1,23 EUR gelesen.
+
+    `felder` sagt je Feld, was es ist: "betrag" (Euro -> Cent), "zahl" (wie
+    getippt, etwa Prozentpunkte), "anteil" (Prozent -> Anteil) oder "jahre".
+    Ein leerer Text ist `None`. Wer das Feld ohne `_text` schickt, wird wie
+    bisher gelesen. Eine Zahl, die der Server nicht eindeutig lesen kann, wird
+    `EingabeError`; die App beantwortet sie mit 400 und der Meldung.
+    """
+    lesen = {"betrag": ledger.parse_eingabe_betrag, "zahl": ledger.parse_eingabe_zahl,
+             "anteil": ledger.prozent_als_anteil,
+             "jahre": lambda t: int(ledger.parse_eingabe_zahl(t))}
+    for feld, art in felder.items():
+        roh = body.get(f"{feld}_text")
+        if roh is None:
+            continue
+        try:
+            body[feld] = None if str(roh).strip() == "" else lesen[art](roh)
+        except ledger.EingabeError as fehler:
+            raise ledger.EingabeError(str(fehler), feld) from None
+    return body
+
+
 def euro(cents: int | None) -> str:
     return ledger.format_eur(cents or 0)
 

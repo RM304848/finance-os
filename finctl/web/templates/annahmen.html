@@ -23,11 +23,12 @@
       {%- if d.ueberschrieben %}
       <br><span class="pill eigen">überschrieben</span>
       <span style="opacity:.8">dokumentiert:
-        {{ ('%.2f'|format(d.basis * 100))|replace('.', ',') ~ ' %'
+        {% if d.basis is none %}nicht eingetragen
+        {%- else %}{{ ('%.2f'|format(d.basis * 100))|replace('.', ',') ~ ' %'
            if d.einheit == 'prozent' else (d.basis if d.einheit in ('jahre', 'monat')
-           else d.basis|betrag) }}</span>{% endif %}</td>
+           else d.basis|betrag) }}{% endif %}</span>{% endif %}</td>
     <td>
-      <button class="ghost" onclick="speichern('{{ d.key }}', '{{ d.einheit }}')">Speichern</button>
+      <button class="ghost" onclick="speichern('{{ d.key }}')">Speichern</button>
       {%- if d.ueberschrieben %}
       <button class="ghost" onclick="zuruecksetzen('{{ d.key }}')">zurück</button>{% endif %}
       <div id="m-{{ d.key }}" class="muted fein" style="margin-top:.2rem"></div></td>
@@ -70,33 +71,19 @@
 </table></div>
 
 <script>
-async function senden(key, wert, art){
+async function senden(key, text, art){
   const box = document.getElementById('m-' + key);
   const r = await fetch('/api/setting', {method:'POST',
     headers:{'Content-Type':'application/json'},
-    body: JSON.stringify({key: key, value: wert})});
+    body: JSON.stringify({key: key, text: text})});
   const j = await r.json();
   if (j.error){ box.textContent = 'Fehler: ' + j.error; box.className = 'neg'; return; }
   box.textContent = art || 'gespeichert'; box.className = 'pos';
   setTimeout(()=>location.reload(), 700);
 }
-function speichern(key, einheit){
-  const roh = document.getElementById('a-' + key).value;
-  if (einheit === 'prozent'){
-    const z = parseFloat(roh.replace(',', '.').trim());
-    if (isNaN(z)){ document.getElementById('m-'+key).textContent = 'keine Zahl'; return; }
-    senden(key, z / 100);
-  } else if (einheit === 'monat'){
-    senden(key, roh.trim());
-  } else if (einheit === 'jahre'){
-    const j = parseInt(roh.trim(), 10);
-    if (isNaN(j)){ document.getElementById('m-'+key).textContent = 'keine Zahl'; return; }
-    senden(key, j);
-  } else {
-    const c = centsAus(roh);
-    if (c === null){ document.getElementById('m-'+key).textContent = 'keine Zahl'; return; }
-    senden(key, c);
-  }
+// Der Server liest, was getippt wurde, und kennt die Einheit der Einstellung.
+function speichern(key){
+  senden(key, document.getElementById('a-' + key).value);
 }
 function zuruecksetzen(key){ senden(key, '', 'zurückgesetzt'); }
 </script>

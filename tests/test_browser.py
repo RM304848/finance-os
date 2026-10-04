@@ -1,0 +1,389 @@
+"""Die Skripte der Vorlagen in einem echten Browser (Neufassung, Schritt 0).
+
+Rund dreitausend Zeilen Skript stehen in den Vorlagen, und die Suite rendert
+nur HTML: kein Test fuehrte sie aus. Dass das zaehlt, zeigt der Fehler in
+`finctl/web/basis.py`, bei dem Speichern ohne Aenderung einen Betrag hundertmal
+so gross machte -- ein Fehler zwischen Seite und Server, den keiner der beiden
+Teile allein zeigt.
+
+Geprueft wird nur, was Daten schreibt, und nur an dem, was ein Nutzer sieht:
+
+* **Speichern ohne Aenderung aendert keine Datei**, je Formular.
+* **Betragseingabe**: deutsche und Python-Schreibweise, Tausenderpunkte, negative
+  und leere Werte, vom Feld bis in die Datei.
+* **Abläufe mit Zustand**: Klammer an und aus, Auswahl im Kombifeld, der
+  Klappzustand nach dem Neuladen.
+
+Gefunden wird ueber Feldnamen, Kennungen und Rollen, nicht ueber sichtbaren
+Text -- sonst bricht jede Umbenennung nach dem Glossar (Schritt 6) einen Test
+aus dem falschen Grund. Layout und Farben bleiben bei `tests/test_design.py`.
+
+Der Browser spricht mit einem echten Server (uvicorn in einem Thread) auf der
+Kopie der Daten, in der die ganze Suite arbeitet. Jeder Test sichert `config/`
+und stellt es zurueck.
+"""
+
+from __future__ import annotations
+
+import re
+import socket
+import sqlite3
+import threading
+import time
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("playwright")
+from playwright.sync_api import Page, expect
+
+DB = Path("data/finance.db")
+pytestmark = [pytest.mark.langsam,
+              pytest.mark.skipif(not DB.exists(), reason="kein Hauptbuch")]
+
+
+@pytest.fixture(scope="module")
+def adresse():
+    """Die App, wie `finctl serve` sie startet -- nur in diesem Prozess."""
+    import uvicorn
+
+    from finctl.web.server import app
+
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port,
+                                           log_level="warning"))
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    for _ in range(100):
+        if server.started:
+            break
+        time.sleep(0.1)
+    else:
+        pytest.fail("der Server kam nicht hoch")
+    yield f"http://127.0.0.1:{port}"
+    server.should_exit = True
+    thread.join(10)
+
+
+def _dateien() -> dict[str, bytes]:
+    return {p.name: p.read_bytes() for p in sorted(Path("config").glob("*.yaml"))}
+
+
+@pytest.fixture
+def config(tmp_path, page: Page):
+    """Der Stand von `config/` und des Hauptbuchs vorher; danach wird zurueckgestellt.
+
+    Das Hauptbuch gehoert dazu: eine gespeicherte Aufteilung steht in der
+    Datenbank, und die Tests eines Prozesses teilen sich diese Kopie.
+    """
+    vorher = _dateien()
+    sicherung = tmp_path / "vorher.db"
+    quelle = sqlite3.connect(DB)
+    ziel = sqlite3.connect(sicherung)
+    quelle.backup(ziel)
+    quelle.close()
+    ziel.close()
+    yield vorher
+    # Erst die Seite verlassen: mancher Knopf laedt sie nach 700 ms neu, und das
+    # Zurückstellen der Datenbank unter einer Anfrage, die gerade liest, hat
+    # Tests im vollen Lauf haengen lassen.
+    page.goto("about:blank")
+    time.sleep(0.5)
+    jetzt = _dateien()
+    for name in jetzt.keys() - vorher.keys():
+        (Path("config") / name).unlink()
+    for name, inhalt in vorher.items():
+        if jetzt.get(name) != inhalt:
+            (Path("config") / name).write_bytes(inhalt)
+    quelle = sqlite3.connect(sicherung)
+    ziel = sqlite3.connect(DB)
+    quelle.backup(ziel)
+    quelle.close()
+    ziel.close()
+
+
+@pytest.fixture
+def seite(page: Page, adresse):
+    """Eine Seite, die jeden Skriptfehler zum Testfehler macht."""
+    # Die Suite laeuft parallel; /annahmen rechnet beim Laden und braucht dann
+    # laenger als die 30 Sekunden, die Playwright vorgibt.
+    page.set_default_timeout(90_000)
+    expect.set_options(timeout=20_000)
+    fehler: list[str] = []
+    page.on("pageerror", lambda e: fehler.append(str(e)))
+    # Eine Antwort mit 400 ist oft gewollt (der Server lehnt eine mehrdeutige Zahl ab);
+    # Chrome meldet sie trotzdem als Konsolenfehler. Zaehlen soll, was kaputt ist.
+    page.on("console", lambda m: fehler.append(m.text)
+            if m.type == "error" and "Failed to load resource" not in m.text else None)
+    page.on("response", lambda r: fehler.append(f"{r.status} {r.url}")
+            if r.status >= 500 or (r.status == 404 and "favicon" not in r.url) else None)
+    page.on("dialog", lambda d: d.accept())
+    page.goto_ = lambda pfad: page.goto(adresse + pfad)
+    yield page
+    assert not fehler, f"Skriptfehler im Browser: {fehler}"
+
+
+def _buchung(vorzeichen: str = "<") -> tuple[int, int]:
+    db = sqlite3.connect(DB)
+    zeile = db.execute("SELECT id, amount_cents FROM transactions "
+                       f"WHERE amount_cents {vorzeichen} -100 ORDER BY id LIMIT 1").fetchone()
+    db.close()
+    if zeile is None:
+        pytest.skip("keine Buchung")
+    return zeile
+
+
+# ----------------------------------------------------------------- /split
+
+def _betraege(seite: Page, *werte: str) -> None:
+    """Die Betragsfelder der Teile setzen; weitere Teile werden geleert."""
+    felder = seite.locator("#parts input.amt")
+    for i in range(felder.count()):
+        felder.nth(i).fill(werte[i] if i < len(werte) else "")
+
+
+def test_split_summe_kommt_vom_server_und_liest_tausenderpunkte(seite, config):
+    tid, _ = _buchung()
+    seite.goto_(f"/tx/{tid}")
+    _betraege(seite, "1.234,56")
+    expect(seite.locator("#balance")).to_contain_text("Teile zusammen 1.234,56 €")   # nicht 1,23
+    _betraege(seite, "1,234.56")
+    expect(seite.locator("#balance")).to_contain_text("mehrdeutig")
+    _betraege(seite, "-7,5")
+    expect(seite.locator("#balance")).to_contain_text("Teile zusammen -7,50 €")
+    _betraege(seite, "")
+    expect(seite.locator("#balance")).to_contain_text("Teile zusammen 0,00 €")
+
+
+def test_split_gleichmaessig_verteilt_und_speichert_nichts(seite, config):
+    tid, _ = _buchung()
+    seite.goto_(f"/tx/{tid}")
+    if seite.locator("#parts input.amt").count() < 2:
+        seite.get_by_role("button", name="+ Teil").click()
+    seite.get_by_role("button", name="gleichmäßig verteilen").click()
+    expect(seite.locator("#balance")).to_contain_text("geht genau auf")
+    felder = seite.locator("#parts input.amt")
+    assert all(felder.nth(i).input_value() for i in range(felder.count()))
+    assert _dateien() == config
+
+
+# ------------------------------------------- Speichern ohne Aenderung
+
+#: Seiten mit Formularen, die schreiben. `{objekt}` ist ein Objekt aus dem Hauptbuch.
+SEITEN = ["/annahmen", "/renten", "/kredite", "/immobilie/{objekt}", "/konten", "/ziele",
+          "/planung", "/abos", "/vertraege", "/monatsabschluss", "/energie", "/regeln",
+          "/projekte", "/kategorien", "/geteilt/buchungen", "/tx/{buchung}"]
+SPEICHERN = r"^(Speichern|Aufteilung speichern|Anlegen)$"
+
+
+def _adresse(pfad: str) -> str:
+    db = sqlite3.connect(DB)
+    objekt = db.execute("SELECT id FROM properties ORDER BY id LIMIT 1").fetchone()
+    db.close()
+    return pfad.format(objekt=objekt[0] if objekt else "x", buchung=_buchung()[0])
+
+
+def _knoepfe(seite: Page):
+    """Alle Speichern-Knoepfe der Seite, sichtbar und bedienbar -- nach dem Aufklappen."""
+    seite.evaluate("document.querySelectorAll('details').forEach(d => d.open = true)")
+    knoepfe = seite.get_by_role("button", name=re.compile(SPEICHERN))
+    return [k for k in (knoepfe.nth(i) for i in range(knoepfe.count()))
+            if k.is_visible() and k.is_enabled()]
+
+
+@pytest.mark.parametrize("pfad", SEITEN)
+def test_speichern_ohne_aenderung_aendert_keine_datei(seite, config, adresse, pfad):
+    ziel = _adresse(pfad)
+    seite.goto(adresse + ziel)
+    anzahl = len(_knoepfe(seite))
+    if not anzahl:
+        pytest.skip(f"{ziel}: kein Speichern-Knopf (leer oder ohne Daten)")
+    geaendert = []
+    for i in range(anzahl):
+        seite.goto(adresse + ziel)
+        knoepfe = _knoepfe(seite)
+        if i >= len(knoepfe):
+            break
+        name = (knoepfe[i].evaluate("k => (k.closest('tr, form, details, .card, p') || k).id "
+                                    "|| k.getAttribute('onclick') || k.textContent"))
+        knoepfe[i].click()
+        seite.wait_for_load_state("networkidle")
+        time.sleep(1.5)                    # mancher Knopf laedt die Seite nach 700 ms neu
+        jetzt = _dateien()
+        if jetzt != config:
+            geaendert.append(f"{name}: " + ", ".join(
+                n for n in sorted(jetzt.keys() | config.keys()) if jetzt.get(n) != config.get(n)))
+            for n, inhalt in config.items():
+                (Path("config") / n).write_bytes(inhalt)
+    assert not geaendert, f"{ziel}: Speichern ohne Aenderung schrieb:\n  " + "\n  ".join(geaendert)
+
+
+# ------------------------------------------------------ Betragseingabe
+
+def _yaml(name: str) -> dict:
+    import yaml
+
+    pfad = Path("config") / name
+    return (yaml.safe_load(pfad.read_text(encoding="utf-8")) or {}) if pfad.exists() else {}
+
+
+def _speichern_und_warten(seite: Page, knopf) -> None:
+    knopf.click()
+    seite.wait_for_load_state("networkidle")
+    time.sleep(1.5)
+
+
+def _bis(bedingung, sekunden: float = 30.0) -> bool:
+    """Wartet, bis etwas eintritt -- statt zu raten, wie lange der Server braucht."""
+    ende = time.monotonic() + sekunden
+    while time.monotonic() < ende:
+        if bedingung():
+            return True
+        time.sleep(0.2)
+    return bedingung()
+
+
+@pytest.mark.parametrize(("getippt", "cents"), [
+    ("1.234,56", 123456),       # deutsch mit Tausenderpunkt
+    ("1234.56", 123456),        # wie Python es schreibt
+    ("1234,5", 123450),
+    ("5.000", 500000),          # ein Punkt vor drei Ziffern trennt Tausender
+    ("-5,00", -500),            # negativ
+])
+def test_betrag_vom_feld_bis_in_die_datei(seite, config, adresse, getippt, cents):
+    seite.goto(adresse + "/annahmen")
+    feld = seite.locator("#a-salary_floor_cents")
+    feld.fill(getippt)
+    _speichern_und_warten(seite, seite.locator(
+        "tr:has(#a-salary_floor_cents) button[onclick^='speichern']"))
+    assert _yaml("settings_custom.yaml")["einstellungen"]["salary_floor_cents"] == cents
+
+
+def test_leerer_betrag_setzt_auf_die_vorgabe_zurueck(seite, config, adresse):
+    seite.goto(adresse + "/annahmen")
+    seite.locator("#a-salary_floor_cents").fill("1.234,56")
+    knopf = seite.locator("tr:has(#a-salary_floor_cents) button[onclick^='speichern']")
+    _speichern_und_warten(seite, knopf)
+    assert "salary_floor_cents" in _yaml("settings_custom.yaml")["einstellungen"]
+    seite.locator("#a-salary_floor_cents").fill("")
+    _speichern_und_warten(seite, seite.locator(
+        "tr:has(#a-salary_floor_cents) button[onclick^='speichern']"))
+    assert "salary_floor_cents" not in (_yaml("settings_custom.yaml").get("einstellungen") or {})
+
+
+@pytest.mark.parametrize("getippt", ["1,234.56", "1,234", "abc"])
+def test_mehrdeutiger_betrag_wird_gemeldet_und_nicht_gespeichert(seite, config, adresse, getippt):
+    seite.goto(adresse + "/annahmen")
+    seite.locator("#a-salary_floor_cents").fill(getippt)
+    knopf = seite.locator("tr:has(#a-salary_floor_cents) button[onclick^='speichern']")
+    knopf.click()
+    expect(seite.locator("#m-salary_floor_cents")).to_contain_text("Fehler")
+    assert _dateien() == config
+
+
+def test_prozent_und_anteil_gehen_als_text_an_den_server(seite, config, adresse):
+    seite.goto(adresse + "/annahmen")
+    seite.locator("#a-inflation_pa").fill("2,35")
+    _speichern_und_warten(seite, seite.locator(
+        "tr:has(#a-inflation_pa) button[onclick^='speichern']"))
+    assert _yaml("settings_custom.yaml")["einstellungen"]["inflation_pa"] == 0.0235
+
+
+def test_objekt_betraege_und_prozent_vom_feld_bis_in_die_datei(seite, config, adresse):
+    seite.goto(adresse + _adresse("/immobilie/{objekt}"))
+    seite.locator("#price").fill("250.000,00")
+    seite.locator("#equity").fill("50000.5")
+    seite.locator("#incidental").fill("")
+    seite.locator("#land").fill("22,5")
+    _speichern_und_warten(seite, seite.locator("button[onclick='savep()']"))
+    objekt = next(iter(_yaml("properties_custom.yaml")["objekte"].values()))
+    assert objekt["purchase_price_cents"] == 25000000
+    assert objekt["equity_cents"] == 5000050
+    assert objekt["land_share_pct"] == 22.5
+    assert "incidental_costs_cents" not in objekt
+
+
+def test_split_speichern_liest_den_betrag_als_text(seite, config, adresse):
+    tid, gesamt = _buchung()
+    seite.goto(adresse + f"/tx/{tid}")
+    text = f"{gesamt / 100:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+    _betraege(seite, text)
+    expect(seite.locator("#balance")).to_contain_text("geht genau auf")
+    seite.get_by_role("button", name="Aufteilung speichern").click()
+    expect(seite.locator("#status")).to_contain_text("Teile gespeichert")
+    db = sqlite3.connect(DB)
+    assert db.execute("SELECT SUM(amount_cents) FROM splits WHERE transaction_id=?",
+                      (tid,)).fetchone()[0] == gesamt
+    db.close()
+
+
+def test_kredit_anschluss_liest_prozent_als_text(seite, config, adresse):
+    seite.goto(adresse + "/kredite")
+    seite.evaluate("document.querySelectorAll('details').forEach(d => d.open = true)")
+    zins = seite.locator("[id^='a-zins-']").first
+    if not zins.count():
+        pytest.skip("kein Kredit mit Anschlussangebot")
+    kennung = zins.get_attribute("id").removeprefix("a-zins-")
+    zins.fill("3,8")
+    seite.locator(f"#a-tilg-{kennung}").fill("2")
+    seite.locator(f"button[onclick^=\"anschluss(this, '{kennung}'\"]").click()
+    seite.wait_for_load_state("networkidle")
+    time.sleep(0.9)
+    eintrag = _yaml("loans_custom.yaml")["anschluss"][kennung]
+    assert eintrag["zins_pct"] == 3.8 and eintrag["tilgung_pct"] == 2.0
+
+
+# ------------------------------------------------ Ablaeufe mit Zustand
+
+def test_klammer_an_und_aus(seite, config, adresse):
+    seite.goto(adresse + "/planung")
+    seite.evaluate("document.querySelectorAll('details').forEach(d => d.open = true)")
+    schalter = seite.locator("button[onclick^='toggle(']")
+    if not schalter.count():
+        pytest.skip("keine Klammer")
+    knopf = schalter.first
+    kennung = knopf.get_attribute("onclick").split("'")[1]
+
+    def aktiv() -> bool:
+        spec = _yaml("szenarien.yaml")
+        return next(k for k in spec["szenarien"] if k["id"] == kennung).get("aktiv", True)
+
+    vorher = aktiv()
+    knopf.click()
+    assert _bis(lambda: aktiv() is not vorher)
+    seite.wait_for_load_state("networkidle")
+    time.sleep(1.0)                     # die Seite laedt nach dem Speichern neu
+    seite.evaluate("document.querySelectorAll('details').forEach(d => d.open = true)")
+    seite.locator(f"button[onclick^=\"toggle('{kennung}'\"]").click()
+    assert _bis(lambda: aktiv() is vorher)
+
+
+def test_kombifeld_uebernimmt_die_kennung_der_auswahl(seite, config, adresse):
+    tid, _ = _buchung()
+    seite.goto(adresse + f"/tx/{tid}")
+    feld = seite.locator("#parts input.mgmt").first
+    feld.click()
+    feld.fill("a")
+    seite.keyboard.press("ArrowDown")
+    seite.keyboard.press("Enter")
+    kennung = feld.evaluate("el => el.dataset.id")
+    assert kennung and feld.input_value()
+    feld.fill("zzzz-gibt-es-nicht")
+    assert feld.evaluate("el => el.dataset.id") == ""    # getippt ist noch nichts gewaehlt
+
+
+def test_klappzustand_ueberlebt_das_neuladen(seite, config, adresse):
+    seite.goto(adresse + "/annahmen")
+    kasten = seite.locator("details#prognosebasis")
+    if not kasten.count():
+        pytest.skip("keine Prognosebasis")
+    assert kasten.evaluate("d => d.open") is False
+    kasten.locator("> summary").click()
+    assert kasten.evaluate("d => d.open") is True
+    seite.reload()
+    assert seite.locator("details#prognosebasis").evaluate("d => d.open") is True
+    seite.locator("details#prognosebasis > summary").click()
+    seite.reload()
+    assert seite.locator("details#prognosebasis").evaluate("d => d.open") is False
