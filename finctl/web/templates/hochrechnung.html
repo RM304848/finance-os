@@ -1,10 +1,13 @@
 {% extends "base.html" %}{% block n_hochrechnung %}on{% endblock %}
 {% block title %}Hochrechnung{% endblock %}
+{% from "_auswahl.html" import auswahl %}
 {% block body %}
 <h1>Hochrechnung <span class="muted zusatz">— bis {{ fluss_jahre[-1] if fluss_jahre else '—' }}
   {%- if ruhestand.beginn %} · {% if reicht_bis is none %}<span class="pos">Kapital reicht bis zum Ende</span>
   {%- else %}<span class="neg">Kapital reicht bis {{ reicht_bis }}</span>{% endif %}{% endif %}</span></h1>
 <p class="zweck">Wohin das Geld in den nächsten Jahren fließt — nach Grund und Jahr für Jahr.</p>
+{# Dieselbe Rechnung, die Basis wird anders gemessen; ein Link, kein Skript. #}
+{{ auswahl(request, 'tempo', 'Tempo', tempi, tempo) }}
 <details class="hilfe">
   <summary>Was an den Steuern vereinfacht ist</summary>
   <p>Renten und Kapitalauszahlungen: ein pauschaler Abzug, Schichten nicht unterschieden.</p>
@@ -17,6 +20,7 @@
 {# Dieselben Posten wie der Rechenweg, nach GRUND statt nach Block: jede
    Planzeile und jeder Kredit mit Namen und Link dorthin, wo man ihn aendert. #}
 <form method="get" action="/hochrechnung#fluss" class="suchzeile">
+  {% if tempo %}<input type="hidden" name="tempo" value="{{ tempo }}">{% endif %}
   <select name="fluss" data-no-combo>
     {% for j in fluss_jahre %}<option value="{{ j }}" {{ 'selected' if j == fluss_jahr }}>{{ j }}</option>{% endfor %}
   </select>

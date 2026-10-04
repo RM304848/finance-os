@@ -236,6 +236,61 @@ def tagesgeld_je_konto(balances: dict) -> dict[str, zinsen.Konto]:
     return out
 
 
+@dataclass(frozen=True, slots=True)
+class Hochgerechnet:
+    """Der Wert eines Ziels an seinem Stichdatum, aus einer Hochrechnung."""
+
+    cents: int
+    #: Das Jahr der Zeile, zu der der Wert gehoert: das Stichjahr, begrenzt auf
+    #: den Horizont der Rechnung.
+    jahr: int
+    #: Prozent vom Zielbetrag.
+    pct: float
+
+
+def hochgerechnet(lauf, prog: Progress) -> Hochgerechnet | None:
+    """Der Wert, den `lauf` einem Ziel an seinem Stichdatum gibt -- oder None.
+
+    Jedes Ziel wird auf SEINEN Stichtag hochgerechnet, nicht auf das Ende der
+    Projektion. Ein Ziel ohne Stichtag bekommt gar keine Hochrechnung: der
+    Tagesgeld-Puffer gegen das Kapital von 2045 gemessen stuende bei ueber
+    3.000 %, und das beantwortet keine Frage, die jemand gestellt hat. Ohne
+    Zielbetrag gibt es keine Prozent.
+
+    Ein Ziel gegen EINEN Topf bekommt die Hochrechnung dieses Topfs: die
+    Jahresrechnung fuehrt Tagesgeld, Depot und Policen getrennt. Eine Basis quer
+    dazu -- einzelne Konten, ein halber Topf -- bekommt keine, statt Tagesgeld
+    als Depotfortschritt auszuweisen.
+
+    Der Notgroschen ist Grundstock, kein Zielkapital -- auch in der
+    Hochrechnung nicht. Er liegt im Tagesgeld-Topf, und nur ein Ziel, das
+    diesen Topf zaehlt, gibt ihn ab. Gemessen wird zum Stichtag selbst, nicht
+    zum Ende seines Jahres (`Projection.zum`).
+
+    `lauf` ist eine `jahre.Projection`; sie hier zu importieren zoege `jahre` in
+    dieses Modul.
+    """
+    if prog.due is None or not prog.target_cents or not lauf.years:
+        return None
+    toepfe_ziel = toepfe_fuer_basis(prog.basis) if prog.basis else None
+    if prog.basis and toepfe_ziel is None:
+        return None
+    ohne_puffer = (prog.goal_id != PUFFER_ZIEL
+                   and (not toepfe_ziel or "tagesgeld" in toepfe_ziel))
+
+    def wert(zeile) -> int:
+        v = (sum(getattr(zeile, f"{topf}_cents") for topf in toepfe_ziel)
+             if toepfe_ziel else zeile.closing_cents)
+        if ohne_puffer:
+            v -= min(max(zeile.tagesgeld_cents, 0), zeile.puffer_grenze_cents)
+        return v
+
+    cents = lauf.zum(prog.due, wert)
+    erstes, letztes = lauf.years[0].year, lauf.years[-1].year
+    return Hochgerechnet(cents, min(max(prog.due.year, erstes), letztes),
+                         100.0 * cents / prog.target_cents)
+
+
 def toepfe_fuer_basis(kinds: tuple[str, ...] | None) -> tuple[str, ...] | None:
     """Welche Toepfe eine Basis abdeckt -- oder None, wenn sie quer dazu liegt.
 

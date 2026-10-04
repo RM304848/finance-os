@@ -638,3 +638,15 @@ Schritt es anfassen muss.
   Messung einer Zeile, die `_planposten` überspringt: eine Abfrage je Zeile, ohne
   Wirkung. **Warum:** Die Auswahl steht an einer Stelle (`gilt_in_hochrechnung`) und nicht
   zusätzlich beim Lesen. **Schritt:** keiner.
+- **3.3, Rentenlücke im Tempo der letzten Monate:** `/ziele` misst den Jüngst-Wert der
+  Rentenlücke gegen denselben Zielbetrag wie den Schnitt-Wert. Ihr Kapital folgt aus dem
+  Bedarf des ersten Rentenjahres, und der ist im Tempo der letzten Monate ein anderer
+  (wer zuletzt weniger ausgab, braucht weniger); der gezeigte Prozentwert unterschätzt
+  das. Eine zweite `rentenluecke.rechnen` kostete rund 7 ms, weil sie Annahmen und
+  Person je Aufruf neu liest, und sprengte die Zeitgrenze von 3.3. **Warum:** Der Plan
+  nennt den Zielbetrag nur einmal. **Schritt:** keiner; wer es will, lässt
+  `rentenluecke.rechnen` die Annahmen als Wert nehmen (wie 3.1 bei `jahre`).
+- **3.3, Herleitung im Tempo der letzten Monate:** `Ergebnis.letzte_monate` und
+  `Eingaben.base_monate` tragen, über wie viele Monate eine Kategorie gemessen ist; der
+  Rechenweg nennt dieses Fenster statt des ganzen. **Schritt:** 3.5; „Tempo: <Block>“
+  tauscht `base` und `base_monate` zusammen.

@@ -511,6 +511,7 @@ lässt ein kaum begonnenes Depot halb fertig aussehen.
 - Die **Rentenlücke** ist fest und gerechnet: laufende Ausgaben im ersten vollen
   Rentenjahr minus Renten und Mieten, entnommen bis zur Lebenserwartung. Gedreht wird
   auf [Annahmen](#annahmen), die Renten im Monatsabschluss.
+- Die Extrapolation steht **zweimal** da: im Schnitt und im Tempo der letzten drei Monate.
 - Ein Ziel **ohne Stichtag** bekommt keine Extrapolation: es gibt keinen Zeitpunkt, auf
   den man sie beziehen könnte.
 - Die **Notiz** ist kein Schmuck. Eine siebenstellige Zahl ohne sie ist in einem Jahr
@@ -594,6 +595,7 @@ hier steht die Wirkung.
   und wachsen ab deren Mitte mit der Inflation. Ein Klick auf das Jahr zeigt jeden
   Posten mit Herleitung; die Posten ergeben genau die Summen der Zeile.
 - Das **laufende Jahr** zählt nur seine Restmonate, auch bei der Rendite.
+- **Tempo**: Konsum im Schnitt oder letzte drei Monate.
 
 ### /rueckblick
 

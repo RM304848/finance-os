@@ -631,7 +631,46 @@ def test_juengst_changes_only_the_konsum_costs_of_the_base(conn):
             if block != "konsum" or cents >= 0:
                 assert juengst.base[block][kategorie] == cents, (block, kategorie)
     # Alles andere, was gelesen wird, haengt nicht am Tempo.
-    assert dataclasses.replace(juengst, base=schnitt.base) == schnitt
+    assert dataclasses.replace(juengst, base=schnitt.base,
+                               base_monate=schnitt.base_monate) == schnitt
+
+
+def test_both_tempi_are_read_once_and_equal_two_separate_reads(conn):
+    je_tempo = jm.eingaben_je_tempo(conn, base_year=2026, **_BESTAND)
+    for tempo in jm.TEMPI:
+        assert je_tempo[tempo] == jm.eingaben(conn, base_year=2026, tempo=tempo, **_BESTAND)
+    assert je_tempo["schnitt"].base_monate == {}
+
+
+def test_every_category_of_the_base_has_its_line_in_both_tempi_even_with_zero(conn):
+    for tempo in jm.TEMPI:
+        e = jm.eingaben(conn, base_year=2026, tempo=tempo, **_BESTAND)
+        lauf = jm.rechnen(e, end_year=2028)
+        for block in jm.FROM_BASE:
+            zeilen = {p.verweis for p in lauf.year(2027).posten[block] if p.verweis}
+            assert set(e.base.get(block, {})) - {""} <= zeilen, (tempo, block)
+
+
+def test_the_rechenweg_names_the_last_months_for_a_category_measured_by_juengst(conn):
+    e = jm.eingaben(conn, base_year=2026, tempo="juengst", **_BESTAND)
+    if not e.base_monate:
+        pytest.skip("keine Kostenkategorie im Konsum")
+    block, kategorie = next((b, k) for b, ks in e.base_monate.items() for k in ks)
+    n = e.base_monate[block][kategorie]
+    lauf = jm.rechnen(e, end_year=2028)
+    posten = next(p for p in lauf.year(2027).posten[block] if p.verweis == (kategorie or None))
+    assert jm._letzte_monate_text(e.monat.fenster, n) in posten.herleitung
+    assert f"aus {n} Monaten aufs Jahr" in posten.herleitung
+
+
+def test_the_tempo_text_takes_its_months_from_the_window():
+    f = ag.Fenster(von=date(2025, 10, 1), bis=date(2026, 9, 1), monate=12)
+    assert jm.tempo_text("schnitt", f) == "im Schnitt der letzten 12 Monate"
+    assert jm.tempo_text("juengst", f) == "im Tempo der letzten 3 Monate"
+    kurz = ag.Fenster(von=date(2026, 8, 1), bis=date(2026, 9, 1), monate=2)
+    assert jm.tempo_text("juengst", kurz) == "im Tempo der letzten 2 Monate"
+    eins = ag.Fenster(von=date(2026, 9, 1), bis=date(2026, 9, 1), monate=1)
+    assert jm.tempo_text("schnitt", eins) == "im Schnitt des letzten Monats"
 
 
 def test_the_juengst_preset_applies_to_the_konsum_block_only():
@@ -900,3 +939,32 @@ def test_the_pages_list_lines_of_every_klammer_even_a_switched_off_one():
     [(klammer, nr, line)] = jm.ohne_wirkung_in_hochrechnung(ausgeschaltet)
     assert (klammer.id, nr, line.category_id) == ("k", 0, jm.ZINSEN)
     assert jm.ohne_wirkung_in_hochrechnung(_zeile_auf("konsum/sonstiges")) == []
+
+
+def test_a_goal_is_measured_at_its_own_date_with_the_pot_and_without_the_buffer(conn):
+    from finctl.forecast import ziele as zm
+
+    e = jm.eingaben(conn, base_year=2026, **_BESTAND)
+    lauf = jm.rechnen(e, end_year=2035)
+    stich = date(2030, 7, 1)
+
+    def ziel(**an):
+        return zm.Progress(goal_id="eigen", name="x", target_cents=100_000_00,
+                           have_cents=0, due=stich, **an)
+
+    depot = zm.hochgerechnet(lauf, ziel(basis=("depot",)))
+    assert depot.cents == lauf.zum(stich, lambda z: z.depot_cents)
+    assert depot.jahr == 2030 and depot.pct == 100.0 * depot.cents / 100_000_00
+    alles = zm.hochgerechnet(lauf, ziel())
+    assert alles.cents == lauf.zum(
+        stich, lambda z: z.closing_cents - min(max(z.tagesgeld_cents, 0), z.puffer_grenze_cents))
+    puffer = zm.hochgerechnet(lauf, zm.Progress(
+        goal_id=zm.PUFFER_ZIEL, name="p", target_cents=1, have_cents=0, due=stich))
+    assert puffer.cents == lauf.zum(stich, lambda z: z.closing_cents)
+    # Ohne Stichtag, ohne Zielbetrag oder quer zu den Toepfen: keine Hochrechnung.
+    assert zm.hochgerechnet(lauf, ziel(basis=("giro-1",))) is None
+    assert zm.hochgerechnet(lauf, zm.Progress("e", "x", 1, 0, due=None)) is None
+    assert zm.hochgerechnet(lauf, zm.Progress("e", "x", 0, 0, due=stich)) is None
+    # Ein Stichtag nach dem Horizont wird auf dessen letztes Jahr begrenzt.
+    spaet = zm.Progress("e", "x", 1, 0, due=date(2099, 1, 1))
+    assert zm.hochgerechnet(lauf, spaet).jahr == lauf.years[-1].year

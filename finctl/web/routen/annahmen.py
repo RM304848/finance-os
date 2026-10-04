@@ -208,11 +208,12 @@ def _lebensende() -> list[int]:
     return [g.year + _ann.lebenserwartung()] if g else []
 
 
-def _jahresrechnung():
+def _jahresrechnung(tempo: str = "schnitt"):
     """Die Extrapolation Jahr fuer Jahr, mit denselben Toepfen wie /ziele.
 
     Bis zum spaetesten Stichtag der Ziele und bis zur Lebenserwartung: erst
-    dort zeigt sich, ob das Kapital neben den Renten reicht.
+    dort zeigt sich, ob das Kapital neben den Renten reicht. `tempo` waehlt,
+    wie die Basis gemessen wird (`jahre.Tempo`).
     """
     from finctl.forecast import abgleich as _ag
     from finctl.forecast import jahre as _jm
@@ -231,15 +232,16 @@ def _jahresrechnung():
     try:
         merged = _best.zusammenfuehren(
             c, _lies("balances.yaml"), _lies("balances_custom.yaml").get("overrides"))
-        lauf = _jm.project(c, opening_cents=_zm.liquid_cents(merged),
-                           toepfe=_zm.toepfe(merged),
-                           depot_gewinn_cents=_zm.depot_gewinn(merged),
-                           puffer_cents=_zm.puffer_cents(ziele),
-                           policen_je_konto=_zm.policen_je_konto(merged),
-                           tagesgeld_je_konto=_zm.tagesgeld_je_konto(merged),
-                           end_year=max([2045, *stichtage, *_lebensende()]))
+        e = _jm.eingaben(c, opening_cents=_zm.liquid_cents(merged),
+                         toepfe=_zm.toepfe(merged),
+                         depot_gewinn_cents=_zm.depot_gewinn(merged),
+                         puffer_cents=_zm.puffer_cents(ziele),
+                         policen_je_konto=_zm.policen_je_konto(merged),
+                         tagesgeld_je_konto=_zm.tagesgeld_je_konto(merged),
+                         tempo=tempo)
     finally:
         c.close()
+    lauf = _jm.rechnen(e, end_year=max([2045, *stichtage, *_lebensende()]))
 
     namen = {b.id: b.label for b in _ag.bloecke()}
     namen.update(rendite="Rendite", kaskade="Tagesgeld-Ziel und Depot",
@@ -262,26 +264,25 @@ def _jahresrechnung():
             "policen": r.policen_cents, "anfang": r.opening_cents,
             "schluss": r.closing_cents, "gruppen": gruppen})
 
-    return lauf, tabelle, namen
+    return lauf, tabelle, namen, e.monat.fenster
 
 
 @router.get("/hochrechnung", response_class=HTMLResponse)
-def hochrechnung(request: Request, fluss: str = ""):
+def hochrechnung(request: Request, fluss: str = "", tempo: str = ""):
     """Wohin das Geld in den naechsten Jahren fliesst -- Jahr fuer Jahr und nach Grund.
 
     Bis zum 27.09.2026 ein Abschnitt auf /annahmen. Dort stehen die Eingaben;
     was sie bewirken, ist eine eigene Frage und gehoert zur Vorausschau, neben
     Ziele, Konten und Planung.
+
+    `?tempo=juengst` rechnet die ganze Seite im Tempo der letzten Monate; jeder
+    andere Wert gilt als Schnitt, wie ohne Parameter.
     """
-    from finctl.forecast import abgleich as _ag
+    from finctl.forecast import jahre as _jm
     from finctl.forecast.herkunft import QUELLEN as _QUELLEN
 
-    lauf, tabelle, namen = _jahresrechnung()
-    c = conn()
-    try:
-        fenster = _ag.fenster(c)
-    finally:
-        c.close()
+    tempo = "juengst" if tempo == "juengst" else "schnitt"
+    lauf, tabelle, namen, fenster = _jahresrechnung(tempo)
     # Standard ist das naechste Jahr: das erste, das ganz Prognose ist.
     jahre = [r.year for r in lauf.years]
     naechstes = _dtm.date.today().year + 1
@@ -293,6 +294,9 @@ def hochrechnung(request: Request, fluss: str = ""):
                                  namen, fenster),
         "fluss_jahr": fluss_jahr, "fluss_jahre": jahre,
         "ruhestand": _ruhestand(), "reicht_bis": lauf.reicht_bis,
+        "tempo": "" if tempo == "schnitt" else tempo,
+        "tempi": [("", _jm.tempo_text("schnitt", fenster)),
+                  ("juengst", _jm.tempo_text("juengst", fenster))],
     })
 
 

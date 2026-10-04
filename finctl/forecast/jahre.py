@@ -36,7 +36,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
 from typing import Literal
@@ -420,6 +420,11 @@ def _covers(row: Year) -> bool:
     return passiv >= bedarf
 
 
+#: Wie die Hochrechnung ihre Basis misst: ueber das ganze Fenster oder, fuer
+#: den Konsum, ueber die letzten drei Monate (Jüngst).
+Tempo = Literal["schnitt", "juengst"]
+TEMPI: tuple[Tempo, ...] = ("schnitt", "juengst")
+
 #: Die Bloecke, in denen Jüngst gilt: nur der Konsum. In `steuern` und
 #: `immobilie` sind die meisten Buchungen Klumpen (eine Nachzahlung, eine
 #: Reparatur), keine Gewohnheit, und mit vier malgenommen waeren sie falsch.
@@ -427,7 +432,7 @@ JUENGST_BLOECKE = ("konsum",)
 
 
 def _hochrechnung(f, ohne: set[str] | None,
-                  tempo: Literal["schnitt", "juengst"] = "schnitt") -> _fs.Vorschau:
+                  tempo: Tempo = "schnitt") -> _fs.Vorschau:
     """Die Vorschau der Hochrechnung: ein Fenster fuer den Haushalt.
 
     Die Reihe ist die des Haushalts, ueber alle Konten addiert, und die
@@ -449,10 +454,55 @@ def _hochrechnung(f, ohne: set[str] | None,
         ausser=GERECHNET, since=f.von.isoformat(), until=f.bis.isoformat(), fenster_monate=f.monate)
 
 
+def tempo_text(tempo: Tempo, f) -> str:
+    """Wie ein Tempo auf den Seiten heisst. Die Zahl der Monate kommt aus dem
+    Fenster: ein junges Hauptbuch hat weniger als zwoelf."""
+    n = f.monate if f else 0
+    if tempo == "juengst":
+        n = min(_vf.JUENGST_MONATE, n) if n else _vf.JUENGST_MONATE
+        wie = "im Tempo"
+    else:
+        wie = "im Schnitt"
+    if n == 1:
+        return f"{wie} des letzten Monats"
+    return f"{wie} der letzten {n} Monate" if n else f"{wie} der letzten Monate"
+
+
+def _basis(conn: sqlite3.Connection, f, ohne: set[str] | None = None, *,
+           auch_abgewaehlte: bool = False, tempo: Tempo = "schnitt",
+           gemessen: _fs.Gemessen | None = None,
+           ) -> tuple[dict[str, dict[str, int]], dict[str, dict[str, int]]]:
+    """Die Basis der Hochrechnung und, wo ein Tempo sie anders misst, ueber wie viele Monate.
+
+    Das Zweite sind die Kategorien, deren Jahreswert nur die letzten Monate des
+    Fensters zaehlt (Jüngst): Block, Kategorie, Monate. Der Rechenweg sagt es.
+    Eine fertige Messung (`_fs.messen` mit derselben Vorschau) spart die Abfrage,
+    wenn beide Tempi gebraucht werden.
+    """
+    from finctl.forecast import prognosebasis as _pb
+
+    if f is None:
+        return {}, {}
+    vorschau = _hochrechnung(f, ohne, tempo)
+    aus = set() if auch_abgewaehlte else _pb.nicht_fortschreiben()
+    out: dict[str, dict[str, int]] = {}
+    letzte: dict[str, dict[str, int]] = {}
+    for p in _fs.fortschreiben(conn, vorschau, gemessen or _fs.messen(conn, vorschau)):
+        kategorien = out.setdefault(p.block, {})
+        if not (p.block in FROM_BASE and p.kategorie in aus):
+            kategorien[p.kategorie] = p.ergebnis.cents
+            if p.ergebnis.letzte_monate:
+                letzte.setdefault(p.block, {})[p.kategorie] = p.ergebnis.letzte_monate
+    # Nach Block und Kategorie, wie die Messung sie vor der Fortschreibung
+    # lieferte: Anzeige und Rechenweg lesen in dieser Reihenfolge.
+    return ({block: dict(sorted(kat.items())) for block, kat in sorted(out.items())},
+            {block: dict(sorted(kat.items())) for block, kat in sorted(letzte.items())})
+
+
 def _base_kategorien(conn: sqlite3.Connection, f,
                      ohne: set[str] | None = None, *,
                      auch_abgewaehlte: bool = False,
-                     tempo: Literal["schnitt", "juengst"] = "schnitt",
+                     tempo: Tempo = "schnitt",
                      ) -> dict[str, dict[str, int]]:
     """Der gemessene Jahreswert je Block und Kategorie.
 
@@ -465,19 +515,7 @@ def _base_kategorien(conn: sqlite3.Connection, f,
     gilt nur dort, deshalb faellt es erst hier heraus und nicht in der
     Fortschreibung, die eine Kategorie in allen Bloecken streichen wuerde.
     """
-    from finctl.forecast import prognosebasis as _pb
-
-    if f is None:
-        return {}
-    aus = set() if auch_abgewaehlte else _pb.nicht_fortschreiben()
-    out: dict[str, dict[str, int]] = {}
-    for p in _fs.fortschreibung(conn, _hochrechnung(f, ohne, tempo)):
-        kategorien = out.setdefault(p.block, {})
-        if not (p.block in FROM_BASE and p.kategorie in aus):
-            kategorien[p.kategorie] = p.ergebnis.cents
-    # Nach Block und Kategorie, wie die Messung sie vor der Fortschreibung
-    # lieferte: Anzeige und Rechenweg lesen in dieser Reihenfolge.
-    return {block: dict(sorted(kat.items())) for block, kat in sorted(out.items())}
+    return _basis(conn, f, ohne, auch_abgewaehlte=auch_abgewaehlte, tempo=tempo)[0]
 
 
 def _tilgungsplaene(aktive_klammern: set[str] | None) -> list[tuple[dict, object]]:
@@ -1221,7 +1259,7 @@ class Eingaben:
 
     * `monat`      Bestand, vergangene Monate, Basisjahr und Fenster
     * `base`       je Block und Kategorie der gemessene Jahreswert; ein Block
-                   laesst sich einzeln tauschen
+                   laesst sich einzeln tauschen, samt `base_monate`
     * `gehalt_median`  der gemessene Median
     * `planzeilen` Messungen der Planzeilen, Vertragsenden, Verkaeufe
 
@@ -1256,6 +1294,11 @@ class Eingaben:
     rentenbeginne: Mapping[str, date | None]
     rentenbeginn: date | None
     objektprognosen: tuple
+    #: Je Block und Kategorie, ueber wie viele der letzten Monate des Fensters
+    #: `base` gemessen ist, wo das weniger als das ganze Fenster sind (Jüngst).
+    #: Gehoert zu `base`: wer einen Block von `base` tauscht, tauscht diesen
+    #: mit.
+    base_monate: Mapping[str, Mapping[str, int]] = field(default_factory=dict)
 
 
 def eingaben(conn: sqlite3.Connection, *, base_year: int | None = None,
@@ -1267,12 +1310,49 @@ def eingaben(conn: sqlite3.Connection, *, base_year: int | None = None,
              policen_je_konto: dict[str, int] | None = None,
              tagesgeld_je_konto: Mapping[str, _zn.Konto] | None = None,
              depot_gewinn_cents: int = 0,
-             tempo: Literal["schnitt", "juengst"] = "schnitt") -> Eingaben:
+             tempo: Tempo = "schnitt") -> Eingaben:
     """Liest, was `rechnen` braucht. Die Bedeutung der Argumente: siehe `project`.
 
     `tempo` waehlt, wie die Basis gemessen wird: "schnitt" ueber das ganze
     Fenster, "juengst" fuer den Konsum ueber die letzten drei Monate.
     """
+    return _eingaben(conn, (tempo,), base_year=base_year, opening_cents=opening_cents,
+                     assumptions=assumptions, szenarien=szenarien, toepfe=toepfe,
+                     puffer_cents=puffer_cents, policen_je_konto=policen_je_konto,
+                     tagesgeld_je_konto=tagesgeld_je_konto,
+                     depot_gewinn_cents=depot_gewinn_cents)[tempo]
+
+
+def eingaben_je_tempo(conn: sqlite3.Connection, *, base_year: int | None = None,
+                      opening_cents: int = 0,
+                      assumptions: Path | str = ann.PATH,
+                      szenarien: Path | str | None = None,
+                      toepfe: dict[str, int] | None = None,
+                      puffer_cents: int | None = None,
+                      policen_je_konto: dict[str, int] | None = None,
+                      tagesgeld_je_konto: Mapping[str, _zn.Konto] | None = None,
+                      depot_gewinn_cents: int = 0) -> dict[Tempo, Eingaben]:
+    """Die Eingaben beider Tempi, einmal gelesen.
+
+    Sie unterscheiden sich nur in der Basis (`base`, `base_monate`), und die
+    teilen sich eine Messung. Jedes weitere Lesen kostete ein Vielfaches einer
+    Rechnung (`rechnen`); wer beide Tempi zeigt, ruft diese Funktion statt
+    `eingaben` zweimal.
+    """
+    return _eingaben(conn, TEMPI, base_year=base_year, opening_cents=opening_cents,
+                     assumptions=assumptions, szenarien=szenarien, toepfe=toepfe,
+                     puffer_cents=puffer_cents, policen_je_konto=policen_je_konto,
+                     tagesgeld_je_konto=tagesgeld_je_konto,
+                     depot_gewinn_cents=depot_gewinn_cents)
+
+
+def _eingaben(conn: sqlite3.Connection, tempi: tuple[Tempo, ...], *,
+              base_year: int | None, opening_cents: int,
+              assumptions: Path | str, szenarien: Path | str | None,
+              toepfe: dict[str, int] | None, puffer_cents: int | None,
+              policen_je_konto: dict[str, int] | None,
+              tagesgeld_je_konto: Mapping[str, _zn.Konto] | None,
+              depot_gewinn_cents: int) -> dict[Tempo, Eingaben]:
     if toepfe is None:
         toepfe = {"tagesgeld": opening_cents}
     tg, dp, po = (int(toepfe.get(k, 0)) for k in ("tagesgeld", "depot", "policen"))
@@ -1290,8 +1370,11 @@ def eingaben(conn: sqlite3.Connection, *, base_year: int | None = None,
         "SELECT id FROM accounts WHERE active = 1 AND account_type = 'depot'"))
     f = ag.fenster(conn)
     geladen = _szenarien_laden(szenarien)
-    base = _base_kategorien(conn, f, _sz.einmalig_zugeordnet(geladen),
-                            tempo=tempo)
+    ohne = _sz.einmalig_zugeordnet(geladen)
+    # Eine Messung fuer alle Tempi: sie unterscheiden sich nur darin, wie aus
+    # den Monatssummen ein Jahreswert wird.
+    gemessen = _fs.messen(conn, _hochrechnung(f, ohne, tempi[0])) if f else None
+    basen = {t: _basis(conn, f, ohne, tempo=t, gemessen=gemessen) for t in tempi}
     messungen = {(s.id, i): _sz.messung(conn, line, f)
                  for s in geladen for i, line in enumerate(s.lines)}
     inflation = ann.inflation_pa(assumptions)
@@ -1307,20 +1390,23 @@ def eingaben(conn: sqlite3.Connection, *, base_year: int | None = None,
         vorgabe = None
     quellen = tuple(_renten.quellen())
     vorab_satz, steuer_quote = ann.vorabpauschale(assumptions)
-    return Eingaben(
+    erste, erste_monate = basen[tempi[0]]
+    e = Eingaben(
         monat=Monat(
             base_year=base_year,
             vergangen=ende.month if ende and ende.year == base_year else 0,
             fenster=f, tagesgeld=tg, depot=dp, policen=po, einstand=einstand,
             policen_je_konto=dict(policen_je_konto or {}),
             tagesgeld_je_konto=dict(tagesgeld_je_konto or {})),
-        base=base,
+        base=erste, base_monate=erste_monate,
         # Einmal messen, nicht je Jahr: die Zahl haengt am Ledger und nicht am
         # projizierten Jahr.
         gehalt_median=gehalt_median_cents(conn),
         planzeilen=Planzeilen(
             messungen=messungen,
-            enden=tuple(_vertragsenden(conn, f, geladen, base)),
+            # Aus der Basis nimmt es nur, in welchem Block eine Kategorie steht,
+            # und das ist in jedem Tempo gleich.
+            enden=tuple(_vertragsenden(conn, f, geladen, erste)),
             verkaeufe=tuple(verkaeufe(conn, base_year, szenarien))),
         annahmen=Annahmen(
             inflation=inflation,
@@ -1347,6 +1433,8 @@ def eingaben(conn: sqlite3.Connection, *, base_year: int | None = None,
         # annimmt, steht dort unter immobilien.objekte.
         objektprognosen=tuple(_objekte.prognosen(
             None if str(assumptions) == str(ann.PATH) else assumptions)))
+    return {t: replace(e, base=basis, base_monate=letzte)
+            for t, (basis, letzte) in basen.items()}
 
 
 def _jahresposten_gemessen(e: Eingaben, year: int, share: float, anteil_text: str,
@@ -1364,17 +1452,34 @@ def _jahresposten_gemessen(e: Eingaben, year: int, share: float, anteil_text: st
         liste.extend(gekuendigt.get(block_id, ()))
         for kategorie, jahr_cents in sorted(e.base.get(block_id, {}).items()):
             grown = ann.grow(jahr_cents, seit, a.inflation)
+            # Auch ein Posten mit null bekommt seine Zeile: im Tempo der letzten
+            # Monate ist gerade die Null die Nachricht ("zuletzt nichts gebucht"),
+            # und beide Tempi zeigen dieselbe Menge Posten.
             cents = round(grown * share)
-            if not cents:
-                continue
-            hoch = (f" (aus {f.monate} Monaten aufs Jahr)"
-                    if f and f.monate != 12 else "")
+            letzte = e.base_monate.get(block_id, {}).get(kategorie)
+            if letzte:
+                zeitraum = _letzte_monate_text(f, letzte)
+                hoch = f" (aus {_monate_aufs_jahr(letzte)} aufs Jahr)"
+            else:
+                zeitraum = fenster_text
+                hoch = (f" (aus {f.monate} Monaten aufs Jahr)"
+                        if f and f.monate != 12 else "")
             liste.append(Posten(
                 label=kategorie or "(ohne Kategorie)", cents=cents,
                 quelle="gemessen", verweis=kategorie or None,
-                herleitung=(f"{eur(jahr_cents)} gemessen {fenster_text}{hoch}"
+                herleitung=(f"{eur(jahr_cents)} gemessen {zeitraum}{hoch}"
                             f" × {faktor(fakt)} Inflation{anteil_text}")))
     return posten
+
+
+def _letzte_monate_text(f, n: int) -> str:
+    """Das Fenster der letzten `n` Monate, wie der Rechenweg es nennt."""
+    erster = _vf.add_months(f.bis.replace(day=1), -(n - 1))
+    return monat(f.bis) if n == 1 else f"{monat(erster)}–{monat(f.bis)}"
+
+
+def _monate_aufs_jahr(n: int) -> str:
+    return "einem Monat" if n == 1 else f"{n} Monaten"
 
 
 def _zinsmonate(year: int, nach: int) -> list[date]:

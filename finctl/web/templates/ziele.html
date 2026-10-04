@@ -64,16 +64,39 @@
     <a class="plain" href="/monatsabschluss#vermoegen">eintragen</a>.{% endif %}</div>
   {% endif %}
   {% if t.projiziert_jahr %}
-  <div style="background:var(--line);height:6px;border-radius:999px;overflow:hidden;
-              margin:0 0 .3rem;opacity:.65">
-    <div style="background:var({{ '--good' if t.projiziert_pct >= 100 else '--warn' }});
-                height:6px;width:{{ [t.projiziert_pct, 100]|min }}%"></div>
-  </div>
-  <div class="muted fein" style="margin-bottom:.5rem">
-    extrapoliert zum <a class="plain" href="/hochrechnung#jahr-{{ t.due[:4] }}">{{ t.due }}</a>: <strong>{{ t.projiziert|euro }}</strong>
-    — {{ '%.0f'|format(t.projiziert_pct) }} %
-    {%- if t.projiziert_pct >= 100 %} <span class="pos">reicht</span>
-    {%- else %} <span class="neg">{{ (t.target - t.projiziert)|euro }} zu wenig</span>{% endif %}
+  {# Beide Tempi nebeneinander: dieselbe Rechnung, nur die Basis wird anders
+     gemessen. Die Zahl der Monate kommt aus dem Fenster. #}
+  <div class="tempi">
+    <div class="tempo">
+      <div class="muted fein">{{ tempo_schnitt }}</div>
+      <div style="background:var(--line);height:6px;border-radius:999px;overflow:hidden;
+                  margin:0 0 .3rem;opacity:.65">
+        <div style="background:var({{ '--good' if t.projiziert_pct >= 100 else '--warn' }});
+                    height:6px;width:{{ [t.projiziert_pct, 100]|min }}%"></div>
+      </div>
+      <div class="muted fein" style="margin-bottom:.5rem">
+        extrapoliert zum <a class="plain" href="/hochrechnung#jahr-{{ t.due[:4] }}">{{ t.due }}</a>: <strong>{{ t.projiziert|euro }}</strong>
+        — {{ '%.0f'|format(t.projiziert_pct) }} %
+        {%- if t.projiziert_pct >= 100 %} <span class="pos">reicht</span>
+        {%- else %} <span class="neg">{{ (t.target - t.projiziert)|euro }} zu wenig</span>{% endif %}
+      </div>
+    </div>
+    {% if t.juengst %}
+    <div class="tempo">
+      <div class="muted fein">{{ tempo_juengst }}</div>
+      <div style="background:var(--line);height:6px;border-radius:999px;overflow:hidden;
+                  margin:0 0 .3rem;opacity:.65">
+        <div style="background:var({{ '--good' if t.juengst.pct >= 100 else '--warn' }});
+                    height:6px;width:{{ [t.juengst.pct, 100]|min }}%"></div>
+      </div>
+      <div class="muted fein" style="margin-bottom:.5rem">
+        extrapoliert zum <a class="plain" href="/hochrechnung?tempo=juengst#jahr-{{ t.due[:4] }}">{{ t.due }}</a>: <strong>{{ t.juengst.projiziert|euro }}</strong>
+        — {{ '%.0f'|format(t.juengst.pct) }} %
+        {%- if t.juengst.pct >= 100 %} <span class="pos">reicht</span>
+        {%- else %} <span class="neg">{{ (t.target - t.juengst.projiziert)|euro }} zu wenig</span>{% endif %}
+      </div>
+    </div>
+    {% endif %}
   </div>
   {% endif %}
   {# Gelesen wird die Karte, bearbeitet selten: Stichtag und Notiz als Text,
@@ -129,6 +152,8 @@
   .ziel-zeile{display:flex;justify-content:space-between;align-items:center;gap:1rem}
   .ziel-bearbeiten{border-top:1px solid var(--line);margin-top:.6rem;padding-top:.6rem}
   .rechenweg-ziel ul{margin:.4rem 0;padding-left:1.1rem}
+  .tempi{display:flex;flex-wrap:wrap;gap:0 1.5rem}
+  .tempo{flex:1 1 16rem}
 </style>
 
 {# Eigene Ziele. Der Betrag wird eingetragen, nicht berechnet -- wie er

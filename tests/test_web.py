@@ -2187,7 +2187,10 @@ def test_a_goal_is_projected_to_its_own_date_and_one_without_a_date_is_not():
     import re
 
     html = client.get("/ziele").text
-    jahre = re.findall(r"extrapoliert zum <a[^>]*>(\d{4})-\d\d-\d\d</a>:", html)
+    # Die Zeile im Schnitt; die im Tempo der letzten Monate steht daneben und
+    # zaehlt nicht doppelt.
+    jahre = re.findall(
+        r'extrapoliert zum <a[^>]*href="/hochrechnung#jahr-[^>]*>(\d{4})-\d\d-\d\d</a>:', html)
     assert jahre, "keine Hochrechnung auf der Seite"
     # So viele Hochrechnungen wie Ziele MIT Stichtag, nicht wie Ziele.
     stichtage = [d for d in re.findall(r'id="z-datum-[^"]*" value="([^"]*)"', html) if d]

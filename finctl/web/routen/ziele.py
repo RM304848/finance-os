@@ -59,16 +59,24 @@ def ziele(request: Request):
         # Der Horizont folgt dem spaetesten Stichtag, statt die Ziele auf ihn
         # zurechtzustutzen -- und reicht bis ins erste volle Rentenjahr, aus
         # dem die Rentenluecke ihren Bedarf nimmt.
-        lauf = _jm.project(c, opening_cents=_ziele.liquid_cents(merged),
-                           toepfe=_ziele.toepfe(merged),
-                           depot_gewinn_cents=_ziele.depot_gewinn(merged),
-                           puffer_cents=_ziele.puffer_cents(goals),
-                           policen_je_konto=_ziele.policen_je_konto(merged),
-                           tagesgeld_je_konto=_ziele.tagesgeld_je_konto(merged),
-                           end_year=max([2045, *_ziel_jahre(goals), *_rentenjahr()]))
+        #
+        # Beide Tempi aus EINEM Einlesen: sie unterscheiden sich nur in der
+        # Basis, und jedes weitere Lesen kostete ein Vielfaches einer Rechnung.
+        je_tempo = _jm.eingaben_je_tempo(
+            c, opening_cents=_ziele.liquid_cents(merged),
+            toepfe=_ziele.toepfe(merged),
+            depot_gewinn_cents=_ziele.depot_gewinn(merged),
+            puffer_cents=_ziele.puffer_cents(goals),
+            policen_je_konto=_ziele.policen_je_konto(merged),
+            tagesgeld_je_konto=_ziele.tagesgeld_je_konto(merged))
+        ende = max([2045, *_ziel_jahre(goals), *_rentenjahr()])
+        lauf = _jm.rechnen(je_tempo["schnitt"], end_year=ende)
+        lauf_juengst = _jm.rechnen(je_tempo["juengst"], end_year=ende)
+        fenster = je_tempo["schnitt"].monat.fenster
         goals, luecke = _rl.mit_ziel(goals, lauf)
         targets = []
-        for prog in _ziele.progress(goals, merged, today=today):
+        fortschritt = _ziele.progress(goals, merged, today=today)
+        for prog in fortschritt:
             declared = next((g for g in (goals.get("ziele") or [])
                              if g.get("id") == prog.goal_id), {})
             targets.append({
@@ -99,44 +107,20 @@ def ziele(request: Request):
         # Beide zu zeigen ist der Punkt. Nur der Balken beantwortet nicht, ob
         # man ankommt -- 11,6 % bei neunzehn Jahren Laufzeit sagt fuer sich
         # genommen nichts. Nur die Hochrechnung verleitet dazu, ein kaum
-        # begonnenes Depot fuer halb fertig zu halten.
-        # Jedes Ziel wird auf SEINEN Stichtag hochgerechnet, nicht auf das
-        # Ende der Projektion. Ein Ziel ohne Stichtag bekommt gar keine
-        # Hochrechnung: der Tagesgeld-Puffer gegen das Kapital von 2045
-        # gemessen stuende bei ueber 3.000 %, und das beantwortet keine Frage, die
-        # jemand gestellt hat.
-        erstes, letztes = lauf.years[0].year, lauf.years[-1].year
-        for t in targets:
-            jahr = int(t["due"][:4]) if t["due"] else None
-            # Ein Ziel gegen EINEN Topf bekommt die Hochrechnung dieses Topfs:
-            # die Jahresrechnung fuehrt Tagesgeld, Depot und Policen getrennt.
-            # Eine Basis quer dazu -- einzelne Konten, ein halber Topf --
-            # bekommt weiter keine, statt Tagesgeld als Depotfortschritt
-            # auszuweisen.
-            toepfe_ziel = _ziele.toepfe_fuer_basis(t["basis"]) if t["basis"] else None
-            if t["basis"] and toepfe_ziel is None:
-                jahr = None
-            if jahr is None or not t["target"]:
-                t["projiziert"] = t["projiziert_jahr"] = None
+        # begonnenes Depot fuer halb fertig zu halten. Welches Ziel eine
+        # Hochrechnung bekommt und wie sie gemessen wird, steht bei
+        # `ziele.hochgerechnet`.
+        for t, prog in zip(targets, fortschritt, strict=True):
+            h = _ziele.hochgerechnet(lauf, prog)
+            if h is None:
+                t["projiziert"] = t["projiziert_jahr"] = t["juengst"] = None
                 t["projiziert_pct"] = 0.0
                 continue
-            ohne_puffer = (t["id"] != _ziele.PUFFER_ZIEL
-                           and (not toepfe_ziel or "tagesgeld" in toepfe_ziel))
-
-            def wert(zeile, toepfe_ziel=toepfe_ziel, ohne_puffer=ohne_puffer):
-                v = (sum(getattr(zeile, f"{topf}_cents") for topf in toepfe_ziel)
-                     if toepfe_ziel else zeile.closing_cents)
-                # Der Notgroschen ist Grundstock, kein Zielkapital -- auch in
-                # der Hochrechnung nicht. Er liegt im Tagesgeld-Topf, und nur
-                # ein Ziel, das diesen Topf zaehlt, gibt ihn ab.
-                if ohne_puffer:
-                    v -= min(max(zeile.tagesgeld_cents, 0), zeile.puffer_grenze_cents)
-                return v
-
-            # Zum Stichtag selbst, nicht zum Ende seines Jahres.
-            t["projiziert"] = lauf.zum(_date.fromisoformat(t["due"]), wert)
-            t["projiziert_jahr"] = min(max(jahr, erstes), letztes)
-            t["projiziert_pct"] = 100.0 * t["projiziert"] / t["target"]
+            t["projiziert"], t["projiziert_jahr"], t["projiziert_pct"] = h.cents, h.jahr, h.pct
+            # Gegen denselben Zielbetrag: auch der der Rentenluecke, die ihr
+            # Kapital aus dem Bedarf der Schnitt-Rechnung nimmt.
+            hj = _ziele.hochgerechnet(lauf_juengst, prog)
+            t["juengst"] = {"projiziert": hj.cents, "pct": hj.pct} if hj else None
         kreuzung = {
             "jahr": lauf.crossing_year,
             "jetzt": lauf.coverage_pct(naechstes),
@@ -180,6 +164,8 @@ def ziele(request: Request):
                                       {"targets": targets, "kreuzung": kreuzung,
                                        "horizont_jahr": horizont_jahr,
                                        "basis_arten": arten,
+                                       "tempo_schnitt": _jm.tempo_text("schnitt", fenster),
+                                       "tempo_juengst": _jm.tempo_text("juengst", fenster),
                                        # Die Rentenluecke ist immer ein Ziel;
                                        # ohne Geburtsdatum sagt die Seite, was fehlt.
                                        "rentenluecke_fehlt": luecke is None})

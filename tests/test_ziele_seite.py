@@ -164,3 +164,23 @@ def test_the_pension_gap_is_a_goal_even_before_it_can_be_computed(monkeypatch):
     html = client.get("/ziele").text
     karte = html.split('data-ziel="rentenluecke"')[1].split("</div>\n</div>")[0]
     assert "Rentenlücke" in karte and 'href="/einrichtung#person"' in karte
+
+
+def test_a_goal_with_an_extrapolation_shows_both_tempi_side_by_side():
+    html = client.get("/ziele").text
+    if "extrapoliert zum" not in html:
+        return  # kein Ziel mit Stichtag in diesen Daten
+    assert "im Schnitt der letzten" in html and "im Tempo der letzten" in html
+    assert html.count("extrapoliert zum") % 2 == 0
+    assert "/hochrechnung?tempo=juengst#jahr-" in html
+
+
+def test_the_hochrechnung_page_offers_the_tempo_as_links_and_keeps_it_in_the_flow_form():
+    schnitt = client.get("/hochrechnung").text
+    assert 'href="/hochrechnung?tempo=juengst"' in schnitt
+    assert 'name="tempo"' not in schnitt
+    juengst = client.get("/hochrechnung?tempo=juengst").text
+    assert 'name="tempo" value="juengst"' in juengst
+    assert 'href="/hochrechnung"' in juengst
+    # Ein unbekannter Wert gilt als Schnitt.
+    assert client.get("/hochrechnung?tempo=x").text == schnitt

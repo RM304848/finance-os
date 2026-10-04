@@ -227,6 +227,23 @@ def test_a_window_of_two_months_divides_by_two(conn):
     assert juengst[0].ergebnis.cents == vf.summe_aufs_jahr(-4000, 2)
 
 
+def test_two_tables_share_one_measurement(conn):
+    _buche(conn, "2026-01-05", "a", "konsum/essen", -7000)
+    _buche(conn, "2026-07-05", "a", "konsum/essen", -2000)
+    schnitt, juengst = _haushalt(je_block=True), _juengst()
+    gemessen = kern.messen(conn, schnitt)
+    assert kern.fortschreiben(conn, schnitt, gemessen) == fortschreibung(conn, schnitt)
+    assert kern.fortschreiben(conn, juengst, gemessen) == fortschreibung(conn, juengst)
+    assert kern.fortschreiben(conn, juengst, gemessen)[0].ergebnis.letzte_monate == 3
+    assert kern.fortschreiben(conn, schnitt, gemessen)[0].ergebnis.letzte_monate == 0
+
+
+def test_a_measurement_does_not_serve_a_preview_that_measures_differently(conn):
+    gemessen = kern.messen(conn, _haushalt(je_block=True))
+    with pytest.raises(ValueError, match="misst anders"):
+        kern.fortschreiben(conn, _haushalt(je_block=True, since="2026-03-01"), gemessen)
+
+
 def test_tables_per_block_need_the_block_in_the_key():
     with pytest.raises(ValueError, match="je_block"):
         _haushalt(je_block=False, regeln_je_block={"konsum": vf.HOCHRECHNUNG_JUENGST})

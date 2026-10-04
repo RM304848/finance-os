@@ -83,13 +83,31 @@ class Fortgeschrieben:
     gemessen_bis: date | None
 
 
-def fortschreibung(conn: sqlite3.Connection, vorschau: Vorschau, *,
-                   konten: frozenset[str] | None = None) -> list[Fortgeschrieben]:
-    """Messung, Reihe bilden, je Reihe `verfahren.wahl`.
+@dataclass(frozen=True, slots=True)
+class Gemessen:
+    """Was die Messung aus dem Hauptbuch liest: Monatssummen je Reihe.
 
-    Sortiert nach Konto, Kategorie, Block. Eine Reihe, fuer die kein Verfahren
-    einen Posten liefert, fehlt.
+    Sie haengt nur an dem, was eine `Vorschau` misst (Fenster, Ausschluss,
+    Blockschluessel), nicht an dem, wie sie daraus rechnet. Zwei Vorschauen, die
+    sich nur in ihrer Tabelle unterscheiden (Schnitt und Juengst der Hochrechnung),
+    teilen sich deshalb eine Messung statt zweier Abfragen.
     """
+
+    #: Was die Messung bestimmt hat; `fortschreiben` prueft, dass die Vorschau
+    #: dazu passt.
+    messt: tuple
+    is_fixed: frozenset[str]
+    summen: Mapping[tuple[str, str, str | None, str], int]
+    letzter: Mapping[str, date]
+
+
+def _messt(v: Vorschau) -> tuple:
+    return (v.reihe, v.ausschluss, v.je_block, v.since, v.since_fixkosten, v.until)
+
+
+def messen(conn: sqlite3.Connection, vorschau: Vorschau, *,
+           konten: frozenset[str] | None = None) -> Gemessen:
+    """Die Monatssummen im Fenster der Vorschau, je Konto, Kategorie und Block."""
     # Welche Kategorien vertraglich wiederkehren. Entscheidet, ob eine
     # Position mit zwei Buchungen eine Jahreszahlung ist oder ein Zufall --
     # und welches Fenster fuer sie gilt.
@@ -102,7 +120,21 @@ def fortschreibung(conn: sqlite3.Connection, vorschau: Vorschau, *,
 
     konto_von = _konto_von(vorschau)
     summen = messung.summiere(zeilen, lambda z: (konto_von(z), z.kategorie, z.block, z.monat))
-    letzter = _letzte_monate(zeilen, konto_von)
+    return Gemessen(_messt(vorschau), frozenset(is_fixed), summen,
+                    _letzte_monate(zeilen, konto_von))
+
+
+def fortschreiben(conn: sqlite3.Connection, vorschau: Vorschau,
+                  gemessen: Gemessen) -> list[Fortgeschrieben]:
+    """Je Reihe `verfahren.wahl`, auf einer fertigen Messung.
+
+    Sortiert nach Konto, Kategorie, Block. Eine Reihe, fuer die kein Verfahren
+    einen Posten liefert, fehlt.
+    """
+    if _messt(vorschau) != gemessen.messt:
+        raise ValueError("die Vorschau misst anders als die Messung, auf der sie rechnet")
+    summen, letzter = gemessen.summen, gemessen.letzter
+    is_fixed = set(gemessen.is_fixed)
 
     # Das Fenster haengt am Konto, nicht an der Kategorie: einmal rechnen.
     einstellungen: dict[str, verfahren.Einstellung] = {}
@@ -124,6 +156,12 @@ def fortschreibung(conn: sqlite3.Connection, vorschau: Vorschau, *,
             ergebnis.append(Fortgeschrieben(
                 konto, kategorie, block, erg, ende, letzter.get(konto)))
     return ergebnis
+
+
+def fortschreibung(conn: sqlite3.Connection, vorschau: Vorschau, *,
+                   konten: frozenset[str] | None = None) -> list[Fortgeschrieben]:
+    """Messung, Reihe bilden, je Reihe `verfahren.wahl`."""
+    return fortschreiben(conn, vorschau, messen(conn, vorschau, konten=konten))
 
 
 def _konto_von(vorschau: Vorschau) -> Callable[[Monatssumme], str]:

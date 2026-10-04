@@ -67,7 +67,6 @@ ZU_VERZWEIGT = {
     "finctl/web/routen/planung.py::api_szenario_zeile": 17,
     "finctl/web/routen/planung.py::planung": 11,
     "finctl/web/routen/ziele.py::api_ziel": 21,
-    "finctl/web/routen/ziele.py::ziele": 12,
     "tests/test_design.py::_zwecktext_funde": 15,
 }
 

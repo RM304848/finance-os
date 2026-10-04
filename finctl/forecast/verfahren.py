@@ -65,13 +65,16 @@ class Ergebnis:
     """Ein Betrag mit dem Weg, auf dem er entstand.
 
     `every_months` und `starts` sind nur bei einem Jahresposten gesetzt, der
-    klumpig statt auf ein Zwoelftel geglaettet gebucht wird.
+    klumpig statt auf ein Zwoelftel geglaettet gebucht wird. `letzte_monate`
+    ist nur bei Juengst gesetzt: ueber wie viele der letzten Monate des Fensters
+    die Summe zaehlt; 0 heisst das ganze Fenster.
     """
 
     cents: int
     herkunft: Posten
     every_months: int = 1
     starts: date | None = None
+    letzte_monate: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -183,7 +186,7 @@ def juengst(kategorie: str, monate: list[str], betraege: list[int],
                 f"die letzten {n} Monate ({_mm(von)}–{_mm(cfg.ende_monat)})")
     text = (f"Summe {eur_genau(gesamt)} über {zeitraum}, "
             f"aufs Jahr {eur_genau(jahr)}")
-    return Ergebnis(jahr, _gemessen(kategorie, jahr, text))
+    return Ergebnis(jahr, _gemessen(kategorie, jahr, text), letzte_monate=n)
 
 
 def verrutschter_buchungstag(kategorie: str, paare: list[tuple[str, int]],
