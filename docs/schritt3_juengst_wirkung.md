@@ -1,0 +1,342 @@
+# Schritt 3: Jüngst und Wirkung
+
+Arbeitsplan für die Umsetzung, geschrieben für ein Modell, das ihn Teil für
+Teil abarbeitet (Claude Sonnet). Gesamtplan: `docs/Neufassung_plan.md`.
+Begriffe: `CONTEXT.md`. Stand des Codes beim Schreiben: nach Schritt 2
+(`eca82f7`). Vorbild für Aufbau und Regeln: `docs/schritt2_fortschreibung.md`.
+
+## Ziel in einem Satz
+
+Wer einen sparsamen Monat hat, sieht es: Die Hochrechnung rechnet wahlweise im
+Tempo der letzten drei Monate, die Ziele zeigen beide Tempi nebeneinander, und
+der Monatsabschluss zeigt, wie weit jedes Ziel sich gegenüber dem Vormonat
+bewegt hat und warum.
+
+## Entscheidungen (Opus, 04.10.2026)
+
+Diese Punkte sind festgelegt. Eine Sitzung, die einen davon für falsch hält,
+hört auf und berichtet, statt ihn anders umzusetzen.
+
+1. **Jüngst ist ein Fenster der Summe, kein eigenes Rechenverfahren.** Im
+   Glossar ist Jüngst ein Verfahren, weil der Haushalt es so erlebt. Im Code
+   ist es dieselbe Summe aufs Jahr wie in der Hochrechnung, nur über die
+   letzten drei vollständigen Monate des Fensters (`Regel.fenster =
+   "juengst"`). Gemessen wird weiter das ganze Fenster: Eine Kategorie, die in
+   den letzten drei Monaten nichts gebucht hat, bleibt mit null im Rechenweg
+   stehen und verschwindet nicht. So zeigen beide Tempi dieselbe Menge Posten
+   (Abweichung 2.4 „`verfahren.summe` gegen die anderen“).
+2. **Jüngst gilt in Schritt 3 nur im Block `konsum` und nur für Kosten.** Der
+   Plan sagte „Kategorien ohne Fixkosten-Merkmal“. Das hätte auch `steuern`
+   und `immobilie` getroffen, und dort sind die meisten Buchungen Klumpen
+   (eine Steuernachzahlung, eine Reparatur), keine Gewohnheit. Eine
+   Nachzahlung in den letzten drei Monaten würde mit vier malgenommen.
+   Einnahmen bleiben ebenfalls beim Schnitt: Ein Nebenjob, der einmal im
+   Jahr zahlt, wäre in drei Monaten null oder das Vierfache. Mit dem Takt aus
+   Schritt 4 wird die Regel „jede Reihe ohne festen Takt“, wie es das Glossar
+   sagt.
+3. **Der Block bekommt seine Regeln als Wert.** `Vorschau` erhält
+   `regeln_je_block: Mapping[str, Regeln]` (leer als Vorgabe). Steht der Block
+   einer Reihe darin, gilt dessen Tabelle, sonst `regeln`. Nur mit
+   `je_block=True` erlaubt; sonst `ValueError`.
+4. **„Im Schnitt“ bleibt die Vorgabe.** Alle bestehenden Zahlen bleiben gleich.
+   Jüngst ist eine zweite Rechnung daneben, keine Umstellung.
+5. **Der Haushalt wählt das Tempo auf der Seite, der Server rechnet.**
+   `/hochrechnung?tempo=juengst` rechnet die ganze Tabelle im Tempo der
+   letzten drei Monate. Ein Link schaltet um, kein Skript rechnet. Die Wahl
+   wird in Schritt 3 nicht gespeichert.
+6. **Wirkung heißt: gegenüber dem Monat davor.** Verglichen werden zwei
+   Hochrechnungen: eine zum Stichtag S, eine zum Stichtag S minus einen Monat,
+   jede mit Buchungen nur bis zu ihrem Stichtag (wie der Treffer-Check).
+   Gespeichert wird keine Hochrechnung.
+7. **Beide Rechnungen nehmen Annahmen, Ziele, Planzeilen, Kredite und
+   Verpflichtungen, wie sie heute stehen.** Die Wirkung zeigt, was die Daten
+   bewegt haben, nicht was der Haushalt umgestellt hat. Die Seite sagt das in
+   einem Satz („unter den heutigen Annahmen“). Damit fällt „Annahmen“ als
+   Ursache weg; `CONTEXT.md` ist angepasst.
+8. **Getippte Stände bekommen einen Verlauf.** Für die Rechnung zum Stichtag
+   davor braucht es den Stand jedes Depots und jeder Police von damals. Heute
+   überschreibt jede Eingabe den alten Stand. Ab Schritt 3 bleibt je Position
+   und Periode des Monatsabschlusses ein Eintrag stehen, in
+   `config/balances_custom.yaml` unter `verlauf`. Das ist kein gespeicherter
+   Rechenstand, der veralten kann, sondern ein Beleg: „am Monatsabschluss
+   08/2026 stand das Depot bei X“. Belegte Stände (Konten mit Auszügen) kommen
+   weiter aus dem Hauptbuch (`stichtag.saldo_zum`).
+9. **Die Ursachen werden nacheinander ausgetauscht, und ihre Summe ist exakt
+   die Wirkung.** Die Eingaben der Hochrechnung zum Stichtag davor werden
+   Gruppe für Gruppe durch die von heute ersetzt, in fester Reihenfolge. Jeder
+   Tausch ergibt eine ganze Hochrechnung; die Differenz zur vorigen ist die
+   Wirkung dieser Ursache. Nach dem letzten Tausch steht genau die
+   Hochrechnung von heute da. Es gibt keinen Rest, der „Sonstiges“ hieße.
+   Reihenfolge und Gruppen:
+
+   | Ursache | Was ausgetauscht wird |
+   |---|---|
+   | **Der Monat** | Anfangsbestand (alle Töpfe, Einstand, Policen je Konto) **zusammen** mit Basisjahr, vergangenen Monaten und der Mitte des Fensters |
+   | **Tempo: <Block>** | je Block aus `FROM_BASE` dessen Jahreswerte je Kategorie, ein Tausch je Block, in der Reihenfolge von `FROM_BASE` |
+   | **Gehalt** | der gemessene Median |
+   | **Planzeilen** | die Messungen der Planzeilen, die Vertragsenden, die Verkäufe und die einmaligen Planzeilen, die die Messung auslässt |
+
+   Anfangsbestand und Zeit stehen in **einer** Gruppe. Getrennt zeigte „Zeit“
+   ein großes Minus (ein Monat Sparen fehlt in der Rechnung) und „Bestand“ ein
+   großes Plus (er liegt jetzt auf dem Konto), und beide hoben sich fast auf.
+   Zusammen bleibt genau das übrig, was der Monat anders brachte als erwartet.
+   Ging der Monat wie erwartet, ist „Der Monat“ nahe null, und ein Test hält
+   das fest.
+10. **Warum der Monat anders kam, steht daneben, nicht darin.** Unter „Der
+    Monat“ zeigt die Seite die Zeile des Treffer-Checks für diesen Monat
+    (`treffer.jahresbasis`, Ist gegen Soll je Block, in Euro im Monat) und die
+    Kursbewegung der Depots (Änderung des getippten Stands minus den Buchungen
+    unter `investment/` im Monat). Das sind Hinweise in Euro des Monats, kein
+    Rechenweg der Wirkung: Ihre Summe ist nicht die Wirkung, weil die
+    Wirkung bis zum Stichdatum des Ziels mitwächst. Die Seite sagt das.
+11. **Gemessen wird die Zahl, die `/ziele` als Hochrechnung zeigt:** der Wert
+    am Stichdatum des Ziels, mit Töpfen und Notgroschen wie dort. Die Funktion
+    dafür steht heute als Closure `wert` in `finctl/web/routen/ziele.py` und
+    zieht nach `finctl/forecast/ziele.py`, damit `/ziele` und die Wirkung
+    dieselbe Rechnung benutzen. Ein Ziel ohne Stichdatum oder ohne
+    Hochrechnung bekommt nur die Änderung seines Balkens (Bestand heute gegen
+    Bestand zum Stichtag davor), ohne Aufteilung.
+12. **Wirkung in beiden Tempi.** Der Monatsabschluss zeigt je Ziel die Wirkung
+    im Schnitt und im Tempo der letzten drei Monate. Im Schnitt ist „Tempo:
+    konsum“ klein (ein Monat von zwölf), im Tempo der letzten drei Monate
+    groß. Genau dieser Unterschied ist der Grund für Schritt 3.
+
+## Was „gleich“ und was „gewollt“ heißt
+
+Die Teilschritte 3.1, 3.2 und 3.4 sind **gleich**: Keine Zahl und kein Text
+auf einer Seite ändert sich. Fertig heißt wie in Schritt 2:
+
+```bash
+export FINCTL_DATEN="$HOME/Library/Application Support/Finance OS Entwicklung"
+.venv/bin/python -m pytest -q
+FINCTL_TESTDATEN=muster .venv/bin/python -m pytest -q
+.venv/bin/python tests/referenz.py pruefen
+```
+
+Die Teilschritte 3.3 und 3.6 sind **gewollt**: Sie fügen Zahlen und Text auf
+genau benannten Seiten hinzu. Für sie gilt:
+
+1. `pruefen` zeigt Unterschiede **nur** auf den Seiten, die der Teilschritt
+   nennt, und dort **nur hinzugefügte** Zeilen (im Diff `+`, kein `-`). Eine
+   geänderte oder fehlende alte Zahl ist ein Fehler im Code.
+2. Die Sitzung schreibt die Referenz **nicht** neu. Sie committet den Code und
+   legt dem Bericht die Ausgabe von `pruefen` bei (gekürzt auf die
+   Unterschiede). Nach dem Review wird die Referenz in einem eigenen Commit
+   neu geschrieben (`schreiben`).
+
+Ändert ein Teilschritt Vorlagen, Routen oder Skripte, kommt
+`.venv/bin/python -m pytest -m browser -n 0` dazu.
+
+## Regeln für jede Sitzung
+
+1. Ein Teilschritt pro Sitzung. Lies vorher `CLAUDE.md`, `CONTEXT.md`, diesen
+   Plan und die Abschnitte „Gefundene Abweichungen“ in
+   `docs/schritt2_fortschreibung.md`.
+2. Starte `pruefen` erst, wenn du keine Datei mehr änderst.
+3. Bleibt ein Gleich-Schritt rot oder zeigt ein Gewollt-Schritt ein `-`, hör
+   auf und berichte.
+4. Keine echten Beträge, Namen oder Konten in Code, Tests, Kommentaren und
+   Doku (`tests/test_leck.py`). Tests rechnen mit erfundenen, runden Reihen.
+5. Rechnen auf dem Server. Kein Skript rechnet einen Betrag
+   (`tests/test_rechnen_im_browser.py`).
+6. Seitenzeiten messen, vorher und nachher, mit derselben Methode: zweimal
+   laden, den zweiten Aufruf zählen (`TestClient`). Stand beim Schreiben:
+   `/ziele` rund 1,1 s, `/hochrechnung` rund 2,0 s, `/monatsabschluss` rund
+   1,9 s.
+7. Was dir zwischen den Rechnungen auffällt und nicht in deinen Teilschritt
+   gehört, kommt unten unter „Gefundene Abweichungen“, mit Warum und Schritt.
+
+## Die Teilschritte
+
+### 3.1 Die Hochrechnung in Eingaben und Rechnung teilen (gleich)
+
+Heute liest `jahre.project()` seine Eingaben (Messung, Gehalt, Planzeilen,
+Kredite, Renten, Objekte, Annahmen) und rechnet in derselben Funktion Jahr für
+Jahr. Für Jüngst muss die Rechnung zweimal laufen, für die Wirkung ein Dutzend
+Mal. Die Eingaben dürfen dafür nur einmal gelesen werden.
+
+- `Eingaben`: eine `frozen` Dataclass mit allem, was `project()` heute vor der
+  Jahresschleife liest oder ableitet: Töpfe, Einstand, Policen je Konto,
+  Puffer, Sätze, Basisjahr, vergangene Monate, Fenster, `base` (Jahreswert je
+  Block und Kategorie), Messungen der Planzeilen, Vertragsenden, Verkäufe,
+  Tilgungspläne, Gehaltsmedian, Teilzeitzeilen, Rentenbeginn, Rentenquellen,
+  Objektprognosen, Depotkonten. Die Felder werden so gruppiert, dass die
+  Gruppen aus Entscheidung 9 sich als Ganzes tauschen lassen (zum Beispiel
+  `dataclasses.replace` mit einem Feld je Gruppe oder eine verschachtelte
+  Dataclass je Gruppe; die Sitzung wählt und begründet).
+- `eingaben(conn, *, ...) -> Eingaben` liest. `rechnen(e: Eingaben, *,
+  end_year, target_cents) -> Projection` rechnet und fasst weder `conn` noch
+  `config/` an. Ein Test hält das fest (wie `tests/test_fortschreibung.py` die
+  Importe des Kerns).
+- `project()` bleibt mit seiner heutigen Signatur und ruft beides.
+- Seitenzeiten dürfen nicht steigen.
+- Zusätzlich messen und berichten: wie lange `rechnen()` allein dauert. Davon
+  hängt ab, ob die Wirkung in 3.5 zwölf Rechnungen je Tempo verträgt.
+
+**Fertig wenn:** gleich.
+
+### 3.2 Jüngst im Verfahren (gleich)
+
+- `verfahren.Regel.fenster` bekommt den Wert `"juengst"`. `wahl` gibt
+  `summe` dann nur die Monate ab `ende_monat` minus zwei Monaten (drei
+  Monate, einschließlich) und `fenster_monate = min(3, fenster_monate)`.
+  Kategorien ohne Buchung in diesen Monaten ergeben null, mit Posten
+  (Entscheidung 1). Der Rechenweg sagt es: „Summe … über die letzten 3
+  Monate (07/2026–09/2026), aufs Jahr …“.
+- `HOCHRECHNUNG_JUENGST: Regeln`: wie `HOCHRECHNUNG`, nur `KOSTEN` mit
+  `fenster="juengst"`. Einnahmen und Fixkosten bleiben beim ganzen Fenster.
+- `Vorschau.regeln_je_block` (Entscheidung 3), in `fortschreibung()`
+  ausgewertet.
+- `jahre._hochrechnung(f, ohne, tempo)` mit `tempo: Literal["schnitt",
+  "juengst"] = "schnitt"`; bei `"juengst"` `regeln_je_block={"konsum":
+  HOCHRECHNUNG_JUENGST}`. `eingaben(..., tempo=...)` reicht es durch.
+- Tests mit erfundenen Reihen: eine Kategorie, die in den letzten drei Monaten
+  nichts hat (null mit Posten); eine Einnahme im Block `konsum` (bleibt beim
+  Schnitt); eine Kostenkategorie in `steuern` (bleibt beim Schnitt); ein
+  Fenster mit nur zwei Monaten (teilt durch zwei).
+- Keine Seite benutzt `"juengst"` in diesem Teilschritt.
+
+**Fertig wenn:** gleich.
+
+### 3.3 Jüngst auf `/hochrechnung` und `/ziele` (gewollt)
+
+- **`/hochrechnung`:** `?tempo=juengst` rechnet die ganze Seite im Tempo der
+  letzten drei Monate. Oben steht, welches Tempo gilt, und ein Link auf das
+  andere. Ohne Parameter ist alles wie heute. Die Eingaben werden je Aufruf
+  einmal gelesen.
+- **`/ziele`:** Jedes Ziel mit Hochrechnung zeigt zwei Werte: „im Schnitt“
+  (wie heute) und „im Tempo der letzten drei Monate“, je mit Prozent vom
+  Zielbetrag. Dafür zieht die Closure `wert` nach
+  `finctl/forecast/ziele.py` (Entscheidung 11), als Funktion, die eine
+  `Projection` und ein Ziel nimmt und den Wert am Stichdatum liefert.
+- Wörter auf der Seite: „im Schnitt der letzten 12 Monate“ und „im Tempo der
+  letzten 3 Monate“. Die Zahl der Monate kommt aus dem Fenster, nicht aus dem
+  Text (ein junges Hauptbuch hat weniger). In Code und Kommentaren heißt es
+  Jüngst.
+- `docs/design_conventions.yaml` vorher lesen. Ein zweiter Wert neben einem
+  Betrag folgt der Konvention dort; fehlt eine, wird sie eingetragen.
+- Seitenzeit von `/ziele` darf um höchstens die Dauer einer `rechnen()`
+  steigen, nicht um ein zweites Einlesen.
+
+**Fertig wenn:** Suite beide Läufe grün, Browsertests grün, `pruefen` zeigt
+nur hinzugefügte Zeilen auf `/ziele` und `/hochrechnung` (ohne Parameter).
+Bericht mit dem Diff. Die Referenz schreibt der Review.
+
+### 3.4 Stichtag als Eingabe und Verlauf der getippten Stände (gleich)
+
+- **`eingaben(conn, *, bis: date | None = None, ...)`:** liest alles, was aus
+  dem Hauptbuch kommt, nur bis zum Monatsende `bis`, als wäre heute der
+  erste Tag des Folgemonats. Ohne `bis` wie heute. Das betrifft das Fenster
+  (`abgleich.fenster`), den letzten vollständigen Monat, den Gehaltsmedian
+  (`gehalt_median_cents(vor=...)` gibt es schon), die Messungen der
+  Planzeilen (`szenarien.messung`), die Vertragsenden und die Verkäufe. Das
+  sind genau die Stellen aus „Gefundene Abweichungen“ in Schritt 2, die noch
+  selbst messen; jede bekommt ein `bis`, keine zieht in die Messung um (das
+  ist Schritt 4).
+- Ein Test: `eingaben(conn, bis=<letzter vollständiger Monat>)` ist gleich
+  `eingaben(conn)`, wenn heute im Folgemonat liegt (Tag festnageln wie
+  `tests/referenz.py`).
+- **`date('now')` fällt aus `gehalt_median_cents`.** Der Zweig ohne `vor`
+  ruft den Zweig mit `vor=date.today()`. Heute fragt er die Uhr von SQLite,
+  und die hält `tests/referenz.py` beim Festnageln des Tages nicht an: Die
+  Referenz misst das Gehalt also mit dem echten Datum. Die beiden Zweige
+  zählen außerdem den ersten Monat verschieden (ab dem Tag gegenüber ab dem
+  Monatsersten). Auf der Entwicklungskopie ergeben beide am 04.10.2026
+  dieselbe Zahl. Zeigt `pruefen` trotzdem einen Unterschied beim Gehalt, hör
+  auf und berichte.
+- **Verlauf:** Jede Speicherung eines getippten Stands schreibt zusätzlich
+  `verlauf[<position>][<periode>] = {cents, gewinn_cents, as_of}` in
+  `config/balances_custom.yaml`, über `finctl/dateien.py`. `<periode>` ist die
+  Periode, die der Monatsabschluss gerade schließt (`monatsabschluss`
+  rechnet sie heute schon). Zweimal in derselben Periode gespeichert: der
+  spätere Eintrag gilt. Einmalig, beim ersten Lesen ohne `verlauf`, wird der
+  heutige Stand jeder getippten Position unter seiner Periode eingetragen,
+  damit der nächste Abschluss schon einen Vormonat hat.
+- `bestaende.zum(conn, stichtag) -> dict`: die Bestände zu einem früheren
+  Stichtag, belegte aus dem Hauptbuch, getippte aus dem Verlauf. Fehlt einer,
+  steht er in einer Liste `fehlt`, statt als null zu zählen.
+- Keine Seite zeigt den Verlauf in diesem Teilschritt.
+
+**Fertig wenn:** gleich. Dazu: Speichern ohne Änderung schreibt den Verlauf
+nicht neu (Browsertest „Speichern ohne Änderung“ grün).
+
+### 3.5 Die Wirkung rechnen (gleich)
+
+Neues Modul `finctl/forecast/wirkung.py`, ohne Seite.
+
+- `wirkung(conn, ziele, *, tempo) -> list[ZielWirkung]`: liest
+  `Eingaben` zu S (heute) und zu S minus einen Monat (`bis`, Bestände aus
+  `bestaende.zum`), tauscht nach Entscheidung 9 und misst nach jedem Tausch
+  den Wert jedes Ziels mit der Funktion aus 3.3.
+- `ZielWirkung`: Ziel, Wert vorher, Wert heute, `ursachen: list[Posten]`
+  (`herkunft.Posten`, Summanden im Sinne seines Docstrings: ihre Summe ist
+  Wert heute minus Wert vorher), dazu `fehlt` (welche Stände zum Stichtag
+  davor fehlen; dann keine Ursachen und ein Satz, ab wann es sie gibt).
+- Ein Tausch, der nichts ändert, erscheint nicht als Ursache. Ein Block mit
+  Wirkung null auch nicht.
+- Tests mit erfundenen Daten:
+  - die Summe der Ursachen ist exakt die Differenz, für beide Tempi;
+  - nach dem letzten Tausch ist das Ergebnis gleich `rechnen(eingaben_heute)`;
+  - ein Monat, der genau wie erwartet lief, gibt „Der Monat“ nahe null (die
+    Toleranz begründen, sie kommt aus Rundung und Inflation über einen
+    Monat);
+  - ein Monat mit weniger Konsum gibt im Tempo der letzten drei Monate eine
+    größere „Tempo: konsum“-Wirkung als im Schnitt;
+  - fehlt ein getippter Stand von damals, gibt es keine Ursachen, sondern
+    `fehlt`.
+- Felder von `Eingaben`, die in keiner Gruppe getauscht werden (Annahmen,
+  Tilgungspläne, Renten, Objekte, Puffer), müssen in beiden Rechnungen gleich
+  sein. `wirkung` prüft das und wirft sonst einen Fehler, der das Feld nennt:
+  Ein Feld, das sich unbemerkt unterscheidet, wäre eine Wirkung ohne Ursache.
+- Laufzeit messen: beide Tempi für alle Ziele. Über einer Sekunde: berichten,
+  nicht optimieren.
+
+**Fertig wenn:** gleich.
+
+### 3.6 Die Wirkung im Monatsabschluss (gewollt)
+
+- `/monatsabschluss` zeigt einen Abschnitt „Wirkung auf deine Ziele“: je Ziel
+  die Bewegung gegenüber dem Vormonat in beiden Tempi, aufklappbar nach
+  Ursachen, mit dem Satz „unter den heutigen Annahmen“.
+- Unter „Der Monat“ die Hinweise aus Entscheidung 10, als Hinweis
+  gekennzeichnet, nicht als Rechenweg.
+- Fehlen Stände von damals: der Satz aus 3.5 statt der Zahlen.
+- Stimmt der Stichtag nicht mit der Periode überein, die der Abschluss gerade
+  schließt (Auszüge fehlen noch), sagt die Seite, auf welchen Stichtag sich
+  die Wirkung bezieht.
+
+**Fertig wenn:** Suite beide Läufe grün, Browsertests grün, `pruefen` zeigt
+nur hinzugefügte Zeilen auf `/monatsabschluss`. Bericht mit dem Diff.
+
+### 3.7 Aufräumen
+
+- Die Closure-Reste in `finctl/web/routen/ziele.py`, die 3.3 übrig ließ.
+- `ZU_VERZWEIGT` auf gemessene Werte; `project` sollte unter 15 fallen.
+- „Gefundene Abweichungen“ unten: jeder Eintrag mit Warum und Schritt.
+- `docs/Neufassung_plan.md`: Schritt 3 als erledigt markieren, mit Datum und
+  dem, was offen bleibt.
+
+**Fertig wenn:** gleich.
+
+## Wo ein stärkeres Modell sich lohnt
+
+- **Nach 3.3 und nach 3.6:** Review des Diffs von `pruefen`, dann schreibt
+  Opus die Referenz neu.
+- **Vor 3.5, falls `rechnen()` in 3.1 langsamer als 50 ms war:** wie die
+  Wirkung schneller wird, ohne Entscheidung 9 aufzugeben.
+
+## Auftrag für eine Sitzung (Vorlage)
+
+> Setze Teilschritt 3.N aus `docs/schritt3_juengst_wirkung.md` um. Lies
+> vorher `CLAUDE.md`, `CONTEXT.md` und den ganzen Plan, besonders die
+> Entscheidungen. Arbeite mit `FINCTL_DATEN` auf der Entwicklungskopie.
+> Fertig ist der Teilschritt, wie er es dort sagt. Starte `pruefen` erst,
+> wenn du keine Datei mehr änderst. Schreib die Referenz nicht neu. Bleibt
+> ein Gleich-Schritt rot oder zeigt ein Gewollt-Schritt ein `-`, hör auf und
+> berichte. Committe nur die Dateien dieses Teilschritts.
+
+## Gefundene Abweichungen
+
+Hier tragen die Sitzungen ein, was ihnen auffällt und nicht in ihren
+Teilschritt gehört: wo, was, ob es eine Zahl ändern würde, warum, und welcher
+Schritt es anfassen muss.

@@ -188,6 +188,11 @@ Eingabe für Schritt 3 und 4.
 
 Das ist der Schritt, der geändertes Verhalten sichtbar macht.
 
+Der Arbeitsplan mit den festgelegten Entscheidungen steht in
+`docs/schritt3_juengst_wirkung.md`. Abweichend von der Skizze unten gilt
+Jüngst dort zunächst nur für Kosten im Block Konsum, und die Wirkung
+rechnet beide Stichtage unter den heutigen Annahmen.
+
 - **Jüngst** als drittes Verfahren: die letzten drei vollständigen Monate,
   gleich gewichtet, nur für Kategorien ohne Fixkosten-Merkmal. Bis Schritt 4
   ersetzt das Merkmal den Takt.
