@@ -1,0 +1,259 @@
+# Finance OS
+
+Ein Haushalt sieht, wohin sein Geld ging, ob die Konten reichen und wo er in
+Jahren steht. Die App kennt nur die Begriffe unten. Welche Bank, welcher
+Vertrag, welcher Mensch dahintersteht und warum, sind Einträge und Notizen des
+Haushalts, kein Text der App.
+
+## Haushalt
+
+**Haushalt**:
+Die Einheit, für die gerechnet wird: alle Konten, Verträge und Pläne einer Einrichtung.
+_Avoid_: Nutzer, Eigentümer
+
+**Planende Person**:
+Die Person, aus deren Geburtsjahr, Krankenversicherung und Rentenbeginn jede Altersschwelle ein Datum wird.
+_Avoid_: Besitzer, Owner
+
+**Beteiligter**:
+Ein Mensch außerhalb des Haushalts, der Kosten mitträgt oder dem ein Teil eines Bestands gehört.
+_Avoid_: Person (allein), Partner, Name
+
+**Notiz**:
+Ein datierter Freitext an einem Eintrag, der sagt, warum er so ist; sie trägt alles Persönliche und zeigt ihr Alter.
+_Avoid_: Begründung, Kommentar, Herleitung
+
+## Konten und Belege
+
+**Konto**:
+Ein Ort, an dem Geld des Haushalts liegt und der eine Kontoart und eine Rolle hat.
+_Avoid_: Account, Position (für Konten)
+
+**Kontoart**:
+Was ein Konto technisch ist: Giro, Tagesgeld, Depot, Verrechnungskonto, Kredit, Karte.
+_Avoid_: Typ, Kind
+
+**Rolle**:
+Wozu der Haushalt ein Konto benutzt, zum Beispiel Betriebskonto, Puffer, Ratenkonto oder Budgetkonto; Planung und Prognose kennen nur Rollen, nie einzelne Banken.
+_Avoid_: Zweck, Funktion
+
+**Betriebskonto**:
+Das Konto mit der Rolle, über die Gehalt und Fixkosten laufen und von dem neue Raten abgehen.
+_Avoid_: Hauptkonto, Girokonto (als Rolle)
+
+**Auszug**:
+Ein Beleg der Bank über einen Zeitraum, mit Anfangs- und Endstand und den Buchungen dazwischen.
+_Avoid_: Statement, Export, Datei
+
+**Buchung**:
+Eine Geldbewegung auf einem Konto, so wie der Auszug sie nennt; sie wird nie verändert.
+_Avoid_: Transaktion, Zahlung, Umsatz
+
+**Teil**:
+Ein Stück einer Buchung mit eigener Kategorie; jede Buchung besteht aus einem oder mehreren Teilen, die zusammen ihren Betrag ergeben.
+_Avoid_: Split, Aufteilung
+
+**Gegenpartei**:
+Wer auf der anderen Seite einer Buchung steht.
+_Avoid_: Empfänger, Partner, Counterparty
+
+**Umbuchung**:
+Eine Buchung zwischen zwei Konten desselben Haushalts; sie ist weder Einnahme noch Ausgabe.
+_Avoid_: Transfer, Übertrag
+
+**Durchlaufendes Konto**:
+Ein Konto, das Geld im selben Moment weiterreicht; eine Umbuchung dorthin zählt als Ausgabe.
+
+## Stände
+
+**Stand**:
+Was zu einem Datum auf einem Konto oder in einer Position liegt.
+_Avoid_: Saldo, Kontostand (allgemein), Wert
+
+**Belegter Stand**:
+Ein Stand, den ein Auszug beweist; wo es Auszüge gibt, gilt nur er.
+_Avoid_: echter Stand
+
+**Getippter Stand**:
+Ein Stand, den der Haushalt mit Datum einträgt, weil kein Auszug ihn kennt.
+_Avoid_: Livestand, Snapshot, manueller Wert
+
+**Position**:
+Ein Vermögenswert ohne Auszug, etwa ein Depot, Krypto oder eine Police, geführt über getippte Stände.
+_Avoid_: Bestand, Holding
+
+**Bestandsart**:
+Unter welcher Art eine Position oder ein Konto zum Vermögen zählt: Giro, Tagesgeld, Depot, Rentenversicherung.
+
+**Anlageklasse**:
+Eine Zusammenfassung von Bestandsarten mit eigener Rendite und Besteuerung, wie die Hochrechnung sie fortschreibt: Liquidität, Depot, Policen.
+_Avoid_: Vermögenstopf, Topf
+
+**Verpflichtung**:
+Der Teil eines Bestands, der einem Beteiligten gehört; er wird abgezogen, nie mitgezählt.
+_Avoid_: Schuld, Obligation
+
+**Stichtag**:
+Das letzte Monatsende, das die Auszüge aller Konten vollständig abdecken; ab hier rechnet die Prognose.
+
+## Zuordnen
+
+**Kategorie**:
+Was für eine Einnahme oder Ausgabe ein Teil ist, aus einem Baum mit Oberkategorien.
+_Avoid_: Management-Kategorie, Konto (im Sinn der Buchhaltung)
+
+**Fixkosten**:
+Ein Merkmal einer Kategorie: Ihre Kosten sind vertraglich festgelegt, unabhängig davon, in welchem Ast sie stehen.
+
+**Steuerposition**:
+Wohin ein Teil in der Steuererklärung gehört; eine zweite, von der Kategorie unabhängige Zuordnung.
+_Avoid_: Steuerkategorie
+
+**Regel**:
+Eine Vorschrift, die Buchungen nach Merkmalen eine Kategorie und Steuerposition gibt.
+
+**Grundschicht**:
+Die mitgelieferten Regeln für allgemeine Händler und Buchungsarten, mit denen ein neuer Haushalt anfängt.
+
+**Handentscheidung**:
+Was der Haushalt selbst festlegt und keine Regel überschreibt: die Kategorie einer Buchung oder den Takt einer Reihe.
+_Avoid_: Override, manuelle Korrektur
+
+**Reihe**:
+Alle Buchungen derselben Gegenpartei in derselben Kategorie über die Zeit; gemeint ist sie, wenn eine Handentscheidung auf eine einzelne Buchung zeigt. Eine Reihe hat einen Takt.
+
+**Vorgang**:
+Wozu Ausgaben gehörten, über Kategorien hinweg und mit Zeitfenster, etwa ein Auto von Kauf bis Verkauf.
+_Avoid_: Gruppe, Projekt
+
+**Budgettopf**:
+Ausgaben, die der Haushalt mit Beteiligten teilt, etwa eine gemeinsame Reise, samt der Abrechnung, wer wem was schuldet.
+_Avoid_: Projekt, Topf (allein), Geteilt
+
+## Verträge und Dinge
+
+**Vertrag**:
+Eine Verpflichtung mit Gegenpartei, Betrag, Takt und Laufzeit, etwa ein Abo oder eine Versicherung.
+_Avoid_: Abo (als Oberbegriff), Mitgliedschaft
+
+**Takt**:
+Wie oft eine Reihe, ein Vertrag oder eine Planzeile zahlt: monatlich, vierteljährlich, jährlich, einmalig oder unregelmäßig. Bei einer Reihe erkennt die App ihn aus den Buchungen, oder der Haushalt legt ihn fest.
+_Avoid_: Frequenz, Rhythmus, Periodizität
+
+**Einmalig**:
+Ein Takt, der eine Reihe aus jeder Fortschreibung nimmt: Sie ist geschehen und kommt nicht wieder.
+_Avoid_: Sondereffekt, Ausreißer
+
+**Kredit**:
+Geliehenes Geld mit Tilgungsplan, das an einem Ratenkonto hängt und einem Objekt dienen kann.
+_Avoid_: Darlehen, Loan
+
+**Zinsbindung**:
+Ein Abschnitt eines Kredits mit festem Zins; an ihrem Ende steht eine Anschlussfinanzierung.
+
+**Objekt**:
+Eine Immobilie des Haushalts, der Buchungen, Kredite und eine Ertragsprognose zugeordnet werden.
+_Avoid_: Immobilie (als Eintrag), Property, Wohnung
+
+**Rentenquelle**:
+Etwas, das im Ruhestand regelmäßig zahlt, zum Beispiel die gesetzliche Rente oder eine Police, mit Betrag und dem Schreiben, aus dem er stammt.
+_Avoid_: Rente (allein), Altersvorsorge
+
+**Zähler**:
+Ein Messgerät mit Ablesungen und Abschlag, das ein Versorger abrechnet: Strom, Gas, Wärme, Wasser.
+
+**Vorrat**:
+Ein Brennstoff, der auf einmal geliefert und über die Zeit verbraucht wird, etwa Heizöl oder Pellets.
+_Avoid_: Tank, Lager
+
+**Frist**:
+Ein Datum, an dem der Haushalt handeln muss, mit einem Vorlauf, ab dem es bald fällig ist.
+_Avoid_: Termin, Deadline
+
+## Blick nach vorn
+
+**Annahme**:
+Wie die Welt sich entwickelt: Inflation, Rendite, Gehaltssteigerung, Lebenserwartung.
+_Avoid_: Parameter, Einstellung
+
+**Kontenregel**:
+Wie der Haushalt Geld zwischen eigenen Konten bewegt: Untergrenze, Deckel, Abräumen, Auffüllen.
+_Avoid_: Allokation, Annahme
+
+**Untergrenze**:
+Der Stand, unter den ein Konto nicht fallen soll; darunter wird gewarnt oder aufgefüllt.
+_Avoid_: Floor, Mindestbestand
+
+**Deckel**:
+Der Stand, über dem Geld auf einem Konto nur herumliegt und abgeräumt wird.
+_Avoid_: Ceiling, Obergrenze
+
+**Kontoprognose**:
+Die Vorschau je Konto und Monat bis auf den Tiefpunkt, für die Frage, ob das Geld reicht.
+_Avoid_: Liquiditätsprognose, Forecast
+
+**Tiefpunkt**:
+Der niedrigste Stand eines Kontos innerhalb eines Monats, nicht der Stand am Monatsende.
+_Avoid_: Senke, Trough
+
+**Hochrechnung**:
+Die Vorschau in Jahren bis zum Lebensende, für die Frage, wo das Vermögen steht und ob es reicht.
+_Avoid_: Jahresrechnung, Tragfähigkeitsrechnung, Projektion
+
+**Fortschreibung**:
+Was Kontoprognose und Hochrechnung aus der Vergangenheit in die Zukunft übernehmen, je Kategorie und Takt.
+_Avoid_: Basis, Baseline, Prognosebasis
+
+**Verfahren**:
+Wie eine Fortschreibung aus vergangenen Monaten einen Monatsbetrag macht: Median, Schnitt oder Jüngst; der Haushalt wählt es, und die Vorschau sagt, welches gilt.
+_Avoid_: Methode, Modus, Basis
+
+**Jüngst**:
+Ein Verfahren, das nur die letzten drei vollständigen Monate gleich gewichtet zählt, damit geändertes Verhalten sofort in der Vorschau ankommt; es gilt nur für Reihen ohne festen Takt.
+_Avoid_: Recency, Trend
+
+**Rechenweg**:
+Die Posten, aus denen eine angezeigte Zahl besteht, jeder mit Kategorie, Fenster, Verfahren und Faktor; ihre Summe ist die Zahl.
+_Avoid_: Herkunft, Herleitung, Erklärung
+
+**Wirkung**:
+Wie weit sich eine Zahl der Vorschau, etwa der Fortschritt eines Ziels, seit dem letzten Monatsabschluss bewegt hat, aufgeteilt nach Ursache: Konsum, Einnahmen, Rendite, Planzeilen, Annahmen.
+_Avoid_: Delta, Effekt, Veränderung
+
+**Planzeile**:
+Ein künftiger Posten, den der Haushalt selbst einträgt: ein Betrag, ein Wegfall, ein Verkauf oder eine Teilzeit.
+_Avoid_: Szenariozeile, geplanter Posten
+
+**Wegfall**:
+Eine Planzeile, die eine Reihe ab einem Datum aus der Fortschreibung nimmt.
+_Avoid_: Kündigung (in der Planung), discontinued
+
+**Klammer**:
+Eine benannte Gruppe von Planzeilen, die sich als Ganzes ein- und ausschalten lässt; mehrere Klammern gelten zugleich.
+_Avoid_: Szenario, Plan, Variante
+
+**Ziel**:
+Ein Betrag zu einem Stichdatum, gemessen an dem, was heute an Vermögen da ist.
+_Avoid_: Sparziel, Target
+
+**Rentenlücke**:
+Das Kapital, das zum Rentenbeginn dastehen muss, damit Ausgaben minus Rentenquellen bis zur Lebenserwartung gedeckt sind.
+
+**Schwelle**:
+Ein Alter, ab dem sich etwas ändert, etwa Rentenbeginn oder Teilzeit, das über die planende Person zu einem Datum wird.
+
+## Betrieb
+
+**Monatsabschluss**:
+Was am Monatsanfang zu tun ist: Auszüge einlesen, getippte Stände erneuern, offene Zuordnungen klären, bald fällige Fristen sehen.
+
+**Basis**:
+Was jeder Haushalt hat und nicht abschalten kann: Konten, Einlesen, Zuordnen, Rückblick, Sicherung.
+
+**Modul**:
+Ein Teil, den ein Haushalt zuschaltet, wenn er ihn braucht, etwa Verträge, Energie, Budgettöpfe, Kredite, Objekte, Steuer, Prognose oder Ziele.
+_Avoid_: Feature, Plugin
+
+**Sicherung**:
+Ein Archiv des Datenordners, aus dem sich der Haushalt ohne den Code wiederherstellen lässt.
+_Avoid_: Backup, Export
