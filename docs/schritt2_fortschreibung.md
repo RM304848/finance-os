@@ -162,27 +162,112 @@ ausprobieren, nicht committen) lässt `ableitung/` rot werden.
 
 ### 2.1 Eine Messung
 
-**Was:** Neues Modul `finctl/forecast/messung.py`. Es baut die eine Abfrage
-„Monatssummen je Konto, Kategorie, Block und Monat“ über einem Fenster, mit
-einem `Ausschluss` als Eingabe. Der `Ausschluss` ist eine Dataclass mit
-benannten Feldern für jeden Punkt der Liste oben: Umbuchungsregel (`"art"`
-oder `"praefix"`), durchlaufende Konten, Kategorien raus, Hashes raus,
-Vertragsregeln (`abos.ausschluesse`), Kontenmenge, Ende (`bis`).
+**Festgelegt am 04.10.2026.** Signatur und Ausschluss stehen unten fest; die
+Sitzung baut sie so und entscheidet nichts davon neu.
 
-- Die SQL-Bausteine wandern aus `engine._ausschluss`,
-  `engine.derive_recurring` und `abgleich._case_expression` hierher, als
-  Text unverändert.
-- `derive_recurring`, `abgleich.measure`, `abgleich.measure_kategorien` und
-  `prognosebasis._monate` rufen die Messung, statt selbst abzufragen.
-- Die Blockzuordnung (`abgleich.bloecke`) bleibt, wo sie ist; die Messung
-  benutzt sie.
+**Was:** Neues Modul `finctl/forecast/messung.py` mit genau einer Abfrage:
+Monatssummen der Teile je Konto, Kategorie, (optional) Block und Monat. Wer
+misst, ruft sie und fasst in Python zusammen. Summen über ganze Cent sind
+exakt, egal in welcher Reihenfolge addiert wird.
 
-**Falle:** Die Kontoprognose fragt ab `min(since, since_fixkosten)` ab und
-wirft variable Kategorien vor `since` erst in Python weg
-(`_nach_kategorie`). Diese Reihenfolge erhalten oder exakt nachbauen.
+```python
+@dataclass(frozen=True, slots=True)
+class Ausschluss:
+    """Welche Teile eine Messung nicht sieht, VOR dem Summieren.
 
-**Fertig wenn:** In `finctl/` steht `FROM splits` für diese Messungen nur
-noch in `messung.py`. `pruefen` grün.
+    Nur was je Buchung entschieden werden muss. Kategorien fallen NACH der
+    Messung heraus (Kredite, `exclude_from_recurring`, Abwahl auf /annahmen),
+    wie heute auch: dort entscheidet jede Vorschau selbst.
+    """
+    #: "praefix": COALESCE(s.mgmt_category_id, '') NOT LIKE 'transfer/%'
+    #:            (Hochrechnung, Abgleich, Prognosebasis)
+    #: "art":     c.kind IS NULL OR c.kind <> 'transfer', dazu Teile mit
+    #:            transfer_account_id auf ein durchlaufendes Konto (Kontoprognose)
+    umbuchung: Literal["praefix", "art"] = "praefix"
+    #: Nur bei "art": das Konto ist selbst durchlaufend, Umbuchungen zaehlen.
+    umbuchungen_zaehlen: bool = False
+    #: Nur bei "art": Konten mit der Rolle `durchlaufend`.
+    durchlaufend: frozenset[str] = frozenset()
+    #: False: Teile ohne Kategorie fallen heraus (Kontoprognose).
+    #: True:  sie zaehlen unter der Kategorie '' (alle anderen).
+    ohne_kategorie: bool = True
+    #: Einzelne Buchungen raus: erklaerte Vertraege samt Reihe, Wegfall-Reihen,
+    #: einmalige Planzeilen.
+    hashes: frozenset[str] = frozenset()
+
+
+@dataclass(frozen=True, slots=True)
+class Monatssumme:
+    konto: str
+    kategorie: str          # '' fuer Teile ohne Kategorie
+    block: str | None       # nur mit je_block=True, sonst None
+    monat: str              # 'JJJJ-MM'
+    cents: int
+
+
+def monatssummen(conn, *, von: date | str, bis: date | str | None = None,
+                 ausschluss: Ausschluss = Ausschluss(),
+                 konten: frozenset[str] | None = None,
+                 je_block: bool = False) -> list[Monatssumme]:
+    """von und bis einschliesslich, auf booking_date. bis=None: kein Ende.
+    konten=None: alle Buchungen. Sortiert nach (konto, kategorie, block, monat)."""
+
+
+def summiere(zeilen: Iterable[Monatssumme],
+             schluessel: Callable[[Monatssumme], K]) -> dict[K, int]:
+    """Cent je Schluessel. Nullsummen bleiben drin, wie bei SQL-GROUP BY."""
+```
+
+**Wer was übergibt** (alles „gleich“):
+
+| Aufrufer | Aufruf |
+|---|---|
+| `abgleich.measure(conn, f, ohne)` | `von=f.von, bis=f.bis, ausschluss=Ausschluss(hashes=ohne), je_block=True`, summiert nach `block` |
+| `abgleich.measure_kategorien` | wie oben, summiert nach `(block, kategorie)` |
+| `abgleich.total_excluding_transfers` | wie oben, Gesamtsumme |
+| `prognosebasis._monate(conn, f)` | `von=f.von, bis=f.bis`, summiert nach `(kategorie, monat)` |
+| `engine.derive_recurring` | `von=min(since, since_fixkosten or since), bis=until, konten={account_id}`, `Ausschluss(umbuchung="art", umbuchungen_zaehlen=include_transfers, durchlaufend=…, ohne_kategorie=False, hashes=…)`, summiert nach `(kategorie, monat)` |
+
+- **`derive_recurring` behält seine Signatur.** `ohne` kommt weiter als
+  Liste von Dicts; die Funktion sammelt daraus die `dedup_hashes`. Die Zweige
+  für Regeln mit `kategorie`, `gegenpartei` und `betrag_cents` in
+  `engine._ausschluss` benutzt niemand mehr: `abos.ausschluesse` liefert seit
+  der Reihe nur Hashes, und die Tests ebenso. Sie entfallen. Damit ist auch
+  Punkt 10 der Liste oben (Groß- und Kleinschreibung bei `LIKE`) erledigt.
+- **Mehrere Hash-Listen werden eine Menge.** Heute stehen Vertrags-Hashes und
+  Wegfall-Hashes als zwei `NOT IN` nebeneinander. Eine Vereinigung ist
+  dasselbe, weil `dedup_hash` `NOT NULL` ist (`schema.sql`).
+- **Den Block rechnet nur, wer ihn braucht.** `abgleich._case_expression`
+  liest über `objekte.prognosen()` die Konfiguration; ohne `je_block` wird es
+  nicht aufgerufen.
+- **Die Reihenfolge ist fest:** `ORDER BY` auf alle Schlüssel. Heute liefert
+  `GROUP BY` in SQLite dieselbe Ordnung, aber nur zufällig.
+  `engine._nach_kategorie` wirft variable Kategorien vor `since` in Python
+  weg; das bleibt dort, an den neuen Zeilen statt an `sqlite3.Row`.
+- **Importe ohne Kreis:** `abgleich` und `engine` importieren `messung`.
+  `messung` braucht von `abgleich` nur die Blockzuordnung und importiert es
+  deshalb erst innerhalb der Funktion, wenn `je_block` gesetzt ist. Ein Import
+  oben in der Datei wäre ein Kreis.
+
+**Nicht in 2.1**, weil sie Buchungen statt Monatssummen brauchen oder eine
+eigene Regel haben. Jede bekommt einen Eintrag unter „Gefundene
+Abweichungen“, wo eine dazugehört:
+- `szenarien.messung`, `szenarien.vorschlaege`, `jahre._vertragsenden`:
+  Buchungen einer Reihe, nicht Summen.
+- `jahre.verkaeufe`: Miete und Kosten eines einzelnen Objekts.
+- `jahre.gehalt_median_cents`: eigene Kategorie, eigenes Fenster.
+- `treffer.konten` (Ist je Konto): eine dritte Umbuchungsregel, die
+  Präfix UND Art ausschließt und dazu `investment/` und Kaufnebenkosten.
+  Kommt in 2.6 dazu, dann mit eigenem Feld im `Ausschluss`.
+
+**Prüfung zusätzlich:** `tests/test_messung.py` mit einem Hauptbuch im
+Speicher (wie `tests/test_ohne_objekt.py`): je Feld des `Ausschluss` ein
+Fall, der genau eine Buchung hinein- oder herausnimmt, dazu ein Teil ohne
+Kategorie unter beiden Einstellungen.
+
+**Fertig wenn:** Die fünf Abfragen der Tabelle stehen nur noch in
+`messung.py`; `engine._ausschluss` ist weg; `pruefen` grün, Ableitungsebene
+eingeschlossen.
 
 ### 2.2 Verfahren als reine Funktionen
 
@@ -285,7 +370,7 @@ begründen. Sie ist die Eingabe für die gewollten Schritte 3 und 4.
 ## Wo ein stärkeres Modell sich lohnt
 
 - **Vor 2.1:** den `Ausschluss` und die Signatur der Messung einmal mit Opus
-  festlegen. Daran hängen alle weiteren Teilschritte.
+  festlegen. Erledigt, siehe 2.1.
 - **Nach 2.5:** `/code-review` über die Teilschritte 2.1 bis 2.5.
 
 Alles andere ist Abarbeiten gegen die Referenz.
