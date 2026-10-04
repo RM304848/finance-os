@@ -53,7 +53,6 @@ ZU_VERZWEIGT = {
     "finctl/cli.py::init": 16,
     "finctl/forecast/abgleich.py::planned": 11,
     "finctl/forecast/engine.py::project": 15,
-    "finctl/forecast/jahre.py::project": 13,
     "finctl/forecast/konten.py::_anzeigenamen": 11,
     "finctl/forecast/konten.py::account_forecast": 12,
     "finctl/forecast/konten.py::household_accounts": 18,

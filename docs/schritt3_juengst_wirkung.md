@@ -454,3 +454,23 @@ nur hinzugefügte Zeilen auf `/monatsabschluss`. Bericht mit dem Diff.
 Hier tragen die Sitzungen ein, was ihnen auffällt und nicht in ihren
 Teilschritt gehört: wo, was, ob es eine Zahl ändern würde, warum, und welcher
 Schritt es anfassen muss.
+
+- **3.1, `jahre.project` las die Konfiguration in der Jahresschleife:**
+  `ann.inflate`, `ann.salary_median_cents`, `ann.salary_growth_pa` und
+  `renten.beginn` bekamen einen Pfad und lasen bei jedem Aufruf Datei und
+  Overlay neu, je Jahr und Posten hundertfach. Das war fast die ganze Zeit von
+  `project()` (rund 1,0 s, jetzt 0,1 s). Seit 3.1 liest `eingaben` sie einmal,
+  `rechnen` rechnet mit `ann.grow` und den Werten in `Eingaben.annahmen`. Die
+  Zahlen sind gleich (`inflate` ist `grow` mit gelesenem Satz). **Warum:** Die
+  Funktionen nahmen einen Pfad statt eines Werts. **Schritt:** keiner; wer
+  anderswo `ann.*` in einer Schleife ruft (nicht geprüft), kann dasselbe
+  finden.
+- **3.1, Entscheidung 9, Zeile „Planzeilen“ nennt „die einmaligen Planzeilen,
+  die die Messung auslässt“:** In `Eingaben` gibt es dafür kein Feld. Der
+  Ausschluss (`szenarien.einmalig_zugeordnet`) wirkt beim Messen der Basis und
+  steckt damit in `base`; `rechnen` liest ihn nicht. Die Planzeilen selbst
+  gelten für beide Stichtage, wie sie heute stehen (Entscheidung 7), also
+  schließt die Rechnung zum Stichtag davor dieselben Buchungen aus. Ändert
+  keine Zahl. **Warum:** Der Ausschluss ist eine Eigenschaft der Messung, kein
+  Eingabewert der Rechnung. **Schritt:** 3.5; die Zeile der Tabelle entfällt
+  dort wohl, oder 3.5 sagt, was sie sonst tauschen soll.

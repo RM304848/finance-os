@@ -545,3 +545,71 @@ def test_only_a_depot_contributes_its_gain():
         {"kind": "depot", "cents": 10_000_00}]}
     assert z.toepfe(bestand)["depot"] == 65_000_00
     assert z.depot_gewinn(bestand) == 9_000_00
+
+
+# ------------------------------------------- Eingaben lesen, Rechnung rechnet
+
+_BESTAND = {"toepfe": {"tagesgeld": 20_000_00, "depot": 100_000_00, "policen": 50_000_00},
+            "depot_gewinn_cents": 30_000_00, "puffer_cents": 15_000_00,
+            "policen_je_konto": {"police-a": 30_000_00, "police-b": 20_000_00}}
+
+
+def test_project_is_reading_followed_by_calculating(conn):
+    """`project` liest mit `eingaben` und rechnet mit `rechnen`, mehr nicht."""
+    direkt = jm.project(conn, base_year=2026, end_year=2040, target_cents=500_000_00,
+                        **_BESTAND)
+    geteilt = jm.rechnen(jm.eingaben(conn, base_year=2026, **_BESTAND),
+                         end_year=2040, target_cents=500_000_00)
+    assert direkt == geteilt
+
+
+def test_the_calculation_touches_neither_the_ledger_nor_config(conn, monkeypatch):
+    """Wer `rechnen` mehrfach braucht, soll nicht mehrfach lesen: ohne Datei,
+    ohne Datenbank kommt dieselbe Projektion heraus."""
+    import builtins
+
+    e = jm.eingaben(conn, base_year=2026, **_BESTAND)
+    erwartet = jm.rechnen(e, end_year=2040)
+
+    def verboten(*_a, **_k):
+        raise AssertionError("rechnen liest eine Datei")
+
+    with monkeypatch.context() as mp:
+        for name in ("read_text", "read_bytes", "exists", "is_file", "open"):
+            mp.setattr(Path, name, verboten)
+        mp.setattr(builtins, "open", verboten)
+        assert jm.rechnen(e, end_year=2040) == erwartet
+
+
+def test_the_calculation_leaves_its_inputs_as_they_were(conn):
+    """Die Policen eines Jahres zahlen aus und werden dabei auf null gesetzt;
+    das darf die Eingaben nicht erreichen, sonst rechnete der zweite Lauf
+    mit anderem Bestand."""
+    e = jm.eingaben(conn, base_year=2026, **_BESTAND)
+    zuerst = jm.rechnen(e, end_year=2060)
+    assert dict(e.monat.policen_je_konto) == _BESTAND["policen_je_konto"]
+    assert jm.rechnen(e, end_year=2060) == zuerst
+
+
+def test_inputs_are_frozen_and_swap_by_group(conn):
+    """Eine Gruppe lässt sich als Ganzes tauschen, die übrigen bleiben."""
+    import dataclasses
+
+    e = jm.eingaben(conn, base_year=2026, **_BESTAND)
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        e.gehalt_median = 1                      # type: ignore[misc]
+
+    basis = jm.rechnen(e, end_year=2035)
+    reicher = dataclasses.replace(
+        e, monat=dataclasses.replace(e.monat, tagesgeld=e.monat.tagesgeld + 50_000_00))
+    assert jm.rechnen(reicher, end_year=2035).final_cents > basis.final_cents
+    mehr_gehalt = dataclasses.replace(e, gehalt_median=(e.gehalt_median or 0) + 100_00)
+    assert jm.rechnen(mehr_gehalt, end_year=2035).final_cents > basis.final_cents
+    # Ein Block allein: seine Jahreswerte tauschen, die anderen bleiben.
+    block = next(b for b in jm.FROM_BASE if e.base.get(b))
+    doppelt = dataclasses.replace(
+        e, base={**e.base, block: {k: 2 * v for k, v in e.base[block].items()}})
+    jetzt, davor = jm.rechnen(doppelt, end_year=2035), basis
+    assert jetzt.year(2030).blocks[block] != davor.year(2030).blocks[block]
+    anderer = next(b for b in jm.FROM_BASE if b != block)
+    assert jetzt.year(2030).blocks[anderer] == davor.year(2030).blocks[anderer]

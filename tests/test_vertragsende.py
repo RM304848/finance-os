@@ -19,7 +19,8 @@ from finctl.forecast import jahre as jm
 from finctl.forecast import szenarien as sz
 
 FENSTER = ag.Fenster(von=date(2025, 9, 1), bis=date(2026, 8, 31), monate=12)
-ANNAHMEN = jm.CONFIG_DIR / "assumptions.yaml"
+#: Die Fortschreibung ist hier null Jahre lang; die Rate spielt keine Rolle.
+INFLATION = 0.02
 
 
 @pytest.fixture
@@ -66,7 +67,7 @@ def test_a_cancelled_contract_leaves_the_base(conn, monkeypatch):
     _vertrag(conn, monkeypatch, gekuendigt_zum="2026-10-31")
     [e] = jm._vertragsenden(conn, FENSTER, [], BASIS)
     assert (e["cents"], e["block"], e["gedeckelt"]) == (-36000, "fixkosten", False)
-    [post] = jm._vertragsende_posten([e], 2028, 0, 0.0, ANNAHMEN)["fixkosten"]
+    [post] = jm._vertragsende_posten([e], 2028, 0, 0.0, INFLATION)["fixkosten"]
     assert (post.cents, post.quelle) == (36000, "vertrag")
 
 
@@ -75,7 +76,7 @@ def test_the_year_of_the_cancellation_counts_only_its_remaining_months(conn,
     """Bis Oktober lief der Vertrag. Nur November und Dezember sind frei."""
     _vertrag(conn, monkeypatch, gekuendigt_zum="2026-10-31")
     [e] = jm._vertragsenden(conn, FENSTER, [], BASIS)
-    [post] = jm._vertragsende_posten([e], 2026, 0, 0.0, ANNAHMEN)["fixkosten"]
+    [post] = jm._vertragsende_posten([e], 2026, 0, 0.0, INFLATION)["fixkosten"]
     assert post.cents == 6000                      # 36.000 × 2/12
 
 
@@ -87,7 +88,7 @@ def test_a_cancellation_before_the_elapsed_months_does_not_double(conn, monkeypa
     """
     _vertrag(conn, monkeypatch, gekuendigt_zum="2026-03-31")
     [e] = jm._vertragsenden(conn, FENSTER, [], BASIS)
-    [post] = jm._vertragsende_posten([e], 2026, 8, 0.0, ANNAHMEN)["fixkosten"]
+    [post] = jm._vertragsende_posten([e], 2026, 8, 0.0, INFLATION)["fixkosten"]
     assert post.cents == 12000                     # 36.000 × 4/12, nicht 9/12
 
 
@@ -111,7 +112,7 @@ def test_a_cancellation_never_promises_more_than_the_contract_costs(conn,
              buchungen=["b12", "geraet"])
     [e] = jm._vertragsenden(conn, FENSTER, [], BASIS)
     assert e["gedeckelt"] and e["jahr"] == 36000
-    [post] = jm._vertragsende_posten([e], 2028, 0, 0.0, ANNAHMEN)["fixkosten"]
+    [post] = jm._vertragsende_posten([e], 2028, 0, 0.0, INFLATION)["fixkosten"]
     assert post.cents == 36000
     assert "auf die Vertragsrate begrenzt" in post.herleitung
 

@@ -29,6 +29,7 @@ siehe `kaskade` und den Abschnitt kapital in assumptions.yaml.
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -726,7 +727,7 @@ def _vertragsenden(conn: sqlite3.Connection, f, geladen: list,
 
 
 def _vertragsende_posten(enden: list[dict], year: int, after_month: int,
-                         seit: float, assumptions) -> dict[str, list[Posten]]:
+                         seit: float, inflation: float) -> dict[str, list[Posten]]:
     """Je Block die Abzuege dieses Jahres aus gekuendigten Vertraegen."""
     out: dict[str, list[Posten]] = {}
     for e in enden:
@@ -737,7 +738,7 @@ def _vertragsende_posten(enden: list[dict], year: int, after_month: int,
         # Mit derselben Inflation wie die Basis, die er kuerzt. Sonst bliebe
         # nach einer Kuendigung ein wachsender Rest einer Zahlung stehen, die
         # es nicht mehr gibt.
-        cents = round(ann.inflate(e["jahr"], seit, assumptions) * len(aktiv) / 12)
+        cents = round(ann.grow(e["jahr"], seit, inflation) * len(aktiv) / 12)
         if not cents:
             continue
         woher = (f"auf die Vertragsrate begrenzt; gemessen waren {eur(e['cents'])} "
@@ -794,7 +795,7 @@ def gehalt_median_cents(conn: sqlite3.Connection, monate: int = 24,
     return int(round(statistics.median(werte))) if werte else None
 
 
-def _salary(year: int, base_year: int, path: Path | str,
+def _salary(year: int, base_year: int, a: Annahmen,
             median_cents: int | None = None) -> int:
     """Das volle Monatsgehalt dieses Jahres, fortgeschrieben.
 
@@ -812,8 +813,21 @@ def _salary(year: int, base_year: int, path: Path | str,
     Teilzeit zieht davon ab, als eigener Posten aus der Planung
     (`_teilzeitposten`).
     """
-    monthly = median_cents or ann.salary_median_cents(path)
-    return ann.grow(monthly, year - base_year, ann.salary_growth_pa(path))
+    return ann.grow(_gehalt_basis(median_cents, a), year - base_year,
+                    a.gehalt_steigerung)
+
+
+def _gehalt_basis(median_cents: int | None, a: Annahmen) -> int:
+    """Der Monatswert, von dem das Gehalt ausgeht: gemessen, sonst die Vorgabe.
+
+    Fehlt beides, ist das derselbe Fehler wie beim Lesen der Annahmen -- eine
+    Rechnung ohne Gehalt waere eine sichere, falsche Zahl.
+    """
+    wert = median_cents or a.gehalt_vorgabe_cents
+    if wert is None:
+        raise KeyError("erwerbseinkommen.netto_median_monatlich_cents fehlt in den "
+                       "Annahmen. Entweder eintragen oder aus dem Hauptbuch messen.")
+    return wert
 
 
 def _teilzeitposten(zeilen: list, year: int, after_month: int,
@@ -846,17 +860,17 @@ def _teilzeitposten(zeilen: list, year: int, after_month: int,
 
 
 def _gehaltsposten(year: int, base_year: int, nach: int, share: float,
-                   assumptions: Path | str, median: int | None,
+                   a: Annahmen, median: int | None,
                    rente_ab: date | None) -> list[Posten]:
     """Das volle Gehalt des Jahres -- bis zum Monat vor dem Rentenbeginn."""
-    monatlich = _salary(year, base_year, assumptions, median)
+    monatlich = _salary(year, base_year, a, median)
     arbeit = _arbeitsmonate(year, nach, rente_ab)
     voll = arbeit == 12 - nach
     gehalt = round(monatlich * 12 * share) if voll else monatlich * arbeit
     if not gehalt:
         return []
-    basis = median or ann.salary_median_cents(assumptions)
-    wachstum = ann.salary_growth_pa(assumptions)
+    basis = _gehalt_basis(median, a)
+    wachstum = a.gehalt_steigerung
     text = ((f"Median {eur(basis)} je Monat (24 Monate gemessen)" if median
              else f"{eur(basis)} je Monat aus assumptions.yaml")
             + f" × {faktor((1 + wachstum) ** (year - base_year))} Gehaltssteigerung"
@@ -887,16 +901,19 @@ def _arbeitsmonate(year: int, after_month: int, rente_ab: date | None) -> int:
 
 
 def _rentenposten(quellen: list, year: int, after_month: int, inflation: float,
-                  abzug: float) -> list[Posten]:
+                  abzug: float, beginn_von=_renten.beginn) -> list[Posten]:
     """Je Rente ein Posten: der Betrag des Schreibens, nominal und nach Abzug.
 
     Heutige Kaufkraft waechst mit der Inflation -- Rentenanpassungen sind
     hier die Inflation, nicht mehr. Ein Kapital ohne Police im Bestand kommt
     einmal, ohne Abzug: versteuert wird nur sein Ertrag.
+
+    `beginn_von` sagt, ab wann eine Quelle zahlt. Ohne eigenes Datum fragt
+    `renten.beginn` die Einrichtung, und das darf `rechnen` nicht je Jahr tun.
     """
     out = []
     for q in quellen:
-        beginn = _renten.beginn(q)
+        beginn = beginn_von(q)
         if beginn is None:
             continue
         verweis = f"rente:{q.id}"
@@ -926,7 +943,8 @@ def _rentenposten(quellen: list, year: int, after_month: int, inflation: float,
 
 
 def _policenwechsel(quellen: list, year: int, anteile: dict[str, int],
-                    abzug: float = 0.0) -> tuple[list[Posten], list[Posten], int, int]:
+                    abzug: float = 0.0, beginn_von=_renten.beginn,
+                    ) -> tuple[list[Posten], list[Posten], int, int]:
     """Policen, die dieses Jahr auszahlen: ihr Anteil verlaesst den Topf.
 
     Als Kapital geht er ins Depot -- eine Umschichtung, kein Geldfluss. Als
@@ -943,7 +961,7 @@ def _policenwechsel(quellen: list, year: int, anteile: dict[str, int],
     """
     verrentet, umgeschichtet, ins_depot, aufs_tagesgeld = [], [], 0, 0
     for q in quellen:
-        beginn = _renten.beginn(q)
+        beginn = beginn_von(q)
         wert = anteile.get(q.konto or "")
         if not wert or beginn is None or beginn.year != year:
             continue
@@ -996,7 +1014,7 @@ def target_under(assumptions: Path | str, *, declared_cents: int,
     return int(round(declared_cents * factor))
 
 
-def _objekt(p, year: int, base_year: int, path: Path | str,
+def _objekt(p, year: int, base_year: int, inflation: float,
             after_month: int = 0) -> tuple[int, int]:
     """Miete minus laufende Kosten eines Objekts, fuer die Monate, die zaehlen.
 
@@ -1014,15 +1032,15 @@ def _objekt(p, year: int, base_year: int, path: Path | str,
     # Mit der Inflation fortgeschrieben wie die uebrigen laufenden Posten:
     # Miete und Kosten bewegen sich, und beide in heutigen Euro einzufrieren
     # waere eine stillere Annahme als sie mitlaufen zu lassen.
-    return ann.inflate(p.netto_cents, year - base_year, path) * monate, monate
+    return ann.grow(p.netto_cents, year - base_year, inflation) * monate, monate
 
 
-def _objektposten(prognosen, year: int, base_year: int, path: Path | str,
-                  after_month: int, inflation: float) -> list[Posten]:
+def _objektposten(prognosen, year: int, base_year: int, after_month: int,
+                  inflation: float) -> list[Posten]:
     """Je Objekt mit Prognose ein Posten, samt Rechenweg."""
     aus = []
     for p in prognosen:
-        cents, _monate = _objekt(p, year, base_year, path, after_month)
+        cents, _monate = _objekt(p, year, base_year, inflation, after_month)
         if not cents:
             continue
         aus.append(Posten(
@@ -1035,28 +1053,124 @@ def _objektposten(prognosen, year: int, base_year: int, path: Path | str,
     return aus
 
 
-def project(conn: sqlite3.Connection, *, base_year: int | None = None,
-            end_year: int = 2045, opening_cents: int = 0,
-            target_cents: int = 0,
-            assumptions: Path | str = ann.PATH,
-            szenarien: Path | str | None = None,
-            toepfe: dict[str, int] | None = None,
-            puffer_cents: int | None = None,
-            policen_je_konto: dict[str, int] | None = None,
-            depot_gewinn_cents: int = 0) -> Projection:
-    """Jahr fuer Jahr bis zum Stichtag. Ein Szenario ist ein anderer Pfad.
+@dataclass(frozen=True, slots=True)
+class Annahmen:
+    """Die Saetze, mit denen gerechnet wird -- einmal gelesen.
 
-    `toepfe` teilt den Anfangsbestand auf (siehe `ziele.toepfe`). Ohne sie
-    liegt `opening_cents` ganz auf dem Tagesgeld.
-
-    `policen_je_konto` teilt den Topf `policen` auf (siehe
-    `ziele.policen_je_konto`): ohne ihn bleibt eine auszahlende Police im Topf.
-
-    `puffer_cents` ist das Tagesgeld-Ziel, von Hand gesetzt (siehe
-    `ziele.puffer_cents`). Was darueber liegt, geht ins Depot. Ohne Ziel
-    bleibt alles auf dem Tagesgeld -- lieber zu wenig Rendite als eine, fuer
-    die niemand eine Grenze gezogen hat.
+    `ann.inflate` und `ann.salary_*` lesen die Datei und das Overlay bei jedem
+    Aufruf. In der Jahresschleife waren das hunderte Lesevorgaenge; als Wert
+    liest sie `eingaben` ein einziges Mal, und `rechnen` muss die Datei nicht
+    kennen.
     """
+
+    inflation: float
+    rendite_tagesgeld: float
+    rendite_depot: float
+    vorab_satz: float
+    steuer_quote: float
+    gehalt_steigerung: float
+    #: Der Median aus den Annahmen, falls das Hauptbuch keinen messen laesst.
+    #: None, wenn dort keiner steht.
+    gehalt_vorgabe_cents: int | None
+    rentenabzug: float
+
+
+@dataclass(frozen=True, slots=True)
+class Monat:
+    """Was am Stichtag haengt: Bestand, Zeit und Fenster, zusammen.
+
+    EINE Gruppe, weil sie sich nur zusammen verschiebt. Ein Monat weiter heisst:
+    das Geld liegt jetzt auf dem Konto (Bestand), ein Monat ist vergangen
+    (Basisjahr, vergangene Monate) und das Fenster ist um einen Monat gerueckt
+    (Mitte). Einzeln getauscht zeigte die Zeit ein grosses Minus, der Bestand
+    ein grosses Plus, und beide hoben sich fast auf.
+    """
+
+    base_year: int
+    #: Die Monate des Basisjahrs, die schon gebucht sind. Sie stecken im
+    #: Bestand und werden nicht noch einmal projiziert.
+    vergangen: int
+    fenster: ag.Fenster | None
+    tagesgeld: int
+    depot: int
+    policen: int
+    #: Was im Depot als eingezahlt gilt; nur der Rest wird beim Verkauf versteuert.
+    einstand: int
+    policen_je_konto: Mapping[str, int]
+
+
+@dataclass(frozen=True, slots=True)
+class Planzeilen:
+    """Was die Planzeilen und Vertraege aus dem Hauptbuch messen.
+
+    Die Zeilen selbst (`Eingaben.szenarien`) gelten fuer beide Stichtage, wie
+    sie heute stehen. Gemessen werden sie je Stichtag neu: eine Wegfall-Zeile
+    kuerzt um das, was die Reihe im Fenster gekostet hat.
+    """
+
+    #: Je Planzeile (Klammer, Nummer) ihre Messung.
+    messungen: Mapping[tuple[str, int], dict]
+    #: Gekuendigte Vertraege, gemessen im Fenster.
+    enden: tuple[dict, ...]
+    verkaeufe: tuple[Verkauf, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class Eingaben:
+    """Alles, was die Hochrechnung aus Hauptbuch und Dateien braucht.
+
+    GELESEN wird in `eingaben`, GERECHNET in `rechnen`. Die Rechnung kennt
+    weder die Datenbank noch `config/`; wer sie mehrfach laufen laesst
+    (Jüngst neben Schnitt, die Wirkung gegenueber dem Monat davor), liest die
+    Eingaben einmal und tauscht, was sich unterscheidet.
+
+    Die Felder sind nach dem gruppiert, was sich als Ganzes tauschen laesst:
+
+    * `monat`      Bestand, vergangene Monate, Basisjahr und Fenster
+    * `base`       je Block und Kategorie der gemessene Jahreswert; ein Block
+                   laesst sich einzeln tauschen
+    * `gehalt_median`  der gemessene Median
+    * `planzeilen` Messungen der Planzeilen, Vertragsenden, Verkaeufe
+
+    Alles darunter gilt in jeder Rechnung gleich: die Annahmen, die Planzeilen
+    selbst, Tilgungsplaene, Renten, Objekte und das Tagesgeld-Ziel. Das sind
+    keine Daten aus dem Hauptbuch, sondern Entscheidungen, wie sie heute stehen.
+
+    `frozen` schuetzt die Felder, nicht ihren Inhalt: Mappings und Listen
+    darin liest `rechnen` nur.
+    """
+
+    monat: Monat
+    base: Mapping[str, Mapping[str, int]]
+    gehalt_median: int | None
+    planzeilen: Planzeilen
+
+    annahmen: Annahmen
+    #: Das Tagesgeld-Ziel; None heisst: alles bleibt auf dem Tagesgeld.
+    grenze: int | None
+    depotkonten: frozenset[str]
+    #: Die Klammern mit ihren Zeilen, wie sie heute stehen.
+    szenarien: tuple
+    teilzeit: tuple
+    #: Die wirksamen Kredite mit Tilgungsplan.
+    tilgungsplaene: tuple
+    rentenquellen: tuple
+    #: Ab wann jede Rentenquelle zahlt (Kennung -> Datum). Eine Quelle ohne
+    #: eigenes Datum zahlt ab dem Rentenbeginn der Einrichtung.
+    rentenbeginne: Mapping[str, date | None]
+    rentenbeginn: date | None
+    objektprognosen: tuple
+
+
+def eingaben(conn: sqlite3.Connection, *, base_year: int | None = None,
+             opening_cents: int = 0,
+             assumptions: Path | str = ann.PATH,
+             szenarien: Path | str | None = None,
+             toepfe: dict[str, int] | None = None,
+             puffer_cents: int | None = None,
+             policen_je_konto: dict[str, int] | None = None,
+             depot_gewinn_cents: int = 0) -> Eingaben:
+    """Liest, was `rechnen` braucht. Die Bedeutung der Argumente: siehe `project`."""
     if toepfe is None:
         toepfe = {"tagesgeld": opening_cents}
     tg, dp, po = (int(toepfe.get(k, 0)) for k in ("tagesgeld", "depot", "policen"))
@@ -1064,10 +1178,6 @@ def project(conn: sqlite3.Connection, *, base_year: int | None = None,
     # Monatsabschluss nennt ("davon Gewinn"). Ohne Angabe gilt der ganze Wert
     # als Einstand: dann wird nur versteuert, was ab heute dazukommt.
     einstand = max(dp - int(depot_gewinn_cents or 0), 0)
-    satz_depot = ann.rendite_depot_pa(assumptions)
-    vorab_satz, steuer_quote = ann.vorabpauschale(assumptions)
-    grenze = max(int(puffer_cents), 0) if puffer_cents is not None else None
-    base_year = base_year or date.today().year
     # Gemessen wird ueber die letzten zwoelf vollstaendigen Monate, projiziert
     # ab heute. Einmalige Planpositionen, die schon gebucht sind, gehoeren
     # nicht in die Basis -- sonst kaeme die Anzahlung jedes Jahr wieder.
@@ -1081,9 +1191,107 @@ def project(conn: sqlite3.Connection, *, base_year: int | None = None,
     base = _base_kategorien(conn, f, _sz.einmalig_zugeordnet(geladen))
     messungen = {(s.id, i): _sz.messung(conn, line, f)
                  for s in geladen for i, line in enumerate(s.lines)}
-    enden = _vertragsenden(conn, f, geladen, base)
-    rate = ann.rendite_nominal_pa(assumptions)
     inflation = ann.inflation_pa(assumptions)
+    # Vom Basisjahr sind Monate bereits vergangen, und sie stecken schon im
+    # Anfangsbestand. Nur was im LAUFENDEN Jahr schon gebucht ist, zaehlt als
+    # vergangen. Liegt die Messung in einem frueheren Jahr, ist vom laufenden
+    # noch nichts abgedeckt und es zaehlt voll.
+    base_year = base_year or date.today().year
+    ende = ag.letzter_vollstaendiger_monat(conn)
+    try:
+        vorgabe = ann.salary_median_cents(assumptions)
+    except KeyError:
+        vorgabe = None
+    quellen = tuple(_renten.quellen())
+    vorab_satz, steuer_quote = ann.vorabpauschale(assumptions)
+    return Eingaben(
+        monat=Monat(
+            base_year=base_year,
+            vergangen=ende.month if ende and ende.year == base_year else 0,
+            fenster=f, tagesgeld=tg, depot=dp, policen=po, einstand=einstand,
+            policen_je_konto=dict(policen_je_konto or {})),
+        base=base,
+        # Einmal messen, nicht je Jahr: die Zahl haengt am Ledger und nicht am
+        # projizierten Jahr.
+        gehalt_median=gehalt_median_cents(conn),
+        planzeilen=Planzeilen(
+            messungen=messungen,
+            enden=tuple(_vertragsenden(conn, f, geladen, base)),
+            verkaeufe=tuple(verkaeufe(conn, base_year, szenarien))),
+        annahmen=Annahmen(
+            inflation=inflation,
+            rendite_tagesgeld=ann.rendite_nominal_pa(assumptions),
+            rendite_depot=ann.rendite_depot_pa(assumptions),
+            vorab_satz=vorab_satz, steuer_quote=steuer_quote,
+            gehalt_steigerung=ann.salary_growth_pa(assumptions),
+            gehalt_vorgabe_cents=vorgabe,
+            rentenabzug=ann.abzug_renten(assumptions)),
+        grenze=max(int(puffer_cents), 0) if puffer_cents is not None else None,
+        depotkonten=depotkonten,
+        szenarien=tuple(geladen),
+        teilzeit=tuple(_sz.teilzeitzeilen(geladen)),
+        # Ein geplanter Kredit zaehlt nur, solange seine Klammer an ist. Dieselbe
+        # Klammer traegt die Anzahlung und den Wegfall der Miete, also bewegt EIN
+        # Schalter die ganze Entscheidung statt dreier Stellen in zwei Dateien.
+        tilgungsplaene=tuple(_tilgungsplaene(_sz.aktive_ids(szenarien))),
+        rentenquellen=quellen,
+        rentenbeginne={q.id: _renten.beginn(q) for q in quellen},
+        rentenbeginn=_person.rentenbeginn(),
+        # Ein Szenario ist eine andere Annahmedatei; was es je Objekt anders
+        # annimmt, steht dort unter immobilien.objekte.
+        objektprognosen=tuple(_objekte.prognosen(
+            None if str(assumptions) == str(ann.PATH) else assumptions)))
+
+
+def _jahresposten_gemessen(e: Eingaben, year: int, share: float, anteil_text: str,
+                           nach: int, seit: float) -> dict[str, list[Posten]]:
+    """Die laufenden Bloecke aus der Basis, samt den Abzuegen gekuendigter Vertraege."""
+    f, a = e.monat.fenster, e.annahmen
+    fenster_text = f"{monat(f.von)}–{monat(f.bis)}" if f else "ohne Messung"
+    fakt = (1.0 + a.inflation) ** seit
+    # Was gekuendigt ist, kuerzt den Block, in dem es gemessen wurde.
+    gekuendigt = _vertragsende_posten(e.planzeilen.enden, year, nach, seit,
+                                      a.inflation)
+    posten: dict[str, list[Posten]] = {}
+    for block_id in FROM_BASE:
+        liste = posten.setdefault(block_id, [])
+        liste.extend(gekuendigt.get(block_id, ()))
+        for kategorie, jahr_cents in sorted(e.base.get(block_id, {}).items()):
+            grown = ann.grow(jahr_cents, seit, a.inflation)
+            cents = round(grown * share)
+            if not cents:
+                continue
+            hoch = (f" (aus {f.monate} Monaten aufs Jahr)"
+                    if f and f.monate != 12 else "")
+            liste.append(Posten(
+                label=kategorie or "(ohne Kategorie)", cents=cents,
+                quelle="gemessen", verweis=kategorie or None,
+                herleitung=(f"{eur(jahr_cents)} gemessen {fenster_text}{hoch}"
+                            f" × {faktor(fakt)} Inflation{anteil_text}")))
+    return posten
+
+
+def rechnen(e: Eingaben, *, end_year: int = 2045,
+            target_cents: int = 0) -> Projection:
+    """Jahr fuer Jahr bis zum Stichtag, aus fertig gelesenen Eingaben.
+
+    Fasst weder die Datenbank noch `config/` an (`tests/test_jahre.py` haelt das
+    fest): Wer die Rechnung mehrfach braucht, soll sie nicht mehrfach lesen.
+    """
+    m, a = e.monat, e.annahmen
+    f, base_year = m.fenster, m.base_year
+    tg, dp, po, einstand = m.tagesgeld, m.depot, m.policen, m.einstand
+    grenze = e.grenze
+    elapsed = m.vergangen
+    remaining = max(0, 12 - elapsed)
+    verkauft = e.planzeilen.verkaeufe
+    kredit_endet = {v.loan_id: v.ab for v in verkauft if v.loan_id}
+    rente_ab = e.rentenbeginn
+
+    def beginn_von(q) -> date | None:
+        return e.rentenbeginne[q.id]
+
+    anteile = dict(m.policen_je_konto)
     fenster_text = (f"{monat(f.von)}–{monat(f.bis)}" if f else "ohne Messung")
 
     def seit_messung(year: int) -> float:
@@ -1097,79 +1305,35 @@ def project(conn: sqlite3.Connection, *, base_year: int | None = None,
     # bei acht von zwoelf Monaten ist das kein Rundungsfehler, sondern zwei
     # Drittel eines Jahres. Das Basisjahr laeuft deshalb nur ueber seine
     # RESTmonate, jedes weitere voll.
-    # Nur was im LAUFENDEN Jahr schon gebucht ist, zaehlt als vergangen. Liegt
-    # die Messung in einem frueheren Jahr, ist vom laufenden noch nichts
-    # abgedeckt und es zaehlt voll.
-    ende = ag.letzter_vollstaendiger_monat(conn)
-    elapsed = ende.month if ende and ende.year == base_year else 0
-    remaining = max(0, 12 - elapsed)
-    verkauft = verkaeufe(conn, base_year, szenarien)
-    kredit_endet = {v.loan_id: v.ab for v in verkauft if v.loan_id}
-    # Ein geplanter Kredit zaehlt nur, solange seine Klammer an ist. Dieselbe
-    # Klammer traegt die Anzahlung und den Wegfall der Miete, also bewegt EIN
-    # Schalter die ganze Entscheidung statt dreier Stellen in zwei Dateien.
-    aktive = _sz.aktive_ids(szenarien)
-    plaene = _tilgungsplaene(aktive)
-    # Einmal messen, nicht je Jahr: die Zahl haengt am Ledger und nicht am
-    # projizierten Jahr.
-    median = gehalt_median_cents(conn)
-    teilzeit = _sz.teilzeitzeilen(geladen)
-    rente_ab = _person.rentenbeginn()
-    rentenquellen = _renten.quellen()
-    rentenabzug = ann.abzug_renten(assumptions)
-    anteile = dict(policen_je_konto or {})
-    # Ein Szenario ist eine andere Annahmedatei; was es je Objekt anders
-    # annimmt, steht dort unter immobilien.objekte.
-    prognosen = _objekte.prognosen(None if str(assumptions) == str(ann.PATH)
-                                   else assumptions)
-
     out = Projection(base_year=base_year, target_cents=target_cents)
     for year in range(base_year, end_year + 1):
         share = (remaining / 12) if year == base_year else 1.0
         anteil_text = f" × {remaining}/12 Restmonate" if share < 1 else ""
         nach = elapsed if year == base_year else 0
-        posten: dict[str, list[Posten]] = {}
-
-        fakt = (1.0 + inflation) ** seit_messung(year)
-        # Was gekuendigt ist, kuerzt den Block, in dem es gemessen wurde.
-        gekuendigt = _vertragsende_posten(enden, year, nach,
-                                          seit_messung(year), assumptions)
-        for block_id in FROM_BASE:
-            liste = posten.setdefault(block_id, [])
-            liste.extend(gekuendigt.get(block_id, ()))
-            for kategorie, jahr_cents in sorted(base.get(block_id, {}).items()):
-                grown = ann.inflate(jahr_cents, seit_messung(year), assumptions)
-                cents = round(grown * share)
-                if not cents:
-                    continue
-                hoch = (f" (aus {f.monate} Monaten aufs Jahr)"
-                        if f and f.monate != 12 else "")
-                liste.append(Posten(
-                    label=kategorie or "(ohne Kategorie)", cents=cents,
-                    quelle="gemessen", verweis=kategorie or None,
-                    herleitung=(f"{eur(jahr_cents)} gemessen {fenster_text}{hoch}"
-                                f" × {faktor(fakt)} Inflation{anteil_text}")))
+        fakt = (1.0 + a.inflation) ** seit_messung(year)
+        posten = _jahresposten_gemessen(e, year, share, anteil_text, nach,
+                                        seit_messung(year))
 
         posten["gehalt"] = _gehaltsposten(
-            year, base_year, nach, share, assumptions, median,
+            year, base_year, nach, share, a, e.gehalt_median,
             rente_ab) + _teilzeitposten(
-                teilzeit, year, nach, _salary(year, base_year, assumptions, median),
+                e.teilzeit, year, nach, _salary(year, base_year, a, e.gehalt_median),
                 rente_ab)
         verrentet, posten["policen"], zum_depot, zum_tagesgeld = _policenwechsel(
-            rentenquellen, year, anteile, rentenabzug)
-        posten[RENTE] = _rentenposten(rentenquellen, year, nach, inflation,
-                                      rentenabzug) + verrentet
+            e.rentenquellen, year, anteile, a.rentenabzug, beginn_von)
+        posten[RENTE] = _rentenposten(e.rentenquellen, year, nach, a.inflation,
+                                      a.rentenabzug, beginn_von) + verrentet
 
         # Kredite und datierte Posten tragen ihr eigenes Datum, sie brauchen
         # keinen Anteil -- aber im Basisjahr zaehlen nur die Monate, die noch
         # kommen, denn die frueheren stehen schon im Ledger.
-        posten["kredit"] = _kreditposten(plaene, year, nach, kredit_endet)
+        posten["kredit"] = _kreditposten(e.tilgungsplaene, year, nach, kredit_endet)
         (posten["sondereffekt"], abfluss,
-         posten["depotentnahme"]) = _planposten(geladen, messungen, year, nach,
-                                                depotkonten)
+         posten["depotentnahme"]) = _planposten(e.szenarien, e.planzeilen.messungen,
+                                                year, nach, e.depotkonten)
 
-        posten[ag.OBJEKT] = _objektposten(prognosen, year, base_year,
-                                          assumptions, nach, inflation)
+        posten[ag.OBJEKT] = _objektposten(e.objektprognosen, year, base_year,
+                                          nach, a.inflation)
 
         # Ein verkauftes Objekt hoert auf, Miete zu bringen und Kosten zu
         # machen, und sein Erloes kommt einmal. Die Rate verschwindet schon in
@@ -1182,8 +1346,8 @@ def project(conn: sqlite3.Connection, *, base_year: int | None = None,
                 for block_id, jahr_cents, was in (
                         ("miete", v.miete_jahr_cents, "Miete"),
                         ("immobilie", v.kosten_jahr_cents, "Kosten")):
-                    cents = -round(ann.inflate(jahr_cents, seit_messung(year),
-                                               assumptions) * weg / 12)
+                    cents = -round(ann.grow(jahr_cents, seit_messung(year),
+                                            a.inflation) * weg / 12)
                     if cents:
                         posten[block_id].append(Posten(
                             label=f"Verkauf {v.name}: {was} entfällt", cents=cents,
@@ -1219,8 +1383,8 @@ def project(conn: sqlite3.Connection, *, base_year: int | None = None,
         k = kaskade(tg, dp, po, sparrate=sum(blocks.values()),
                     depot_abfluss=summe(posten["depotentnahme"]),
                     grenze=grenze if grenze is not None else 2**62,
-                    satz_tagesgeld=rate, satz_depot=satz_depot,
-                    vorab_satz=vorab_satz, steuer_quote=steuer_quote,
+                    satz_tagesgeld=a.rendite_tagesgeld, satz_depot=a.rendite_depot,
+                    vorab_satz=a.vorab_satz, steuer_quote=a.steuer_quote,
                     anteil=share, abfluss_gewichtet=abfluss,
                     entnahme=_im_ruhestand(rente_ab, year), einstand=einstand)
 
@@ -1230,22 +1394,23 @@ def project(conn: sqlite3.Connection, *, base_year: int | None = None,
             Posten(label="Tagesgeld", cents=k["zins_tagesgeld"], quelle="rendite",
                    verweis="tagesgeld",
                    herleitung=(f"({eur(max(tg, 0))}{anteil_text}{abzug}) "
-                               f"= {eur(k['basis_tagesgeld'])} × {prozent(rate)}")),
+                               f"= {eur(k['basis_tagesgeld'])} × {prozent(a.rendite_tagesgeld)}")),
             Posten(label="Depot", cents=k["gewinn_depot"], quelle="rendite",
                    verweis="depot",
-                   herleitung=f"{eur(dp)} × {prozent(satz_depot)}{anteil_text}"),
+                   herleitung=f"{eur(dp)} × {prozent(a.rendite_depot)}{anteil_text}"),
             Posten(label="Policen", cents=k["zins_policen"], quelle="rendite",
                    verweis="policen",
-                   herleitung=f"{eur(po)} × {prozent(satz_depot)}{anteil_text}"),
+                   herleitung=f"{eur(po)} × {prozent(a.rendite_depot)}{anteil_text}"),
             Posten(label="Vorabpauschale", cents=-k["steuer"], quelle="regel",
                    verweis="depot",
-                   herleitung=(f"{eur(dp)} × {prozent(min(vorab_satz, max(satz_depot, 0.0)))}"
-                               f"{anteil_text} × {prozent(steuer_quote)} Steuer"
+                   herleitung=(f"{eur(dp)} × "
+                               f"{prozent(min(a.vorab_satz, max(a.rendite_depot, 0.0)))}"
+                               f"{anteil_text} × {prozent(a.steuer_quote)} Steuer"
                                ", ohne Teilfreistellung")),
             Posten(label="Steuer auf Depotverkauf", cents=-k["verkaufsteuer"],
                    quelle="regel", verweis="depot",
                    herleitung=(f"{eur(k['verkauf'])} verkauft, davon Gewinnanteil laut "
-                               f"Einstand × {prozent(steuer_quote)}, ohne Teilfreistellung")),
+                               f"Einstand × {prozent(a.steuer_quote)}, ohne Teilfreistellung")),
         ]
         posten["rendite"] = [p for p in rendite if p.cents]
         posten["kaskade"] = []
@@ -1267,3 +1432,36 @@ def project(conn: sqlite3.Connection, *, base_year: int | None = None,
         anteile = _anteile_fortschreiben(anteile, po, k["policen"])
         tg, dp, po, einstand = k["tagesgeld"], k["depot"], k["policen"], k["einstand"]
     return out
+
+
+def project(conn: sqlite3.Connection, *, base_year: int | None = None,
+            end_year: int = 2045, opening_cents: int = 0,
+            target_cents: int = 0,
+            assumptions: Path | str = ann.PATH,
+            szenarien: Path | str | None = None,
+            toepfe: dict[str, int] | None = None,
+            puffer_cents: int | None = None,
+            policen_je_konto: dict[str, int] | None = None,
+            depot_gewinn_cents: int = 0) -> Projection:
+    """Jahr fuer Jahr bis zum Stichtag. Ein Szenario ist ein anderer Pfad.
+
+    Liest mit `eingaben` und rechnet mit `rechnen`; wer dieselben Eingaben
+    mehrfach braucht, ruft die beiden selbst.
+
+    `toepfe` teilt den Anfangsbestand auf (siehe `ziele.toepfe`). Ohne sie
+    liegt `opening_cents` ganz auf dem Tagesgeld.
+
+    `policen_je_konto` teilt den Topf `policen` auf (siehe
+    `ziele.policen_je_konto`): ohne ihn bleibt eine auszahlende Police im Topf.
+
+    `puffer_cents` ist das Tagesgeld-Ziel, von Hand gesetzt (siehe
+    `ziele.puffer_cents`). Was darueber liegt, geht ins Depot. Ohne Ziel
+    bleibt alles auf dem Tagesgeld -- lieber zu wenig Rendite als eine, fuer
+    die niemand eine Grenze gezogen hat.
+    """
+    return rechnen(
+        eingaben(conn, base_year=base_year, opening_cents=opening_cents,
+                 assumptions=assumptions, szenarien=szenarien, toepfe=toepfe,
+                 puffer_cents=puffer_cents, policen_je_konto=policen_je_konto,
+                 depot_gewinn_cents=depot_gewinn_cents),
+        end_year=end_year, target_cents=target_cents)
