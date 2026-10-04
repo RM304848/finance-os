@@ -126,9 +126,9 @@ Alle Buchungen derselben Gegenpartei in derselben Kategorie über die Zeit; geme
 Wozu Ausgaben gehörten, über Kategorien hinweg und mit Zeitfenster, etwa ein Auto von Kauf bis Verkauf.
 _Avoid_: Gruppe, Projekt
 
-**Budgettopf**:
-Ausgaben, die der Haushalt mit Beteiligten teilt, etwa eine gemeinsame Reise, samt der Abrechnung, wer wem was schuldet.
-_Avoid_: Projekt, Topf (allein), Geteilt
+**Themenkasse**:
+Von Hand gesammelte Ausgaben zu einem Thema, etwa einer gemeinsamen Reise, meist mit Beteiligten geteilt und abgerechnet, wer wem was schuldet. Anders als ein Vorgang wird sie nicht von Regeln gefüllt, sondern Teil für Teil zugeordnet.
+_Avoid_: Budgettopf, Projekt, Topf, Geteilt, Budget
 
 ## Verträge und Dinge
 
@@ -251,7 +251,7 @@ Was am Monatsanfang zu tun ist: Auszüge einlesen, getippte Stände erneuern, of
 Was jeder Haushalt hat und nicht abschalten kann: Konten, Einlesen, Zuordnen, Rückblick, Sicherung.
 
 **Modul**:
-Ein Teil, den ein Haushalt zuschaltet, wenn er ihn braucht, etwa Verträge, Energie, Budgettöpfe, Kredite, Objekte, Steuer, Prognose oder Ziele.
+Ein Teil, den ein Haushalt zuschaltet, wenn er ihn braucht, etwa Verträge, Energie, Themenkassen, Kredite, Objekte, Steuer, Prognose oder Ziele.
 _Avoid_: Feature, Plugin
 
 **Sicherung**:
