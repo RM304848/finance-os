@@ -325,6 +325,14 @@ Referenz schreibt der Review.
   letzten drei Monate. Oben steht, welches Tempo gilt, und ein Link auf das
   andere. Ohne Parameter ist alles wie heute. Die Eingaben werden je Aufruf
   einmal gelesen.
+- **Posten mit null bleiben im Rechenweg** (nach dem Review von 3.2
+  festgelegt). `_jahresposten_gemessen` überspringt heute jeden Posten mit
+  null Cent. Ab 3.3 bekommt jede Kategorie aus `Eingaben.base` ihre Zeile,
+  auch mit null, in beiden Tempi. Im Tempo der letzten drei Monate ist
+  gerade die Null die Nachricht („hier hast du zuletzt nichts
+  ausgegeben“). Im Schnitt kommen dadurch nur Zeilen für Kategorien hinzu,
+  die sich über das Fenster genau aufheben; der Diff von `pruefen` zeigt
+  sie als `+` und der Bericht zählt sie.
 - **`/ziele`:** Jedes Ziel mit Hochrechnung zeigt zwei Werte: „im Schnitt“
   (wie heute) und „im Tempo der letzten drei Monate“, je mit Prozent vom
   Zielbetrag. Dafür zieht die Closure `wert` nach
