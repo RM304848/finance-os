@@ -378,6 +378,12 @@ nur auf den Seiten und Ableitungen, die 3.2b schon nennt, sowie auf
 - **Handbuch:** Der Satz dazu steht unter `/annahmen`, nicht unter `/planung`; der
   Abschnitt zur Planung ist schon an der Grenze von 200 Wörtern.
 
+**Abgenommen am 04.10.2026** (`9cf3c76`). Die Referenz ist danach für 3.2b
+und 3.2c zusammen neu geschrieben, Stichtag weiter 2026-10-02; die alte liegt
+in `data/referenz_archiv/`. Die Kachel-Zahl in `einrichtung` und
+`kontenregister` („1 von 12“) kommt von der neuen Stellschraube und ist
+gewollt.
+
 ### 3.3 Jüngst auf `/hochrechnung` und `/ziele` (gewollt)
 
 - **`/hochrechnung`:** `?tempo=juengst` rechnet die ganze Seite im Tempo der
@@ -500,6 +506,8 @@ nur hinzugefügte Zeilen auf `/monatsabschluss`. Bericht mit dem Diff.
 
 - Die Closure-Reste in `finctl/web/routen/ziele.py`, die 3.3 übrig ließ.
 - `ZU_VERZWEIGT` auf gemessene Werte (`project` ist seit 3.1 heraus).
+- Auf `/planung` sagt eine Wegfallzeile auf Kapitalertragsteuer es seit 3.2c
+  doppelt („nur Kontoprognose · gilt nur für /konten …“). Ein Hinweis genügt.
 - Der Test `test_the_calculation_touches_neither_the_ledger_nor_config`
   sperrt Dateien, aber nicht die Datenbank: `sqlite3.connect` öffnet die
   Datei ohne Python-`open`. Er sperrt auch `sqlite3.connect`, sonst hält er
