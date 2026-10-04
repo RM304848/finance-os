@@ -304,6 +304,38 @@ def test_speichern_ohne_aenderung_aendert_keine_datei(seite, config, adresse, pf
     assert not geaendert, f"{ziel}: Speichern ohne Aenderung schrieb:\n  " + "\n  ".join(geaendert)
 
 
+def test_monatsabschluss_schreibt_den_verlauf_einmal_und_beim_selben_stand_nicht_neu(
+        seite, config, adresse):
+    """Auf /monatsabschluss heisst der Knopf erst "Speichern", wenn jemand tippt; der
+    allgemeine Test oben sieht ihn deshalb nicht. Ein neuer Stand schreibt den Verlauf,
+    derselbe Stand noch einmal schreibt keine Datei."""
+    from datetime import date
+
+    from finctl import bestaende as best
+
+    seite.goto_("/monatsabschluss")
+    feld = seite.locator("table.staende tr[data-key] input[data-feld='wert']").first
+    if feld.count() == 0:
+        pytest.skip("/monatsabschluss: keine getippte Position")
+    zeile = feld.locator("xpath=ancestor::tr")
+    key = zeile.get_attribute("data-key")
+    feld.fill("1.234,56")
+    _speichern_und_warten(seite, zeile.locator("[data-knopf]"))
+
+    heute = date.today()
+    art = next((b.get("kind") for b in _yaml("balances.yaml")["balances"]
+                if (b.get("account_id") or b.get("name")) == key), None)
+    eintrag = _yaml("balances_custom.yaml")["verlauf"][key][best.periode(art, heute)]
+    assert (eintrag["cents"], eintrag["as_of"]) == (123456, heute.isoformat())
+    gesehen = (Path("config") / "balances_custom.yaml").read_bytes()
+
+    _neu_laden(seite, adresse, "/monatsabschluss")
+    feld = seite.locator(f"table.staende tr[data-key='{key}'] input[data-feld='wert']")
+    feld.fill("1.234,56")
+    _speichern_und_warten(seite, seite.locator(f"tr[data-key='{key}'] [data-knopf]"))
+    assert (Path("config") / "balances_custom.yaml").read_bytes() == gesehen
+
+
 # ------------------------------------------------------ Betragseingabe
 
 def _yaml(name: str) -> dict:

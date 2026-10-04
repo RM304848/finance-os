@@ -470,6 +470,68 @@ Festgelegt im Review:
 **Fertig wenn:** gleich. Dazu: Speichern ohne Änderung schreibt den Verlauf
 nicht neu (Browsertest „Speichern ohne Änderung“ grün).
 
+**Stand bei der Umsetzung (04.10.2026):**
+- **`eingaben(bis=...)`:** `abgleich.letzter_vollstaendiger_monat` und `abgleich.fenster`
+  nehmen `bis` und kappen auf dessen Monatsende (`min` mit dem Ende der Auszüge); ein
+  `bis` hinter dem Hauptbuch macht den Monat nicht vollständiger. `abgleich.folgetag(bis)`
+  ist „heute“ der Rechnung: Ohne `base_year` gilt dessen Jahr, und der Gehaltsmedian
+  misst von dort. Planzeilen-Messungen und Vertragsenden lesen über das Fenster, die
+  Verkäufe (`verkaeufe(..., bis=)`) messen Miete und Kosten im Fenster. Termin, Preis und
+  Kredit eines Verkaufs bleiben, wie sie heute stehen (Entscheidung 7).
+- **Zahl der Buchungen im Rechenweg eines gekündigten Vertrags:** `_vertragsende`
+  zählte alle Buchungen der Reihe, auch die nach dem Fenster; jetzt nur die bis
+  `f.bis`. Auf der Entwicklungskopie gibt es keine solche Buchung, der Text ändert sich
+  dort nicht.
+- **`gehalt_median_cents`:** Der Zweig ohne `vor` ruft `date.today()` statt `date('now')`
+  in SQL; es gibt nur noch einen Zweig. Gezählt wird ab dem Monatsersten, `monate` Monate
+  zurück. Auf der Entwicklungskopie ergaben alt und neu am 04.10.2026 dieselbe Zahl; ein
+  Test nagelt `date.today()` in `jahre` fest und prüft, dass der Median ihm folgt.
+- **Verlauf:** `balances_custom.yaml` unter `verlauf[<position>][<periode>] = {cents,
+  as_of, gewinn_cents}`; `gewinn_cents` steht nur, wo er bekannt ist. `<position>` ist
+  die Kennung des Overlays (`account_id`, sonst `name`). `<periode>` ist der Monat, in dem
+  der Stand abgelegt wird (`2026-10` für den Abschluss, der Ende September schließt),
+  bei einer Rentenversicherung das Jahr, wie `monatsabschluss.bestaende` sie führt
+  (`bestaende.periode`). Geschrieben wird er von `/api/bestand`
+  (`bestaende.verlauf_fortschreiben`), und nur, wenn das Speichern den **Stand** der
+  Position ändert (Betrag, Datum oder Gewinn). Eine Notiz, derselbe Wert noch einmal und
+  „zurück“ ohne Overlay schreiben nichts.
+- **Abweichung vom Plan: das Einmalige beim Speichern, nicht beim Lesen.** Der Plan
+  trägt „beim ersten Lesen ohne `verlauf`“ den heutigen Stand jeder Position ein. Ein Lesen,
+  das eine Konfigurationsdatei schreibt, wäre jeder GET auf `/monatsabschluss`, `/ziele`
+  oder `/annahmen`, ein Seitenaufruf änderte `config/`, und `pruefen` und der Browsertest
+  „Speichern ohne Änderung“ sähen es. Stattdessen legt das **erste Speichern, das einen
+  Stand ändert,** den Verlauf an: Es trägt zuerst den Stand von *vor* dem Speichern aller
+  getippten Positionen unter der Periode seines Datums ein, dann den neuen. Das ist
+  dasselbe, was ein Lesen eingetragen hätte, denn nur Speichern ändert Stände. Wer nie
+  speichert, hat keinen Verlauf, und `bestaende.zum` sagt dann für jede getippte Position
+  `fehlt`.
+- **`bestaende.zum(conn, stichtag, basis=None)`:** Gleiche Form wie `zusammenfuehren`
+  (`balances`, `obligations`), dazu `fehlt`: die Namen der Positionen, die heute einen Stand
+  haben, zu diesem Stichtag aber keinen Eintrag. Sie stehen nicht in `balances`. Belegte
+  Stände: `saldo_zum` am Monatsende des Stichtags. Getippte: der Eintrag der Periode des
+  **Monats danach** (Stichtag 31.08. gehört zum Abschluss im September); Stichtag 31.12.
+  gehört bei einer Police zum Jahr danach. Eine Position, die heute keinen Betrag hat,
+  braucht auch damals keinen. Verpflichtungen: wie heute (Entscheidung 7).
+  `ziele.toepfe`, `depot_gewinn`, `policen_je_konto` und `tagesgeld_je_konto` lesen das
+  Ergebnis unverändert (Test), auch mit der Bestandsart aus der Abweichung zu 3.2b.
+- **Der Verlauf ist nur für Stichtage da, die ein Abschluss in der Periode danach
+  festgehalten hat.** Hat der Haushalt eine Position im Monat nicht neu abgelegt,
+  fehlt sie zum Stichtag davor, auch wenn ihr Stand weiter galt. Das ist gewollt (ein Stand, der
+  nicht an diesem Stichtag getippt wurde, ist keiner von damals); der Monatsabschluss
+  verlangt ohnehin jeden Monat einen neuen Stand. Renten (jährlich) sind davon
+  ausgenommen.
+- **Seitenzeiten** (zweiter Aufruf, `TestClient`, vorher gleich nachher):
+  `/ziele` 0,13 s, `/hochrechnung` 0,22 s, `/monatsabschluss` 1,30 s, `/konten` 1,13 s.
+  `eingaben()` dauert mit und ohne `bis` 0,09 s. Ein GET schreibt keine Datei
+  (Prüfsumme von `balances_custom.yaml` vorher und nachher gleich).
+- **Handbuch:** unverändert. Ein Absatz zum Verlauf stünde auf `/handbuch`, und 3.4 ändert
+  keinen Text einer Seite; er kommt mit 3.6, wenn eine Seite den Verlauf zeigt.
+- Tests: `tests/test_stichtag_verlauf.py`. Der allgemeine Browsertest „Speichern ohne
+  Änderung“ überspringt `/monatsabschluss` (dort heißt der Knopf erst „Speichern“, wenn
+  jemand tippt, und er sieht ihn nicht); ein eigener Browsertest in `tests/test_browser.py`
+  tippt einen Wert, prüft den Eintrag im Verlauf, tippt denselben noch einmal und
+  verlangt dieselben Bytes in `balances_custom.yaml`.
+
 ### 3.5 Die Wirkung rechnen (gleich)
 
 Neues Modul `finctl/forecast/wirkung.py`, ohne Seite.
@@ -662,6 +724,32 @@ Schritt es anfassen muss.
   Person je Aufruf neu liest, und sprengte die Zeitgrenze von 3.3. **Warum:** Der Plan
   nennt den Zielbetrag nur einmal. **Schritt:** keiner; wer es will, lässt
   `rentenluecke.rechnen` die Annahmen als Wert nehmen (wie 3.1 bei `jahre`).
+- **3.4, Bestandsart und Konto bei `bis`:** Ein Konto, dessen erster Auszug erst nach
+  `bis` beginnt, zählt in `eingaben(bis=...)` und `bestaende.zum` als vorhanden: das
+  Hauptbuch kennt seine Auszüge ja jetzt, und `saldo_zum` rechnet vor dem ersten Auszug
+  den Anfangsstand zurück. Eine Zahl für ein Konto, das es am Stichtag noch nicht gab, ist
+  deshalb Anfangsstand statt „fehlt“. Ändert keine Zahl in 3.4. **Warum:** Wann ein Konto
+  eröffnet wurde, steht nirgends; der erste Auszug ist die beste Näherung, und `fenster`
+  nutzt sie schon für den Beginn der Messung. **Schritt:** 3.5; wer Konten aus der
+  Wirkung herausnehmen will, die es zu S minus einem Monat nicht gab, braucht den Beginn
+  des ersten Auszugs in `bestaende.zum`.
+- **3.4, die Suite stört sich im parallelen Lauf selbst:**
+  `test_die_probe_findet_eine_kennung_im_code` (`tests/test_umbenennung.py`) legt
+  `finctl/_probe_kennung.py` im echten Quellbaum an (`Path(__file__).resolve()` führt aus der
+  Testkopie heraus) und löscht sie nach dem Test. Liest ein anderer Worker in derselben
+  Zeit `finctl/**/*.py`, steht die Datei in `rglob` und ist beim Lesen weg. Gesehen in vier
+  Läufen auf dem Musterhaushalt (die anderen drei waren grün): einmal
+  `test_keine_kennung_im_code` mit `FileNotFoundError: finctl/_probe_kennung.py`, einmal
+  `test_herkunft_summe_is_only_used_where_posten_are_summands`, der den Baum ebenso liest
+  (seine Meldung habe ich nicht gesehen; derselbe Weg ist wahrscheinlich). Das ist wohl
+  auch der Ausfall, den der Vermerk zu 3.3 einer anderen Sitzung zuschrieb: kein
+  fremder Schreiber, sondern die Suite. Ändert keine Zahl. **Warum:** Die Probe braucht
+  eine Datei im Baum, den `kennungen_im_code` durchsucht. **Schritt:** keiner der Schritte
+  3; ein eigener Gleich-Schritt lässt die Probe in einer Kopie von `finctl/` laufen oder
+  hängt die Tests, die den Baum lesen, an eine `xdist_group`.
+- **3.4, Handbuch zum Verlauf:** Gehört nach `finctl/HANDBUCH.md` und `HANDBUCH.md`
+  (beide gleich halten, `tests/test_paket.py`), sobald eine Seite den Verlauf zeigt.
+  **Schritt:** 3.6.
 - **3.3, Herleitung im Tempo der letzten Monate:** `Ergebnis.letzte_monate` und
   `Eingaben.base_monate` tragen, über wie viele Monate eine Kategorie gemessen ist; der
   Rechenweg nennt dieses Fenster statt des ganzen. **Schritt:** 3.5; „Tempo: <Block>“

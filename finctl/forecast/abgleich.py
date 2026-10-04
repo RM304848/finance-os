@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import sqlite3
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 
 from finctl.forecast import messung
 from finctl.pfade import CONFIG_DIR
@@ -230,13 +230,25 @@ def _month_end(day: date) -> date:
     return date.fromordinal(nxt.toordinal() - 1)
 
 
-def letzter_vollstaendiger_monat(conn: sqlite3.Connection) -> date | None:
+def folgetag(bis: date) -> date:
+    """Der erste Tag nach dem Monat von `bis`: der Tag, an dem man steht, wenn
+    man nur bis `bis` weiss."""
+    return _month_end(bis) + timedelta(days=1)
+
+
+def letzter_vollstaendiger_monat(conn: sqlite3.Connection,
+                                 bis: date | None = None) -> date | None:
     """Der letzte Monat, den ALLE Konten vollstaendig abdecken.
 
     Fuer jedes Konto ist das der Monat seines letzten Auszugsendes, wenn das
     auf den Monatsletzten faellt, sonst der Monat davor: ein Auszug bis zum
     4. deckt von seinem Monat ein Fuenftel ab, und das Gehalt dafuer ist noch
     nicht gezahlt. Ein Monat ist erst vollstaendig, wenn er es ueberall ist.
+
+    Mit `bis` hoechstens dessen Monatsende: so, als waere heute der erste Tag
+    danach. Was spaeter eingelesen wurde, ist dann nicht da. Ein Konto, dessen
+    erster Auszug erst nach `bis` beginnt, zaehlt trotzdem mit; die Auszuege
+    gibt es ja jetzt.
     """
     rows = conn.execute(
         "SELECT account_id, MAX(period_end) AS last FROM statements "
@@ -249,13 +261,18 @@ def letzter_vollstaendiger_monat(conn: sqlite3.Connection) -> date | None:
         if last != _month_end(last):
             last = date.fromordinal(last.replace(day=1).toordinal() - 1)
         enden.append(last)
-    return min(enden) if enden else None
+    if not enden:
+        return None
+    ende = min(enden)
+    return min(ende, _month_end(bis)) if bis is not None else ende
 
 
-def fenster(conn: sqlite3.Connection, monate: int = 12) -> Fenster | None:
+def fenster(conn: sqlite3.Connection, monate: int = 12,
+            bis: date | None = None) -> Fenster | None:
     """Die letzten `monate` vollstaendigen Monate -- oder weniger, wenn das
-    Ledger juenger ist. None, wenn nichts gemessen ist."""
-    ende = letzter_vollstaendiger_monat(conn)
+    Ledger juenger ist. None, wenn nichts gemessen ist. Mit `bis` die
+    `monate` bis zu dessen Monatsende (`letzter_vollstaendiger_monat`)."""
+    ende = letzter_vollstaendiger_monat(conn, bis)
     if ende is None:
         return None
     von = _plus_monate(ende.replace(day=1), -(monate - 1))

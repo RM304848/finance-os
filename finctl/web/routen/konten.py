@@ -455,7 +455,10 @@ OVERLAY_KOPF = (
     "#\n"
     "# as_of gehört zu jedem Wert. Ein veralteter Bestand, der sagt, wann\n"
     "# er veraltet ist, bleibt benutzbar; einer, der Aktualität behauptet,\n"
-    "# nicht.\n\n")
+    "# nicht.\n"
+    "#\n"
+    "# verlauf hält je Position und Abschluss fest, was damals stand: Belege\n"
+    "# für den Vergleich mit dem Vormonat, kein Wert, der gilt.\n\n")
 
 
 def _overlay_schreiben(path, spec: dict) -> None:
@@ -501,6 +504,14 @@ def _bestand_eintrag(entry: dict, body: dict) -> dict | None:
     return entry
 
 
+def _basis_lesen() -> dict:
+    """balances.yaml, wie sie in `zusammenfuehren` als Basis gebraucht wird."""
+    import yaml as _y
+
+    quelle = CONFIG_DIR / "balances.yaml"
+    return (_y.safe_load(quelle.read_text(encoding="utf-8")) or {}) if quelle.exists() else {}
+
+
 @router.post("/api/bestand")
 async def api_bestand(request: Request):
     """Record a stated holding, without touching the documented base file.
@@ -525,32 +536,34 @@ async def api_bestand(request: Request):
     # getippter Stand daneben waere eine zweite Wahrheit.
     from finctl import bestaende as _best
 
+    basis = _basis_lesen()
     c = conn()
     try:
         geparst = _best.geparste_konten(c)
+        # Gesperrt ist der WERT, nicht die Notiz: was ein Konto wert ist, sagt der
+        # Auszug; was von dem Geld jemand anderem gehoert, sagt nur der Besitzer.
+        if key in geparst and ("cents" in body or body.get("as_of")):
+            return JSONResponse({"error": f"Wert und Stichtag von {key} kommen aus dem "
+                                          "Kontoauszug"}, status_code=400)
+        eintrag = None
+        if not body.get("remove"):
+            eintrag = _bestand_eintrag(dict(overrides.get(key) or {}), body)
+            if eintrag is None:
+                return JSONResponse({"error": "amount required"}, status_code=400)
+        vorher = _best.zusammenfuehren(c, basis, overrides)
+        overrides = {k: v for k, v in overrides.items() if k != key}
+        if eintrag:
+            overrides[key] = eintrag
+        nachher = _best.zusammenfuehren(c, basis, overrides)
     finally:
         c.close()
-    # Gesperrt ist der WERT, nicht die Notiz: was ein Konto wert ist, sagt der
-    # Auszug; was von dem Geld jemand anderem gehoert, sagt nur der Besitzer.
-    if key in geparst and ("cents" in body or body.get("as_of")):
-        return JSONResponse({"error": f"Wert und Stichtag von {key} kommen aus dem "
-                                      "Kontoauszug"}, status_code=400)
-
-    if body.get("remove"):
-        overrides.pop(key, None)
-    else:
-        entry = _bestand_eintrag(dict(overrides.get(key) or {}), body)
-        if entry is None:
-            return JSONResponse({"error": "amount required"}, status_code=400)
-        if entry:
-            overrides[key] = entry
-        else:
-            overrides.pop(key, None)
 
     # Die ganze Datei zurueckschreiben, nicht nur die Staende: sonst ging mit
     # jedem gespeicherten Stand eine gestrichene Verbindlichkeit verloren, und
     # sie zog danach wieder ab.
     spec["overrides"] = overrides
+    _best.verlauf_fortschreiben(spec, basis, vorher, nachher, key,
+                                _dtm.date.today())
     _overlay_schreiben(path, spec)
     return {"ok": True, "count": len(overrides)}
 

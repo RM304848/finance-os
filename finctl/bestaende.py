@@ -17,11 +17,21 @@ geparst wird: Ein Tagesgeld kann Auszuege haben, und ein getippter Stand
 neben dem belegten waere dort dieselbe zweite Wahrheit.
 Alle anderen Positionen -- Depots, Krypto, Renten, Konten ohne Parser --
 bleiben genannt und ueberschreibbar wie bisher.
+
+DER VERLAUF. Ein getippter Stand ueberschrieb bisher den alten, und damit war
+weg, was das Depot am Monatsende davor war. Wer ausrechnen will, wie sich eine
+Zahl der Hochrechnung seit dem Vormonat bewegt hat (`forecast/wirkung`), braucht
+diesen Stand. Deshalb bleibt je Position und Periode des Monatsabschlusses ein
+Eintrag stehen, in `balances_custom.yaml` unter `verlauf`. Das ist kein
+gespeicherter Rechenstand, der veralten kann, sondern ein Beleg: "im
+Abschluss 09/2026 stand das Depot bei X". Belegte Staende kommen weiter aus dem
+Auszug; `zum` fuegt beides fuer einen frueheren Stichtag zusammen.
 """
 
 from __future__ import annotations
 
 import sqlite3
+from datetime import date, timedelta
 from pathlib import Path
 
 from finctl.pfade import CONFIG_DIR
@@ -75,7 +85,8 @@ def overlay(pfad: Path | None = None) -> dict:
     spec = (yaml.safe_load(quelle.read_text(encoding="utf-8")) or {}) \
         if quelle.exists() else {}
     return {"overrides": spec.get("overrides") or {},
-            "verpflichtungen": spec.get("verpflichtungen") or {}}
+            "verpflichtungen": spec.get("verpflichtungen") or {},
+            "verlauf": spec.get("verlauf") or {}}
 
 
 def verpflichtungen(basis: dict, eigene: dict | None = None) -> list[dict]:
@@ -150,3 +161,131 @@ def zusammenfuehren(conn: sqlite3.Connection, basis: dict,
         out.append(row)
     return {**basis, "balances": out,
             "obligations": verpflichtungen(basis, eigene_verpflichtungen)}
+
+
+# ------------------------------------------------------------------- Verlauf
+
+def schluessel(zeile: dict) -> str:
+    """Wie eine Position im Overlay und im Verlauf heisst."""
+    return str(zeile.get("account_id") or zeile.get("name") or "")
+
+
+def periode(kind: str | None, tag: date) -> str:
+    """Die Periode des Monatsabschlusses, zu der ein Stand gehoert.
+
+    Der Monat, in dem er abgelegt wird: Im Abschluss 2026-10 steht der Stand
+    vom Ende des Septembers. Bei einer Rentenversicherung das Jahr, denn ihre
+    Standmitteilung kommt einmal im Jahr (`monatsabschluss.bestaende`).
+    """
+    jaehrlich = str(kind or "").strip().lower() == "rentenversicherung"
+    return f"{tag:%Y}" if jaehrlich else f"{tag:%Y-%m}"
+
+
+def _tag(wert) -> date | None:
+    if isinstance(wert, date):
+        return wert
+    try:
+        return date.fromisoformat(str(wert)[:10]) if wert else None
+    except ValueError:
+        return None
+
+
+def stand_von(zeile: dict, vorgabe=None) -> dict | None:
+    """Was eine Zeile aus `zusammenfuehren` im Verlauf festhaelt.
+
+    Betrag, Datum und, wo bekannt, der Gewinn im Wert -- die drei Dinge, die
+    zusammen EINEN getippten Stand ausmachen. `vorgabe` ist das Datum der
+    Basisdatei fuer Positionen ohne eigenes. None fuer eine Zeile, die aus dem
+    Auszug kommt, ohne Betrag oder ohne Datum ist.
+    """
+    tag = _tag(zeile.get("as_of")) or _tag(vorgabe)
+    if zeile.get("aus_auszug") or zeile.get("cents") is None or tag is None:
+        return None
+    out = {"cents": int(zeile["cents"]), "as_of": tag.isoformat()}
+    if zeile.get("gewinn_cents") is not None:
+        out["gewinn_cents"] = int(zeile["gewinn_cents"])
+    return out
+
+
+def verlauf_fortschreiben(spec: dict, basis: dict, vorher: dict, nachher: dict,
+                          key: str, heute: date) -> bool:
+    """Haelt in `spec["verlauf"]` fest, was ein Speichern am Stand von `key` aendert.
+
+    `vorher` und `nachher` sind `zusammenfuehren` vor und nach dem Speichern.
+    Aendert es den Stand der Position nicht (nur die Notiz, oder derselbe Wert
+    noch einmal), geschieht nichts: Speichern ohne Aenderung schreibt den
+    Verlauf nicht neu. Zweimal in derselben Periode: der spaetere Eintrag gilt.
+
+    Einmalig, solange es noch keinen Verlauf gibt, kommt der Stand von VORHER
+    jeder getippten Position dazu, unter der Periode seines Datums. Sonst haette
+    der naechste Abschluss keinen Vormonat, mit dem er sich vergleichen laesst.
+    Wer nie speichert, schreibt auch das nicht.
+
+    Gibt zurueck, ob `spec` sich geaendert hat.
+    """
+    vorgabe = basis.get("as_of")
+    alt = {schluessel(z): z for z in vorher.get("balances") or []}
+    zeile = next((z for z in nachher.get("balances") or [] if schluessel(z) == key), None)
+    stand = stand_von(zeile, vorgabe) if zeile else None
+    if stand is None or stand == stand_von(alt.get(key) or {}, vorgabe):
+        return False
+    if not spec.get("verlauf"):
+        spec["verlauf"] = {}
+        for k, z in alt.items():
+            damals = stand_von(z, vorgabe)
+            if damals:
+                spec["verlauf"].setdefault(k, {})[
+                    periode(z.get("kind"), _tag(damals["as_of"]))] = damals
+    spec["verlauf"].setdefault(key, {})[periode(zeile.get("kind"), heute)] = stand
+    return True
+
+
+def zum(conn: sqlite3.Connection, stichtag: date,
+        basis: dict | None = None) -> dict:
+    """Die Bestaende zu einem frueheren Stichtag.
+
+    Belegte aus dem Hauptbuch (`stichtag.saldo_zum`), getippte aus dem Verlauf:
+    der Eintrag der Periode, in der der Abschluss fuer diesen Stichtag gemacht
+    wurde, also des Monats danach. Gleiche Form wie `zusammenfuehren`, damit
+    `ziele.toepfe` und die anderen sie lesen wie die von heute; Verpflichtungen
+    stehen, wie sie heute stehen.
+
+    Hat eine getippte Position heute einen Stand, zu diesem Stichtag aber
+    keinen Eintrag, steht sie in `fehlt` (mit dem Namen, wie die Seite sie
+    nennt) und NICHT in `balances`: ein Stand, den niemand kennt, zaehlt nicht
+    als null. Eine Position, die heute keinen Betrag hat, braucht auch damals
+    keinen.
+    """
+    import yaml
+
+    from finctl.forecast import abgleich as _ag
+    from finctl.forecast import stichtag as _st
+
+    if basis is None:
+        quelle = CONFIG_DIR / "balances.yaml"
+        basis = (yaml.safe_load(quelle.read_text(encoding="utf-8")) or {}) \
+            if quelle.exists() else {}
+    folge = _ag.folgetag(stichtag)
+    ende = folge - timedelta(days=1)
+    heute = zusammenfuehren(conn, basis)
+    verlauf = overlay()["verlauf"]
+    zeilen, fehlt = [], []
+    for zeile in heute["balances"]:
+        zeile = dict(zeile)
+        if zeile.get("aus_auszug"):
+            zeile.update(cents=_st.saldo_zum(conn, zeile["account_id"], ende),
+                         as_of=ende.isoformat())
+            zeile.pop("auszug_bis", None)
+        elif zeile.get("cents") is not None:
+            eintrag = (verlauf.get(schluessel(zeile)) or {}).get(
+                periode(zeile.get("kind"), folge))
+            if eintrag is None:
+                fehlt.append(str(zeile.get("name") or zeile.get("account_id")))
+                continue
+            zeile.update(cents=eintrag["cents"],
+                         as_of=eintrag.get("as_of") or zeile.get("as_of"))
+            zeile.pop("gewinn_cents", None)
+            if eintrag.get("gewinn_cents") is not None:
+                zeile["gewinn_cents"] = eintrag["gewinn_cents"]
+        zeilen.append(zeile)
+    return {**heute, "balances": zeilen, "fehlt": fehlt}

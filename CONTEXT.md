@@ -78,6 +78,10 @@ _Avoid_: echter Stand
 Ein Stand, den der Haushalt mit Datum einträgt, weil kein Auszug ihn kennt.
 _Avoid_: Livestand, Snapshot, manueller Wert
 
+**Verlauf**:
+Die Stände, die der Haushalt je Position am Monatsabschluss getippt hat und die stehen bleiben, damit sich ein Monat mit dem davor vergleichen lässt; ein Beleg, kein Wert, der gilt.
+_Avoid_: Historie, Snapshot
+
 **Position**:
 Ein Vermögenswert ohne Auszug, etwa ein Depot, Krypto oder eine Police, geführt über getippte Stände.
 _Avoid_: Bestand, Holding

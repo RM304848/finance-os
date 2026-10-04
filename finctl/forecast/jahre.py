@@ -627,7 +627,8 @@ def restschuld_cents(loan: dict, zum: date) -> int:
 
 
 def verkaeufe(conn: sqlite3.Connection, base_year: int,
-              szenarien: Path | str | None = None) -> list[Verkauf]:
+              szenarien: Path | str | None = None, *,
+              bis: date | None = None) -> list[Verkauf]:
     """Geplante Verkaeufe: aus Planklammern und aus den Objektdaten.
 
     EINE Quelle fuer die Rechnung. Eine Verkaufszeile in einer
@@ -639,6 +640,9 @@ def verkaeufe(conn: sqlite3.Connection, base_year: int,
     vorsichtige Richtung: den Kredit enden zu lassen, ohne den Erloes zu
     kennen, hiesse eine Rate streichen und nichts dafuer zahlen -- die
     Rechnung saehe besser aus, weil eine Zahl FEHLT.
+
+    Mit `bis` messen Miete und Kosten des Objekts nur, was bis dahin gebucht
+    war (`eingaben`). Termin, Preis und Kredit bleiben, wie sie heute stehen.
     """
     from finctl.realestate.loan import lade_kredite
 
@@ -668,7 +672,7 @@ def verkaeufe(conn: sqlite3.Connection, base_year: int,
         return []
 
     kredite = {k.get("property_id"): k for k in lade_kredite(CONFIG_DIR)}
-    f = ag.fenster(conn)
+    f = ag.fenster(conn, bis=bis)
     for v in out.values():
         loan = kredite.get(v.property_id)
         if loan:
@@ -844,11 +848,17 @@ def _vertragsenden(conn: sqlite3.Connection, f, geladen: list,
         gemessen = -round(cents / f.monate * 12)
         laut_vertrag = -a["betrag_cents"] * 12 // (a["takt"] or 1)
         gedeckelt = bool(laut_vertrag) and abs(gemessen) > abs(laut_vertrag)
+        # Die Buchungen der Reihe, die es am Ende des Fensters gab: was danach
+        # kam, kennt die Messung nicht.
+        bekannt = conn.execute(
+            f"SELECT COUNT(*) FROM transactions "
+            f"WHERE dedup_hash IN ({','.join('?' * len(treffer))}) "
+            f"  AND booking_date <= ?", (*treffer, f.bis.isoformat())).fetchone()[0]
         out.append({"id": a["id"], "name": a["name"], "block": block,
                     "ende": a["gekuendigt_zum"], "cents": cents,
                     "jahr": laut_vertrag if gedeckelt else gemessen,
                     "gedeckelt": gedeckelt, "monate": f.monate,
-                    "buchungen": len(treffer)})
+                    "buchungen": bekannt})
     return out
 
 
@@ -897,27 +907,24 @@ def gehalt_median_cents(conn: sqlite3.Connection, monate: int = 24,
 
     Gibt None zurueck, wenn nichts zu messen ist -- eine frische Installation
     hat keine Gehaltsmonate, und dann gilt die Vorgabe aus der Datei.
+
+    `vor` ist der Tag, an dem gemessen wird; ohne Angabe heute. Gezaehlt
+    werden die `monate` vollen Monate davor, gerechnet ab dem Monatsersten.
+    Ein Zweig fragte frueher die Uhr von SQLite (`date('now')`) und liess sich
+    deshalb nicht auf einen Tag festnageln.
     """
     import statistics
 
-    if vor is not None:
-        # Wie am Monatsersten `vor` gemessen -- fuer den Treffer-Check.
-        von = ag._plus_monate(date(vor.year, vor.month, 1), -int(monate))
-        werte = [r[0] for r in conn.execute(
-            "SELECT SUM(s.amount_cents) FROM splits s "
-            "JOIN transactions t ON t.id = s.transaction_id "
-            "WHERE s.mgmt_category_id = 'einkommen/gehalt' "
-            "  AND t.booking_date >= ? AND t.booking_date < ? "
-            "GROUP BY substr(t.booking_date, 1, 7)",
-            (von.isoformat(), date(vor.year, vor.month, 1).isoformat())) if r[0]]
-        return int(round(statistics.median(werte))) if werte else None
+    vor = vor or date.today()
+    erster = date(vor.year, vor.month, 1)
+    von = ag._plus_monate(erster, -int(monate))
     werte = [r[0] for r in conn.execute(
         "SELECT SUM(s.amount_cents) FROM splits s "
         "JOIN transactions t ON t.id = s.transaction_id "
         "WHERE s.mgmt_category_id = 'einkommen/gehalt' "
-        f"  AND t.booking_date >= date('now', '-{int(monate)} months') "
-        "  AND substr(t.booking_date, 1, 7) < strftime('%Y-%m', 'now') "
-        "GROUP BY substr(t.booking_date, 1, 7)") if r[0]]
+        "  AND t.booking_date >= ? AND t.booking_date < ? "
+        "GROUP BY substr(t.booking_date, 1, 7)",
+        (von.isoformat(), erster.isoformat())) if r[0]]
     return int(round(statistics.median(werte))) if werte else None
 
 
@@ -1310,17 +1317,26 @@ def eingaben(conn: sqlite3.Connection, *, base_year: int | None = None,
              policen_je_konto: dict[str, int] | None = None,
              tagesgeld_je_konto: Mapping[str, _zn.Konto] | None = None,
              depot_gewinn_cents: int = 0,
-             tempo: Tempo = "schnitt") -> Eingaben:
+             tempo: Tempo = "schnitt",
+             bis: date | None = None) -> Eingaben:
     """Liest, was `rechnen` braucht. Die Bedeutung der Argumente: siehe `project`.
 
     `tempo` waehlt, wie die Basis gemessen wird: "schnitt" ueber das ganze
     Fenster, "juengst" fuer den Konsum ueber die letzten drei Monate.
+
+    `bis` liest alles, was aus dem Hauptbuch kommt, nur bis zum Monatsende von
+    `bis`, als waere heute der erste Tag danach: das Fenster, den letzten
+    vollstaendigen Monat, den Gehaltsmedian, die Messungen der Planzeilen, die
+    Vertragsenden und die Verkaeufe. Das Basisjahr ist das Jahr dieses Tages,
+    wenn keines angegeben ist. Alles andere -- Annahmen, Planzeilen, Kredite,
+    Renten, Objekte -- und die Staende, die der Aufrufer hereinreicht
+    (`bestaende.zum`), bleiben, wie sie sind. Ohne `bis`: wie heute.
     """
     return _eingaben(conn, (tempo,), base_year=base_year, opening_cents=opening_cents,
                      assumptions=assumptions, szenarien=szenarien, toepfe=toepfe,
                      puffer_cents=puffer_cents, policen_je_konto=policen_je_konto,
                      tagesgeld_je_konto=tagesgeld_je_konto,
-                     depot_gewinn_cents=depot_gewinn_cents)[tempo]
+                     depot_gewinn_cents=depot_gewinn_cents, bis=bis)[tempo]
 
 
 def eingaben_je_tempo(conn: sqlite3.Connection, *, base_year: int | None = None,
@@ -1331,7 +1347,8 @@ def eingaben_je_tempo(conn: sqlite3.Connection, *, base_year: int | None = None,
                       puffer_cents: int | None = None,
                       policen_je_konto: dict[str, int] | None = None,
                       tagesgeld_je_konto: Mapping[str, _zn.Konto] | None = None,
-                      depot_gewinn_cents: int = 0) -> dict[Tempo, Eingaben]:
+                      depot_gewinn_cents: int = 0,
+                      bis: date | None = None) -> dict[Tempo, Eingaben]:
     """Die Eingaben beider Tempi, einmal gelesen.
 
     Sie unterscheiden sich nur in der Basis (`base`, `base_monate`), und die
@@ -1343,7 +1360,7 @@ def eingaben_je_tempo(conn: sqlite3.Connection, *, base_year: int | None = None,
                      assumptions=assumptions, szenarien=szenarien, toepfe=toepfe,
                      puffer_cents=puffer_cents, policen_je_konto=policen_je_konto,
                      tagesgeld_je_konto=tagesgeld_je_konto,
-                     depot_gewinn_cents=depot_gewinn_cents)
+                     depot_gewinn_cents=depot_gewinn_cents, bis=bis)
 
 
 def _eingaben(conn: sqlite3.Connection, tempi: tuple[Tempo, ...], *,
@@ -1352,7 +1369,7 @@ def _eingaben(conn: sqlite3.Connection, tempi: tuple[Tempo, ...], *,
               toepfe: dict[str, int] | None, puffer_cents: int | None,
               policen_je_konto: dict[str, int] | None,
               tagesgeld_je_konto: Mapping[str, _zn.Konto] | None,
-              depot_gewinn_cents: int) -> dict[Tempo, Eingaben]:
+              depot_gewinn_cents: int, bis: date | None = None) -> dict[Tempo, Eingaben]:
     if toepfe is None:
         toepfe = {"tagesgeld": opening_cents}
     tg, dp, po = (int(toepfe.get(k, 0)) for k in ("tagesgeld", "depot", "policen"))
@@ -1368,7 +1385,7 @@ def _eingaben(conn: sqlite3.Connection, tempi: tuple[Tempo, ...], *,
     # einem Verrechnungskonto wird laufend bezahlt, das waere ein stiller Umweg.
     depotkonten = frozenset(r[0] for r in conn.execute(
         "SELECT id FROM accounts WHERE active = 1 AND account_type = 'depot'"))
-    f = ag.fenster(conn)
+    f = ag.fenster(conn, bis=bis)
     geladen = _szenarien_laden(szenarien)
     ohne = _sz.einmalig_zugeordnet(geladen)
     # Eine Messung fuer alle Tempi: sie unterscheiden sich nur darin, wie aus
@@ -1382,8 +1399,9 @@ def _eingaben(conn: sqlite3.Connection, tempi: tuple[Tempo, ...], *,
     # Anfangsbestand. Nur was im LAUFENDEN Jahr schon gebucht ist, zaehlt als
     # vergangen. Liegt die Messung in einem frueheren Jahr, ist vom laufenden
     # noch nichts abgedeckt und es zaehlt voll.
-    base_year = base_year or date.today().year
-    ende = ag.letzter_vollstaendiger_monat(conn)
+    heute = ag.folgetag(bis) if bis is not None else None
+    base_year = base_year or (heute or date.today()).year
+    ende = ag.letzter_vollstaendiger_monat(conn, bis)
     try:
         vorgabe = ann.salary_median_cents(assumptions)
     except KeyError:
@@ -1401,13 +1419,13 @@ def _eingaben(conn: sqlite3.Connection, tempi: tuple[Tempo, ...], *,
         base=erste, base_monate=erste_monate,
         # Einmal messen, nicht je Jahr: die Zahl haengt am Ledger und nicht am
         # projizierten Jahr.
-        gehalt_median=gehalt_median_cents(conn),
+        gehalt_median=gehalt_median_cents(conn, vor=heute),
         planzeilen=Planzeilen(
             messungen=messungen,
             # Aus der Basis nimmt es nur, in welchem Block eine Kategorie steht,
             # und das ist in jedem Tempo gleich.
             enden=tuple(_vertragsenden(conn, f, geladen, erste)),
-            verkaeufe=tuple(verkaeufe(conn, base_year, szenarien))),
+            verkaeufe=tuple(verkaeufe(conn, base_year, szenarien, bis=bis))),
         annahmen=Annahmen(
             inflation=inflation,
             rendite_tagesgeld=ann.rendite_nominal_pa(assumptions),
