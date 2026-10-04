@@ -21,6 +21,16 @@ aus dem falschen Grund. Layout und Farben bleiben bei `tests/test_design.py`.
 Der Browser spricht mit einem echten Server (uvicorn in einem Thread) auf der
 Kopie der Daten, in der die ganze Suite arbeitet. Jeder Test sichert `config/`
 und stellt es zurueck.
+
+LAEUFT ALLEIN: `pytest -m browser -n 0`, vor jedem Commit, der Vorlagen oder
+Routen aendert. Im parallelen Gesamtlauf teilten sich die Browser die Kerne mit
+der Suite, Seiten brauchten dort Minuten statt Sekunden, und der Lauf hing.
+Deshalb nimmt `addopts` in `pyproject.toml` die Markierung `browser` aus.
+
+GEWARTET WIRD AUF DEN SERVER, NIE AUF DIE UHR. Nach einem Klick auf die Antwort
+der Anfrage, vor dem Zurueckstellen darauf, dass der Server nichts mehr
+bearbeitet (`_ruhig`). Feste Pausen waren zu kurz, wenn der Rechner voll war,
+und zu lang in jedem anderen Fall.
 """
 
 from __future__ import annotations
@@ -36,10 +46,47 @@ import pytest
 
 pytest.importorskip("playwright")
 from playwright.sync_api import Page, expect
+from playwright.sync_api import TimeoutError as Zeitueberschreitung
 
 DB = Path("data/finance.db")
-pytestmark = [pytest.mark.langsam,
+pytestmark = [pytest.mark.langsam, pytest.mark.browser,
               pytest.mark.skipif(not DB.exists(), reason="kein Hauptbuch")]
+
+#: Anfragen, die der Server gerade bearbeitet. Gezaehlt im Server selbst: Der
+#: Browser weiss nicht, ob eine abgebrochene Anfrage dort noch laeuft.
+_LAUFEND = [0]
+
+
+def _gezaehlt(app):
+    """Die App, und jede HTTP-Anfrage zaehlt, solange sie bearbeitet wird."""
+    async def gezaehlt(scope, receive, send):
+        if scope["type"] != "http":
+            return await app(scope, receive, send)
+        _LAUFEND[0] += 1
+        try:
+            return await app(scope, receive, send)
+        finally:
+            _LAUFEND[0] -= 1
+    return gezaehlt
+
+
+def _ruhig(sekunden: float = 120.0) -> None:
+    """Wartet, bis der Server eine Weile nichts bearbeitet hat.
+
+    Das Zurueckstellen der Datenbank unter einer Anfrage, die gerade liest,
+    hat den vollen Lauf haengen lassen.
+    """
+    ende = time.monotonic() + sekunden
+    still_seit = None
+    while time.monotonic() < ende:
+        if _LAUFEND[0]:
+            still_seit = None
+        elif still_seit is None:
+            still_seit = time.monotonic()
+        elif time.monotonic() - still_seit >= 0.3:
+            return
+        time.sleep(0.05)
+    pytest.fail(f"der Server bearbeitet nach {sekunden:.0f} s noch {_LAUFEND[0]} Anfragen")
 
 
 @pytest.fixture(scope="module")
@@ -52,7 +99,7 @@ def adresse():
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
-    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port,
+    server = uvicorn.Server(uvicorn.Config(_gezaehlt(app), host="127.0.0.1", port=port,
                                            log_level="warning"))
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
@@ -72,7 +119,7 @@ def _dateien() -> dict[str, bytes]:
 
 
 @pytest.fixture
-def config(tmp_path, page: Page):
+def config(tmp_path, page: Page, adresse):
     """Der Stand von `config/` und des Hauptbuchs vorher; danach wird zurueckgestellt.
 
     Das Hauptbuch gehoert dazu: eine gespeicherte Aufteilung steht in der
@@ -86,11 +133,10 @@ def config(tmp_path, page: Page):
     quelle.close()
     ziel.close()
     yield vorher
-    # Erst die Seite verlassen: mancher Knopf laedt sie nach 700 ms neu, und das
-    # Zurückstellen der Datenbank unter einer Anfrage, die gerade liest, hat
-    # Tests im vollen Lauf haengen lassen.
+    # Erst die Seite verlassen: mancher Knopf laedt sie nach 700 ms neu. Dann
+    # warten, bis der Server fertig ist, und erst danach zurueckstellen.
     page.goto("about:blank")
-    time.sleep(0.5)
+    _ruhig()
     jetzt = _dateien()
     for name in jetzt.keys() - vorher.keys():
         (Path("config") / name).unlink()
@@ -193,24 +239,56 @@ def _knoepfe(seite: Page):
             if k.is_visible() and k.is_enabled()]
 
 
+#: Woran zwei Knoepfe als dieselbe Art erkannt werden: dieselbe Funktion im
+#: `onclick`, sonst dasselbe Formular, sonst dieselbe Aufschrift.
+_ART = ("k => (k.getAttribute('onclick') || '').split('(')[0].trim()"
+        " || (k.closest('form') || {}).id || k.textContent.trim()")
+
+
+def _je_art(seite: Page) -> list[tuple[int, str]]:
+    """Je Art der erste Knopf, als (Position, Art).
+
+    EIN KNOPF JE ART, NICHT JEDER. Zwanzig Vertraege haben denselben
+    Speichern-Weg, und einer prueft ihn; jeder einzelne kostete einen
+    Seitenaufruf und machte `/abos` zum laengsten Test der Suite.
+    """
+    gesehen: set[str] = set()
+    out = []
+    for i, knopf in enumerate(_knoepfe(seite)):
+        art = knopf.evaluate(_ART)
+        if art not in gesehen:
+            gesehen.add(art)
+            out.append((i, art))
+    return out
+
+
+def _neu_laden(seite: Page, adresse: str, ziel: str) -> None:
+    """Die Seite frisch, ohne dass ein Neuladen der alten dazwischenfaellt.
+
+    Erst `about:blank`: Das kommt sofort und beendet die Zeitgeber der alten
+    Seite, die sonst 700 ms nach dem Speichern selbst neu laedt.
+    """
+    seite.goto("about:blank")
+    seite.goto(adresse + ziel)
+
+
 @pytest.mark.parametrize("pfad", SEITEN)
 def test_speichern_ohne_aenderung_aendert_keine_datei(seite, config, adresse, pfad):
     ziel = _adresse(pfad)
     seite.goto(adresse + ziel)
-    anzahl = len(_knoepfe(seite))
-    if not anzahl:
+    arten = _je_art(seite)
+    if not arten:
         pytest.skip(f"{ziel}: kein Speichern-Knopf (leer oder ohne Daten)")
     geaendert = []
-    for i in range(anzahl):
-        seite.goto(adresse + ziel)
+    for i, art in arten:
+        _neu_laden(seite, adresse, ziel)
         knoepfe = _knoepfe(seite)
         if i >= len(knoepfe):
             break
-        name = (knoepfe[i].evaluate("k => (k.closest('tr, form, details, .card, p') || k).id "
-                                    "|| k.getAttribute('onclick') || k.textContent"))
-        knoepfe[i].click()
-        seite.wait_for_load_state("networkidle")
-        time.sleep(1.5)                    # mancher Knopf laedt die Seite nach 700 ms neu
+        name = (knoepfe[i].evaluate("k => (k.closest('tr, form, details, .card, p') || k).id")
+                or art)
+        # Ein Knopf, der ohne Aenderung gar nicht erst sendet, ist richtig.
+        _speichern_und_warten(seite, knoepfe[i], muss_senden=False)
         jetzt = _dateien()
         if jetzt != config:
             geaendert.append(f"{name}: " + ", ".join(
@@ -229,10 +307,21 @@ def _yaml(name: str) -> dict:
     return (yaml.safe_load(pfad.read_text(encoding="utf-8")) or {}) if pfad.exists() else {}
 
 
-def _speichern_und_warten(seite: Page, knopf) -> None:
-    knopf.click()
-    seite.wait_for_load_state("networkidle")
-    time.sleep(1.5)
+def _speichern_und_warten(seite: Page, knopf, *, muss_senden: bool = True) -> None:
+    """Klicken und auf die Antwort des Servers warten.
+
+    Ist die Antwort da, steht die Datei schon: Der Server schreibt, bevor er
+    antwortet. Danach noch warten, bis er ganz fertig ist -- mancher Knopf
+    schickt eine zweite Anfrage hinterher.
+    """
+    try:
+        with seite.expect_response(lambda r: r.request.method == "POST",
+                                   timeout=60_000 if muss_senden else 5_000):
+            knopf.click()
+    except Zeitueberschreitung:
+        if muss_senden:
+            raise
+    _ruhig()
 
 
 def _bis(bedingung, sekunden: float = 30.0) -> bool:
@@ -328,9 +417,8 @@ def test_kredit_anschluss_liest_prozent_als_text(seite, config, adresse):
     kennung = zins.get_attribute("id").removeprefix("a-zins-")
     zins.fill("3,8")
     seite.locator(f"#a-tilg-{kennung}").fill("2")
-    seite.locator(f"button[onclick^=\"anschluss(this, '{kennung}'\"]").click()
-    seite.wait_for_load_state("networkidle")
-    time.sleep(0.9)
+    _speichern_und_warten(
+        seite, seite.locator(f"button[onclick^=\"anschluss(this, '{kennung}'\"]"))
     eintrag = _yaml("loans_custom.yaml")["anschluss"][kennung]
     assert eintrag["zins_pct"] == 3.8 and eintrag["tilgung_pct"] == 2.0
 
@@ -351,10 +439,9 @@ def test_klammer_an_und_aus(seite, config, adresse):
         return next(k for k in spec["szenarien"] if k["id"] == kennung).get("aktiv", True)
 
     vorher = aktiv()
-    knopf.click()
-    assert _bis(lambda: aktiv() is not vorher)
-    seite.wait_for_load_state("networkidle")
-    time.sleep(1.0)                     # die Seite laedt nach dem Speichern neu
+    _speichern_und_warten(seite, knopf)
+    assert aktiv() is not vorher
+    _neu_laden(seite, adresse, "/planung")
     seite.evaluate("document.querySelectorAll('details').forEach(d => d.open = true)")
     seite.locator(f"button[onclick^=\"toggle('{kennung}'\"]").click()
     assert _bis(lambda: aktiv() is vorher)

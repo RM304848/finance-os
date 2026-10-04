@@ -54,6 +54,10 @@ das Zusammenhängen; geteilte Bausteine stehen in `finctl/web/basis.py`.
 `-m "not langsam"`: Sekunden statt Minuten. Die Tests laufen parallel und in einer
 Kopie der Daten (`tests/conftest.py`); nichts davon schreibt in `config/` oder `data/`.
 
+Die Browsertests (`tests/test_browser.py`) laufen nicht mit, sondern allein:
+`.venv/bin/python -m pytest -m browser -n 0`, vor jedem Commit, der Vorlagen,
+Routen oder Skripte ändert. Im parallelen Lauf hingen sie.
+
 `FINCTL_TESTDATEN=muster` laesst dieselbe Suite auf dem erfundenen Haushalt in
 `tests/musterhaushalt/` laufen; ohne `config/` im Projekt geschieht das von
 selbst. Beide Laeufe muessen gruen sein. Ein Test nennt deshalb kein Konto,

@@ -55,9 +55,12 @@ include = ["finctl*"]
 # Kopie der Daten arbeitet (tests/conftest.py). `loadgroup` haelt Tests mit
 # derselben `xdist_group` in einem Prozess -- die Auszugspruefungen teilen sich
 # so das Einlesen eines Auszugs. Einzelner Test ohne Parallelstart: `-n 0`.
-addopts = "-n auto --dist loadgroup"
+addopts = "-n auto --dist loadgroup -m 'not browser'"
 markers = [
     "langsam: rendert Seiten oder liest echte Auszuege; `-m 'not langsam'` fuer die schnelle Runde",
+    # Nicht im Gesamtlauf: neben der parallelen Suite brauchten die Seiten im
+    # Browser Minuten, und der Lauf hing. Eigener Lauf: `-m browser -n 0`.
+    "browser: ein echter Browser gegen einen echten Server, laeuft allein",
 ]
 
 [tool.ruff]

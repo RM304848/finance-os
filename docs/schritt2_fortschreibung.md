@@ -23,6 +23,10 @@ FINCTL_TESTDATEN=muster .venv/bin/python -m pytest -q
 .venv/bin/python tests/referenz.py pruefen
 ```
 
+Ändert ein Teilschritt Vorlagen oder Routen (2.3 kann das), kommt
+`.venv/bin/python -m pytest -m browser -n 0` dazu; der Gesamtlauf schließt die
+Browsertests aus.
+
 Alle drei grün, und zwar `pruefen` **ohne** `--nur-zahlen`: Die Rechenwege
 stehen als Text auf den Seiten („Schnitt … über 6 vollständige Monate …“).
 Auch ein geändertes Wort darin ist ein Fehler.
