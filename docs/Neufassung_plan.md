@@ -43,6 +43,28 @@ Schritt grün.
   sichtbar, wo der Code noch Einzelfälle kennt. Bekannt sind zwei Stellen:
   `"dkb-giro"` als Vorgabe für das Betriebskonto und für
   `finctl forecast --account`.
+- **Rechnen auf dem Server (nachgetragen, offen, vor der Browserprobe):**
+  Der Server rechnet alles, was gespeichert wird oder worauf eine
+  Entscheidung beruht. Der Browser nimmt Eingaben auf und zeigt, was der
+  Server zurückgibt. Was er selbst tun darf: Tooltips platzieren, Tastatur,
+  Spaltenbreiten, Ziehen und Ablegen.
+  - **Beträge gehen als Text an den Server**, der sie mit
+    `parse_de_amount` aus `finctl/ledger/db.py` liest, derselben Funktion
+    wie bei den Auszügen. Heute lesen neben `_betrag.html` noch
+    `split.html`, `renten.html`, `annahmen.html`, `kredite.html` und
+    `immobilie.html` selbst. Auf `/split` wird „1.234,56“ dadurch als
+    1,23 € gelesen; der Server lehnt ab, weil die Teile nicht aufgehen, und
+    die Meldung führt in die Irre. Ist eine Eingabe mehrdeutig, antwortet der
+    Server mit einer Meldung, statt zu raten.
+  - **Vorschauen kommen vom Server**, nach dem Muster `vorschau: true` von
+    `/api/geteilt/teilung`: Das Formular schickt, was dasteht, der Server
+    gibt Ergebnis und Rechenweg zurück und speichert nichts. Zuerst Summe
+    und gleichmäßiges Verteilen auf `/split`, das der Server schon kann
+    (`geteilt._groesster_rest`), dann Fälligkeiten und Kennungen in
+    `abos.html`.
+  - **Sperre:** Ein Test verbietet `parseFloat`, `toFixed` und `* 100` in
+    Skripten der Vorlagen. Was es heute noch hat, steht in einer Liste, die
+    nur kürzer werden darf, wie `ZU_VERZWEIGT`.
 - **Browserprobe (nachgetragen, offen):** Rund 3.000 Zeilen Skript in den
   Vorlagen laufen in keinem Test; die Suite rendert nur HTML. Dass das
   zählt, zeigt der Fehler in `finctl/web/basis.py`: Speichern ohne Änderung
@@ -64,7 +86,7 @@ Schritt grün.
   Skript auf den Server ziehen kann, wie es die Diagramme schon getan haben:
   Jede verlegte Zeile braucht keinen Browsertest.
 
-**Erledigt am 04.10.2026** (bis auf die Browserprobe).
+**Erledigt am 04.10.2026** (bis auf Rechnen auf dem Server und die Browserprobe).
 
 - Tag `basis` auf fb61206, Arbeitsbaum `~/Projects/finctl-basis` mit eigenem
   `.venv` und dem echten Datenordner; Entwicklungskopie `Finance OS
@@ -146,6 +168,12 @@ Untergrenze), Text nur über Begriffe, Notizen sichtbar und datiert. Die
 Zahlenebene der Referenz bleibt gleich, die Textebene wird mit Absicht neu
 geschrieben. `docs/design_conventions.yaml` bekommt die Regel, dass fester
 Text keine Einzelfälle nennt.
+
+**Der Server baut das HTML.** `abos.html` und `planung.html` setzen
+Tabellenzeilen heute als Text in Skripten zusammen. Künftig schickt der
+Server fertige Stücke aus denselben Jinja-Vorlagen, die auch die Seite
+rendern. Das ist der größte Abbau an Skript, und die Browserprobe prüft
+danach nur noch „Text hin, Antwort zeigen“.
 
 Kleine Umbenennungen dürfen schon mit den Schritten davor kommen; hier wird
 der Rest erledigt.
