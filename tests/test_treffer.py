@@ -103,6 +103,33 @@ def test_the_account_derivation_stops_before_the_cut_off(konstant):
     assert {i.label: i.amount_cents for i in bis}["konsum/sonstiges"] == -25000
 
 
+def test_the_actual_of_an_account_leaves_out_what_no_derivation_describes(konstant):
+    """Umbuchung (Praefix oder Art), Investment und Kaufnebenkosten zaehlen im
+    Ist nicht; Kreditbuchungen nur, wenn das Soll sie auch nicht hat."""
+    for kid, kind in (("transfer/eigenkonto", "transfer"), ("investment/depot", "expense"),
+                      ("immobilie/kaufnebenkosten", "expense"), ("kredit/rate", "expense"),
+                      ("konsum/umschichtung", "transfer")):
+        konstant.execute("INSERT INTO mgmt_categories (id, name, kind) VALUES (?,?,?)",
+                         (kid, kid, kind))
+    for n, (kat, cents) in enumerate((
+            ("transfer/eigenkonto", -1000), ("investment/depot", -2000),
+            ("immobilie/kaufnebenkosten", -3000), ("kredit/rate", -4000),
+            ("konsum/umschichtung", -5000)), start=100):
+        tid = konstant.execute(
+            "INSERT INTO transactions (account_id, statement_id, booking_date, amount_cents, "
+            "raw_text, seq_in_statement, dedup_hash, created_at) "
+            f"VALUES ('a',1,'2026-02-28',{cents},'x',{n},'u{n}','now')").lastrowid
+        konstant.execute("INSERT INTO splits (transaction_id, amount_cents, mgmt_category_id, "
+                         "source, created_at, updated_at) "
+                         "VALUES (?,?,?,'rule','now','now')", (tid, cents, kat))
+    zeilen = tr._ist_je_konto(konstant, date(2026, 2, 1), ["a"])["a"]
+    mit = sum(z.cents for z in zeilen if tr._ist_zaehlt(z.kategorie, False))
+    ohne = sum(z.cents for z in zeilen if tr._ist_zaehlt(z.kategorie, True))
+    # Miete, Konsum und Zinsen des Monats, dazu die Kreditbuchung.
+    assert mit == -90000 - 25000 + 1500 - 4000
+    assert ohne == -90000 - 25000 + 1500
+
+
 @pytest.mark.skipif(not Path("data/finance.db").exists(), reason="no ledger present")
 def test_the_check_runs_on_the_real_ledger():
     c = connect()

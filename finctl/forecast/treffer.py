@@ -25,6 +25,8 @@ from dataclasses import dataclass, field
 from datetime import date
 
 from finctl.forecast import abgleich as ag
+from finctl.forecast import messung
+from finctl.forecast.messung import Monatssumme
 
 #: Diese Bloecke vergleicht die Jahresbasis. `sondereffekt` ist nicht
 #: vorhersehbar, `investment` keine Ausgabe, das Objekt steht als Annahme
@@ -149,6 +151,28 @@ def _objekt_annahme(m: date) -> int:
     return sum(p.netto_cents for p in objekte.prognosen() if p.laeuft(m))
 
 
+def _ist_je_konto(conn: sqlite3.Connection, monat: date,
+                  konten_ids: list[str]) -> dict[str, list[Monatssumme]]:
+    """Die Monatssummen des Monats je Konto, Umbuchungen nach Praefix UND Art
+    draussen -- die dritte Regel der Messung, weil das Ist hier genau das
+    beschreibt, was die abgeleiteten Posten beschreiben."""
+    je_konto: dict[str, list[Monatssumme]] = {}
+    for z in messung.monatssummen(
+            conn, von=monat, bis=ag._month_end(monat), konten=frozenset(konten_ids),
+            ausschluss=messung.Ausschluss(umbuchung="beide")):
+        je_konto.setdefault(z.konto, []).append(z)
+    return je_konto
+
+
+def _ist_zaehlt(kategorie: str, ohne_kredit: bool) -> bool:
+    """Was das Ist ausser Umbuchungen nicht zaehlt: Investments und Kaufnebenkosten
+    kann keine Fortschreibung beschreiben; Kreditbuchungen nur dort, wo auch der
+    Tilgungsplan sie dem Soll nicht gibt."""
+    if kategorie.startswith("investment/") or kategorie == "immobilie/kaufnebenkosten":
+        return False
+    return not (ohne_kredit and kategorie.startswith("kredit/"))
+
+
 def konten(conn: sqlite3.Connection, monate: list[date]) -> list[KontoMonat]:
     """Die Kontoprognose je Konto gegen die Buchungen des Monats.
 
@@ -184,6 +208,7 @@ def konten(conn: sqlite3.Connection, monate: list[date]) -> list[KontoMonat]:
     out = []
     for m in monate:
         naechster = ag._plus_monate(m, 1)
+        ist_je_konto = _ist_je_konto(conn, m, konten_ids)
         for konto in konten_ids:
             soll = 0
             for item in ops.abgeleitete_posten(conn, konto, fcfg, abos, stichtag=m):
@@ -203,21 +228,11 @@ def konten(conn: sqlite3.Connection, monate: list[date]) -> list[KontoMonat]:
             for termin in _ab.posten(abos, konto, ab=m, bis=fc.add_months(m, 1)):
                 if termin["faellig"] < naechster:
                     soll += termin["betrag_cents"]
-            ist = conn.execute(
-                "SELECT COALESCE(SUM(s.amount_cents), 0) FROM splits s "
-                "JOIN transactions t ON t.id = s.transaction_id "
-                "LEFT JOIN mgmt_categories c ON c.id = s.mgmt_category_id "
-                "WHERE t.account_id = ? AND t.booking_date >= ? AND t.booking_date < ? "
-                "  AND COALESCE(s.mgmt_category_id, '') NOT LIKE 'transfer/%' "
-                "  AND COALESCE(s.mgmt_category_id, '') NOT LIKE 'investment/%' "
-                "  AND COALESCE(s.mgmt_category_id, '') <> 'immobilie/kaufnebenkosten' "
-                "  AND COALESCE(c.kind, '') <> 'transfer'"
-                + ("  AND COALESCE(s.mgmt_category_id, '') NOT LIKE 'kredit/%'"
-                   if ohne_kredit else ""),
-                (konto, m.isoformat(), naechster.isoformat())).fetchone()[0]
+            ist = sum(z.cents for z in ist_je_konto.get(konto, ())
+                      if _ist_zaehlt(z.kategorie, ohne_kredit))
             if soll or ist:
                 out.append(KontoMonat(monat=m, konto=konto, soll_cents=soll,
-                                      ist_cents=int(ist or 0), ohne_kredit=ohne_kredit))
+                                      ist_cents=ist, ohne_kredit=ohne_kredit))
     return out
 
 

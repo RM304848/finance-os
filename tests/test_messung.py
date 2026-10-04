@@ -98,6 +98,20 @@ def test_art_drops_by_kind_not_by_prefix(conn):
         ("a", "transfer/eigenkonto", "2026-01"): -700}
 
 
+def test_beide_drops_by_prefix_and_by_kind(conn):
+    """Die dritte Regel: Praefix UND Art. Eine Kategorie faellt heraus, wenn eine
+    der beiden Regeln sie erkennt, und durchlaufende Konten aendern daran
+    nichts."""
+    _buche(conn, "2026-01-05", "a", "konsum/essen", -100)
+    _buche(conn, "2026-01-05", "a", "transfer/eigenkonto", -700, ziel="paypal")
+    _buche(conn, "2026-01-05", "a", "konsum/umschichtung", -900)
+    conn.execute("UPDATE mgmt_categories SET kind = 'expense' "
+                 "WHERE id = 'transfer/eigenkonto'")
+    beide = Ausschluss(umbuchung="beide", durchlaufend=frozenset({"paypal"}))
+    assert _summen(monatssummen(conn, von="2026-01-01", ausschluss=beide)) == {
+        ("a", "konsum/essen", "2026-01"): -100}
+
+
 def test_umbuchungen_zaehlen_takes_the_transfers_back_in(conn):
     _buche(conn, "2026-01-05", "a", "konsum/essen", -100)
     _buche(conn, "2026-01-05", "a", "transfer/eigenkonto", 400)

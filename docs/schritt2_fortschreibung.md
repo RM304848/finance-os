@@ -412,6 +412,15 @@ jetzt aber kein Vergleich zweier Rechnungen mehr, sondern zweier
 Konfigurationen derselben Rechnung. Der Text der Seite bleibt in Schritt 2
 gleich; eine neue Erklärung gehört zu Schritt 6.
 
+**Stand bei der Umsetzung (04.10.2026):** Von den fünf Dateien maß nur noch
+`treffer.konten` selbst (das Ist je Konto, mit der dritten Umbuchungsregel). Die
+anderen vier lesen seit 2.1 bis 2.5 aus der Messung und der Fortschreibung:
+`prognosebasis` über `messung.monatssummen`, `jahre._base_kategorien` und
+`konten.abgeleitete_posten`; `ohne_objekt` und `abgleich` über `measure` und
+`measure_kategorien`; `wegfall_posten` über `ableiten`, das
+`abgeleitete_posten` ruft. Ihre übrigen `execute` schlagen Konten, Kategorien und
+Auszüge nach, messen nichts. Umgestellt ist deshalb nur `treffer`.
+
 **Fertig wenn:** Keine Datei außer `messung.py` misst selbst. `pruefen` grün.
 
 ### 2.7 Aufräumen
@@ -459,9 +468,13 @@ Zahl ändern würde. Nichts davon wird in Schritt 2 behoben.
 
 - **2.1, `treffer.konten` (Ist je Konto):** Eine dritte Umbuchungsregel. Sie
   schließt Präfix `transfer/` UND Art `transfer` aus, dazu `investment/` und
-  Kaufnebenkosten. Die Messung kennt nur „praefix“ und „art“. Kommt in 2.6 mit
-  eigenem Feld im `Ausschluss`; heute misst `treffer` dafür noch selbst. Ändert
-  keine Zahl, solange sie nicht angeglichen wird.
+  Kaufnebenkosten. Seit 2.6 ist sie ein Wert im `Ausschluss`
+  (`umbuchung="beide"`); `investment/`, Kaufnebenkosten und `kredit/` (nur ohne
+  Tilgungsplan) fallen danach in `treffer._ist_zaehlt` heraus, wie jede
+  Kategorie NACH der Messung. Die dritte Regel ist damit benannt, nicht
+  angeglichen. Eine Zahl ändert das nicht. Das `LIKE` von SQLite unterscheidet
+  ASCII-Groß- und Kleinschreibung nicht, `startswith` schon; alle Kategorien
+  stehen klein.
 - **2.1, `jahre.gehalt_median_cents`:** Eigene Kategorie, eigenes Fenster, eigene
   Abfrage; gehört nicht zur Fortschreibung (Median beziehungsweise Untergrenze).
   Bleibt bis auf Weiteres, ändert keine Zahl.

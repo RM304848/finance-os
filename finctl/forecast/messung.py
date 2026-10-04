@@ -38,7 +38,9 @@ class Ausschluss:
     #:            (Hochrechnung, Abgleich, Prognosebasis)
     #: "art":     c.kind IS NULL OR c.kind <> 'transfer', dazu Teile mit
     #:            transfer_account_id auf ein durchlaufendes Konto (Kontoprognose)
-    umbuchung: Literal["praefix", "art"] = "praefix"
+    #: "beide":   Praefix UND Art, ohne Ausnahme fuer durchlaufende Konten
+    #:            (Treffer-Check: was die abgeleiteten Posten beschreiben)
+    umbuchung: Literal["praefix", "art", "beide"] = "praefix"
     #: Nur bei "art": das Konto ist selbst durchlaufend, Umbuchungen zaehlen.
     umbuchungen_zaehlen: bool = False
     #: Nur bei "art": Konten mit der Rolle `durchlaufend`.
@@ -70,9 +72,12 @@ def _tag(tag: date | str) -> str:
 
 def _umbuchung(ausschluss: Ausschluss) -> tuple[str, list[str]]:
     """Die Bedingung, die Umbuchungen nach der gewaehlten Regel behandelt."""
+    praefix = ("COALESCE(s.mgmt_category_id, '') NOT LIKE "
+               f"'{UMBUCHUNG_PRAEFIX}%'")
     if ausschluss.umbuchung == "praefix":
-        return ("COALESCE(s.mgmt_category_id, '') NOT LIKE "
-                f"'{UMBUCHUNG_PRAEFIX}%'"), []
+        return praefix, []
+    if ausschluss.umbuchung == "beide":
+        return f"{praefix} AND (m.kind IS NULL OR m.kind <> 'transfer')", []
     if ausschluss.umbuchungen_zaehlen:
         return "", []
     durchlaufend = sorted(ausschluss.durchlaufend)
