@@ -24,6 +24,18 @@ Start: `.venv/bin/finctl serve`, dann http://127.0.0.1:8765.
 - Beide Regeln gehören zum Plan, das Werkzeug später weiterzugeben:
   `docs/Generalization_plan.md`.
 
+## Neufassung: zwei Datenordner
+
+Seit dem 04.10.2026 (`docs/Neufassung_plan.md`) gibt es zwei Stände. Der Alltag
+läuft aus dem Arbeitsbaum `~/Projects/finctl-basis` (Tag `basis`, eigenes
+`.venv`) mit dem echten Datenordner. Hier entsteht die Neufassung, und sie
+arbeitet auf einer Kopie: `export FINCTL_DATEN="$HOME/Library/Application
+Support/Finance OS Entwicklung"` vor jedem `finctl`, `pytest` und
+`tests/referenz.py`. `finctl ort` zeigt, welcher Ordner gilt. Ohne die Variable
+liest und schreibt dieser Checkout die echten Daten (`ort.txt`), und was der
+Nutzer im Alltag eintippt, verschiebt die Referenz. Die Kopie hat ihre eigene
+`data/referenz/`; sie wird nur in einem eigenen Schritt neu geschrieben.
+
 ## Oberfläche
 
 **Vor jeder Änderung an `finctl/web/templates/` `docs/design_conventions.yaml` lesen.**
@@ -53,6 +65,16 @@ etwas, das der Musterhaushalt nicht hat, gehoert es dorthin.
 Hauptbuch und Seiten mit `data/referenz/`. Ein Umbau darf daran nichts aendern.
 Aendert sich ein Ergebnis mit Absicht, wird die Referenz in einem EIGENEN Schritt
 neu geschrieben (`schreiben`, die alte wandert nach `data/referenz_archiv/`).
+
+Die Referenz vergleicht jede Seite zweimal: ihre **Zahlen** streng, ihren
+**Text** getrennt (`ZAHLEN …` und `TEXT …` in der Ausgabe). Ein Umbau, der Text
+mit Absicht ändert, wird mit `tests/referenz.py pruefen --nur-zahlen` gegen die
+alte Referenz gemessen, bevor die Textebene neu geschrieben wird.
+
+`tests/test_umbenennung.py` benennt in einer Kopie jedes Konto, Objekt und jeden
+Kredit um und baut neu: alle Zahlen müssen gleich bleiben. Dazu ein Test, dass
+keine Kennung aus `config/` als Text in `finctl/` steht (ohne `ingest/`, dessen
+Leser nach Banken heißen); `BEKANNT` dort darf nur kürzer werden.
 
 Darin läuft `ruff` mit (`tests/test_lint.py`): null Funde, nicht „wenige".
 Was geduldet wird, gehört mit Begründung in `[tool.ruff.lint]` in

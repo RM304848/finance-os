@@ -44,6 +44,26 @@ Schritt grün.
   `"dkb-giro"` als Vorgabe für das Betriebskonto und für
   `finctl forecast --account`.
 
+**Erledigt am 04.10.2026.**
+
+- Tag `basis` auf fb61206, Arbeitsbaum `~/Projects/finctl-basis` mit eigenem
+  `.venv` und dem echten Datenordner; Entwicklungskopie `Finance OS
+  Entwicklung` neben dem echten Ordner (ohne `referenz_archiv`, ohne `ort.txt`).
+  Die Referenz der Kopie war vor und nach dem Umbau der Referenz gleich.
+- Zahlenebene: `referenz.zahlen`, aus den Seitendateien abgeleitet, daher kein
+  neues Format und keine neu geschriebene Referenz. `pruefen --nur-zahlen`.
+  Grenze: Was die Seitendateien nicht enthalten (Werte in Eingabefeldern,
+  Diagrammdaten in Skripten), sieht auch die Zahlenebene nicht.
+- Umbenennungsprobe: `tests/test_umbenennung.py`. Sie besteht auf beiden
+  Datenordnern, die Seiten und das Hauptbuch zeigen nach der Umbenennung
+  dieselben Zahlen (Seiten ohne Reihenfolge: eine nach Kennung sortierte Liste
+  ordnet sich neu). Die Seiten erreichen die zwei bekannten Stellen aber nicht;
+  deshalb gehört ein zweiter Test dazu, der Kennungen aus `config/` als Text in
+  `finctl/` sucht und sieben Fundstellen in sechs Dateien nennt (`BEKANNT`).
+  Beim Bau war der erste Fund keiner des Codes: Die Einstellungen im
+  Dashboard legen Untergrenzen unter `floor_cents:<konto>` ab, eine Kennung in
+  einem zusammengesetzten Schlüssel. Die Probe benennt auch diese um.
+
 ### 1. Rollen statt Banken (gleich)
 
 Prognose und Planung kennen nur Rollen. Feste Kontokennungen im Code

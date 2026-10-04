@@ -11,6 +11,13 @@ Zahlen" heisst:
   ohne Pfadparameter. Dort stehen Prognose, Ziele, Kredite, Strom, Geteilt,
   Abos und Steuer so, wie man sie sieht.
 
+Der Vergleich liest jede Seite in zwei Ebenen: ihre ZAHLEN streng, ihr TEXT
+getrennt (`zahlen`, `unterschiede`). Ein Umbau nach dem Glossar aendert Text
+und keine Zahl; erst die Trennung laesst eine echte Zahlenaenderung nicht
+unter hundert umbenannten Ueberschriften verschwinden. Die Zahlenebene wird
+aus den Seitendateien abgeleitet, die Referenz selbst hat dafuer kein
+eigenes Format.
+
 WIE:
 1. `config/` und `data/statements/` werden in einen Wegwerfordner kopiert,
    `FINCTL_DATEN` zeigt dorthin. Die echte Datenbank und die echte
@@ -27,6 +34,7 @@ nur in config/"). `tests/test_referenz.py` baut neu und vergleicht.
 
     python tests/referenz.py schreiben          # Referenz festhalten (alte ins Archiv)
     python tests/referenz.py pruefen            # neu bauen und vergleichen
+    python tests/referenz.py pruefen --nur-zahlen   # Text ausser Acht lassen
 """
 
 from __future__ import annotations
@@ -361,10 +369,44 @@ def neu_bauen(quelle: Path, stichtag: _dt.date, ziel: Path) -> None:
 
 # ------------------------------------------------------------ Vergleich
 
-def unterschiede(alt: Path, neu: Path, *, zeilen: int = 30) -> list[str]:
-    """Leer, wenn beide Staende gleich sind. Sonst je Datei ein kurzer Diff."""
+# Eine Zahl, wie sie auf einer Seite steht: mit Vorzeichen, deutschem oder
+# englischem Dezimalzeichen, Tausenderpunkt, als Datum oder Uhrzeit. Teil eines
+# Wortes ist sie nicht -- `c24` oder `001-a` sind Kennungen, keine Zahlen; sonst
+# faende jede Umbenennung eine "Zahl" mehr oder weniger.
+_ZAHL = re.compile(r"(?<!\w)[-\u2212+]?\d+(?:[.,:/-]\d+)*")
+
+
+def zahlen(zeilen: list[str], ohne: frozenset[str] | set[str] = frozenset()) -> list[str]:
+    """Nur die Zahlen einer Seite: eine Zeile je Block, der welche enthaelt.
+
+    Reihenfolge und Blockgrenzen bleiben, der Text verschwindet. Aendert sich
+    eine Zahl, kommt eine hinzu oder fehlt eine, ist das ein Unterschied;
+    eine umbenannte Ueberschrift ist keiner. `ohne` nennt Zeichenfolgen, die
+    wie Zahlen aussehen und Kennungen sind (der Kredit `001`).
+    """
+    aus = []
+    for zeile in zeilen:
+        gefunden = [z for z in _ZAHL.findall(zeile) if z not in ohne]
+        if gefunden:
+            aus.append(" ".join(gefunden))
+    return aus
+
+
+def diff(alt: list[str], neu: list[str], zeilen: int) -> str:
     import difflib
 
+    unterschied = list(difflib.unified_diff(alt, neu, "vorher", "jetzt", n=1, lineterm=""))
+    rest = f"\n... {len(unterschied) - zeilen} Zeilen mehr" if len(unterschied) > zeilen else ""
+    return "\n".join(unterschied[:zeilen]) + rest
+
+
+def unterschiede(alt: Path, neu: Path, *, zeilen: int = 30, text: bool = True) -> list[str]:
+    """Leer, wenn beide Staende gleich sind. Sonst je Datei ein kurzer Diff.
+
+    Seiten werden zweimal verglichen: ZAHLEN streng, TEXT getrennt. Mit
+    `text=False` zaehlt nur die erste Ebene -- fuer einen Umbau, der Text mit
+    Absicht aendert und an keiner Zahl etwas aendern darf.
+    """
     funde: list[str] = []
     dateien = sorted({p.relative_to(alt) for p in alt.rglob("*") if p.is_file()}
                      | {p.relative_to(neu) for p in neu.rglob("*") if p.is_file()})
@@ -376,11 +418,14 @@ def unterschiede(alt: Path, neu: Path, *, zeilen: int = 30) -> list[str]:
             funde.append(f"{rel}: {'fehlt jetzt' if a.exists() else 'ist neu'}")
             continue
         ta, tn = a.read_text(encoding="utf-8"), n.read_text(encoding="utf-8")
-        if ta != tn:
-            diff = list(difflib.unified_diff(ta.splitlines(), tn.splitlines(),
-                                             "vorher", "jetzt", n=1, lineterm=""))
-            rest = f"\n... {len(diff) - zeilen} Zeilen mehr" if len(diff) > zeilen else ""
-            funde.append(f"{rel}:\n" + "\n".join(diff[:zeilen]) + rest)
+        if rel.parts[0] == "seiten":
+            za, zn = zahlen(ta.splitlines()), zahlen(tn.splitlines())
+            if za != zn:
+                funde.append(f"ZAHLEN {rel}:\n" + diff(za, zn, zeilen))
+            if text and ta != tn:
+                funde.append(f"TEXT {rel}:\n" + diff(ta.splitlines(), tn.splitlines(), zeilen))
+        elif ta != tn:
+            funde.append(f"{rel}:\n" + diff(ta.splitlines(), tn.splitlines(), zeilen))
     return funde
 
 
@@ -417,6 +462,8 @@ def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     p.add_argument("aktion", choices=["schreiben", "pruefen"])
     p.add_argument("--stichtag", help="JJJJ-MM-TT; beim Pruefen der aus der Referenz")
+    p.add_argument("--nur-zahlen", action="store_true",
+                   help="beim Pruefen: den Text der Seiten nicht vergleichen")
     args = p.parse_args()
 
     quelle = wurzel_mit_grund()[0].resolve()
@@ -437,11 +484,12 @@ def main() -> None:
     with tempfile.TemporaryDirectory(prefix="finctl-vergleich-") as tmp:
         neu = Path(tmp) / "stand"
         neu_bauen(quelle, tag, neu)
-        funde = unterschiede(ordner, neu)
+        funde = unterschiede(ordner, neu, text=not args.nur_zahlen)
     if funde:
         print("\n\n".join(funde))
-        raise SystemExit(f"\n{len(funde)} Dateien weichen von der Referenz ab.")
-    print(f"Gleich: Neuaufbau entspricht der Referenz vom Stichtag {tag}.")
+        raise SystemExit(f"\n{len(funde)} Unterschiede zur Referenz.")
+    nur = " (Zahlen, ohne den Text der Seiten)" if args.nur_zahlen else ""
+    print(f"Gleich{nur}: Neuaufbau entspricht der Referenz vom Stichtag {tag}.")
 
 
 if __name__ == "__main__":

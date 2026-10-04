@@ -154,7 +154,7 @@ LANGSAM = {
     "test_web.py", "test_design.py", "test_parsers_golden.py", "test_dkb_parser.py",
     "test_referenz.py", "test_jahre.py", "test_forecast.py", "test_ziele_seite.py",
     "test_determinism.py", "test_einrichtung.py", "test_rechenweg.py", "test_erstlauf.py",
-    "test_regeln.py",
+    "test_regeln.py", "test_umbenennung.py",
 }
 
 

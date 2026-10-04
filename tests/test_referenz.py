@@ -57,6 +57,38 @@ def test_vergleich_findet_eine_abweichung(tmp_path):
     assert len(funde) == 1 and "splits.json" in funde[0]
 
 
+def _seite(ordner: Path, zeilen: list[str]) -> None:
+    (ordner / "seiten").mkdir(parents=True, exist_ok=True)
+    (ordner / "seiten" / "ziele.txt").write_text("\n".join(zeilen) + "\n", encoding="utf-8")
+
+
+def test_zahlenebene_ignoriert_text_und_kennungen():
+    zeilen = ["HTTP 200", "Notgroschen 12.345,67 € von 20.000,00 €", "Konto c24-a: -5,00 €",
+              "bis 04.10.2026 · 12,5 %", "Nur Text"]
+    assert referenz.zahlen(zeilen) == [
+        "200", "12.345,67 20.000,00", "-5,00", "04.10.2026 12,5"]
+
+
+def test_umbenannte_ueberschrift_ist_nur_ein_textunterschied(tmp_path):
+    alt, neu = tmp_path / "alt", tmp_path / "neu"
+    _seite(alt, ["HTTP 200", "Puffer 1.000,00 €", "Untergrenze 500,00 €"])
+    _seite(neu, ["HTTP 200", "Reserve 1.000,00 €", "Mindeststand 500,00 €"])
+    funde = referenz.unterschiede(alt, neu)
+    assert len(funde) == 1 and funde[0].startswith("TEXT ")
+    assert referenz.unterschiede(alt, neu, text=False) == []
+
+
+def test_geaenderte_zahl_ist_ein_zahlenunterschied_auch_ohne_text(tmp_path):
+    alt, neu = tmp_path / "alt", tmp_path / "neu"
+    _seite(alt, ["HTTP 200", "Puffer 1.000,00 €"])
+    _seite(neu, ["HTTP 200", "Reserve 1.000,01 €"])
+    funde = referenz.unterschiede(alt, neu, text=False)
+    assert len(funde) == 1 and funde[0].startswith("ZAHLEN ")
+    # Eine hinzugekommene Zahl zaehlt ebenso wie eine geaenderte.
+    _seite(neu, ["HTTP 200", "Puffer 1.000,00 €", "Neu 3,00 €"])
+    assert referenz.unterschiede(alt, neu, text=False)
+
+
 def test_fester_tag_liefert_echte_datumswerte():
     """Nach dem Festnageln bleibt alles Konstruierte ein echtes `date` --
     sonst scheitern YAML und sqlite, die ihre Typen genau nachschlagen."""
