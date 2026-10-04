@@ -385,6 +385,9 @@ Kennzahlen des laufenden Jahres.
   nach dem zweiten Monat nicht mehr.
 - Das **Backup** kommt zum Schluss: es soll den Stand sichern, den du gerade durchgesehen
   hast, und nicht den davor.
+- Die **Wirkung auf deine Ziele** zeigt, wie weit sich jedes Ziel gegenüber dem Vormonat
+  bewegt hat und warum. Einzelheiten unter
+  [Wirkung](#monatsabschluss-wirkung-auf-die-ziele).
 
 ### /monatsabschluss — Konten, Depots, Renten
 
@@ -419,6 +422,30 @@ rotes ○ davor und sie zählt oben bei „offen" mit.
 - **Verbindlichkeiten** werden hier nicht gepflegt. Geld, das jemand anderem gehört,
   steht als Verpflichtung in der [Planung](#planung). Was noch in `balances.yaml` steht,
   zieht weiter ab; die Seite nennt es, bis es gestrichen ist.
+
+### /monatsabschluss — Wirkung auf die Ziele
+
+Der Abschnitt vergleicht zwei Hochrechnungen: die von heute und die zum Stichtag davor, jede
+nur mit den Buchungen bis zu ihrem Stichtag. Annahmen, Ziele und Planzeilen gelten für beide,
+wie sie heute stehen: Die Wirkung zeigt, was die Buchungen bewegt haben, nicht was du
+umgestellt hast. Gemessen wird der Wert am Stichdatum des Ziels, im Schnitt und im Tempo der
+letzten drei Monate.
+
+- **Die Ursachen** ergeben zusammen genau die Bewegung: „Der Monat" (was er anders brachte als
+  erwartet), „Tempo" je Bereich, „Gehalt", „Planzeilen".
+- **Tempo** nennt die Kategorien, deren Jahreswert sich geändert hat, mit dem Monat, der aus
+  dem Zeitraum fiel, und dem, der dazukam, je mit Betrag und Zahl der Buchungen. So siehst du,
+  ob sich ein Betrag geändert hat oder nur ein Zahlungstag über das Monatsende gerutscht ist.
+  Das Urteil trifft die Seite nicht.
+- **Der Monat** hat Hinweise in Euro des Monats: Prognose gegen Ist und die Kursbewegung der
+  Depots. Sie gehören nicht zur Wirkung, denn die läuft bis zum Stichdatum weiter.
+- **Der Verlauf** hält fest, was am Monatsabschluss stand. Für den Stichtag davor braucht
+  die Seite den Stand jeder getippten Position von damals; jedes Speichern eines Stands legt
+  ihn in `balances_custom.yaml` unter `verlauf` ab, je Monat einen, bei einer
+  Rentenversicherung je Jahr. Gilt zweimal derselbe Monat, zählt der spätere. Das erste
+  Speichern legt den Verlauf an.
+- **Fehlt ein Stand von damals**, nennt der Abschnitt ihn und sagt, ab wann es einen Vergleich
+  gibt. Das gilt auch für einen Stand, der im Monat nicht neu abgelegt wurde, obwohl er galt.
 
 ### /konten
 

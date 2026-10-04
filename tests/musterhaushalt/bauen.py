@@ -14,9 +14,11 @@ Monate" misst, findet sie auch in drei Jahren noch.
 
 Aus demselben Grund stehen in `config/` einige Daten als Marken:
 `{J}` ist das laufende Jahr, `{J+1}` das naechste, `{M}` der laufende Monat
-als JJJJ-MM, `{M-6}` der sechs Monate davor. Gemeint ist das, was an einen
-Stichtag gebunden ist -- ein Stand, der nicht in der Zukunft liegen darf,
-ein Termin, der naechstes Jahr faellig ist. Was fest ist, bleibt fest.
+als JJJJ-MM, `{M-6}` der sechs Monate davor, `{Y-1}` das Jahr dieses Vormonats
+(eine Police steht im Verlauf unter dem Jahr, alles andere unter dem Monat).
+Gemeint ist das, was an einen Stichtag gebunden ist -- ein Stand, der nicht in
+der Zukunft liegen darf, ein Termin, der naechstes Jahr faellig ist. Was fest
+ist, bleibt fest.
 
     python tests/musterhaushalt/bauen.py ZIEL        # Datenordner in ZIEL bauen
 
@@ -53,13 +55,15 @@ def _monat(heute: date, verschiebung: int) -> date:
 
 
 def datieren(text: str, heute: date) -> str:
-    """`{J+1}` wird zum Jahr, `{M-6}` zum Monat -- relativ zu heute."""
+    """`{J+1}` wird zum Jahr, `{M-6}` zum Monat, `{Y-1}` zum Jahr dieses Monats."""
     def ersetzen(m: re.Match) -> str:
         n = int(m.group(2) or 0)
         if m.group(1) == "J":
             return str(heute.year + n)
+        if m.group(1) == "Y":
+            return str(_monat(heute, n).year)
         return _monat(heute, n).strftime("%Y-%m")
-    return re.sub(r"\{([JM])([+-]\d+)?\}", ersetzen, text)
+    return re.sub(r"\{([JMY])([+-]\d+)?\}", ersetzen, text)
 
 
 # ------------------------------------------------------------------ Buchungen

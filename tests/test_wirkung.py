@@ -67,7 +67,9 @@ def _hauptbuch(tmp_path, monate: dict[str, dict[str, int]]):
     _konto(c, "a")
     for kid, kind in (("wohnen", "expense"), ("wohnen/miete", "expense"),
                       ("konsum", "expense"), ("konsum/sonstiges", "expense"),
-                      ("einkommen", "income"), ("einkommen/gehalt", "income")):
+                      ("einkommen", "income"), ("einkommen/gehalt", "income"),
+                      ("einkommen/zinsen", "income"),
+                      ("investment", "expense"), ("investment/etf", "expense")):
         c.execute("INSERT INTO mgmt_categories (id, parent_id, name, kind, fixkosten) "
                   "VALUES (?,?,?,?,?)", (kid, kid.split("/")[0] if "/" in kid else None,
                                          kid, kind, int(kid == "wohnen/miete")))
@@ -445,3 +447,161 @@ def test_the_default_for_a_stand_with_a_later_entry_is_that_entries_month(tmp_pa
         assert z["fehlt_ab"] == date(2026, 4, 30)
     finally:
         c.close()
+
+
+# ------------------------------------------------ die Kategorien einer Tempo-Ursache
+
+def _eingaben_je_tempo(c, tmp_path, tempo, *, inflation: float = 0.0):
+    annahmen = _annahmen(tmp_path, inflation=inflation)
+    return [_hermetisch(jm.eingaben(c, bis=bis, assumptions=annahmen, tempo=tempo,
+                                    toepfe={"tagesgeld": st.saldo_zum(c, "a", bis)}))
+            for bis in (date(2026, 1, 31), date(2026, 2, 28))]
+
+
+def test_a_tempo_cause_names_its_categories_and_the_months_that_moved(tmp_path):
+    """Ein sparsamer letzter Monat. Im Schnitt faellt der alteste von zwoelf Monaten
+    heraus, im Tempo der letzten drei Monate der alteste von drei; es kommt jeweils der neue
+    Monat dazu. Was sich nicht geaendert hat (die Miete), steht nicht da."""
+    c = _hauptbuch(tmp_path, {**_monate("2025-01", "2026-01", RUHIG),
+                              "2026-02": {**RUHIG, "konsum/sonstiges": -50_00}})
+    try:
+        erwartet = {
+            "schnitt": (12, -3_000_00, -2_800_00, date(2025, 2, 1)),
+            "juengst": (3, -3_000_00, -2_200_00, date(2025, 11, 1)),
+        }
+        for tempo, (monate, vorher, nachher, raus) in erwartet.items():
+            davor, heute = _eingaben_je_tempo(c, tmp_path, tempo)
+            wandel = wk.kategorien(davor, heute, wk._monatsbetraege(c, davor, heute))
+            assert set(wandel) == {"konsum"}, tempo
+            [k] = wandel["konsum"]
+            assert (k.kategorie, k.vorher, k.nachher) == ("konsum/sonstiges", vorher, nachher)
+            assert k.heraus == (wk.MonatBetrag(raus, -250_00, 1),), tempo
+            assert k.dazu == (wk.MonatBetrag(date(2026, 2, 1), -50_00, 1),), tempo
+            # Die Monate erklaeren die Aenderung des Jahreswerts.
+            assert k.aenderung == round((-50_00 + 250_00) * 12 / monate)
+    finally:
+        c.close()
+
+
+def test_a_payment_that_slid_over_the_month_end_shows_as_two_bookings(tmp_path):
+    """Dreizehn Zahlungen in zwoelf Monaten: der Jahreswert steigt, obwohl sich kein Betrag
+    geaendert hat. Die Zahl der Buchungen im neuen Monat zeigt es."""
+    c = _hauptbuch(tmp_path, _monate("2025-01", "2026-02", RUHIG))
+    try:
+        sid = c.execute("SELECT id FROM statements WHERE period_start = '2026-02-01'"
+                        ).fetchone()[0]
+        tid = c.execute(
+            "INSERT INTO transactions (account_id, statement_id, booking_date, "
+            "amount_cents, raw_text, seq_in_statement, dedup_hash, created_at) "
+            "VALUES ('a', ?, '2026-02-28', -90000, 'x', 99, 'nochmal', 'now')",
+            (sid,)).lastrowid
+        c.execute("INSERT INTO splits (transaction_id, amount_cents, mgmt_category_id, "
+                  "source, created_at, updated_at) VALUES (?, -90000, 'wohnen/miete', "
+                  "'rule', 'now', 'now')", (tid,))
+        c.commit()
+        davor, heute = _eingaben_je_tempo(c, tmp_path, "schnitt")
+        wandel = wk.kategorien(davor, heute, wk._monatsbetraege(c, davor, heute))
+        [k] = wandel["fixkosten"]
+        assert k.kategorie == "wohnen/miete"
+        assert (k.vorher, k.nachher) == (-10_800_00, -11_700_00)
+        assert k.heraus == (wk.MonatBetrag(date(2025, 2, 1), -900_00, 1),)
+        assert k.dazu == (wk.MonatBetrag(date(2026, 2, 1), -1_800_00, 2),)
+    finally:
+        c.close()
+
+
+def test_a_cause_gets_its_categories_on_every_goal_in_both_paces(seite):
+    c, annahmen, _ = seite
+    for tempo, liste in wk.wirkung_je_tempo(c, ZIELE, basis=BASIS, assumptions=annahmen).items():
+        for w in liste:
+            assert set(w.kategorien) <= set(jm.FROM_BASE), tempo
+        # Alle Ziele zeigen dieselben; eine Ursache "Tempo: ..." findet dort ihre Kategorien.
+        g = next(w for w in liste if w.ziel.goal_id == "g")
+        for u in g.ursachen:
+            if u.label.startswith("Tempo: "):
+                assert g.kategorien[u.verweis], tempo
+
+
+def test_percent_of_the_goal_before_and_after(seite):
+    c, annahmen, _ = seite
+    g = next(w for w in wk.wirkung(c, ZIELE, tempo="schnitt", basis=BASIS, assumptions=annahmen)
+             if w.ziel.goal_id == "g")
+    assert g.pct_heute == pytest.approx(100.0 * g.heute / 1_000_000_00)
+    assert g.pct_vorher == pytest.approx(100.0 * g.vorher / 1_000_000_00)
+    offen = next(w for w in wk.wirkung(c, ZIELE, tempo="schnitt", basis=BASIS,
+                                       assumptions=annahmen) if w.ziel.goal_id == "offen")
+    assert (offen.pct_vorher, offen.pct_heute) == (None, None)
+
+
+# ------------------------------------------------------------- die Hinweise zum Monat
+
+def _seite_mit(c, tmp_path, monkeypatch, eintraege):
+    """Wie die Fixture `seite`, fuer ein Hauptbuch, das der Test selbst gebaut hat."""
+    monkeypatch.setattr(best, "CONFIG_DIR", tmp_path)
+    _heute_ist(monkeypatch, date(2026, 3, 4))
+    (tmp_path / "balances_custom.yaml").write_text(yaml.safe_dump({
+        "overrides": {"depot-a": {"cents": 12_000_00, "as_of": "2026-03-02"}},
+        "verlauf": eintraege}), encoding="utf-8")
+    return _annahmen(tmp_path, inflation=0.02)
+
+
+def test_the_hints_split_the_depot_into_deposits_and_course(tmp_path, monkeypatch):
+    """Das Depot stieg von 10.000 auf 12.000, 200 davon ueber eine Buchung unter
+    investment/: die Kursbewegung sind 1.800. Zinsen im Monat sind gebucht, die Rechnung
+    rechnet sie selbst, und die Seite sagt das (`gerechnet_gebucht`)."""
+    c = _hauptbuch(tmp_path, {**_monate("2025-01", "2026-01", RUHIG),
+                              "2026-02": {**RUHIG, "investment/etf": -200_00,
+                                          "einkommen/zinsen": 5_00}})
+    try:
+        annahmen = _seite_mit(c, tmp_path, monkeypatch, {"depot-a": {
+            "2026-02": {"cents": 10_000_00, "as_of": "2026-02-03"}}})
+        v = wk.vergleichen(c, ZIELE, basis=BASIS, assumptions=annahmen, mit_hinweisen=True)
+        h = v.hinweise
+        assert h.monat == date(2026, 2, 1) and h.treffer.monat == h.monat
+        assert h.kurs == wk.Kurs(10_000_00, 12_000_00, -200_00)
+        assert (h.kurs.aenderung, h.kurs.kursbewegung) == (2_000_00, 1_800_00)
+        assert h.gerechnet_gebucht
+        # Die Zeile des Treffer-Checks ist die, die `treffer.jahresbasis` fuer den Monat gibt.
+        assert h.treffer.ist["konsum"] == -250_00
+        # Ohne die Hinweise zu verlangen, rechnet nichts davon.
+        assert wk.vergleichen(c, ZIELE, basis=BASIS, assumptions=annahmen).hinweise is None
+    finally:
+        c.close()
+
+
+def test_a_month_without_zinsen_or_depot_has_no_such_hints(seite):
+    c, annahmen, verlauf = seite
+    h = wk.vergleichen(c, ZIELE, basis=BASIS, assumptions=annahmen, mit_hinweisen=True).hinweise
+    assert h.kurs == wk.Kurs(10_000_00, 12_000_00, 0)
+    assert not h.gerechnet_gebucht
+    # Ohne Staende von damals gibt es auch keine Hinweise: der Satz steht statt der Zahlen.
+    verlauf({})
+    assert wk.vergleichen(c, ZIELE, basis=BASIS, assumptions=annahmen,
+                          mit_hinweisen=True).hinweise is None
+
+
+# ------------------------------------------------------------------ die Rentenluecke
+
+def test_the_pension_gap_joins_the_goals_with_one_amount_for_both_paces(seite, monkeypatch):
+    c, annahmen, _ = seite
+    gesehen = {}
+
+    def luecke(ziele, lauf):
+        gesehen["bis"] = lauf.years[-1].year
+        return {**ziele, "ziele": [*ziele["ziele"], {
+            "id": "luecke", "name": "L", "cents": 500_000_00, "stichtag": "2031-01-01",
+            "fest": True}]}, None
+
+    monkeypatch.setattr(wk.rl, "mit_ziel", luecke)
+    v = wk.vergleichen(c, ZIELE, basis=BASIS, assumptions=annahmen, mit_luecke=True)
+    for tempo, liste in v.je_tempo.items():
+        z = next(w for w in liste if w.ziel.goal_id == "luecke")
+        assert z.ziel.target_cents == 500_000_00, tempo
+        assert z.aenderung == sum(u.cents for u in z.ursachen), tempo
+    assert gesehen["bis"] >= 2045
+    # Ohne den Wunsch bleiben die Ziele, wie sie sind.
+    ohne = wk.vergleichen(c, ZIELE, basis=BASIS, assumptions=annahmen)
+    assert "luecke" not in {w.ziel.goal_id for w in ohne.je_tempo["schnitt"]}
+    with pytest.raises(ValueError, match="Schnitt"):
+        wk.vergleichen(c, ZIELE, tempi=("juengst",), basis=BASIS, assumptions=annahmen,
+                       mit_luecke=True)

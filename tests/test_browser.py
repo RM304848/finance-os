@@ -40,6 +40,7 @@ import socket
 import sqlite3
 import threading
 import time
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -334,6 +335,47 @@ def test_monatsabschluss_schreibt_den_verlauf_einmal_und_beim_selben_stand_nicht
     feld.fill("1.234,56")
     _speichern_und_warten(seite, seite.locator(f"tr[data-key='{key}'] [data-knopf]"))
     assert (Path("config") / "balances_custom.yaml").read_bytes() == gesehen
+
+
+def test_wirkung_klappt_je_ziel_auf_und_zu(seite, config, adresse):
+    """Die Zeile eines Ziels zeigt seine Ursachen erst nach einem Klick; ein zweiter schliesst
+    sie wieder. Der Verlauf kommt von Hand: der heutige Stand jeder getippten Position, als
+    haette der Abschluss vom Monat davor ihn abgelegt."""
+    import yaml
+
+    from finctl import bestaende as best
+    from finctl.forecast import abgleich as ag
+    from finctl.web.basis import conn
+
+    c = conn()
+    try:
+        davor = ag.letzter_vollstaendiger_monat(c).replace(day=1) - timedelta(days=1)
+        jetzt = best.zusammenfuehren(c, best.basisdatei())
+    finally:
+        c.close()
+    eintraege: dict = {}
+    for z in jetzt["balances"]:
+        if not z.get("aus_auszug") and z.get("cents") is not None:
+            eintraege.setdefault(best.schluessel(z), {})[
+                best.periode(z.get("kind"), ag.folgetag(davor))] = {
+                "cents": int(z["cents"]), "as_of": davor.isoformat()}
+    pfad = Path("config") / "balances_custom.yaml"
+    spec = (yaml.safe_load(pfad.read_text(encoding="utf-8")) or {}) if pfad.exists() else {}
+    spec["verlauf"] = eintraege
+    pfad.write_text(yaml.safe_dump(spec, allow_unicode=True), encoding="utf-8")
+
+    seite.goto_("/monatsabschluss")
+    zeile = seite.locator("table.wirkung tr.klappbar").first
+    if zeile.count() == 0:
+        pytest.skip("/monatsabschluss: kein Ziel mit Hochrechnung")
+    # Eine Zeile mit Panel laesst sich nicht sortieren: das Panel bliebe zurueck.
+    expect(seite.locator("table.wirkung th.sortable")).to_have_count(0)
+    panel = seite.locator("table.wirkung tr.panel").first
+    expect(panel).to_be_hidden()
+    zeile.click()
+    expect(panel).to_be_visible()
+    zeile.click()
+    expect(panel).to_be_hidden()
 
 
 # ------------------------------------------------------ Betragseingabe

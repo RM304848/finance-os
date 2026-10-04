@@ -224,6 +224,10 @@ _Avoid_: Herkunft, Herleitung, Erklärung
 Wie weit sich eine Zahl der Hochrechnung, etwa der erwartete Stand eines Ziels an seinem Stichdatum, gegenüber dem Stichtag davor bewegt hat, aufgeteilt nach Ursache: der Monat selbst (was er anders brachte als erwartet), das Tempo je Block, das Gehalt, die Planzeilen. Annahmen und Ziele gelten dabei für beide Stichtage so, wie sie heute stehen; die Wirkung zeigt, was die Buchungen bewegt haben, nicht was der Haushalt umgestellt hat.
 _Avoid_: Delta, Effekt, Veränderung
 
+**Kursbewegung**:
+Was ein Depot im Monat gewonnen oder verloren hat, getrennt von dem, was eingezahlt oder entnommen wurde: die Änderung des getippten Stands ohne das, was über Buchungen unter `investment/` hinein- oder herausging; ein Hinweis zum Monat, kein Teil der Wirkung.
+_Avoid_: Performance, Rendite (die ist eine Annahme)
+
 **Planzeile**:
 Ein künftiger Posten, den der Haushalt selbst einträgt: ein Betrag, ein Wegfall, ein Verkauf oder eine Teilzeit.
 _Avoid_: Szenariozeile, geplanter Posten

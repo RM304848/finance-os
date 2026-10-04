@@ -6,6 +6,25 @@ macht daraus beim Veröffentlichen die neue Version.
 
 ## Unveröffentlicht
 
+- **Monatsabschluss, Wirkung auf deine Ziele:** Neuer Abschnitt. Er zeigt je Ziel,
+  wie weit sich der erwartete Stand am Stichdatum gegenüber dem Monat davor bewegt
+  hat, im Schnitt der letzten Monate und im Tempo der letzten drei Monate. Aufklappen
+  zeigt die Ursachen: „Der Monat“, „Tempo“ je Bereich, „Gehalt“ und „Planzeilen“. Bei
+  „Tempo“ stehen die Kategorien dabei, deren Jahreswert sich geändert hat, mit dem
+  Monat, der aus dem Zeitraum fiel, und dem, der dazukam, je mit Betrag und Zahl der
+  Buchungen. Darunter steht „Der Monat“ mit Prognose gegen Ist und der Kursbewegung
+  der Depots. Gerechnet wird unter den heutigen Annahmen.
+- **Monatsabschluss, Verlauf der Stände:** Für den Vergleich merkt sich die App den
+  Stand jeder getippten Position je Monat: Jedes Speichern im Monatsabschluss legt
+  ihn in `balances_custom.yaml` ab. Solange der Stand vom Monat davor fehlt, nennt
+  der Abschnitt, was fehlt und ab wann es einen Vergleich gibt.
+- **Hochrechnung und Ziele, Tempo der letzten drei Monate:** Die Hochrechnung
+  rechnet wahlweise im Tempo der letzten drei Monate statt im Schnitt der letzten
+  zwölf. Auf **Hochrechnung** schaltest du oben um, auf **Ziele** stehen beide
+  Werte nebeneinander. Das gilt für „Konsum und Rest“; Einnahmen, Fixkosten,
+  Steuern und Immobilienkosten bleiben beim Schnitt. Wer zuletzt sparsamer war,
+  sieht es sofort. Im Rechenweg steht jetzt auch eine Kategorie mit null, die in
+  der Zeit nichts gebucht hat.
 - **Hochrechnung, Zinsen und Steuer:** Zinsen auf dem Tagesgeld zählten bisher
   doppelt: einmal mit dem Satz des Tagesgelds und noch einmal als gebuchte
   Einnahme, die mit der Inflation fortgeschrieben wurde. Die gebuchte

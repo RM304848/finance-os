@@ -20,6 +20,12 @@ haben, nicht was der Haushalt umgestellt hat. Ein Feld von `jahre.Eingaben`, das
 in keiner Gruppe getauscht wird und sich trotzdem unterscheidet, waere eine
 Wirkung ohne Ursache; `wirkung` wirft dann einen Fehler, der das Feld nennt.
 
+JEDE TEMPO-URSACHE NENNT IHRE KATEGORIEN (`KategorieWandel`): den Jahreswert
+vorher und nachher, den Monat, der aus dem Fenster fiel, und den, der
+dazukam, je mit Betrag und Zahl der Buchungen. Sie sind Zahlen und kein Urteil:
+Ob ein Betrag sich geaendert hat oder nur ein Zahlungstag ueber das Monatsende
+gerutscht ist, sieht man an ihnen, aber dieses Modul sagt es nicht.
+
 FEHLT EIN STAND VON DAMALS, GIBT ES KEINE ZAHLEN. Ein getippter Stand, den
 niemand zum Stichtag davor eingetragen hat, zaehlt nicht als null
 (`bestaende.zum`); ebenso ein Konto, das erst spaeter eingelesen wurde. Dann
@@ -39,14 +45,50 @@ from finctl import assumptions as ann
 from finctl import bestaende as best
 from finctl.forecast import abgleich as ag
 from finctl.forecast import jahre as jm
+from finctl.forecast import messung
+from finctl.forecast import rentenluecke as rl
+from finctl.forecast import szenarien as sz
+from finctl.forecast import treffer as tr
 from finctl.forecast import ziele as zl
 from finctl.forecast.herkunft import Posten, eur_genau, monat
+from finctl.forecast.verfahren import add_months
 
 Tempo = jm.Tempo
 
 #: Welche Felder von `jahre.Eingaben` eine Ursache tauscht. Alle anderen gelten
 #: in beiden Rechnungen gleich (`_gleiche_felder`).
 GETAUSCHT = frozenset({"monat", "base", "base_monate", "gehalt_median", "planzeilen"})
+
+
+@dataclass(frozen=True, slots=True)
+class MonatBetrag:
+    """Was ein Monat zum Jahreswert einer Kategorie beitrug."""
+
+    monat: date
+    #: Vorzeichen wie im Ledger.
+    cents: int
+    buchungen: int
+
+
+@dataclass(frozen=True, slots=True)
+class KategorieWandel:
+    """Wie sich der Jahreswert einer Kategorie zwischen den Stichtagen geaendert hat.
+
+    `heraus` sind die Monate, die aus ihrem Fenster fielen, `dazu` die, die
+    dazukamen: bei einem Fenster, das um einen Monat rueckt, je einer. Ein Monat
+    ohne Buchung steht mit null und null Buchungen da.
+    """
+
+    kategorie: str
+    #: Der Jahreswert in `Eingaben.base`, damals und heute.
+    vorher: int
+    nachher: int
+    heraus: tuple[MonatBetrag, ...]
+    dazu: tuple[MonatBetrag, ...]
+
+    @property
+    def aenderung(self) -> int:
+        return self.nachher - self.vorher
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,6 +115,23 @@ class ZielWirkung:
     fehlt: tuple[str, ...] = ()
     fehlt_grund: Mapping[str, str] = field(default_factory=dict)
     ab: date | None = None
+    #: Je Block, dessen Tempo eine Ursache sein kann, die Kategorien, deren Jahreswert
+    #: sich geaendert hat -- nach der Groesse der Aenderung. Fuer alle Ziele dieselben.
+    kategorien: Mapping[str, tuple[KategorieWandel, ...]] = field(default_factory=dict)
+
+    @property
+    def pct_vorher(self) -> float | None:
+        """Der Wert von damals in Prozent vom Zielbetrag (nicht gedeckelt, wie auf /ziele)."""
+        return self._pct(self.vorher)
+
+    @property
+    def pct_heute(self) -> float | None:
+        return self._pct(self.heute)
+
+    def _pct(self, wert: int | None) -> float | None:
+        if wert is None or not self.ziel.target_cents:
+            return None
+        return 100.0 * wert / self.ziel.target_cents
 
     @property
     def aenderung(self) -> int | None:
@@ -230,6 +289,55 @@ class Messung:
         return out
 
 
+@dataclass(frozen=True, slots=True)
+class Kurs:
+    """Was die Depots im Monat bewegt haben, getrennt von dem, was eingezahlt wurde."""
+
+    stand_vorher: int
+    stand_heute: int
+    #: Die Buchungen unter `investment/` im Monat, Vorzeichen wie im Ledger:
+    #: negativ heisst, Geld ging ins Depot.
+    buchungen_cents: int
+
+    @property
+    def aenderung(self) -> int:
+        return self.stand_heute - self.stand_vorher
+
+    @property
+    def kursbewegung(self) -> int:
+        """Die Aenderung des getippten Stands minus das, was ueber Buchungen hineinging."""
+        return self.aenderung + self.buchungen_cents
+
+
+@dataclass(frozen=True, slots=True)
+class Hinweise:
+    """Warum der Monat anders kam, in Euro des Monats -- neben der Wirkung, nicht in ihr.
+
+    Ihre Summe ist nicht die Wirkung: Die wirkt bis zum Stichdatum eines Ziels
+    mit und wird von Inflation und Rendite weitergetragen.
+    """
+
+    #: Der Monat, der mit dem Stichtag schliesst.
+    monat: date
+    #: Prognose gegen Ist je Block (`treffer.jahresbasis`).
+    treffer: tr.Monat
+    #: Fehlt, wenn es weder heute noch damals ein Depot gab.
+    kurs: Kurs | None
+    #: Ob im Monat Zinsen oder Kapitalertragsteuer gebucht sind. Der Treffer-Check
+    #: zaehlt sie als Gebuchtes, die Hochrechnung rechnet sie (`jahre.GERECHNET`).
+    gerechnet_gebucht: bool
+
+
+@dataclass(frozen=True, slots=True)
+class Vergleich:
+    """Der Vergleich der zwei Stichtage: die Wirkung je Tempo und die Hinweise zum Monat."""
+
+    stichtag: date | None
+    davor: date | None
+    je_tempo: dict[Tempo, list[ZielWirkung]]
+    hinweise: Hinweise | None = None
+
+
 def wirkung(conn: sqlite3.Connection, ziele: dict, *, tempo: Tempo,
             assumptions: Path | str = ann.PATH, szenarien: Path | str | None = None,
             basis: dict | None = None) -> list[ZielWirkung]:
@@ -252,13 +360,32 @@ def wirkung_je_tempo(conn: sqlite3.Connection, ziele: dict, *,
 
     Ohne Hauptbuch gibt es nichts zu vergleichen (leere Listen).
     """
+    return vergleichen(conn, ziele, tempi=tempi, assumptions=assumptions,
+                       szenarien=szenarien, basis=basis).je_tempo
+
+
+def vergleichen(conn: sqlite3.Connection, ziele: dict, *,
+                tempi: tuple[Tempo, ...] = jm.TEMPI,
+                assumptions: Path | str = ann.PATH,
+                szenarien: Path | str | None = None,
+                basis: dict | None = None,
+                mit_luecke: bool = False,
+                mit_hinweisen: bool = False) -> Vergleich:
+    """Wie `wirkung_je_tempo`, dazu auf Wunsch die Hinweise zum Monat.
+
+    `mit_luecke` haengt die Rentenluecke an die Ziele, gerechnet aus der
+    Hochrechnung von heute im Schnitt -- derselbe Zielbetrag, den `/ziele`
+    nimmt, fuer beide Stichtage und beide Tempi. Es braucht den Schnitt
+    unter `tempi`.
+    """
     stichtag = ag.letzter_vollstaendiger_monat(conn)
     if stichtag is None:
-        return {t: [] for t in tempi}
+        return Vergleich(None, None, {t: [] for t in tempi})
+    if mit_luecke and "schnitt" not in tempi:
+        raise ValueError("die Rentenlücke rechnet sich aus dem Schnitt")
     davor = stichtag.replace(day=1) - timedelta(days=1)
     basis = best.basisdatei() if basis is None else basis
     jetzt = best.zusammenfuehren(conn, basis)
-    progs = zl.progress(ziele, jetzt)
     damals = best.zum(conn, davor, basis)
 
     fehlt = list(damals["fehlt"])
@@ -270,11 +397,16 @@ def wirkung_je_tempo(conn: sqlite3.Connection, ziele: dict, *,
         ab = max(filter(None, [ab, _hauptbuch_ab(conn)]), default=None)
 
     heute = _lesen(conn, tempi, jetzt, ziele, None, assumptions, szenarien)
+    if mit_luecke:
+        ziele = _mit_luecke(ziele, heute["schnitt"])
+    progs = zl.progress(ziele, jetzt)
     messen = Messung(progs)
     vorher = None if fehlt else _lesen(
         conn, tempi, damals, ziele, davor, assumptions, szenarien)
     balken = None if fehlt else {p.goal_id: p.have_cents
                                  for p in zl.progress(ziele, damals)}
+    summen = {} if vorher is None else _monatsbetraege(
+        conn, vorher[tempi[0]], heute[tempi[0]])
 
     aus: dict[Tempo, list[ZielWirkung]] = {}
     for t in tempi:
@@ -285,11 +417,102 @@ def wirkung_je_tempo(conn: sqlite3.Connection, ziele: dict, *,
                 fehlt=tuple(fehlt), fehlt_grund=grund, ab=ab) for p in progs]
             continue
         w0, w1, ursachen = tauschen(vorher[t], heute[t], messen, davor, stichtag)
+        wandel = kategorien(vorher[t], heute[t], summen)
         aus[t] = [ZielWirkung(
             p, stichtag, davor, w0[p.goal_id], w1[p.goal_id], ursachen[p.goal_id],
-            balken_vorher=balken[p.goal_id], balken_heute=p.have_cents)
+            balken_vorher=balken[p.goal_id], balken_heute=p.have_cents, kategorien=wandel)
             for p in progs]
-    return aus
+    hinweise = None
+    if mit_hinweisen and vorher is not None:
+        hinweise = _hinweise(conn, stichtag, jetzt, damals, list(heute[tempi[0]].tilgungsplaene))
+    return Vergleich(stichtag, davor, aus, hinweise)
+
+
+def _mit_luecke(ziele: dict, heute: jm.Eingaben) -> dict:
+    """Die Ziele samt Rentenluecke, wie `/ziele` sie rechnet: aus der Hochrechnung im
+    Schnitt, bis ins erste volle Rentenjahr."""
+    stichjahre = [int(str(g["stichtag"])[:4]) for g in ziele.get("ziele") or []
+                  if g.get("stichtag")]
+    rentenjahr = [heute.rentenbeginn.year + 1] if heute.rentenbeginn else []
+    lauf = jm.rechnen(heute, end_year=max([2045, *stichjahre, *rentenjahr]))
+    return rl.mit_ziel(ziele, lauf)[0]
+
+
+def _fenstermonate(e: jm.Eingaben, block: str, kategorie: str) -> frozenset[date]:
+    """Die Monate, aus denen `Eingaben.base` diese Kategorie misst: das Fenster, oder
+    bei Juengst nur dessen letzte Monate."""
+    f = e.monat.fenster
+    if f is None:
+        return frozenset()
+    n = e.base_monate.get(block, {}).get(kategorie) or f.monate
+    ende = f.bis.replace(day=1)
+    return frozenset(add_months(ende, -i) for i in range(n))
+
+
+def _monatsbetraege(conn: sqlite3.Connection, davor: jm.Eingaben,
+                    heute: jm.Eingaben) -> dict[tuple[str, str, date], MonatBetrag]:
+    """Je Block, Kategorie und Monat beider Fenster, was gebucht ist und wie viele Buchungen.
+
+    Gemessen wie die Basis der Hochrechnung (`jahre._hochrechnung`): dieselben
+    Umbuchungen und dieselben einmaligen Planzeilen draussen.
+    """
+    fenster = [e.monat.fenster for e in (davor, heute)]
+    if None in fenster:
+        return {}
+    ohne = sz.einmalig_zugeordnet(list(heute.szenarien))
+    vorschau = jm._hochrechnung(heute.monat.fenster, ohne)
+    zeilen = messung.monatssummen(
+        conn, von=min(f.von for f in fenster), bis=max(f.bis for f in fenster),
+        ausschluss=vorschau.ausschluss, je_block=True)
+    out: dict[tuple[str, str, date], MonatBetrag] = {}
+    for z in zeilen:
+        m = date(int(z.monat[:4]), int(z.monat[5:7]), 1)
+        alt = out.get((z.block, z.kategorie, m))
+        out[(z.block, z.kategorie, m)] = MonatBetrag(
+            m, z.cents + (alt.cents if alt else 0), z.buchungen + (alt.buchungen if alt else 0))
+    return out
+
+
+def kategorien(davor: jm.Eingaben, heute: jm.Eingaben,
+               summen: Mapping[tuple[str, str, date], MonatBetrag],
+               ) -> dict[str, tuple[KategorieWandel, ...]]:
+    """Je Block die Kategorien, deren Jahreswert sich zwischen den Eingaben geaendert hat.
+
+    Rein, wie `tauschen`: `summen` sind die Monatsbetraege aus `_monatsbetraege`.
+    Ein Monat, den die Messung nicht kennt, steht mit null.
+    """
+    out: dict[str, tuple[KategorieWandel, ...]] = {}
+    for block in jm.FROM_BASE:
+        alt, neu = davor.base.get(block, {}), heute.base.get(block, {})
+        liste = []
+        for kat in set(alt) | set(neu):
+            v0, v1 = alt.get(kat, 0), neu.get(kat, 0)
+            if v0 == v1:
+                continue
+            im_alt, im_neu = _fenstermonate(davor, block, kat), _fenstermonate(heute, block, kat)
+
+            def nehmen(monate, block=block, kat=kat):
+                return tuple(summen.get((block, kat, m)) or MonatBetrag(m, 0, 0)
+                             for m in sorted(monate))
+
+            liste.append(KategorieWandel(kat, v0, v1, nehmen(im_alt - im_neu),
+                                         nehmen(im_neu - im_alt)))
+        if liste:
+            out[block] = tuple(sorted(liste, key=lambda k: (-abs(k.aenderung), k.kategorie)))
+    return out
+
+
+def _hinweise(conn: sqlite3.Connection, stichtag: date, jetzt: dict, damals: dict,
+              plaene: list) -> Hinweise:
+    """Die Zeile des Treffer-Checks fuer den Monat und die Kursbewegung der Depots."""
+    monat_ = stichtag.replace(day=1)
+    zeile = tr.jahresbasis(conn, [monat_], plaene=plaene)[0]
+    gebucht = messung.monatssummen(conn, von=monat_, bis=stichtag, je_block=True)
+    depot0, depot1 = zl.toepfe(damals)["depot"], zl.toepfe(jetzt)["depot"]
+    kurs = Kurs(depot0, depot1, sum(z.cents for z in gebucht if z.block == "investment")) \
+        if depot0 or depot1 else None
+    return Hinweise(monat_, zeile, kurs,
+                    any(z.cents and z.kategorie in jm.GERECHNET for z in gebucht))
 
 
 def tauschen(davor: jm.Eingaben, heute: jm.Eingaben, messen: Messung,

@@ -679,6 +679,65 @@ liest man „Miete gesunken“, wo nur ein Zahlungstag gewandert ist.
 **Fertig wenn:** Suite beide Läufe grün, Browsertests grün, `pruefen` zeigt
 nur hinzugefügte Zeilen auf `/monatsabschluss`. Bericht mit dem Diff.
 
+**Stand bei der Umsetzung (05.10.2026):**
+- **Aufbau:** `wirkung.vergleichen(conn, ziele, *, tempi, mit_luecke, mit_hinweisen)`
+  liefert einen `Vergleich` (Stichtage, `je_tempo`, `hinweise`); `wirkung_je_tempo` und
+  `wirkung` bleiben und rufen es. `finctl/monatsabschluss.py` ordnet es für die Seite
+  (`wirkung(conn, heute) -> Wirkung | None`; None ohne Modul Ziele, ohne Hauptbuch, ohne
+  Ziele). Die Route reicht es nur durch. Der Abschnitt steht nach den offenen Listen, vor
+  „Bald fällig“.
+- **Rentenlücke:** `mit_luecke=True` hängt sie an die Ziele, gerechnet aus der Hochrechnung
+  von heute im Schnitt bis ins erste volle Rentenjahr, wie `/ziele` es tut: ein Zielbetrag
+  für beide Stichtage und beide Tempi (Review 3.3). Ohne den Wunsch bleibt `vergleichen`,
+  was `wirkung_je_tempo` in 3.5 war.
+- **Kategorien je Tempo-Ursache:** `KategorieWandel(kategorie, vorher, nachher, heraus,
+  dazu)` mit `MonatBetrag(monat, cents, buchungen)`; `ZielWirkung.kategorien` führt sie je
+  Block (für alle Ziele dieselben), die Ursache „Tempo: <Block>“ findet sie über
+  `Posten.verweis`. Der Jahreswert ist der aus `Eingaben.base`; die Monate sind die
+  Differenz der beiden Fenster (bei Jüngst die der letzten drei Monate, aus
+  `base_monate`). Betrag und Buchungszahl kommen aus derselben Messung wie die Basis
+  (`jahre._hochrechnung`, dieselben Umbuchungen und einmaligen Planzeilen): dazu zählt
+  `messung.Monatssumme` jetzt `buchungen` (eine Buchung mit zwei Teilen derselben Kategorie
+  zählt einmal; nicht Teil des Vergleichs zweier Zeilen). Ein Monat ohne Buchung steht mit
+  null und null Buchungen da. Die Seite deutet nichts; ein Test hält das fest.
+- **Hinweise unter „Der Monat“:** `wirkung.Hinweise` mit der Zeile des Treffer-Checks
+  (`treffer.jahresbasis` für den Monat des Stichtags, mit den Tilgungsplänen von heute) und
+  `Kurs(stand_vorher, stand_heute, buchungen_cents)`: Die Seite zeigt Änderung und Buchungen
+  unter `investment/` nebeneinander, und ihre Summe ist die Kursbewegung. Die Buchungen
+  lassen sich keinem Depot zuordnen, also gilt es für den ganzen Topf Depot (auch Krypto).
+  **Abweichung vom Wortlaut:** Die Hinweise stehen **einmal** unter der Tabelle („Der Monat“),
+  nicht unter der Zeile „Der Monat“ jedes Ziels: Sie sind für alle Ziele gleich, und die
+  Ursache verweist mit „Hinweise zum Monat“ auf sie. Zwei Sätze erklären sie, beide nur
+  dort, wo sie zutreffen: dass sie nicht zur Wirkung gehören (die läuft bis zum
+  Stichdatum weiter), und dass gebuchte Zinsen und Kapitalertragsteuer in der Zeile als Ist
+  zählen, die Hochrechnung sie aber rechnet (die Abweichung aus 3.2b). Die Zeile des
+  Treffer-Checks nimmt die beiden Kategorien nicht heraus.
+- **Konfigurationsfuß unverändert:** Ein Eintrag für `ziele_custom.yaml` oder der Verlauf in
+  der Beschreibung von `balances_custom.yaml` änderte eine alte Zeile („Konfiguration — 10
+  Dateien“ und den Text) und ließe `pruefen` ein `-` zeigen. Die Referenz schreibt das
+  nach dem Review; bis dahin steht der Verlauf im Handbuch.
+- **Fehlen Stände von damals:** ein Satz (`fehlt_satz`) statt Tabelle und Hinweisen. Ein
+  anderer Stichtag als der, den der Abschluss schließt, steht in einem eigenen Hinweis.
+- **Aufklappen:** `tr.klappbar` mit einem Panel je Ziel, wie die Jahre auf `/hochrechnung`.
+  Ein Ziel ohne Hochrechnung zeigt nur die Änderung seines Balkens und klappt nicht auf.
+- **Musterhaushalt:** `config/balances_custom.yaml` trägt einen erfundenen Verlauf (je
+  Monat der Stand vom Monatsende davor; die Policen unter dem Jahr, dafür die neue Marke
+  `{Y-1}` in `tests/musterhaushalt/bauen.py`). Die Entwicklungskopie bekommt keinen und zeigt
+  den Satz.
+- **Handbuch:** Unterabschnitt „/monatsabschluss — Wirkung auf die Ziele“ mit dem Verlauf,
+  in `HANDBUCH.md` und `finctl/HANDBUCH.md`; der verlinkte Abschnitt „/monatsabschluss“
+  bleibt unter 200 Wörtern. **CHANGELOG:** zwei Einträge für 3.6, dazu einer für 3.3, der
+  dort fehlte (das Tempo der letzten drei Monate stand in keinem Eintrag).
+- **Seitenzeiten** (zweiter Aufruf, `TestClient`, vorher gleich nachher):
+  `/monatsabschluss` auf der Entwicklungskopie ohne Verlauf 1,27 s → 1,42 s (die Eingaben
+  von heute werden gelesen, dann bricht der Vergleich ab); in einer Wegwerfkopie mit
+  nachgetragenem Verlauf 1,27 s → 1,80 s. Davon die Wirkung selbst rund 0,33 s, die
+  Rentenlücke rund 0,13 s (sie liest Annahmen und Person je Aufruf neu, siehe unten), die
+  Hinweise rund 0,05 s. Musterhaushalt 0,34 s → 0,47 s. `/ziele` und `/hochrechnung`
+  unverändert.
+- Tests: `tests/test_wirkung.py` (7 neue), `tests/test_wirkung_seite.py` (7, beide
+  Datenlagen), ein Browsertest für das Aufklappen.
+
 ### 3.7 Aufräumen
 
 - Die Closure-Reste in `finctl/web/routen/ziele.py`, die 3.3 übrig ließ.
@@ -762,6 +821,8 @@ Schritt es anfassen muss.
   je Block, und der Soll-Wert von `einkommen_sonst` und `steuern` enthält Beträge,
   die in der Hochrechnung an anderer Stelle (Rendite) stehen. Der Hinweis sagt das
   oder nimmt die zwei Kategorien aus.
+  **Erledigt in 3.6:** Die Seite sagt es in einem Hinweis, wenn im Monat Zinsen oder
+  Kapitalertragsteuer gebucht sind.
 - **3.2b, die Kontoprognose schreibt die Zinsen weiter fort:** Ihre `Vorschau`
   trägt kein `ausser` für `GERECHNET`; Dispo und Untergrenze fragen nach dem
   Monat, nicht nach dem Kapital (Entscheidung 13). Ändert keine Zahl. **Warum:**
@@ -850,6 +911,7 @@ Schritt es anfassen muss.
 - **3.4, Handbuch zum Verlauf:** Gehört nach `finctl/HANDBUCH.md` und `HANDBUCH.md`
   (beide gleich halten, `tests/test_paket.py`), sobald eine Seite den Verlauf zeigt.
   **Schritt:** 3.6.
+  **Erledigt in 3.6.**
 - **3.3, Herleitung im Tempo der letzten Monate:** `Ergebnis.letzte_monate` und
   `Eingaben.base_monate` tragen, über wie viele Monate eine Kategorie gemessen ist; der
   Rechenweg nennt dieses Fenster statt des ganzen. **Schritt:** 3.5; „Tempo: <Block>“
@@ -860,6 +922,8 @@ Schritt es anfassen muss.
   Sichtbar werden Zahlen auf der Kopie, sobald im Monatsabschluss ein Stand gespeichert ist
   und ein Monat später der nächste Abschluss kommt. **Schritt:** 3.6 sagt den Satz; der
   Review kann einen Verlauf von Hand eintragen, um Zahlen zu sehen.
+  **Erledigt in 3.6:** Die Seite sagt den Satz; der Musterhaushalt hat einen erfundenen
+  Verlauf.
 - **3.5, ein Abschluss nach dem Jahreswechsel:** Liegt heute im neuen Jahr und fehlen die
   Auszüge des alten noch, hat die Rechnung von heute ein anderes Basisjahr als die zum
   Stichtag davor (`eingaben` nimmt das Jahr von `date.today()` ohne `bis`, das Jahr des
@@ -868,6 +932,22 @@ Schritt es anfassen muss.
   stehen weder im Bestand noch in den Restmonaten). Nicht mit Daten nachgestellt.
   Ändert keine Zahl. **Schritt:** keiner der Schritte 3; ein eigener Gleich-Schritt für
   die Hochrechnung bei verspäteten Auszügen.
+- **3.6, die Rentenlücke rechnet ihre Annahmen je Aufruf neu:** `rentenluecke.rechnen` liest
+  Person, Lebenserwartung, Depotrendite, Inflation und den Anteil zum Aufbrauchen je Aufruf
+  aus Datei und Overlay; mit der Wirkung läuft sie auf `/monatsabschluss` einmal, auf `/ziele`
+  schon lang. Rund 0,13 s je Aufruf. Ändert keine Zahl. **Warum:** Wie die Funktionen aus
+  3.1, die einen Pfad statt eines Werts nehmen. **Schritt:** 3.7 (Muster aus 3.1 suchen);
+  ein eigener Gleich-Schritt, der `rentenluecke.rechnen` die Annahmen als Wert nehmen lässt.
+- **3.6, der Kurs lässt sich keinem Depot zuordnen:** Die Buchungen unter `investment/` tragen
+  kein Depot, also steht die Kursbewegung für den ganzen Topf Depot, Krypto eingeschlossen.
+  Ändert keine Zahl. **Warum:** Der Plan sagt „Kursbewegung der Depots“ im Plural und kennt
+  keine Zuordnung. **Schritt:** keiner; sie bräuchte ein Depot an der Kategorie oder am
+  Teil.
+- **3.6, Tempo-Ursachen nennen Kategorien, Gehalt und Planzeilen nicht:** Die Ursache
+  „Gehalt“ ist der gemessene Median, „Planzeilen“ ihre Messungen und Vertragsenden; beide
+  haben keinen Jahreswert je Kategorie. Der Plan verlangt es auch nur für Tempo. Wer sehen
+  will, welcher Wegfall oder welcher Verkauf bewegt hat, braucht eine eigene Aufschlüsselung.
+  **Schritt:** keiner der Schritte 3.
 - **3.5, `Posten` der Wirkung tragen den Block in `verweis`:** Wer in 3.6 „Tempo: <Block>“
   verlinken will (etwa auf die Zeile im Rechenweg der Hochrechnung), nimmt `verweis`; das
   Etikett ist der Name aus der Oberfläche und kein Schlüssel.

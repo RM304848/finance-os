@@ -295,6 +295,167 @@ async function verbindlichkeitStreichen(kennung, name){
 {% endif %}
 {% endfor %}
 
+{% if wirkung %}
+{% set w = wirkung %}
+{# Gerechnet ist alles in forecast/wirkung.py; die Seite ordnet nur. #}
+{% macro tempozelle(zw) %}
+  {%- if zw.aenderung is none %}<td class="num muted">—</td>
+  {%- else %}<td class="num"><strong class="{{ zw.aenderung|vz or 'muted' }}">{{ zw.aenderung|euro }}</strong>
+    {%- if zw.pct_heute is not none %}<div class="muted fein">{{ '%.0f'|format(zw.pct_vorher) }} % → {{ '%.0f'|format(zw.pct_heute) }} %</div>{% endif %}</td>{% endif %}
+{% endmacro %}
+{% macro monate(liste) %}
+  {%- for m in liste %}{{ m.monat.strftime('%Y-%m') }}: <span class="{{ m.cents|vz }}">{{ m.cents|euro }}</span>
+    · {{ m.buchungen }} {{ 'Buchung' if m.buchungen == 1 else 'Buchungen' }}{% if not loop.last %}<br>{% endif %}
+  {%- else %}—{% endfor %}
+{% endmacro %}
+<h2 id="wirkung">Wirkung auf deine Ziele
+  <span class="muted" style="font-weight:400;text-transform:none;letter-spacing:0">
+    — Stichtag {{ w.stichtag }} gegen {{ w.davor }}, unter den heutigen Annahmen</span></h2>
+{% if w.abweichend %}
+<div class="note">Der Abschluss schließt {{ w.erwartet }}, die Auszüge reichen erst bis {{ w.stichtag }}:
+  Die Wirkung gilt für diesen Stichtag.</div>
+{% endif %}
+{% if w.satz %}
+<div class="note">{{ w.satz }}</div>
+{% else %}
+<style>
+  table.wirkung td.ziel{white-space:nowrap}
+  table.wirkung td.num{white-space:nowrap}
+  table.wirkung tr.panel h3{margin:.8rem 0 .3rem}
+  table.wirkung tr.panel h3:first-child{margin-top:0}
+  table.wirkung table.kategorien td{white-space:normal;vertical-align:top}
+  table.wirkung td.unter{padding:.1rem 0 .4rem 1.2rem}
+  /* Auf dem Telefon entfaellt der Bestand: Platz fuer die zwei Tempi, um die es hier geht. */
+  @media (max-width:700px){
+    table.wirkung .bestand{display:none}
+    table.wirkung th,table.wirkung td.ziel{white-space:normal}
+    table.wirkung>tbody>tr>th,table.wirkung>tbody>tr>td{padding-left:.4rem;padding-right:.4rem}
+    /* Ursachen untereinander: Name und Betrag in einer Zeile, die Herleitung darunter. */
+    table.wirkung table.ursachen colgroup,table.wirkung table.ursachen td.quelle{display:none}
+    table.wirkung table.ursachen,table.wirkung table.ursachen>tbody{display:block}
+    table.wirkung table.ursachen>tbody>tr{display:grid;grid-template-columns:1fr auto;
+      column-gap:.5rem;border-bottom:1px solid var(--line);padding:.25rem 0}
+    table.wirkung table.ursachen>tbody>tr>td{padding:.1rem 0}
+    table.wirkung table.ursachen td.herleitung{grid-column:1 / -1;grid-row:2}
+    table.wirkung table.ursachen td.unter{grid-column:1 / -1;padding-left:0}
+    /* Die Kategorien behalten ihre Spalten und scrollen im Kasten. */
+    table.wirkung table.kategorien{min-width:36rem}
+  }
+</style>
+{# data-sortable und data-resizable gesetzt: _resize.html laesst die Tabelle aus, ein
+   sortiertes Ziel liesse sein Panel zurueck. #}
+<div class="wrap"><table class="wirkung" data-sortable="1" data-resizable="1">
+  <tr><th>Ziel</th><th class="num bestand">Bestand</th>
+    <th class="num">{{ w.tempo.schnitt }}</th><th class="num">{{ w.tempo.juengst }}</th></tr>
+  {% for z in w.zeilen %}
+  {% set id = z.schnitt.ziel.goal_id %}
+  {% set klappt = z.schnitt.aenderung is not none or z.juengst.aenderung is not none %}
+  <tr{% if klappt %} class="klappbar" onclick="wirkungZeigen('{{ id|e }}')" style="cursor:pointer"{% endif %}>
+    <td class="ziel">{% if klappt %}<span class="pfeil" id="wa-{{ id|e }}">▸</span> {% endif %}{{ z.schnitt.ziel.name }}
+      <div class="muted fein">{{ ('Stichdatum ' ~ z.schnitt.ziel.due) if z.schnitt.ziel.due else 'ohne Stichdatum' }}</div></td>
+    <td class="num bestand"><strong class="{{ z.schnitt.balken_aenderung|vz or 'muted' }}"
+        title="Bestand heute gegen Bestand zum Stichtag davor">{{ z.schnitt.balken_aenderung|euro }}</strong></td>
+    {{ tempozelle(z.schnitt) }}{{ tempozelle(z.juengst) }}
+  </tr>
+  {% if klappt %}
+  <tr class="panel" id="wp-{{ id|e }}" hidden>
+    <td colspan="4">
+      {# Feste Breite, wie im Rechenweg der Hochrechnung. #}
+      <div style="position:sticky;left:0;width:min(100%, calc(100vw - 4rem))">
+      {% for zw in [z.schnitt, z.juengst] %}
+      {% if zw.aenderung is not none %}
+      <h3>{{ w.tempo['schnitt' if loop.first else 'juengst'] }}</h3>
+      <div class="wrap"><table class="detail ursachen" style="table-layout:fixed;width:100%">
+        <colgroup><col style="width:28%"><col style="width:7.5rem"><col><col style="width:7.5rem"></colgroup>
+        {% for u in zw.ursachen %}
+        <tr>
+          <td>{{ u.label }}</td>
+          <td class="quelle" style="white-space:nowrap"><span class="pill{{ ' eigen' if u.quelle == 'plan' }}" title="{{ quellen[u.quelle] }}">{{ u.quelle }}</span></td>
+          <td class="muted herleitung" style="white-space:normal">{{ u.herleitung }}
+            {# Zu "Der Monat" gehoeren die Hinweise unten. #}
+            {%- if u.label == 'Der Monat' and w.hinweise %} <a class="plain" href="#wirkung-monat">Hinweise zum Monat</a>{% endif %}</td>
+          <td class="num {{ u.cents|vz or 'muted' }}">{{ u.cents|euro }}</td>
+        </tr>
+        {% set kat = zw.kategorien.get(u.verweis) if u.verweis else none %}
+        {% if kat %}
+        <tr><td colspan="4" class="unter"><div class="wrap"><table class="detail kategorien" style="table-layout:fixed;width:100%">
+          <colgroup><col style="width:24%"><col style="width:6.5rem"><col style="width:6.5rem"><col><col></colgroup>
+          <tr class="muted"><td>Kategorie</td><td class="num">Jahreswert vorher</td><td class="num">nachher</td>
+            <td>aus dem Fenster gefallen</td><td>dazugekommen</td></tr>
+          {% for k in kat %}
+          <tr><td style="overflow-wrap:anywhere"><code>{{ k.kategorie or '(ohne Kategorie)' }}</code></td>
+            <td class="num {{ k.vorher|vz }}">{{ k.vorher|euro }}</td>
+            <td class="num {{ k.nachher|vz }}">{{ k.nachher|euro }}</td>
+            <td>{{ monate(k.heraus) }}</td><td>{{ monate(k.dazu) }}</td></tr>
+          {% endfor %}
+        </table></div></td></tr>
+        {% endif %}
+        {% else %}
+        <tr><td colspan="4" class="muted">Keine Ursache bewegt dieses Ziel.</td></tr>
+        {% endfor %}
+        <tr><td colspan="3" style="padding-top:.5rem" class="muted">Wert zum Stichdatum {{ zw.ziel.due }}:
+            {{ zw.vorher|euro }} → {{ zw.heute|euro }}</td>
+          <td class="num {{ zw.aenderung|vz or 'muted' }}" style="padding-top:.5rem"><strong>{{ zw.aenderung|euro }}</strong></td></tr>
+      </table></div>
+      {% endif %}
+      {% endfor %}
+      </div>
+    </td>
+  </tr>
+  {% endif %}
+  {% endfor %}
+</table></div>
+
+{% if w.hinweise %}
+<h3 id="wirkung-monat">Der Monat
+  <span class="muted" style="font-weight:400;text-transform:none;letter-spacing:0">
+    — {{ w.hinweise.monat.strftime('%Y-%m') }}, Hinweise in Euro des Monats</span></h3>
+<div class="wrap"><table data-sortable="1">
+  <tr><th>Prognose gegen Ist</th><th class="num">Prognose</th><th class="num">Ist</th><th class="num">Abweichung</th></tr>
+  {% for h in w.hinweis_zeilen %}
+  <tr><td>{{ h.label }}</td>
+    <td class="num {{ h.soll|vz }}">{{ h.soll|euro }}</td>
+    <td class="num {{ h.ist|vz }}">{{ h.ist|euro }}</td>
+    <td class="num {{ (h.delta or 0)|vz }}">{{ '—' if h.delta is none else h.delta|euro }}</td></tr>
+  {% endfor %}
+  {% set s = w.hinweis_summe %}
+  <tr><td><strong>{{ s.label }}</strong></td>
+    <td class="num {{ s.soll|vz }}"><strong>{{ s.soll|euro }}</strong></td>
+    <td class="num {{ s.ist|vz }}"><strong>{{ s.ist|euro }}</strong></td>
+    <td class="num {{ s.delta|vz }}"><strong>{{ s.delta|euro }}</strong></td></tr>
+</table></div>
+{% if w.hinweise.kurs %}
+{% set k = w.hinweise.kurs %}
+<div class="wrap"><table>
+  <tr><th>Depots</th><th class="num">Stand {{ w.davor }}</th><th class="num">Stand heute</th>
+    <th class="num">Änderung</th>
+    <th class="num" title="Geld ins Depot ist negativ, wie im Hauptbuch">Buchungen unter investment/</th>
+    <th class="num">Kursbewegung</th></tr>
+  <tr><td>Kursbewegung der Depots</td>
+    <td class="num">{{ k.stand_vorher|euro }}</td><td class="num">{{ k.stand_heute|euro }}</td>
+    <td class="num {{ k.aenderung|vz }}">{{ k.aenderung|euro }}</td>
+    <td class="num {{ k.buchungen_cents|vz }}">{{ k.buchungen_cents|euro }}</td>
+    <td class="num {{ k.kursbewegung|vz }}"><strong>{{ k.kursbewegung|euro }}</strong></td></tr>
+</table></div>
+{% endif %}
+<div class="note">Das sind Hinweise zum Monat, keine Teile der Wirkung: Die Wirkung läuft bis
+  zum Stichdatum des Ziels weiter.</div>
+{% if w.hinweise.gerechnet_gebucht %}
+<div class="note">Gebuchte Zinsen und Kapitalertragsteuer zählen hier als Ist; die Hochrechnung
+  rechnet beide selbst.</div>
+{% endif %}
+{% endif %}
+<script>
+function wirkungZeigen(id){
+  const panel = document.getElementById('wp-' + id), pfeil = document.getElementById('wa-' + id);
+  if (!panel) return;
+  panel.hidden = !panel.hidden;
+  if (pfeil) pfeil.textContent = panel.hidden ? '▸' : '▾';
+}
+</script>
+{% endif %}
+{% endif %}
+
 {% if fristen_an %}
 <h2 id="fristen">Bald fällig
   <span class="muted" style="font-weight:400;text-transform:none;letter-spacing:0">

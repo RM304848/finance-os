@@ -545,6 +545,7 @@ def monatsabschluss(request: Request):
     import yaml as _y
 
     from finctl import monatsabschluss as _ma
+    from finctl.forecast.herkunft import QUELLEN as _QUELLEN
 
     heute = _d.today()
     periode, jahr = f"{heute:%Y-%m}", f"{heute:%Y}"
@@ -580,6 +581,7 @@ def monatsabschluss(request: Request):
         schritte = _ma.schritte(c, views=views)
         fortschritt = _fortschritt_zeile(c)
         kacheln = _kacheln(c, jahr)
+        wirkung = _ma.wirkung(c, heute)
         _fpk = CONFIG_DIR / "forecast.yaml"
         ohne_objekt = _ob.kennzahl(c, views, (_y.safe_load(
             _fpk.read_text(encoding="utf-8")) or {}) if _fpk.exists() else {})
@@ -605,6 +607,7 @@ def monatsabschluss(request: Request):
         "staende": _staende(posten, bestand, auszug, jahr, _MONATE[heute.month],
                             _MONATE[12 if heute.month == 1 else heute.month - 1]),
         "kacheln": kacheln, "ohne_objekt": ohne_objekt, "bestand": bestand,
+        "wirkung": wirkung, "quellen": _QUELLEN,
         "fristen_bald": [f for f in fristen if f.bald(heute)],
         "naechste_frist": next((f for f in fristen if f.ab > heute), None),
         "fristen_zahl": len(fristen),

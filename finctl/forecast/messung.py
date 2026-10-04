@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from typing import Literal
 
@@ -64,6 +64,9 @@ class Monatssumme:
     block: str | None       # nur mit je_block=True, sonst None
     monat: str              # 'JJJJ-MM'
     cents: int
+    #: Wie viele Buchungen in der Summe stecken (eine Buchung mit zwei Teilen
+    #: derselben Kategorie zaehlt einmal). Gehoert nicht zum Wert der Zeile.
+    buchungen: int = field(default=0, compare=False)
 
 
 def _tag(tag: date | str) -> str:
@@ -135,7 +138,8 @@ def monatssummen(conn: sqlite3.Connection, *, von: date | str,
                COALESCE(s.mgmt_category_id, '') AS kategorie,
                {block} AS block,
                substr(t.booking_date, 1, 7) AS monat,
-               SUM(s.amount_cents) AS cents
+               SUM(s.amount_cents) AS cents,
+               COUNT(DISTINCT t.id) AS buchungen
         FROM   splits s
         JOIN   transactions t ON t.id = s.transaction_id
         LEFT   JOIN mgmt_categories m ON m.id = s.mgmt_category_id
@@ -143,8 +147,8 @@ def monatssummen(conn: sqlite3.Connection, *, von: date | str,
         GROUP  BY konto, kategorie, block, monat
         ORDER  BY konto, kategorie, block, monat
     """, args).fetchall()
-    return [Monatssumme(konto, kategorie, blk, monat, int(cents or 0))
-            for konto, kategorie, blk, monat, cents in zeilen]
+    return [Monatssumme(konto, kategorie, blk, monat, int(cents or 0), int(anzahl))
+            for konto, kategorie, blk, monat, cents, anzahl in zeilen]
 
 
 def summiere[K](zeilen: Iterable[Monatssumme],

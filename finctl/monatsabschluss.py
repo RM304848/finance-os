@@ -25,9 +25,13 @@ from __future__ import annotations
 
 import sqlite3
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
+from typing import TYPE_CHECKING
 
 from finctl.pfade import CONFIG_DIR
+
+if TYPE_CHECKING:
+    from finctl.forecast import wirkung as _wk
 
 
 @dataclass(slots=True)
@@ -326,3 +330,95 @@ def renten(heute: date, jahr: str) -> list[Posten]:
             p.hinweis = f"Stand {q.stand.isoformat()}" if q.stand else "ohne Stand"
         out.append(p)
     return out
+
+
+@dataclass(slots=True)
+class WirkungZeile:
+    """Ein Ziel mit seiner Bewegung in beiden Tempi."""
+
+    schnitt: _wk.ZielWirkung
+    juengst: _wk.ZielWirkung
+
+
+@dataclass(slots=True)
+class HinweisZeile:
+    """Eine Zeile "Prognose gegen Ist" des Treffer-Checks, in Euro des Monats."""
+
+    label: str
+    soll: int
+    ist: int
+    delta: int | None
+
+
+@dataclass(slots=True)
+class Wirkung:
+    """Der Abschnitt "Wirkung auf deine Ziele": was der Monat an den Zielen bewegt hat.
+
+    Gerechnet ist alles in `forecast/wirkung.py`; hier wird nur geordnet, was die
+    Seite zeigt. Ohne Staende von damals bleibt `satz` statt der Zahlen.
+    """
+
+    stichtag: date
+    davor: date
+    #: Das Monatsende, das der Abschluss gerade schliesst. Weicht es vom Stichtag
+    #: ab, fehlen noch Auszuege.
+    erwartet: date
+    zeilen: list[WirkungZeile]
+    satz: str | None
+    #: Wie die Tempi heissen ("im Schnitt der letzten 12 Monate").
+    tempo: dict[str, str]
+    hinweise: _wk.Hinweise | None = None
+    hinweis_zeilen: list[HinweisZeile] = field(default_factory=list)
+    #: Prognose, Ist und Abweichung der Sparrate des Monats.
+    hinweis_summe: HinweisZeile | None = None
+
+    @property
+    def abweichend(self) -> bool:
+        return self.stichtag != self.erwartet
+
+
+def wirkung(conn: sqlite3.Connection, heute: date) -> Wirkung | None:
+    """Die Wirkung der Ziele gegenueber dem Stichtag davor; None ohne Modul Ziele,
+    ohne Hauptbuch oder ohne Ziele."""
+    import yaml
+
+    from finctl import module
+    from finctl.forecast import abgleich as ag
+    from finctl.forecast import jahre as jm
+    from finctl.forecast import wirkung as _wk
+    from finctl.forecast import ziele as zl
+
+    if not module.seite_an("/ziele"):
+        return None
+
+    def lesen(name: str) -> dict:
+        pfad = CONFIG_DIR / name
+        return (yaml.safe_load(pfad.read_text(encoding="utf-8")) or {}) if pfad.exists() else {}
+
+    ziele = zl.merge_edits(lesen("goals.yaml"), lesen("ziele_custom.yaml"))
+    v = _wk.vergleichen(conn, ziele, mit_luecke=True, mit_hinweisen=True)
+    if v.stichtag is None or not v.je_tempo["schnitt"]:
+        return None
+    f = ag.fenster(conn)
+    zeilen = [WirkungZeile(a, b)
+              for a, b in zip(v.je_tempo["schnitt"], v.je_tempo["juengst"], strict=True)]
+    erwartet = _monatsende(_vormonat(heute)) - timedelta(days=1)
+    a = Wirkung(v.stichtag, v.davor, erwartet, zeilen, zeilen[0].schnitt.satz,
+                {t: jm.tempo_text(t, f) for t in jm.TEMPI}, v.hinweise)
+    if v.hinweise is not None:
+        a.hinweis_zeilen, a.hinweis_summe = _hinweiszeilen(v.hinweise.treffer)
+    return a
+
+
+def _hinweiszeilen(zeile) -> tuple[list[HinweisZeile], HinweisZeile]:
+    """Der Treffer-Check eines Monats je Block, ohne die Bloecke, in denen nichts stand."""
+    from finctl.forecast import abgleich as ag
+    from finctl.forecast import treffer as tr
+
+    namen = {b.id: b.label for b in ag.bloecke()}
+    zeilen = [HinweisZeile(namen.get(b, b), zeile.soll.get(b, 0), zeile.ist.get(b, 0),
+                           zeile.delta(b))
+              for b in tr.BLOECKE if zeile.soll.get(b) or zeile.ist.get(b)]
+    summe = HinweisZeile("Sparrate", zeile.sparrate_soll, zeile.sparrate_ist,
+                         zeile.sparrate_ist - zeile.sparrate_soll)
+    return zeilen, summe

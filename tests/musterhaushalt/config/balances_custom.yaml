@@ -3,3 +3,17 @@ overrides:
     as_of: '{M}-01'
     cents: 160000
 verpflichtungen: {}
+# Der Verlauf: was am Monatsabschluss stand. Unter dem Monat steht der Stand vom
+# Ende des Monats davor, bei einer Police unter dem Jahr. Damit hat die Wirkung
+# im Musterhaushalt einen Stichtag davor.
+verlauf:
+  depot:
+    '{M-1}': {cents: 1800000, as_of: '{M-1}-02'}
+  depot-alt:
+    '{M-1}': {cents: 250000, as_of: '{M-1}-02'}
+  krypto:
+    '{M-1}': {cents: 150000, as_of: '{M-1}-02'}
+  police-a:
+    '{Y-1}': {cents: 1200000, as_of: '{M-5}-01'}
+  police-b:
+    '{Y-1}': {cents: 800000, as_of: '{M-3}-01'}
