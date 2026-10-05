@@ -313,6 +313,11 @@ Der erste Aufruf eines frischen Prozesses (Speicher leer) liest jede Datei
 genau einmal: `/konten` 14 Dateien, 0,25 s; `/monatsabschluss` 22 Dateien,
 0,41 s. `tests/test_dateien.py` hält beides fest.
 
+**Abgenommen am 05.10.2026** (`56dd273`). `pruefen` gleich, von mir
+nachgeprüft. Die Frist für frisch geschriebene Dateien (`FRIST_NS`) gehört
+dazu: Ohne sie wäre der Speicher bei zwei schnellen Schreibvorgängen gleicher
+Länge falsch, und sie kostet nur im ersten Augenblick nach dem Speichern Zeit.
+
 ### 4.2 Teile messen und Takt erkennen (gleich)
 
 Entscheidungen 1 bis 5. Noch rechnet keine Vorschau damit.
