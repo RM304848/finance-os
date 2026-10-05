@@ -75,7 +75,10 @@ hört auf und berichtet, statt ihn anders umzusetzen.
        „monatlich“, weil vier von fünf Abständen einen Monat lang sind
        (geändert nach 4.2b).
      - **Gleicher Betrag:** Ab dem Beginn der geltenden Höhe
-       (Entscheidung 4) gibt es mindestens zwei Termine, bei t = 12 einen.
+       (Entscheidung 4) gibt es mindestens zwei Termine, bei t = 12 einen,
+       aber nur in einer Kategorie mit Fixkosten-Merkmal (geändert nach
+       4.2c: sonst waren zwei Einkäufe beim selben Händler, ein Jahr
+       auseinander und verschieden teuer, eine Jahreszahlung).
        Geändert nach 4.2: Vorher mussten drei Viertel aller Termine der 24
        Monate zum Median passen, und eine Preisänderung vor einem Jahr machte
        einen Vertrag unregelmäßig. Geändert nach 4.2b: Vorher waren es drei
@@ -121,6 +124,9 @@ hört auf und berichtet, statt ihn anders umzusetzen.
    abweichenden Monate zählten im Rest ein zweites Mal. Der Preis: Eine
    Schlussabrechnung, die mehr als einen halben Takt nach dem letzten
    Abschlag kommt, hält eine gekündigte Reihe 1,5 Takte länger am Laufen.
+   Ein Termin mit anderem Vorzeichen ist immer ein Ausreißer: Eine Erstattung
+   ist keine Rate, auch wenn der nächste passende Termin noch nicht gebucht
+   ist (geändert nach 4.2c).
 
 5. **Eine Reihe mit festem Takt läuft, bis ihr nächster Termin um mehr als
    einen halben Takt überfällig ist.** Liegt ihr letzter Termin mehr als
@@ -573,6 +579,18 @@ Vorschau nicht mehr liegen. Drei abweichende Termine auf ihrem eigenen Platz
 (eine letzte Rechnung, ein Gutschriftbetrag, eine Erstattung) sind keine
 Ausreißer mehr; zwei davon halten ihre Reihe am Laufen. 12 Reihen sind von
 unregelmäßig zu jährlich geworden, siehe unten.
+
+**Abgenommen am 05.10.2026** (`44e8774`), `pruefen` gleich. Die zwei Funde
+der Sitzung habe ich selbst behoben, weil sie je eine Zeile waren
+(„geändert nach 4.2c“ in Entscheidung 3 und 4): Bei t = 12 genügt ein Termin
+ab der geltenden Höhe nur noch in einer Kategorie mit Fixkosten-Merkmal, und
+ein Termin mit anderem Vorzeichen ist immer ein Ausreißer. Zwei Tests dazu,
+einer angepasst. Auf der Entwicklungskopie fallen damit elf zufällige
+Jahresreihen weg (Einkäufe, Dividenden, Tickets); die Kfz-Versicherung mit
+neuem Preis bleibt jährlich, und die Erstattung der Krankenversicherung zählt
+im Rest. 134 Reihen haben einen festen Takt. Beide Suiten und `pruefen`
+grün. Die Erkennung ist damit für 4.3 fertig; was sie noch falsch erkennt, legt
+der Haushalt auf `/reihen` fest.
 
 ### 4.3 Handentscheidung, Einmalig und die Seite `/reihen` (gleich in den Zahlen)
 

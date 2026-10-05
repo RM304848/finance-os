@@ -58,10 +58,13 @@ BETRAGSFENSTER_MONATE = 12
 #: Mindestzahl Termine; bei `jaehrlich` genuegen zwei.
 MIN_TERMINE = 3
 MIN_TERMINE_JAEHRLICH = 2
-#: Wie viele Termine ab der geltenden Hoehe zum Betrag passen muessen, bei
-#: `jaehrlich` einer: Eine Erhoehung ist nach zwei Terminen eine Reihe.
+#: Wie viele Termine ab der geltenden Hoehe zum Betrag passen muessen: Eine
+#: Erhoehung ist nach zwei Terminen eine Reihe. Bei `jaehrlich` genuegt einer
+#: nur in einer Kategorie mit Fixkosten-Merkmal, wo ein Vertrag den Preis
+#: aendert; sonst waeren zwei Einkaeufe beim selben Haendler, ein Jahr
+#: auseinander und verschieden teuer, eine Jahreszahlung.
 MIN_TERMINE_HOEHE = 2
-MIN_TERMINE_HOEHE_JAEHRLICH = 1
+MIN_TERMINE_HOEHE_JAEHRLICH_FIX = 1
 #: Ab Takt 2 legt ein Termin hoechstens so viele Buchungstage zusammen: Raten
 #: einer Praemie sind zwei oder drei, ein Halbjahr Tanken ist keine.
 MAX_TAGE_JE_TERMIN = 3
@@ -180,7 +183,8 @@ def _ohne_luecke(termine: tuple[Termin, ...], takt: int) -> bool:
     return len(termine) - 1 >= ANTEIL_REGELMAESSIG * spanne
 
 
-def _traegt(termine: tuple[Termin, ...], takt: int, stichtag: date | None) -> bool:
+def _traegt(termine: tuple[Termin, ...], takt: int, stichtag: date | None,
+            fixkosten: bool) -> bool:
     """Genug Termine, nicht zu viele Tage je Termin, regelmaessiger Abstand ohne
     Luecke, und ab der geltenden Hoehe genug Termine."""
     mindest = MIN_TERMINE_JAEHRLICH if takt == 12 else MIN_TERMINE
@@ -192,7 +196,8 @@ def _traegt(termine: tuple[Termin, ...], takt: int, stichtag: date | None) -> bo
         return False
     betrag, _ = _betrag_je_termin(termine, takt, stichtag or termine[-1].tag)
     beginn = beginn_der_hoehe(termine, betrag)
-    hoehe = MIN_TERMINE_HOEHE_JAEHRLICH if takt == 12 else MIN_TERMINE_HOEHE
+    hoehe = (MIN_TERMINE_HOEHE_JAEHRLICH_FIX if takt == 12 and fixkosten
+             else MIN_TERMINE_HOEHE)
     return beginn is not None and len(termine) - beginn >= hoehe
 
 
@@ -213,7 +218,7 @@ def erkennen(buchungen: list[tuple[date, int]], *, fixkosten: bool,
     """
     for takt in FESTE_TAKTE:
         termine = termine_bilden(buchungen, takt)
-        if _traegt(termine, takt, stichtag):
+        if _traegt(termine, takt, stichtag, fixkosten):
             return Erkannt(takt, termine)
     if fixkosten:
         jaehrlich = termine_bilden(buchungen, 12)
@@ -266,12 +271,17 @@ def _ausreisser(geltend: tuple[Termin, ...], betrag: int, takt: int,
                 stichtag: date) -> tuple[Termin, ...]:
     """Die Termine der letzten zwoelf Monate, die zusaetzlich kommen: Der Betrag
     weicht ab, und weniger als einen halben Takt daneben liegt ein passender
-    Termin. Ein abweichender Termin allein auf seinem Platz im Takt ist keiner."""
+    Termin. Ein abweichender Termin allein auf seinem Platz im Takt ist keiner.
+
+    Ein Termin mit anderem Vorzeichen ist immer einer: Eine Erstattung ist
+    keine Rate mit anderem Betrag, auch wenn der naechste passende Termin
+    noch nicht gebucht ist und keiner neben ihr steht."""
     halb = takt * TAGE_JE_MONAT / 2
     passend = [t for t in geltend if _nah(t.cents, betrag)]
     return tuple(t for t in _betragsfenster(geltend, stichtag)
-                 if not _nah(t.cents, betrag)
-                 and any(abs((t.tag - p.tag).days) < halb for p in passend))
+                 if t.cents * betrag < 0 or (
+                     not _nah(t.cents, betrag)
+                     and any(abs((t.tag - p.tag).days) < halb for p in passend)))
 
 
 def _text(takt: int, betrag: int, jahr: int, gewaehlt: list[Termin],

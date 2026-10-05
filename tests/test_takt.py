@@ -194,12 +194,30 @@ def test_a_raise_two_terms_ago_is_already_the_new_amount():
     assert len(beitrag.verlauf) == 8 and beitrag.ausreisser == ()
 
 
-def test_a_yearly_term_needs_only_one_term_at_the_height_that_applies():
+def test_a_yearly_term_needs_only_one_term_at_the_height_in_a_fixed_cost_category():
     buchungen = [(date(2025, 3, 12), -9_000), (date(2026, 3, 12), -15_000)]
-    erkannt = erkennen(buchungen, fixkosten=False, stichtag=STICHTAG)
+    erkannt = erkennen(buchungen, fixkosten=True, stichtag=STICHTAG)
     assert erkannt.takt == 12
     beitrag = fortschreiben(erkannt.termine, 12, stichtag=STICHTAG)
     assert beitrag.betrag_je_termin == -15_000 and len(beitrag.verlauf) == 1
+
+
+def test_two_purchases_a_year_apart_at_different_prices_are_not_yearly():
+    """Zwei Einkaeufe beim selben Haendler, ein Jahr auseinander und verschieden
+    teuer: ohne Fixkosten-Merkmal keine Jahreszahlung, sondern Rest."""
+    buchungen = [(date(2025, 3, 12), -9_000), (date(2026, 3, 12), -15_000)]
+    assert erkennen(buchungen, fixkosten=False, stichtag=STICHTAG).takt == UNREGELMAESSIG
+
+
+def test_a_refund_shortly_before_the_next_term_is_an_outlier():
+    """Die Erstattung kommt vor dem naechsten Termin, der noch nicht gebucht ist:
+    Kein passender Termin steht neben ihr, und doch ist sie keine Rate."""
+    buchungen = _bis_stichtag(12, -10_000, tag=1)
+    buchungen.append((date(2026, 9, 23), 8_000))
+    beitrag = fortschreiben(erkennen(sorted(buchungen), fixkosten=False).termine, 1,
+                            stichtag=STICHTAG)
+    assert [t.cents for t in beitrag.ausreisser] == [8_000]
+    assert beitrag.letzter_termin == date(2026, 9, 1)
 
 
 def test_a_raise_one_term_ago_is_not_yet_the_amount():
