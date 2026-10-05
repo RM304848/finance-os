@@ -55,18 +55,25 @@ hört auf und berichtet, statt ihn anders umzusetzen.
    liest nichts. Ablauf, mit benannten Konstanten:
 
    - Für jeden Takt t in der Reihenfolge 1, 2, 3, 4, 6, 12:
-     - **Termine bilden.** Bei t = 1 ist jede Buchung ein Termin. Ab t = 2
-       werden Buchungen zu einem Termin zusammengelegt, die weniger als einen
-       halben Takt nach der ersten Buchung dieses Termins liegen: eine
-       Jahresprämie in zwei Raten im Januar und Februar ist ein Termin. Der
-       Betrag eines Termins ist die Summe seiner Buchungen.
+     - **Termine bilden.** Buchungen am selben Tag sind immer ein Termin
+       (Abschlag und Gebühr beim selben Empfänger; geändert nach 4.2). Bei
+       t = 1 ist sonst jede Buchung ein Termin. Ab t = 2 werden Buchungen zu
+       einem Termin zusammengelegt, die weniger als einen halben Takt nach der
+       ersten Buchung dieses Termins liegen: eine Jahresprämie in zwei Raten
+       im Januar und Februar ist ein Termin. Hätte dabei ein Termin mehr als
+       drei Buchungstage (`MAX_TAGE_JE_TERMIN`), trägt dieser Takt nicht:
+       Raten einer Prämie sind zwei oder drei, ein Halbjahr Tanken ist keine
+       (geändert nach 4.2). Der Betrag eines Termins ist die Summe seiner
+       Buchungen.
      - **Genug Termine:** mindestens 3, bei t = 12 mindestens 2.
      - **Regelmäßiger Abstand:** Mindestens drei Viertel der Abstände zwischen
        aufeinanderfolgenden Terminen liegen innerhalb von ±25 % von t Monaten
        (in Tagen: t mal die mittlere Monatslänge eines Jahres, `TAGE_JE_MONAT`).
-     - **Gleicher Betrag:** Mindestens drei Viertel der Termine liegen
-       innerhalb von `reihe.TOLERANZ` des Medians ihrer Beträge (gleiches
-       Vorzeichen).
+     - **Gleicher Betrag:** Ab dem Beginn der geltenden Höhe
+       (Entscheidung 4) gibt es mindestens so viele Termine, wie „genug
+       Termine“ verlangt. Geändert nach 4.2: Vorher mussten drei Viertel aller
+       Termine der 24 Monate zum Median passen, und eine Preisänderung vor
+       einem Jahr machte einen Vertrag unregelmäßig.
      - Das erste t, das alle drei erfüllt, ist der Takt.
    - Keins erfüllt sie: `unregelmaessig`. Ausnahme, damit die Kontoprognose
      nicht verliert, was ihr Jahresposten heute findet: Eine Reihe in einer
@@ -83,11 +90,20 @@ hört auf und berichtet, statt ihn anders umzusetzen.
    höchstens der letzten drei (jährlich: der letzte, vierteljährlich: die
    letzten drei, monatlich: die letzten drei). So kommt eine Erhöhung nach
    zwei Terminen an und wird nicht von einem Jahr alter Beiträge überstimmt.
-   Ein Termin, dessen Betrag mehr als `reihe.TOLERANZ` vom Betrag je Termin
-   abweicht, gehört nicht zum Takt, sondern zum Rest seiner Kategorie: Eine
-   Nebenkostennachzahlung beim selben Empfänger wie der monatliche Abschlag
-   zählt in der Hochrechnung weiter einmal im Jahr, statt im Betrag je Termin
-   zu verschwinden.
+
+   **Die geltende Höhe** beginnt beim frühesten Termin, der zum Betrag je
+   Termin passt (innerhalb von `reihe.TOLERANZ`, gleiches Vorzeichen) und ab
+   dem mindestens drei Viertel der Termine bis zum letzten passen. Termine
+   davor sind der Verlauf der Reihe: Sie zählen weder im Takt noch im Rest,
+   denn die Reihe schreibt ihre neue Höhe fort, und die alte ist vorbei
+   (geändert nach 4.2: ein Dauerauftrag, der von einem Betrag auf einen
+   höheren ging, zählte sonst seine alten Termine im Rest weiter).
+
+   Ein Termin ab der geltenden Höhe, dessen Betrag mehr als `reihe.TOLERANZ`
+   vom Betrag je Termin abweicht, gehört nicht zum Takt, sondern zum Rest
+   seiner Kategorie: Eine Nebenkostennachzahlung beim selben Empfänger wie der
+   monatliche Abschlag zählt in der Hochrechnung weiter einmal im Jahr, statt
+   im Betrag je Termin zu verschwinden.
 
 5. **Eine Reihe mit festem Takt läuft, bis ihr nächster Termin um mehr als
    einen halben Takt überfällig ist.** Liegt ihr letzter Termin mehr als
@@ -394,6 +410,50 @@ der Plan offen ließ:
 - **`--alle`** zeigt die unregelmäßigen Reihen mit mindestens zwei Buchungen
   (wie später die Seite), nicht jede Einzelbuchung.
 - Der Text des Beitrags nennt keine Gegenpartei; die setzt 4.4 davor.
+
+**Abgenommen am 05.10.2026** (`b31f362`), `pruefen` gleich. Die Funde der
+Sitzung auf der Entwicklungskopie ändern Entscheidung 3 und 4 (dort mit
+„geändert nach 4.2“ markiert); umgesetzt in 4.2b, bevor eine Zahl davon
+abhängt. Übrige Funde, ohne Änderung:
+- **Die Ausnahme für Fixkosten** macht eine Anschaffung in einer
+  Abo-Kategorie zur Jahreszahlung, wie der Jahresposten heute. Der Haushalt
+  setzt sie in 4.3 einmalig.
+- **Zerfallene Gegenparteien** (Referenznummern, zwei Schreibweisen) sind eine
+  Frage des Importers, nicht des Takts.
+- **Monatlich mit Buchungen am Ersten und Letzten im Wechsel** heißt „alle 2
+  Monate“ mit richtigem Jahreswert; ein Name, keine Zahl.
+- **Ein Abo mit Einzelkäufen beim selben Anbieter** bleibt knapp unregelmäßig
+  und rechnet im Rest wie heute; der Haushalt kann den Takt festlegen.
+
+### 4.2b Termine am selben Tag, geltende Höhe, Deckel je Termin (gleich)
+
+Die Änderungen an Entscheidung 3 und 4 nach dem Review von 4.2. Noch rechnet
+keine Vorschau mit dem Takt, also bleibt `pruefen` gleich.
+
+- `termine_bilden`: Buchungen am selben Tag sind ein Termin, bei jedem Takt.
+  Ab t = 2 trägt ein Takt nicht, wenn ein Termin mehr als
+  `MAX_TAGE_JE_TERMIN = 3` Buchungstage hätte.
+- Eine Funktion für den Beginn der geltenden Höhe (Entscheidung 4), benutzt
+  von `erkennen` (Betragstest: ab dort genug Termine, statt drei Viertel aller)
+  und von `fortschreiben` (Termine davor sind weder Takt noch Ausreißer;
+  `Beitrag` nennt sie, etwa als `verlauf`, damit 4.4 und `/reihen` sie
+  auslassen und zeigen können).
+- `Reihen.nach_schluessel` sucht über ein Wörterbuch statt linear: 4.4 fragt
+  es je Teil.
+- Tests, je Fall einer, dazu die bestehenden angepasst:
+  - Abschlag und Gebühr am selben Tag, monatlich: monatlich, Betrag die Summe;
+  - Dauerauftrag, der nach zehn Terminen auf einen höheren Betrag geht:
+    monatlich, Betrag der neue, die alten im Verlauf, kein Ausreißer;
+  - Preisänderung vor 15 Monaten, 24 Termine: monatlich (vorher
+    unregelmäßig);
+  - sieben unregelmäßige Buchungen ähnlicher Halbjahressumme in zwei Jahren:
+    unregelmäßig (vorher jährlich);
+  - Jahresprämie in drei Raten: weiter jährlich;
+  - die Nachzahlung zwischen gleichen Abschlägen: weiter Ausreißer.
+- `finctl reihen` auf der Entwicklungskopie vorher und nachher: Der Bericht
+  nennt die Reihen, deren Takt oder Betrag je Termin sich ändert, mit Grund.
+
+**Fertig wenn:** gleich.
 
 ### 4.3 Handentscheidung, Einmalig und die Seite `/reihen` (gleich in den Zahlen)
 
