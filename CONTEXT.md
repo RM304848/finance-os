@@ -141,11 +141,11 @@ Eine Verpflichtung mit Gegenpartei, Betrag, Takt und Laufzeit, etwa ein Abo oder
 _Avoid_: Abo (als Oberbegriff), Mitgliedschaft
 
 **Takt**:
-Wie oft eine Reihe, ein Vertrag oder eine Planzeile zahlt: monatlich, vierteljährlich, jährlich, einmalig oder unregelmäßig. Bei einer Reihe erkennt die App ihn aus den Buchungen, oder der Haushalt legt ihn fest.
+Wie oft eine Reihe, ein Vertrag oder eine Planzeile zahlt: monatlich, alle zwei, drei, vier oder sechs Monate, jährlich, einmalig oder unregelmäßig. Bei einer Reihe erkennt die App ihn aus den Buchungen der letzten zwei Jahre, oder der Haushalt legt ihn fest. Eine Reihe mit festem Takt wird mit ihrem Betrag je Termin fortgeschrieben, solange sie läuft; eine unregelmäßige geht in der Summe ihrer Kategorie auf.
 _Avoid_: Frequenz, Rhythmus, Periodizität
 
 **Einmalig**:
-Ein Takt, der eine Reihe aus jeder Fortschreibung nimmt: Sie ist geschehen und kommt nicht wieder.
+Ein Takt für Buchungen, die geschehen sind und nicht wiederkommen; sie fallen aus jeder Fortschreibung. Er gilt für die Buchungen, die der Haushalt so markiert, und für jede Buchung einer Kategorie mit diesem Merkmal, nicht für die ganze Reihe: Derselbe Händler kommt in derselben Kategorie wieder.
 _Avoid_: Sondereffekt, Ausreißer
 
 **Kredit**:
@@ -213,7 +213,7 @@ Wie eine Fortschreibung aus vergangenen Monaten einen Monatsbetrag macht: Median
 _Avoid_: Methode, Modus, Basis
 
 **Jüngst**:
-Ein Verfahren, das nur die letzten drei vollständigen Monate gleich gewichtet zählt, damit geändertes Verhalten sofort in der Vorschau ankommt; es gilt nur für Reihen ohne festen Takt.
+Ein Verfahren, das nur die letzten drei vollständigen Monate gleich gewichtet zählt, damit geändertes Verhalten sofort in der Vorschau ankommt; es gilt nur für Kosten im Konsum, und dort nur für Reihen ohne festen Takt.
 _Avoid_: Recency, Trend
 
 **Rechenweg**:

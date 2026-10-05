@@ -1,0 +1,480 @@
+# Schritt 4: Reihe und Takt
+
+Arbeitsplan für die Umsetzung, geschrieben für ein Modell, das ihn Teil für
+Teil abarbeitet (Claude Sonnet). Gesamtplan: `docs/Neufassung_plan.md`.
+Begriffe: `CONTEXT.md`. Stand des Codes beim Schreiben: nach Schritt 3
+(`6647396`). Vorbild für Aufbau und Regeln: `docs/schritt3_juengst_wirkung.md`.
+
+## Ziel in einem Satz
+
+Eine Zahlung, die regelmäßig kommt, wird mit ihrem Betrag je Termin
+fortgeschrieben und nicht mit der Summe ihrer Monate: Eine Miete, deren
+Buchungstag über das Monatsende rutscht, zählt zwölfmal im Jahr und nicht
+dreizehnmal, ein gekündigter Vertrag fällt sofort aus der Vorschau, ein neuer
+zählt sofort voll, und was der Haushalt als einmalig markiert, kommt nicht
+wieder.
+
+## Warum jetzt
+
+Die Wirkung aus Schritt 3 zeigt im Monatsabschluss, was ein Ziel bewegt hat.
+Auf der Entwicklungskopie bewegt der Kalender die Ziele stärker als das
+Verhalten: Die Zwölfmonatssumme je Kategorie zählt eine Monatszahlung
+dreizehn- oder elfmal, je nachdem, wo ihr Buchungstag liegt, und das erscheint
+als „Tempo“. Solange das so ist, sagt die Wirkung wenig. Die Kontoprognose
+kennt das Problem schon (`verfahren.verrutschter_buchungstag`), aber nur für
+Kategorien mit Fixkosten-Merkmal und mit einer eigenen Heuristik. Schritt 4
+macht daraus eine Regel für beide Vorschauen: Takt je Reihe.
+
+## Entscheidungen (Opus, 05.10.2026)
+
+Diese Punkte sind festgelegt. Eine Sitzung, die einen davon für falsch hält,
+hört auf und berichtet, statt ihn anders umzusetzen.
+
+1. **Eine Reihe ist Gegenpartei und Kategorie, über alle Konten.** Dieselbe
+   Definition wie `finctl/ledger/reihe.py` (`counterparty_norm` und
+   `mgmt_category_id` des Teils), ohne die Betragstoleranz der Verträge. Teile
+   ohne Gegenpartei gehören zu keiner Reihe und zählen im Rest ihrer Kategorie
+   (Entscheidung 6). Eine Gegenpartei, die in derselben Kategorie Abo und
+   Einkäufe bucht, ist eine Reihe ohne festen Takt; das Abo erklärt der
+   Haushalt als Vertrag, wie heute.
+
+2. **Der Takt einer Reihe ist eine Zahl von Monaten oder ein Wort.** Fest:
+   1, 2, 3, 4, 6 oder 12 Monate (die Teiler des Jahres, wie `verfahren._takt`
+   und `abos.yaml`). Dazu `einmalig` und `unregelmaessig`. Die Erkennung
+   liefert nie `einmalig`: Was einmal vorkam, kann wiederkommen, und eine
+   Erkennung, die es herausnähme, verschwiege Ausgaben. `einmalig` kommt nur
+   aus einer Handentscheidung oder einem Merkmal der Kategorie
+   (Entscheidung 9).
+
+3. **Erkannt wird über die 24 Monate vor dem Stichtag, aus den Buchungen,
+   nicht aus Monatssummen.** Ein Fenster für beide Vorschauen, damit eine
+   Reihe in `/konten` und in der Hochrechnung denselben Takt hat; es ersetzt
+   `window_months_fixkosten`. Gelesen werden alle Teile aller Konten bis zum
+   Stichtag, Umbuchungen nach dem Präfix heraus (Regel „praefix“ der Messung).
+   Die Erkennung ist eine reine Funktion auf einer Liste `(Tag, Cent)`; sie
+   liest nichts. Ablauf, mit benannten Konstanten:
+
+   - Für jeden Takt t in der Reihenfolge 1, 2, 3, 4, 6, 12:
+     - **Termine bilden.** Bei t = 1 ist jede Buchung ein Termin. Ab t = 2
+       werden Buchungen zu einem Termin zusammengelegt, die weniger als einen
+       halben Takt nach der ersten Buchung dieses Termins liegen: eine
+       Jahresprämie in zwei Raten im Januar und Februar ist ein Termin. Der
+       Betrag eines Termins ist die Summe seiner Buchungen.
+     - **Genug Termine:** mindestens 3, bei t = 12 mindestens 2.
+     - **Regelmäßiger Abstand:** Mindestens drei Viertel der Abstände zwischen
+       aufeinanderfolgenden Terminen liegen innerhalb von ±25 % von t Monaten
+       (in Tagen: t mal die mittlere Monatslänge eines Jahres, `TAGE_JE_MONAT`).
+     - **Gleicher Betrag:** Mindestens drei Viertel der Termine liegen
+       innerhalb von `reihe.TOLERANZ` des Medians ihrer Beträge (gleiches
+       Vorzeichen).
+     - Das erste t, das alle drei erfüllt, ist der Takt.
+   - Keins erfüllt sie: `unregelmaessig`. Ausnahme, damit die Kontoprognose
+     nicht verliert, was ihr Jahresposten heute findet: Eine Reihe in einer
+     Kategorie mit Fixkosten-Merkmal, die im Fenster genau einen Termin (bei
+     t = 12 gebildet) hat, gilt als jährlich.
+
+   Was dabei herauskommt, prüft ein Test je Fall mit erfundenen Reihen (siehe
+   4.2). Ein Wocheneinkauf ist unregelmäßig, weil seine Abstände eine Woche
+   sind und seine Beträge streuen. Eine Miete mit einem Monat Verspätung ist
+   monatlich, weil drei Viertel der Abstände reichen.
+
+4. **Betrag je Termin: Median der letzten Termine, Ausreißer zum Rest.** Der
+   Betrag je Termin ist der Median der Termine aus den letzten zwölf Monaten,
+   höchstens der letzten drei (jährlich: der letzte, vierteljährlich: die
+   letzten drei, monatlich: die letzten drei). So kommt eine Erhöhung nach
+   zwei Terminen an und wird nicht von einem Jahr alter Beiträge überstimmt.
+   Ein Termin, dessen Betrag mehr als `reihe.TOLERANZ` vom Betrag je Termin
+   abweicht, gehört nicht zum Takt, sondern zum Rest seiner Kategorie: Eine
+   Nebenkostennachzahlung beim selben Empfänger wie der monatliche Abschlag
+   zählt in der Hochrechnung weiter einmal im Jahr, statt im Betrag je Termin
+   zu verschwinden.
+
+5. **Eine Reihe mit festem Takt läuft, bis ihr nächster Termin um mehr als
+   einen halben Takt überfällig ist.** Liegt ihr letzter Termin mehr als
+   1,5 Takte vor dem Ende des Stichtagsmonats, ist sie beendet und wird nicht
+   fortgeschrieben, auch nicht im Rest. Gewollt: Ein gekündigter Vertrag
+   fällt sofort heraus, statt zwölf Monate lang auszulaufen. Ob eine Reihe
+   läuft und welchen Betrag je Termin sie hat, gilt je Schlüssel der Vorschau
+   (Konto bei `/konten`, Haushalt und Block in der Hochrechnung) aus dessen
+   Teilen; den Takt hat die ganze Reihe. Ein Dauerauftrag, der das Konto
+   gewechselt hat, ist auf dem alten Konto beendet und läuft auf dem neuen.
+
+6. **Fortschreibung je Schlüssel: Reihen mit Takt plus Rest.** Für jeden
+   Schlüssel der Vorschau (Konto, Kategorie, Block) teilen sich die Teile in
+   Reihen mit festem Takt und den Rest (unregelmäßig, ohne Gegenpartei,
+   Ausreißer nach Entscheidung 4).
+   - **Hochrechnung:** Jahreswert der Kategorie = Summe über ihre laufenden
+     Reihen mit Takt von Betrag je Termin mal 12/t, plus der Rest nach der
+     Tabelle der Vorschau wie heute (Summe aufs Jahr, im Konsum wahlweise
+     Jüngst). Der Rechenweg der Kategorie nennt jede Reihe mit Gegenpartei,
+     Takt, Betrag je Termin und Faktor, beendete mit „beendet, zuletzt MM/JJJJ“
+     und null, dann den Rest mit seinem bisherigen Text.
+   - **Kontoprognose:** Jede laufende Reihe mit Takt wird ein eigener Posten
+     mit `every_months = t` und `starts` = letzter Termin plus t, frühestens
+     der erste offene Monat (ein überfälliger, aber laufender Termin kommt im
+     nächsten Monat). Der Rest je Kategorie nimmt die Regel für Kosten oder
+     Einnahmen (Median mit Mindestzahl oder Schnitt, wie `variable_kosten`
+     sagt) im kurzen Fenster. Der Weg für Fixkosten (langes Fenster,
+     verrutschter Buchungstag, Jahresposten, `_bloecke`, `_takt`) entfällt;
+     das Fixkosten-Merkmal ordnet weiter den Block zu, entscheidet aber kein
+     Verfahren mehr. Der Tag im Monat bleibt, wie er ist (Kosten am 1.,
+     Einnahmen am 28.); ein Buchungstag je Reihe ist ein eigener Schritt.
+
+7. **Jüngst bleibt im Konsum und zählt dort nur den Rest.** Reihen mit festem
+   Takt rechnen in beiden Tempi gleich, mit Betrag je Termin. Jüngst auf alle
+   Blöcke auszudehnen bleibt falsch, aus dem Grund von Entscheidung 2 in
+   Schritt 3: Eine Steuernachzahlung oder eine Reparatur ist eine Reihe ohne
+   Takt, und drei Monate mal vier vervielfachten sie. `CONTEXT.md` sagt das
+   seit diesem Plan so.
+
+8. **Der Haushalt legt den Takt fest, in `config/reihen_custom.yaml`.** Ein
+   Eintrag zeigt auf Buchungen, wie Verträge und Planzeilen:
+
+   ```yaml
+   reihen:
+   - buchungen: [<dedup_hash>]   # eine Buchung der Reihe genügt
+     takt: 1                      # 1, 2, 3, 4, 6, 12, einmalig, unregelmaessig
+     notiz: ...                   # optional, datiert, ADR 0001
+   ```
+
+   Bei einem festen Takt und bei `unregelmaessig` gilt der Eintrag für die
+   ganze Reihe der genannten Buchung (`reihe.paare`), bei `einmalig` nur für
+   die genannten Buchungen (Entscheidung 9). Vorrang: Handentscheidung vor
+   Merkmal `einmalig` der Kategorie vor der Ausnahme für Fixkosten vor der
+   Erkennung. Auch ein festgelegter Takt bildet seine Termine und seinen
+   Betrag nach Entscheidung 3 und 4 und kann nach Entscheidung 5 beendet sein:
+   Der Haushalt sagt, wie oft, nicht, dass es weitergeht; dafür gibt es
+   Planzeilen. Wie Annahmen und Planzeilen in Schritt 3 gelten
+   Handentscheidungen für beide Stichtage der Wirkung so, wie sie heute
+   stehen. Geschrieben wird die Datei über `finctl/dateien.py`.
+
+9. **Einmalig ersetzt den Block `sondereffekt`.** Heute ist er genau die
+   Kategorie `immobilie/kaufnebenkosten`, fest im Code. Künftig heißt der
+   Block `einmalig` („Einmalig“ auf den Seiten) und nimmt jeden Teil einer
+   Buchung, die der Haushalt einmalig gesetzt hat, und jeden Teil einer
+   Kategorie mit dem neuen Merkmal `einmalig` (in der Taxonomie wie `fix`,
+   in `mgmt_categories` eine Spalte wie `fixkosten`). Die mitgelieferte
+   Taxonomie gibt Kaufnebenkosten das Merkmal, der Musterhaushalt ebenso;
+   damit bleiben alle Zahlen gleich. Der Block steht in `abgleich.bloecke`
+   an erster Stelle: Was einmalig ist, gehört in keinen anderen Block. Der
+   Gehaltsmedian hat seine eigene Abfrage und bleibt, wie er ist; gegen eine
+   einzelne Prämie ist ein Median über 24 Monate ohnehin fest. Die
+   Kontoprognose misst ohne Blöcke und lässt Einmaliges erst ab 4.5 aus
+   (`Ausschluss.hashes` und `ausser`), damit 4.3 gleich bleibt. Einmalig gilt für Buchungen, nicht
+   für die ganze Reihe, weil derselbe Händler in derselben Kategorie
+   wiederkommt; das Glossar sagt es so. Die Stellen, die Kaufnebenkosten
+   wegen der Vorschau kennen (`treffer._ist_zaehlt`, `ohne_objekt`, die
+   Abfrage in `routen/planung.py`), fragen danach den Block. Die Stellen, die
+   sie als Kapital kennen (`realestate/kpi.py`, `web/basis.CAPITAL_PREFIXES`,
+   `routen/auswertung.py`), bleiben: Dort geht es um Anschaffungskosten,
+   nicht um den Takt.
+
+10. **Was eine Reihe in der Hochrechnung beiträgt, steht an einer Stelle.**
+    Die Basis, ein Wegfall und ein Vertragsende rechnen denselben Beitrag:
+    Hat die Reihe einen festen Takt, ist es Betrag je Termin mal 12/t, bei
+    einer beendeten null; sonst ihre Teile im Rest, wie heute
+    (`szenarien.messung`). Heute misst ein Wegfall die Summe der Reihe im
+    Fenster; schriebe die Basis zwölf Termine fort und der Wegfall nähme
+    dreizehn ab, zöge er einen Termin zu viel ab. Die Kontoprognose rechnet
+    ihren Wegfall schon richtig (`konten.wegfall_posten`: mit und ohne die
+    Reihe) und bleibt dabei.
+
+11. **Das Gehalt bleibt beim Median.** Es ist eine Reihe mit Takt monatlich,
+    aber sein Block hat eine eigene Quelle (Median über 24 Gehaltsmonate,
+    Untergrenze des Haushalts), und ein Gehaltswechsel oder eine Sonderzahlung
+    ist dort schon behandelt. Die Frage aus Schritt 2 („Gehalt als Reihe“) ist
+    damit beantwortet: nicht in Schritt 4. Kredit (Tilgungsplan) und Objekt
+    (Annahme) bleiben ebenso.
+
+12. **Der Treffer-Check rechnet sein Soll aus derselben Basis.** Heute misst
+    `treffer.jahresbasis` die zwölf Monate vor jedem Monat selbst
+    (`ag.measure`) und teilt durch zwölf. Ab 4.4 nimmt es den Jahreswert je
+    Block aus der Basis der Hochrechnung zu diesem Stichtag, durch zwölf.
+    Sonst prüfte es eine Rechnung, die die Hochrechnung nicht mehr macht.
+
+13. **Die Wirkung nennt Reihen statt Monate, wo eine Reihe Takt hat.**
+    `wirkung.KategorieWandel` zeigt heute je Kategorie den Monat, der aus dem
+    Fenster fiel, und den, der dazukam. Ab 4.4 teilt sich der Wandel einer
+    Kategorie in ihre Reihen mit Takt (je Reihe, die sich bewegt hat:
+    begonnen, beendet oder Betrag je Termin von X auf Y) und den Rest (Monat
+    raus, Monat rein wie bisher). Die Summe beider ist der Wandel der
+    Kategorie.
+
+14. **Lesen einmal je Aufruf, vor allem anderen (4.1).** Schritt 4 rechnet
+    je Konto mehr als heute, und `/konten` und `/monatsabschluss` lesen ihre
+    Dateien schon jetzt je Konto neu (3.7: 278 und 363 Lesevorgänge, rund
+    90 % der Seitenzeit). Behoben wird es mit einem Zwischenspeicher je Datei
+    in `finctl/dateien.py`, nicht mit Werten durch jede Schicht: 78 Stellen
+    lesen YAML, und das Muster steckt in allen. Der Schlüssel ist der Pfad mit
+    `st_mtime_ns` und `st_size`; zurück kommt eine Kopie, damit kein Aufrufer
+    den Speicher verändert.
+
+## Was „gleich“ und was „gewollt“ heißt
+
+Die Teilschritte 4.1, 4.2 und 4.6 sind **gleich**: Keine Zahl und kein Text
+auf einer Seite ändert sich. Fertig heißt:
+
+```bash
+export FINCTL_DATEN="$HOME/Library/Application Support/Finance OS Entwicklung"
+.venv/bin/python -m pytest -q
+FINCTL_TESTDATEN=muster .venv/bin/python -m pytest -q
+.venv/bin/python tests/referenz.py pruefen
+```
+
+Teilschritt 4.3 ist **gleich in den Zahlen**: Er fügt die Seite `/reihen`
+hinzu und benennt den Block „Sondereffekte“ in „Einmalig“ um. Fertig heißt:
+`pruefen --nur-zahlen` ist grün, und `pruefen` zeigt auf der Textebene nur
+den neuen Namen und die neue Seite (dazu die Navigation, falls sie dort
+erscheint). Der Bericht legt die Textunterschiede bei.
+
+Die Teilschritte 4.4 und 4.5 sind **gewollt** und **ändern** Zahlen. Für sie
+gilt:
+
+1. `pruefen` zeigt Unterschiede nur auf den Seiten und Ableitungen, die der
+   Teilschritt nennt. Ein Unterschied anderswo ist ein Fehler.
+2. Der Bericht nennt je Seite die zehn größten Unterschiede und ordnet jeden
+   einem Grund zu: Termin gezählt statt Monat (13 oder 11 statt 12), Reihe
+   beendet, Reihe neu, Betrag je Termin statt Schnitt, Ausreißer im Rest.
+   Was in keinen Grund passt, ist ein Fund und kommt unter „Gefundene
+   Abweichungen“.
+3. Die Sitzung schreibt die Referenz **nicht** neu. Nach dem Review wird sie
+   in einem eigenen Commit neu geschrieben.
+
+Ändert ein Teilschritt Vorlagen, Routen oder Skripte, kommt
+`.venv/bin/python -m pytest -m browser -n 0` dazu.
+
+## Regeln für jede Sitzung
+
+1. Ein Teilschritt pro Sitzung. Lies vorher `CLAUDE.md`, `CONTEXT.md`, diesen
+   Plan und die Abschnitte „Gefundene Abweichungen“ in
+   `docs/schritt3_juengst_wirkung.md`.
+2. Starte `pruefen` erst, wenn du keine Datei mehr änderst. Einen Vorher-Stand
+   holst du nur über `pruefen` oder `neu_bauen`, nie über `_bauen`.
+3. Bleibt ein Gleich-Schritt rot oder zeigt ein Gewollt-Schritt Unterschiede
+   außerhalb seiner Seiten, hör auf und berichte.
+4. Keine echten Beträge, Namen, Gegenparteien oder Konten in Code, Tests,
+   Kommentaren und Doku (`tests/test_leck.py`). Tests rechnen mit erfundenen,
+   runden Reihen. Im Bericht im Chat dürfen echte Zahlen stehen.
+5. Rechnen auf dem Server. Kein Skript rechnet einen Betrag
+   (`tests/test_rechnen_im_browser.py`).
+6. Seitenzeiten messen, vorher und nachher, mit derselben Methode: zweimal
+   laden, den zweiten Aufruf zählen (`TestClient`). Stand nach Schritt 3 auf
+   der Entwicklungskopie: `/ziele` 0,13 s, `/hochrechnung` 0,22 s,
+   `/monatsabschluss` 1,44 s, `/konten` 1,14 s.
+7. `ZU_VERZWEIGT` bekommt nichts dazu. Wird eine Funktion zu verzweigt, teile
+   sie.
+8. Was dir zwischen den Rechnungen auffällt und nicht in deinen Teilschritt
+   gehört, kommt unten unter „Gefundene Abweichungen“, mit Warum und Schritt.
+
+## Die Teilschritte
+
+### 4.1 Jede Datei einmal lesen (gleich)
+
+Entscheidung 14.
+
+- `finctl/dateien.py` bekommt `yaml_lesen(pfad) -> Any`: liest die Datei
+  einmal und gibt bei unverändertem `(st_mtime_ns, st_size)` eine tiefe Kopie
+  des Gelesenen zurück. Fehlt die Datei, wie die Aufrufer es heute behandeln
+  (die Funktion wirft nicht anders als `read_text`).
+- Umgestellt werden die Stellen aus dem letzten Eintrag unter „Gefundene
+  Abweichungen“ in Schritt 3: `realestate/loan.lade_kredite`,
+  `abos._roh_custom`, `objekte._yaml`, `szenarien.aktive_ids`,
+  `konten._klammern` und `_planposten`, `forecast_config`, `overlays.lesen`
+  und, was das Profil danach noch zeigt. Nicht alle 78 Stellen: nur, was auf
+  `/konten` und `/monatsabschluss` mehrfach liest.
+- Tests: Schreiben über `schreiben_wenn_geaendert`, danach liest
+  `yaml_lesen` den neuen Inhalt; eine Änderung am zurückgegebenen Wert ändert
+  den nächsten nicht; die Suite läuft parallel in Kopien der Daten, also ist
+  der Schlüssel der absolute Pfad.
+- Seitenzeiten vorher und nachher, dazu die Zahl der Lesevorgänge je Seite
+  (wie in 3.7 gezählt).
+
+**Fertig wenn:** gleich, und `/konten` und `/monatsabschluss` lesen jede
+Datei höchstens einmal je Aufruf.
+
+### 4.2 Teile messen und Takt erkennen (gleich)
+
+Entscheidungen 1 bis 5. Noch rechnet keine Vorschau damit.
+
+- **`messung.teile(conn, *, von, bis, ausschluss, konten, je_block)`**: dieselbe
+  Abfrage wie `monatssummen` (die Bedingungen in einer gemeinsamen Funktion,
+  nicht kopiert), aber je Teil: Konto, Kategorie, Block, Tag, Cent,
+  Gegenpartei (`counterparty_norm`, leer als `""`), `dedup_hash`. Ein Test
+  hält fest, dass `summiere` über die Teile je Monat genau `monatssummen`
+  ergibt, für jede Umbuchungsregel.
+- **`finctl/forecast/takt.py`**, rein, ohne Datenbank und Dateien:
+  - `Takt = int | Literal["einmalig", "unregelmaessig"]`, die festen Werte
+    als Konstante.
+  - `erkennen(buchungen: list[tuple[date, int]], *, fixkosten: bool) -> Erkannt`
+    nach Entscheidung 3; `Erkannt` trägt Takt und Termine.
+  - `fortschreiben(termine, takt, *, stichtag) -> Beitrag`: Betrag je Termin,
+    läuft oder beendet (mit letztem Termin), die Ausreißer (Entscheidung 4
+    und 5), Jahreswert und Rechenweg-Text.
+  - Konstanten mit Namen: `FENSTER_MONATE = 24`, `ABSTAND_TOLERANZ = 0.25`,
+    `ANTEIL_REGELMAESSIG = 0.75`, `UEBERFAELLIG_TAKTE = 1.5`,
+    `LETZTE_TERMINE = 3`, `TAGE_JE_MONAT` (ein Jahr durch zwölf); die
+    Betragstoleranz ist `reihe.TOLERANZ`.
+- **`takt.reihen(conn, *, bis, festgelegt) -> Reihen`**: liest die Teile der
+  24 Monate bis `bis` und erkennt je Reihe den Takt; `festgelegt` sind die
+  Handentscheidungen (in 4.2 leer). Liegt in `forecast/`, nicht in
+  `ledger/`, weil nur die Vorschauen sie brauchen.
+- **`finctl reihen`** (CLI, nur lesen): die Reihen mit festem Takt, je Zeile
+  Gegenpartei, Kategorie, Takt, Betrag je Termin, letzter Termin, läuft oder
+  beendet; `--alle` zeigt auch die unregelmäßigen. Für das Review auf der
+  Entwicklungskopie.
+- **Tests mit erfundenen Reihen**, je Fall einer:
+  - monatlich mit rutschendem Tag (1. und 31. im Wechsel, einmal zwei
+    Buchungen in einem Monat): monatlich, Jahreswert zwölf Termine;
+  - Miete einen Monat zu spät (ein Monat ohne, einer mit zwei): monatlich;
+  - vierteljährlich, eine Lastschrift zwei Wochen später: 3;
+  - Jahresprämie in zwei Raten in benachbarten Monaten, zwei Jahre: 12,
+    Betrag die Summe der Raten;
+  - Wocheneinkauf mit streuenden Beträgen: unregelmäßig;
+  - gleicher Abstand, aber Beträge streuen über die Toleranz: unregelmäßig;
+  - beendet (letzter Termin vor drei Monaten bei Takt 1): beendet, null;
+  - neu mit drei Terminen: monatlich, läuft, Jahreswert voll;
+  - ein Termin, Fixkosten: 12; ein Termin ohne Fixkosten: unregelmäßig;
+  - Abschlag monatlich plus eine Nachzahlung: monatlich, die Nachzahlung
+    als Ausreißer im Rest;
+  - Erhöhung vor zwei Terminen: Betrag je Termin der neue.
+- Ein Test, dass `erkennen` und `fortschreiben` weder Datenbank noch Dateien
+  öffnen, nach dem Muster von
+  `test_the_calculation_touches_neither_the_ledger_nor_config`.
+
+**Fertig wenn:** gleich. Der Bericht legt die Ausgabe von `finctl reihen` auf
+der Entwicklungskopie bei (im Chat, nicht im Repository) und nennt, welche
+Reihen ihm falsch erkannt vorkommen.
+
+### 4.3 Handentscheidung, Einmalig und die Seite `/reihen` (gleich in den Zahlen)
+
+Entscheidungen 8 und 9.
+
+- **`config/reihen_custom.yaml`** lesen und schreiben (`finctl/reihen.py`,
+  Schreiben über `finctl/dateien.py`, Lesen über `yaml_lesen`). `takt.reihen`
+  nimmt die Einträge als `festgelegt`.
+- **Merkmal `einmalig`** in der Taxonomie (Schlüssel `einmalig: true` wie
+  `fix: true`), Spalte `mgmt_categories.einmalig` (`ledger/db.py`, wie
+  `fixkosten`). Kaufnebenkosten bekommen es in
+  `finctl/vorgaben/taxonomy.yaml` und im Musterhaushalt.
+- **Block `einmalig`** statt `sondereffekt`, als erster Arm in
+  `abgleich.bloecke`: `COALESCE(m.einmalig, 0) = 1` oder die Buchung ist
+  einmalig gesetzt (`t.dedup_hash IN (...)`, die Kennungen aus der Datei; wie
+  der Objektblock prüft `bloecke`, dass es Hash-Werte sind, bevor sie ins SQL
+  gehen). Die Kennung `sondereffekt` verschwindet aus dem Code; `jahre.SPECIAL`,
+  `cashflow`, `ohne_objekt`, `prognosebasis`, `treffer` nennen `einmalig`.
+  `treffer._ist_zaehlt`, `ohne_objekt` und die Abfrage in
+  `routen/planung.py` fragen den Block oder das Merkmal statt der Kategorie.
+- **Die Seite `/reihen`** (eigenes Modul in `finctl/web/routen/`, vorher
+  `docs/design_conventions.yaml` lesen): je Reihe Gegenpartei, Kategorie,
+  Takt (erkannt oder festgelegt, sichtbar unterschieden), Betrag je Termin,
+  letzter Termin, läuft oder beendet, Jahreswert. Vorgabe: die Reihen mit
+  festem Takt und die festgelegten; ein Schalter zeigt alle mit mindestens
+  zwei Buchungen. Eine Auswahl je Reihe legt den Takt fest oder nimmt die
+  Festlegung zurück. Aufgeklappt zeigt eine Reihe ihre Termine (Tag, Betrag,
+  Ausreißer markiert) und je Buchung „einmalig“. Rechnen und Speichern auf
+  dem Server; Speichern ohne Änderung ändert keine Datei (Browsertest).
+- **Verweis aus dem Rechenweg:** Noch keiner, die Hochrechnung kennt die
+  Reihen erst ab 4.4. Die Navigation bekommt den Eintrag dort, wo
+  Zuordnungen stehen (Regeln, Kategorien).
+
+**Fertig wenn:** gleich in den Zahlen (siehe oben), Browsertests grün, und
+ein Test zeigt, dass eine einmalig gesetzte Buchung im Block `einmalig`
+landet und aus der Basis der Hochrechnung fällt.
+
+### 4.4 Die Hochrechnung mit Takt (gewollt)
+
+Entscheidungen 6, 7, 10, 12, 13.
+
+- `fortschreibung.Gemessen` trägt die Teile mit, `fortschreiben` teilt je
+  Schlüssel in Reihen mit Takt und Rest (Entscheidung 6). Die Reihen kommen
+  als Wert herein (`takt.reihen` einmal je Stichtag), nicht je Schlüssel
+  gelesen. `Fortgeschrieben` bekommt `reihe` (Gegenpartei oder leer für den
+  Rest) und `takt`; der Rechenweg bleibt ein `herkunft.Posten` je Kategorie
+  mit den Reihen im Text (Entscheidung 6).
+- `jahre.eingaben` liest die Reihen einmal; `Eingaben` trägt sie, damit
+  `rechnen` nichts liest. Die Wirkung tauscht sie mit `base` (sie sind Teil
+  der Messung, keine eigene Ursache).
+- Jüngst zählt im Konsum nur den Rest (Entscheidung 7).
+- Wegfall und Vertragsende in der Hochrechnung nehmen den Beitrag der Reihe
+  aus derselben Funktion wie die Basis (Entscheidung 10): `szenarien.messung`
+  und `jahre._vertragsenden` fragen sie, statt das Fenster selbst zu summieren.
+- `treffer.jahresbasis` nimmt sein Soll aus der Basis (Entscheidung 12).
+- `wirkung.KategorieWandel` nach Entscheidung 13; die Seite des
+  Monatsabschlusses zeigt die Reihen, die sich bewegt haben, mit Grund.
+- **Erwartet** (Entwicklungskopie): Kategorien mit Monatsreihen bewegen sich
+  um einen Termin, wo das Fenster dreizehn oder elf hatte; beendete Verträge
+  verschwinden; neue zählen voll; die Wirkung zwischen zwei Stichtagen zeigt
+  unter „Tempo“ kaum noch Miete und Fixkosten, sondern Konsum.
+
+**Seiten mit Unterschieden:** `/hochrechnung`, `/ziele`, `/monatsabschluss`
+(samt `start`, `bestaende`), `/annahmen` (Prognosebasis, Spalte der
+Hochrechnung), die Auswertung, die aus der Hochrechnung liest, `/planung`
+(Wirkung der Wegfallzeilen in der Hochrechnung) und `ableitung/` der
+Hochrechnung. Keine im Hauptbuch, auf `/konten` oder in der Ableitung der
+Kontoprognose.
+
+### 4.5 Die Kontoprognose mit Takt (gewollt)
+
+Entscheidungen 5 und 6.
+
+- `kontoprognose_regeln` verliert die Zeile für Fixkosten; `Regel.selten`,
+  `verfahren.langes_fenster`, `verrutschter_buchungstag`, `jahresposten`,
+  `_bloecke` und `_takt` entfallen samt ihren Tests, ersetzt durch
+  `takt.fortschreiben` und Tests dort. `Vorschau.since_fixkosten` und
+  `Einstellung.since_fixkosten` entfallen; `window_months_fixkosten` in
+  `forecast.yaml` wird nicht mehr gelesen (die Einstellung auf `/annahmen`,
+  falls es eine gibt, verschwindet, und der Bericht sagt es).
+- Je laufender Reihe mit Takt ein `RecurringItem` (Entscheidung 6). Wo der
+  Code Posten nach `label` sucht (Einkommens-Untergrenze, Wegfall,
+  `_korrektur_tage`, die Seite), prüft die Sitzung, ob zwei Posten derselben
+  Kategorie sich stören, und berichtet jede Stelle.
+- Einmaliges fällt aus der Messung der Kontoprognose: gesetzte Buchungen über
+  `Ausschluss.hashes`, Kategorien mit Merkmal über `ausser` (Entscheidung 9).
+- `treffer.konten` folgt von selbst (es ruft `abgeleitete_posten`).
+- Die Gründe in `prognosebasis` („Median im langen Fenster“, „Jahresposten“)
+  sprechen danach von Takt und Rest.
+
+**Seiten mit Unterschieden:** `/konten`, der Treffer-Check der Konten auf
+`/monatsabschluss`, `/annahmen` (Prognosebasis, Spalte `/konten`) und
+`ableitung/` der Kontoprognose. Keine in der Hochrechnung.
+
+### 4.6 Aufräumen (gleich)
+
+- Die Einträge aus Schritt 2, die auf Schritt 4 zeigen
+  (`docs/schritt2_fortschreibung.md`, „Gefundene Abweichungen“): ob
+  `szenarien.messung`, `szenarien.vorschlaege`, `jahre._vertragsenden` und
+  `jahre.verkaeufe` jetzt `messung.teile` nehmen; `round(c / monate * 12)` in
+  `verkaeufe` über `verfahren.summe_aufs_jahr`; `Fortgeschrieben` trägt den Takt
+  (erledigt in 4.4, nur vermerken). Jeder Eintrag bekommt „erledigt in 4.x“
+  oder einen Grund.
+- `ZU_VERZWEIGT` auf gemessene Werte.
+- „Gefundene Abweichungen“ unten: jeder Eintrag mit Warum und Schritt.
+- `docs/Neufassung_plan.md`: Schritt 4 als erledigt markieren, mit Datum und
+  dem, was offen bleibt.
+
+**Fertig wenn:** gleich.
+
+## Wo ein stärkeres Modell sich lohnt
+
+- **Nach 4.2:** die Ausgabe von `finctl reihen` gegen die Entwicklungskopie
+  lesen. Falsch erkannte Reihen ändern die Konstanten aus Entscheidung 3,
+  bevor 4.4 sie in Zahlen gießt.
+- **Nach 4.4 und 4.5:** Review des Diffs von `pruefen`, dann schreibt Opus die
+  Referenz neu.
+
+## Auftrag für eine Sitzung (Vorlage)
+
+> Setze Teilschritt 4.N aus `docs/schritt4_reihe_takt.md` um. Lies vorher
+> `CLAUDE.md`, `CONTEXT.md` und den ganzen Plan, besonders die
+> Entscheidungen. Arbeite mit `FINCTL_DATEN` auf der Entwicklungskopie.
+> Fertig ist der Teilschritt, wie er es dort sagt. Starte `pruefen` erst,
+> wenn du keine Datei mehr änderst. Schreib die Referenz nicht neu. Für einen
+> Vorher-Stand nutze nur `pruefen` oder `neu_bauen`. Bleibt ein Gleich-Schritt
+> rot oder zeigt ein Gewollt-Schritt Unterschiede außerhalb seiner Seiten, hör
+> auf und berichte. Committe nur die Dateien dieses Teilschritts.
+
+## Gefundene Abweichungen
+
+Hier tragen die Sitzungen ein, was ihnen auffällt und nicht in ihren
+Teilschritt gehört: wo, was, ob es eine Zahl ändern würde, warum, und welcher
+Schritt es anfassen muss.

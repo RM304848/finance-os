@@ -242,6 +242,10 @@ Offen geblieben, jeweils mit Warum unter „Gefundene Abweichungen“ in dem Pla
 
 ### 4. Reihe und Takt (gewollt)
 
+Arbeitsplan: `docs/schritt4_reihe_takt.md` (Teilschritte 4.1 bis 4.6). Jüngst
+bleibt im Konsum und zählt dort nur Reihen ohne festen Takt; Einmalig gilt für
+markierte Buchungen und Kategorien mit Merkmal, nicht für ganze Reihen.
+
 Jede Reihe hat einen Takt, den die App erkennt oder der Haushalt per
 Handentscheidung festlegt: jährlich, einmalig und so weiter. Einmalig
 ersetzt die Kategorie „Sondereffekt“. Jüngst überspringt jetzt Reihen mit
