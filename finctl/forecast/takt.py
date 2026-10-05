@@ -71,6 +71,12 @@ MAX_TAGE_JE_TERMIN = 3
 #: Ein Jahr durch zwoelf, in Tagen.
 TAGE_JE_MONAT = 365.2425 / 12
 
+#: Wo ein Teil einer Reihe mit festem Takt in der Hochrechnung zaehlt: als Termin
+#: des Takts (sein Betrag steckt im Jahreswert der Reihe), im Rest seiner
+#: Kategorie (ein Ausreisser) oder nirgends (der Verlauf der Reihe, oder die Reihe
+#: ist beendet).
+IM_TAKT, IM_REST, NIRGENDS = "takt", "rest", "nirgends"
+
 
 @dataclass(frozen=True, slots=True)
 class Termin:
@@ -341,7 +347,12 @@ def fortschreiben(termine: tuple[Termin, ...], takt: int, *, stichtag: date) -> 
 
 @dataclass(frozen=True, slots=True)
 class Reihe:
-    """Eine Reihe mit ihrem Takt. `beitrag` fehlt bei `unregelmaessig`."""
+    """Eine Reihe mit ihrem Takt. `beitrag` fehlt bei `unregelmaessig`.
+
+    `block` ist der Block, in dem ihr letzter Termin liegt: dort steht ihr
+    Jahreswert in der Hochrechnung, auch wenn ein Teil von ihr in einem anderen
+    Block gemessen ist. Er fehlt bei einer Reihe ohne festen Takt.
+    """
 
     gegenpartei: str
     kategorie: str
@@ -351,10 +362,48 @@ class Reihe:
     termine: tuple[Termin, ...]
     teile: tuple[messung.Teil, ...]
     beitrag: Beitrag | None
+    block: str | None = field(init=False, default=None, compare=False)
+    _einordnung: dict[date, str] = field(init=False, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "_einordnung", _einordnen(self.termine, self.beitrag))
+        if self.beitrag is not None:
+            letzter = self.beitrag.letzter_termin
+            object.__setattr__(self, "block", next(
+                (t.block for t in self.teile if t.tag == letzter), None))
 
     @property
     def fest(self) -> bool:
         return isinstance(self.takt, int)
+
+    def einordnen(self, tag: date) -> str:
+        """Wo ein Teil dieser Reihe am Buchungstag `tag` in der Hochrechnung zaehlt:
+        `IM_TAKT`, `IM_REST` oder `NIRGENDS`. Eine Reihe ohne festen Takt hat
+        keinen Termin: ihre Teile zaehlen im Rest."""
+        return self._einordnung.get(tag, IM_REST)
+
+
+def _einordnen(termine: tuple[Termin, ...], beitrag: Beitrag | None) -> dict[date, str]:
+    """Je Buchungstag, wo sein Teil zaehlt (siehe `Reihe.einordnen`).
+
+    Termine im Verlauf zaehlen nirgends, ebenso alles an einer beendeten Reihe,
+    auch ein Ausreisser: eine beendete Reihe wird nicht fortgeschrieben, auch nicht
+    im Rest. Ein Ausreisser einer laufenden Reihe kommt zusaetzlich, im Rest, und
+    jeder andere Termin steckt im Jahreswert.
+    """
+    if beitrag is None:
+        return {}
+    verlauf = {t.tag for t in beitrag.verlauf}
+    ausreisser = {t.tag for t in beitrag.ausreisser}
+    aus: dict[date, str] = {}
+    for termin in termine:
+        if termin.tag in verlauf or not beitrag.laeuft:
+            wo = NIRGENDS
+        else:
+            wo = IM_REST if termin.tag in ausreisser else IM_TAKT
+        for tag, _ in termin.buchungen:
+            aus[tag] = wo
+    return aus
 
 
 @dataclass(frozen=True, slots=True)
@@ -366,13 +415,21 @@ class Reihen:
     von: date
     reihen: tuple[Reihe, ...]
     _index: dict[tuple[str, str], Reihe] = field(init=False, repr=False, compare=False)
+    _je_teil: dict[tuple[str, str], Reihe] = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "_index",
                            {(r.gegenpartei, r.kategorie): r for r in self.reihen})
+        object.__setattr__(self, "_je_teil", {(t.dedup_hash, t.kategorie): r
+                                              for r in self.reihen for t in r.teile})
 
     def nach_schluessel(self, gegenpartei: str, kategorie: str) -> Reihe | None:
         return self._index.get((gegenpartei, kategorie))
+
+    def nach_teil(self, dedup_hash: str, kategorie: str) -> Reihe | None:
+        """Die Reihe, zu der ein Teil gehoert (Kennung der Buchung und Kategorie
+        des Teils); keine fuer einen Teil ohne Gegenpartei oder einen einmaligen."""
+        return self._je_teil.get((dedup_hash, kategorie))
 
 
 def _pruefe_festgelegt(festgelegt: Mapping[tuple[str, str], Takt]) -> None:
@@ -398,8 +455,21 @@ def _reihe(gegenpartei: str, kategorie: str, teile: list[messung.Teil], *,
                  erkannt.termine, tuple(teile), beitrag)
 
 
+def _kann_reihe_sein(teil: messung.Teil) -> bool:
+    """Ein Teil ohne Gegenpartei gehoert zu keiner Reihe, ein einmaliger
+    (Block `einmalig`) auch nicht: Er kommt nicht wieder."""
+    return bool(teil.gegenpartei) and teil.block != abgleich.EINMALIG
+
+
+def reihe_des_teils(reihen: Reihen, teil: messung.Teil) -> Reihe | None:
+    """Die Reihe, zu der ein gemessener Teil gehoert; keine, wo er zu keiner gehoeren kann."""
+    return (reihen.nach_schluessel(teil.gegenpartei, teil.kategorie)
+            if _kann_reihe_sein(teil) else None)
+
+
 def reihen(conn: sqlite3.Connection, *, bis: date,
-           festgelegt: Mapping[tuple[str, str], Takt] | None = None) -> Reihen:
+           festgelegt: Mapping[tuple[str, str], Takt] | None = None,
+           ausschluss: messung.Ausschluss = messung.KEIN_AUSSCHLUSS) -> Reihen:
     """Die Reihen mit ihrem Takt, aus den Teilen der 24 Monate bis `bis`.
 
     Gelesen werden alle Teile aller Konten, Umbuchungen nach dem Praefix
@@ -408,7 +478,9 @@ def reihen(conn: sqlite3.Connection, *, bis: date,
     die der Haushalt einmalig gesetzt hat, oder einer Kategorie mit dem Merkmal --
     ist nie Teil einer Reihe: Es kommt nicht wieder, und ein Termin daraus
     schriebe es fort. `festgelegt` sind die Handentscheidungen je (Gegenpartei,
-    Kategorie): Sie schlagen die Erkennung.
+    Kategorie): Sie schlagen die Erkennung. `ausschluss` nennt Buchungen, die die
+    Messung der Vorschau nicht sieht (einmalige Planzeilen): Sie bilden auch keinen
+    Termin.
     """
     festgelegt = festgelegt or {}
     _pruefe_festgelegt(festgelegt)
@@ -416,10 +488,72 @@ def reihen(conn: sqlite3.Connection, *, bis: date,
     fixkosten = {r[0] for r in conn.execute(
         "SELECT id FROM mgmt_categories WHERE fixkosten = 1")}
     gruppen: dict[tuple[str, str], list[messung.Teil]] = defaultdict(list)
-    for teil in messung.teile(conn, von=von, bis=bis, je_block=True):
-        if teil.gegenpartei and teil.block != abgleich.EINMALIG:
+    for teil in messung.teile(conn, von=von, bis=bis, ausschluss=ausschluss, je_block=True):
+        if _kann_reihe_sein(teil):
             gruppen[(teil.gegenpartei, teil.kategorie)].append(teil)
     return Reihen(bis, von, tuple(
         _reihe(g, k, teile, fixkosten=k in fixkosten,
                festgelegt=festgelegt.get((g, k)), stichtag=bis)
         for (g, k), teile in sorted(gruppen.items(), key=lambda e: (e[0][1], e[0][0]))))
+
+
+# ------------------------------------------------- Was eine Reihe beitraegt
+
+
+@dataclass(frozen=True, slots=True)
+class BeitragInBasis:
+    """Was zugeordnete Teile in der Basis der Hochrechnung zaehlen.
+
+    `takt_jahr` ist die Summe der Jahreswerte der laufenden Reihen mit festem
+    Takt, an deren Terminen die Teile liegen (jede Reihe einmal); `rest_cents`
+    die Summe der Teile, die im Rest zaehlen, ueber das Messfenster. Teile im
+    Verlauf einer Reihe und an einer beendeten Reihe zaehlen nirgends.
+    """
+
+    takt_jahr: int
+    rest_cents: int
+    reihen: tuple[Reihe, ...]
+
+    def je_monat(self, monate: int) -> float:
+        """Der Beitrag je Monat; `monate` ist das Messfenster des Rests."""
+        return self.takt_jahr / 12 + (self.rest_cents / monate if monate else 0)
+
+    def im_jahr(self, monate: int) -> int:
+        return round(self.je_monat(monate) * 12)
+
+
+def beitrag_in_basis(teile: Iterable[tuple[str, str, date, int]], reihen: Reihen, *,
+                     von: date, bis: date) -> BeitragInBasis:
+    """Was Teile `(Kennung der Buchung, Kategorie, Tag, Cent)` in der Basis der
+    Hochrechnung zaehlen: derselbe Beitrag, den die Fortschreibung rechnet.
+
+    Die Basis, ein Wegfall und ein Vertragsende rechnen ihn gleich. Hat ein Teil
+    eine Reihe mit festem Takt, zaehlt die Reihe mit ihrem Jahreswert (Betrag je
+    Termin mal 12/t, bei einer beendeten null), nicht der Teil mit seinem Betrag:
+    schriebe die Basis zwoelf Termine fort und der Wegfall naehme dreizehn ab,
+    zoege er einen Termin zu viel ab. Die Reihe zaehlt, auch wenn ihr Termin vor
+    dem Messfenster liegt (die Basis schreibt sie fort, solange sie laeuft);
+    `teile` sind deshalb alle Teile, nicht nur die im Fenster `von` bis `bis`.
+    Alles andere zaehlt im Rest, mit der Summe seiner Teile im Fenster.
+    """
+    takt: dict[tuple[str, str], Reihe] = {}
+    rest = 0
+    for kennung, kategorie, tag, cents in teile:
+        reihe = reihen.nach_teil(kennung, kategorie)
+        wo = IM_REST if reihe is None else reihe.einordnen(tag)
+        if wo == IM_REST and von <= tag <= bis:
+            rest += cents
+        elif reihe is not None and wo == IM_TAKT:
+            takt[(reihe.gegenpartei, reihe.kategorie)] = reihe
+    return BeitragInBasis(
+        sum(r.beitrag.jahreswert if r.beitrag else 0 for r in takt.values()),
+        rest, tuple(sorted(takt.values(), key=groesse)))
+
+
+def groesse(reihe: Reihe) -> tuple:
+    """Die Reihenfolge, in der Rechenwege Reihen nennen: die groesste zuerst, dann nach
+    Takt und letztem Termin, erst zuletzt nach dem Namen. Der Rechenweg zeigt Namen, die
+    der Haushalt aendern kann; seine Reihenfolge haengt nicht daran."""
+    b = reihe.beitrag
+    return (-abs(b.jahreswert) if b else 0, int(reihe.takt) if reihe.fest else 0,
+            b.letzter_termin if b else date.min, reihe.gegenpartei)

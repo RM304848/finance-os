@@ -44,6 +44,7 @@ from typing import Literal
 from finctl import assumptions as ann
 from finctl import objekte as _objekte
 from finctl import person as _person
+from finctl import reihen as _reihen
 from finctl import renten as _renten
 from finctl import zinssaetze as _zs
 from finctl.dateien import yaml_lesen
@@ -51,6 +52,7 @@ from finctl.forecast import abgleich as ag
 from finctl.forecast import fortschreibung as _fs
 from finctl.forecast import messung as _ms
 from finctl.forecast import szenarien as _sz
+from finctl.forecast import takt as _tk
 from finctl.forecast import verfahren as _vf
 from finctl.forecast import zinsen as _zn
 from finctl.forecast.herkunft import Posten, eur, faktor, monat, prozent, summe
@@ -432,8 +434,9 @@ TEMPI: tuple[Tempo, ...] = ("schnitt", "juengst")
 JUENGST_BLOECKE = ("konsum",)
 
 
-def _hochrechnung(f, ohne: set[str] | None,
-                  tempo: Tempo = "schnitt") -> _fs.Vorschau:
+def _hochrechnung(f, ohne: set[str] | None, tempo: Tempo = "schnitt",
+                  reihen: _tk.Reihen | None = None,
+                  ausser: frozenset[str] = GERECHNET) -> _fs.Vorschau:
     """Die Vorschau der Hochrechnung: ein Fenster fuer den Haushalt.
 
     Die Reihe ist die des Haushalts, ueber alle Konten addiert, und die
@@ -444,15 +447,30 @@ def _hochrechnung(f, ohne: set[str] | None,
 
     `tempo="juengst"` rechnet die Kosten in `JUENGST_BLOECKE` nach den letzten
     drei Monaten des Fensters statt nach dem ganzen; alles andere bleibt beim
-    Schnitt des Fensters. Zinsen und Kapitalertragsteuer (`GERECHNET`) schreibt
-    sie nicht fort.
+    Schnitt des Fensters. Zinsen und Kapitalertragsteuer (`GERECHNET`, oder was
+    `ausser` nennt) schreibt sie nicht fort.
+
+    `reihen` sind die Reihen mit ihrem Takt zum Stichtag (`_reihen_laden`): Eine
+    Reihe mit festem Takt zaehlt mit ihrem Betrag je Termin mal Termine je Jahr,
+    das Tempo gilt nur fuer den Rest. Ohne sie zaehlt jede Kategorie mit der
+    Summe ihres Fensters.
     """
     je_block = (dict.fromkeys(JUENGST_BLOECKE, _vf.HOCHRECHNUNG_JUENGST)
                 if tempo == "juengst" else {})
     return _fs.Vorschau(
         reihe="haushalt", regeln=_vf.HOCHRECHNUNG, regeln_je_block=je_block,
         ausschluss=_ms.Ausschluss(hashes=frozenset(ohne or ())), je_block=True,
-        ausser=GERECHNET, since=f.von.isoformat(), until=f.bis.isoformat(), fenster_monate=f.monate)
+        ausser=ausser, since=f.von.isoformat(), until=f.bis.isoformat(), fenster_monate=f.monate,
+        reihen=reihen)
+
+
+def _reihen_laden(conn: sqlite3.Connection, f, ohne: set[str] | None) -> _tk.Reihen | None:
+    """Die Reihen zum Stichtag der Hochrechnung (das Ende ihres Fensters), mit den
+    Handentscheidungen des Haushalts. Einmalige Planzeilen (`ohne`) sieht die
+    Messung nicht und bilden auch keinen Termin."""
+    if f is None:
+        return None
+    return _reihen.laden(conn, f.bis, ausschluss=_ms.Ausschluss(hashes=frozenset(ohne or ())))
 
 
 def tempo_text(tempo: Tempo, f) -> str:
@@ -472,32 +490,52 @@ def tempo_text(tempo: Tempo, f) -> str:
 def _basis(conn: sqlite3.Connection, f, ohne: set[str] | None = None, *,
            auch_abgewaehlte: bool = False, tempo: Tempo = "schnitt",
            gemessen: _fs.Gemessen | None = None,
-           ) -> tuple[dict[str, dict[str, int]], dict[str, dict[str, int]]]:
-    """Die Basis der Hochrechnung und, wo ein Tempo sie anders misst, ueber wie viele Monate.
+           reihen: _tk.Reihen | None = None,
+           ausser: frozenset[str] = GERECHNET,
+           ) -> tuple[dict[str, dict[str, int]], dict[str, dict[str, int]],
+                      dict[str, dict[str, _fs.Zerlegung]]]:
+    """Die Basis der Hochrechnung, die Monate, wo ein Tempo sie anders misst, und
+    woraus sie besteht.
 
     Das Zweite sind die Kategorien, deren Jahreswert nur die letzten Monate des
     Fensters zaehlt (Jüngst): Block, Kategorie, Monate. Der Rechenweg sagt es.
-    Eine fertige Messung (`_fs.messen` mit derselben Vorschau) spart die Abfrage,
-    wenn beide Tempi gebraucht werden.
+    Das Dritte zerlegt jede Kategorie in ihre Reihen mit festem Takt und den Rest
+    (`fortschreibung.Zerlegung`): Der Rechenweg nennt die Reihen, die Wirkung
+    sagt, welche sich bewegt haben.
+
+    Eine fertige Messung (`_fs.messen` mit derselben Vorschau, also auch mit denselben
+    `reihen`) spart die Abfrage, wenn beide Tempi gebraucht werden. Ohne `reihen`
+    werden sie zum Ende des Fensters geladen.
     """
     from finctl.forecast import prognosebasis as _pb
 
     if f is None:
-        return {}, {}
-    vorschau = _hochrechnung(f, ohne, tempo)
+        return {}, {}, {}
+    if reihen is None:
+        reihen = _reihen_laden(conn, f, ohne)
+    vorschau = _hochrechnung(f, ohne, tempo, reihen, ausser)
     aus = set() if auch_abgewaehlte else _pb.nicht_fortschreiben()
     out: dict[str, dict[str, int]] = {}
     letzte: dict[str, dict[str, int]] = {}
+    teile: dict[tuple[str, str], list[_fs.Fortgeschrieben]] = {}
     for p in _fs.fortschreiben(conn, vorschau, gemessen or _fs.messen(conn, vorschau)):
         kategorien = out.setdefault(p.block, {})
         if not (p.block in FROM_BASE and p.kategorie in aus):
-            kategorien[p.kategorie] = p.ergebnis.cents
-            if p.ergebnis.letzte_monate:
+            kategorien[p.kategorie] = kategorien.get(p.kategorie, 0) + p.ergebnis.cents
+            teile.setdefault((p.block, p.kategorie), []).append(p)
+            if not p.reihe and p.ergebnis.letzte_monate:
                 letzte.setdefault(p.block, {})[p.kategorie] = p.ergebnis.letzte_monate
+    zerlegt: dict[str, dict[str, _fs.Zerlegung]] = {}
+    for (block, kategorie), posten in teile.items():
+        rest = next((p for p in posten if not p.reihe), None)
+        zerlegt.setdefault(block, {})[kategorie] = _fs.Zerlegung(
+            tuple(p for p in posten if p.reihe), rest.ergebnis.cents if rest else 0,
+            rest.monate if rest else ())
     # Nach Block und Kategorie, wie die Messung sie vor der Fortschreibung
     # lieferte: Anzeige und Rechenweg lesen in dieser Reihenfolge.
     return ({block: dict(sorted(kat.items())) for block, kat in sorted(out.items())},
-            {block: dict(sorted(kat.items())) for block, kat in sorted(letzte.items())})
+            {block: dict(sorted(kat.items())) for block, kat in sorted(letzte.items())},
+            {block: dict(sorted(kat.items())) for block, kat in sorted(zerlegt.items())})
 
 
 def _base_kategorien(conn: sqlite3.Connection, f,
@@ -765,15 +803,15 @@ def _planposten(geladen: list, messungen: dict, year: int, after_month: int,
                 aktiv = sum(1 for mm in range(after_month + 1, 13)
                             if line.start and date(year, mm, 1) >= line.start
                             and (line.end is None or date(year, mm, 1) <= line.end))
-                text = (f"entfällt: {eur(m['cents'])} gemessen über {n} Monate "
+                text = (f"entfällt: {_gemessen_text(m)} "
                         f"({len(m.get('buchungen') or [])} zugeordnete Buchungen) "
-                        f"× {aktiv}/{n}")
+                        f"× {aktiv}/{12 if 'takt_jahr' in m else n}")
             else:
                 text = (f"{len(termine)} × {eur(line.amount_cents)} "
                         f"{_FREQ_TEXT.get(line.frequency, line.frequency)}")
-                if n and m["cents"]:
+                if n and _sz.gemessen_je_monat(m):
                     text += (f", abzüglich des schon gemessenen Teils "
-                             f"({eur(m['cents'])} in {n} Monaten)")
+                             f"({_gemessen_text(m, mit_fenster=True)})")
             if aufs_depot:
                 text += f", vom Depot ({line.account_id})"
             (aus_depot if aufs_depot else out).append(
@@ -784,8 +822,22 @@ def _planposten(geladen: list, messungen: dict, year: int, after_month: int,
     return out, round(abfluss), aus_depot
 
 
+def _gemessen_text(m: dict, *, mit_fenster: bool = False) -> str:
+    """Was die zugeordneten Buchungen in der Basis zaehlen, fuer den Rechenweg einer
+    Planzeile: mit Reihen ihr Jahreswert nach Takt, sonst die Summe des Fensters."""
+    n = m.get("monate") or 0
+    if "takt_jahr" not in m:
+        return (f"{eur(m['cents'])} in {n} Monaten" if mit_fenster
+                else f"{eur(m['cents'])} gemessen über {n} Monate")
+    teile = list(m["takt_reihen"])
+    if m["rest_cents"]:
+        teile.append(f"Rest {eur(m['rest_cents'])} gemessen über {n} Monate")
+    jahr = m["takt_jahr"] + (round(m["rest_cents"] / n * 12) if n else 0)
+    return f"{eur(jahr)} im Jahr: " + "; ".join(teile)
+
+
 def _vertragsenden(conn: sqlite3.Connection, f, geladen: list,
-                   base: dict) -> list[dict]:
+                   base: dict, reihen: _tk.Reihen | None = None) -> list[dict]:
     """Gekuendigte Vertraege, gemessen -- ohne dass jemand eine Zeile schreibt.
 
     EIN SACHVERHALT, EINE ANTWORT. Das Ende eines Vertrags steht schon am
@@ -795,10 +847,11 @@ def _vertragsenden(conn: sqlite3.Connection, f, geladen: list,
     eine Ersparnis, die es laengst gab. Wer sie frueher sehen wollte, musste
     dieselbe Kuendigung ein zweites Mal als Wegfall-Zeile eintragen.
 
-    Gemessen wird wie bei einer Wegfall-Zeile: die Reihe des Vertrags im
-    Fenster. Damit schrumpft der Abzug von selbst, sobald das Fenster ueber
-    das Ende hinweglaeuft -- der Betrag steckt dann ja nicht mehr in der
-    Basis, die er kuerzt.
+    Gemessen wird wie bei einer Wegfall-Zeile: die Reihe des Vertrags, so wie
+    die Basis sie zaehlt (`_vertrag_gemessen`). Damit schrumpft der Abzug von
+    selbst, sobald das Fenster ueber das Ende hinweglaeuft -- der Betrag steckt
+    dann ja nicht mehr in der Basis, die er kuerzt -- und ein Vertrag, dessen
+    Reihe beendet ist, kuerzt nichts: er steckt dort schon nicht mehr.
 
     Wer beides angelegt hat -- Kuendigung am Vertrag UND Wegfall-Zeile --,
     bekommt den Abzug einmal: was eine eingeschaltete Zeile schon zaehlt,
@@ -809,11 +862,17 @@ def _vertragsenden(conn: sqlite3.Connection, f, geladen: list,
 
     if f is None:
         return []
-    schon = {b["dedup_hash"]
-             for s in _sz.active(geladen) for line in s.lines
-             if line.kind == "wegfall" and not line.nur_kontoprognose
-             and gilt_in_hochrechnung(line)
-             for b in (_sz.messung(conn, line, f).get("buchungen") or [])}
+    gemessene = [b for s in _sz.active(geladen) for line in s.lines
+                 if line.kind == "wegfall" and not line.nur_kontoprognose
+                 and gilt_in_hochrechnung(line)
+                 for b in (_sz.messung(conn, line, f).get("buchungen") or [])]
+    schon = {b["dedup_hash"] for b in gemessene}
+    # Eine Reihe, die eine Wegfall-Zeile schon abzieht, zaehlt hier nicht noch einmal,
+    # auch nicht mit einem Termin vor dem Fenster.
+    schon_reihen = (set() if reihen is None else
+                    {k for b in gemessene
+                     if (r := reihen.nach_teil(b["dedup_hash"], b["kategorie"] or ""))
+                     for k in [(r.gegenpartei, r.kategorie)]})
     block_je_kategorie = {k: block for block, kats in base.items() for k in kats}
 
     out = []
@@ -829,15 +888,9 @@ def _vertragsenden(conn: sqlite3.Connection, f, geladen: list,
         # traegt auch Teile, die den Vertrag nichts angehen, und die faellt
         # eine Kuendigung nicht weg.
         kategorien = {k for _, k in _reihe.paare(conn, a["buchungen"])}
-        cents = conn.execute(
-            "SELECT COALESCE(SUM(s.amount_cents), 0) FROM transactions t "
-            "JOIN splits s ON s.transaction_id = t.id "
-            f"WHERE t.dedup_hash IN ({','.join('?' * len(treffer))}) "
-            f"  AND s.mgmt_category_id IN ({','.join('?' * len(kategorien))}) "
-            "  AND t.booking_date BETWEEN ? AND ?",
-            (*treffer, *sorted(kategorien),
-             f.von.isoformat(), f.bis.isoformat())).fetchone()[0]
-        if not cents:
+        cents, beitrag = _vertrag_gemessen(conn, f, treffer, kategorien, reihen, schon_reihen)
+        gemessen = -beitrag.im_jahr(f.monate)
+        if not gemessen:
             continue
         # NIE MEHR VERSPRECHEN, ALS DER VERTRAG KOSTET. Gemessen wird, was in
         # der Basis steckt -- aber eine angehakte Einmalzahlung (ein Geraet
@@ -845,7 +898,6 @@ def _vertragsenden(conn: sqlite3.Connection, f, geladen: list,
         # sieht dann doppelt so gross aus wie sie ist, und das ist die
         # gefaehrliche Richtung. Der Rest bleibt in der Basis stehen, wo er
         # als unregelmaessiger Posten hingehoert.
-        gemessen = -round(cents / f.monate * 12)
         laut_vertrag = -a["betrag_cents"] * 12 // (a["takt"] or 1)
         gedeckelt = bool(laut_vertrag) and abs(gemessen) > abs(laut_vertrag)
         # Die Buchungen der Reihe, die es am Ende des Fensters gab: was danach
@@ -858,8 +910,48 @@ def _vertragsenden(conn: sqlite3.Connection, f, geladen: list,
                     "ende": a["gekuendigt_zum"], "cents": cents,
                     "jahr": laut_vertrag if gedeckelt else gemessen,
                     "gedeckelt": gedeckelt, "monate": f.monate,
-                    "buchungen": bekannt})
+                    "buchungen": bekannt, "rest": beitrag.rest_cents,
+                    "takt": [f"{r.gegenpartei}: {r.beitrag.text}"
+                             for r in beitrag.reihen if r.beitrag]})
     return out
+
+
+def _vertrag_gemessen(conn: sqlite3.Connection, f, treffer: list[str], kategorien: set,
+                      reihen: _tk.Reihen | None, schon_reihen: set | frozenset = frozenset(),
+                      ) -> tuple[int, _tk.BeitragInBasis]:
+    """Die Summe der Teile des Vertrags im Fenster und was die Basis davon zaehlt.
+
+    Mit `reihen` zaehlt eine laufende Reihe mit festem Takt mit ihrem Jahreswert
+    (`takt.beitrag_in_basis`), sonst die Summe im Fenster aufs Jahr. Reihen in
+    `schon_reihen` zieht schon eine Wegfall-Zeile ab.
+    """
+    zeilen = conn.execute(
+        "SELECT t.dedup_hash, COALESCE(s.mgmt_category_id, ''), t.booking_date, "
+        "       s.amount_cents FROM transactions t "
+        "JOIN splits s ON s.transaction_id = t.id "
+        f"WHERE t.dedup_hash IN ({','.join('?' * len(treffer))}) "
+        f"  AND s.mgmt_category_id IN ({','.join('?' * len(kategorien))})",
+        (*treffer, *sorted(kategorien))).fetchall()
+    alle = [(h, k, date.fromisoformat(tag), int(c)) for h, k, tag, c in zeilen]
+    cents = sum(c for _, _, tag, c in alle if f.von <= tag <= f.bis)
+    if reihen is None:
+        return cents, _tk.BeitragInBasis(0, cents, ())
+    if schon_reihen:
+        alle = [z for z in alle if not (
+            (r := reihen.nach_teil(z[0], z[1])) and (r.gegenpartei, r.kategorie) in schon_reihen)]
+    return cents, _tk.beitrag_in_basis(alle, reihen, von=f.von, bis=f.bis)
+
+
+def _gemessen_vertrag_text(e: dict) -> str:
+    """Was die Basis von der Reihe eines gekuendigten Vertrags zaehlt, wie der
+    Rechenweg es nennt."""
+    if not e["takt"]:
+        return (f"{eur(e['cents'])} gemessen über {e['monate']} Monate "
+                f"({e['buchungen']} Buchungen der Reihe)")
+    teile = list(e["takt"])
+    if e["rest"]:
+        teile.append(f"Rest {eur(e['rest'])} gemessen über {e['monate']} Monate")
+    return f"{eur(-e['jahr'])} im Jahr: " + "; ".join(teile)
 
 
 def _vertragsende_posten(enden: list[dict], year: int, after_month: int,
@@ -879,9 +971,7 @@ def _vertragsende_posten(enden: list[dict], year: int, after_month: int,
             continue
         woher = (f"auf die Vertragsrate begrenzt; gemessen waren {eur(e['cents'])} "
                  f"in {e['monate']} Monaten, darin steckt Einmaliges"
-                 if e["gedeckelt"] else
-                 f"{eur(e['cents'])} gemessen über {e['monate']} Monate "
-                 f"({e['buchungen']} Buchungen der Reihe)")
+                 if e["gedeckelt"] else _gemessen_vertrag_text(e))
         out.setdefault(e["block"], []).append(Posten(
             label=f"{e['name']} gekündigt", cents=cents, quelle="vertrag",
             verweis=f"abo:{e['id']}",
@@ -1271,7 +1361,8 @@ class Eingaben:
 
     * `monat`      Bestand, vergangene Monate, Basisjahr und Fenster
     * `base`       je Block und Kategorie der gemessene Jahreswert; ein Block
-                   laesst sich einzeln tauschen, samt `base_monate`
+                   laesst sich einzeln tauschen, samt `base_monate` und
+                   `base_reihen`
     * `gehalt_median`  der gemessene Median
     * `planzeilen` Messungen der Planzeilen, Vertragsenden, Verkaeufe
 
@@ -1314,6 +1405,10 @@ class Eingaben:
     #: Gehoert zu `base`: wer einen Block von `base` tauscht, tauscht diesen
     #: mit.
     base_monate: Mapping[str, Mapping[str, int]] = field(default_factory=dict)
+    #: Je Block und Kategorie, woraus `base` besteht: ihre Reihen mit festem Takt
+    #: und der Rest. Gehoert zu `base` und wird mit ihr getauscht: Die Reihen sind
+    #: Teil der Messung, keine eigene Ursache.
+    base_reihen: Mapping[str, Mapping[str, _fs.Zerlegung]] = field(default_factory=dict)
 
 
 def eingaben(conn: sqlite3.Connection, *, base_year: int | None = None,
@@ -1398,9 +1493,14 @@ def _eingaben(conn: sqlite3.Connection, tempi: tuple[Tempo, ...], *,
     ohne = _sz.einmalig_zugeordnet(geladen)
     # Eine Messung fuer alle Tempi: sie unterscheiden sich nur darin, wie aus
     # den Monatssummen ein Jahreswert wird.
-    gemessen = _fs.messen(conn, _hochrechnung(f, ohne, tempi[0])) if f else None
-    basen = {t: _basis(conn, f, ohne, tempo=t, gemessen=gemessen) for t in tempi}
-    messungen = {(s.id, i): _sz.messung(conn, line, f)
+    # Die Reihen einmal je Stichtag: Messung, Planzeilen und Vertragsenden rechnen
+    # mit denselben.
+    reihen = _reihen_laden(conn, f, ohne)
+    gemessen = (_fs.messen(conn, _hochrechnung(f, ohne, tempi[0], reihen))
+                if f else None)
+    basen = {t: _basis(conn, f, ohne, tempo=t, gemessen=gemessen, reihen=reihen)
+             for t in tempi}
+    messungen = {(s.id, i): _sz.messung(conn, line, f, reihen)
                  for s in geladen for i, line in enumerate(s.lines)}
     inflation = ann.inflation_pa(assumptions)
     # Vom Basisjahr sind Monate bereits vergangen, und sie stecken schon im
@@ -1420,7 +1520,7 @@ def _eingaben(conn: sqlite3.Connection, tempi: tuple[Tempo, ...], *,
     person = _person.angaben()
     rentenbeginn = _person.rentenbeginn_aus(person)
     vorab_satz, steuer_quote = ann.vorabpauschale(assumptions)
-    erste, erste_monate = basen[tempi[0]]
+    erste, erste_monate, erste_reihen = basen[tempi[0]]
     e = Eingaben(
         monat=Monat(
             base_year=base_year,
@@ -1428,7 +1528,7 @@ def _eingaben(conn: sqlite3.Connection, tempi: tuple[Tempo, ...], *,
             fenster=f, tagesgeld=tg, depot=dp, policen=po, einstand=einstand,
             policen_je_konto=dict(policen_je_konto or {}),
             tagesgeld_je_konto=dict(tagesgeld_je_konto or {})),
-        base=erste, base_monate=erste_monate,
+        base=erste, base_monate=erste_monate, base_reihen=erste_reihen,
         # Einmal messen, nicht je Jahr: die Zahl haengt am Ledger und nicht am
         # projizierten Jahr.
         gehalt_median=gehalt_median_cents(conn, vor=heute),
@@ -1436,7 +1536,7 @@ def _eingaben(conn: sqlite3.Connection, tempi: tuple[Tempo, ...], *,
             messungen=messungen,
             # Aus der Basis nimmt es nur, in welchem Block eine Kategorie steht,
             # und das ist in jedem Tempo gleich.
-            enden=tuple(_vertragsenden(conn, f, geladen, erste)),
+            enden=tuple(_vertragsenden(conn, f, geladen, erste, reihen)),
             verkaeufe=tuple(verkaeufe(conn, base_year, szenarien, bis=bis))),
         annahmen=Annahmen(
             inflation=inflation,
@@ -1466,8 +1566,8 @@ def _eingaben(conn: sqlite3.Connection, tempi: tuple[Tempo, ...], *,
         # annimmt, steht dort unter immobilien.objekte.
         objektprognosen=tuple(_objekte.prognosen(
             None if str(assumptions) == str(ann.PATH) else assumptions)))
-    return {t: replace(e, base=basis, base_monate=letzte)
-            for t, (basis, letzte) in basen.items()}
+    return {t: replace(e, base=basis, base_monate=letzte, base_reihen=zerlegt)
+            for t, (basis, letzte, zerlegt) in basen.items()}
 
 
 def _jahresposten_gemessen(e: Eingaben, year: int, share: float, anteil_text: str,
@@ -1497,12 +1597,25 @@ def _jahresposten_gemessen(e: Eingaben, year: int, share: float, anteil_text: st
                 zeitraum = fenster_text
                 hoch = (f" (aus {f.monate} Monaten aufs Jahr)"
                         if f and f.monate != 12 else "")
+            zerlegt = e.base_reihen.get(block_id, {}).get(kategorie)
+            gemessen = (_reihen_herleitung(zerlegt, jahr_cents, f"gemessen {zeitraum}{hoch}")
+                        if zerlegt and zerlegt.reihen
+                        else f"{eur(jahr_cents)} gemessen {zeitraum}{hoch}")
             liste.append(Posten(
                 label=kategorie or "(ohne Kategorie)", cents=cents,
                 quelle="gemessen", verweis=kategorie or None,
-                herleitung=(f"{eur(jahr_cents)} gemessen {zeitraum}{hoch}"
-                            f" × {faktor(fakt)} Inflation{anteil_text}")))
+                herleitung=f"{gemessen} × {faktor(fakt)} Inflation{anteil_text}"))
     return posten
+
+
+def _reihen_herleitung(zerlegt: _fs.Zerlegung, jahr_cents: int, rest_text: str) -> str:
+    """Der Rechenweg einer Kategorie mit Reihen: jede Reihe mit Gegenpartei, Takt und
+    Betrag je Termin, dann der Rest mit seinem bisherigen Text. Die Summe ist der
+    Jahreswert der Kategorie."""
+    teile = [r.ergebnis.herkunft.herleitung for r in zerlegt.reihen]
+    if zerlegt.rest_monate:
+        teile.append(f"Rest {eur(zerlegt.rest_cents)} {rest_text}")
+    return f"{eur(jahr_cents)} aus " + "; ".join(teile)
 
 
 def _letzte_monate_text(f, n: int) -> str:

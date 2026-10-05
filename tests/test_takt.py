@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 from finctl.forecast import takt as tk
+from finctl.forecast.messung import Ausschluss
 from finctl.forecast.takt import (
     EINMALIG,
     UNREGELMAESSIG,
@@ -582,6 +583,178 @@ def test_a_decided_cadence_can_still_be_over(conn):
     reihe = r.reihen[0]
     assert reihe.festgelegt and reihe.beitrag.laeuft is False
     assert reihe.beitrag.jahreswert == 0
+
+
+# --------------------------------------- Wo ein Teil in der Hochrechnung zaehlt
+
+
+def _reihe_aus(conn, kategorie="wohnen/miete", gegenpartei="hausverwaltung", **kw):
+    return tk.reihen(conn, bis=STICHTAG, **kw).nach_schluessel(gegenpartei, kategorie)
+
+
+def test_a_part_in_a_term_of_the_series_counts_in_the_series_not_in_the_rest(conn):
+    for tag, cents in _bis_stichtag(12, -90_000, tag=3):
+        _buche(conn, tag, "a", "wohnen/miete", cents, "hausverwaltung")
+    reihe = _reihe_aus(conn)
+    assert {reihe.einordnen(t.tag) for t in reihe.teile} == {tk.IM_TAKT}
+    # Ein Tag, an dem nichts gebucht ist, gehoert zu keinem Termin: Rest.
+    assert reihe.einordnen(date(2026, 9, 20)) == tk.IM_REST
+
+
+def test_a_series_that_is_over_counts_nowhere_not_even_its_outlier(conn):
+    for tag, cents in _monatlich(date(2025, 10, 1), 6, -90_000, tag=3):
+        _buche(conn, tag, "a", "wohnen/miete", cents, "hausverwaltung")
+    _buche(conn, date(2026, 2, 5), "a", "wohnen/miete", -400_000, "hausverwaltung")
+    reihe = _reihe_aus(conn)
+    assert reihe.beitrag.laeuft is False and reihe.beitrag.ausreisser
+    assert {reihe.einordnen(t.tag) for t in reihe.teile} == {tk.NIRGENDS}
+
+
+def test_the_outlier_of_a_running_series_counts_in_the_rest(conn):
+    """Zwoelf Abschlaege und eine Nachzahlung neben dem letzten: Sie kommt zusaetzlich."""
+    for tag, cents in _bis_stichtag(12, -100_000, tag=2):
+        _buche(conn, tag, "a", "wohnen/miete", cents, "hausverwaltung")
+    _buche(conn, date(2026, 9, 9), "a", "wohnen/miete", -500_000, "hausverwaltung")
+    reihe = _reihe_aus(conn)
+    assert reihe.beitrag.laeuft and reihe.beitrag.betrag_je_termin == -100_000
+    wo = {t.tag: reihe.einordnen(t.tag) for t in reihe.teile}
+    assert wo[date(2026, 9, 2)] == tk.IM_TAKT
+    assert wo[date(2026, 9, 9)] == tk.IM_REST
+
+
+def test_the_history_of_a_series_counts_nowhere(conn):
+    """Zehn Termine zu 1.000, dann zwei zu 1.500: Die Reihe schreibt ihre neue Hoehe
+    fort, und die alte ist vorbei."""
+    for tag, cents in _bis_stichtag(12, -100_000, tag=2)[:10]:
+        _buche(conn, tag, "a", "wohnen/miete", cents, "hausverwaltung")
+    for tag, cents in _bis_stichtag(2, -150_000, tag=2):
+        _buche(conn, tag, "a", "wohnen/miete", cents, "hausverwaltung")
+    reihe = _reihe_aus(conn)
+    assert reihe.beitrag.betrag_je_termin == -150_000 and reihe.beitrag.verlauf
+    wo = {t.tag: reihe.einordnen(t.tag) for t in reihe.teile}
+    assert wo[date(2025, 10, 2)] == tk.NIRGENDS
+    assert wo[date(2026, 9, 2)] == tk.IM_TAKT
+
+
+def test_a_series_without_a_fixed_cadence_counts_in_the_rest(conn):
+    _buche(conn, date(2026, 1, 5), "a", "konsum/essen", -2_500, "markt")
+    _buche(conn, date(2026, 3, 9), "a", "konsum/essen", -7_100, "markt")
+    reihe = _reihe_aus(conn, "konsum/essen", "markt")
+    assert reihe.takt == UNREGELMAESSIG and reihe.block is None
+    assert {reihe.einordnen(t.tag) for t in reihe.teile} == {tk.IM_REST}
+
+
+def test_a_series_stands_in_the_block_of_its_last_term(conn):
+    """Eine Reihe, deren Teile in zwei Bloecken gemessen sind, zaehlt in dem ihres
+    letzten Termins: Der Block steht an der Reihe, nicht an den Teilen."""
+    for tag, cents in _bis_stichtag(12, -90_000, tag=3):
+        _buche(conn, tag, "a", "wohnen/miete", cents, "hausverwaltung")
+    reihe = _reihe_aus(conn)
+    assert reihe.block == "fixkosten"
+    assert {t.block for t in reihe.teile} == {"fixkosten"}
+
+
+def test_the_index_finds_a_series_by_booking_and_category(conn):
+    for tag, cents in _bis_stichtag(12, -90_000, tag=3):
+        _buche(conn, tag, "a", "wohnen/miete", cents, "hausverwaltung")
+    _buche(conn, date(2026, 9, 4), "a", "konsum/essen", -2_500, "hausverwaltung")
+    r = tk.reihen(conn, bis=STICHTAG)
+    miete = r.nach_schluessel("hausverwaltung", "wohnen/miete")
+    teil = miete.teile[0]
+    assert r.nach_teil(teil.dedup_hash, "wohnen/miete") is miete
+    assert r.nach_teil(teil.dedup_hash, "konsum/essen") is None
+    assert r.nach_teil("unbekannt", "wohnen/miete") is None
+
+
+def _teile(reihe) -> list[tuple[str, str, date, int]]:
+    return [(t.dedup_hash, t.kategorie, t.tag, t.cents) for t in reihe.teile]
+
+
+def test_the_contribution_of_a_series_is_its_year_value_once_not_its_parts(conn):
+    """Dreizehn Buchungen im Fenster, zwoelf Termine: Wer die Teile summiert, zaehlt
+    dreizehn; der Beitrag zaehlt die Reihe einmal mit zwoelf."""
+    buchungen = _monatlich(date(2025, 10, 1), 12, -100_000, tag=1)
+    for tag, cents in [*buchungen, (date(2026, 9, 30), -100_000)]:
+        _buche(conn, tag, "a", "wohnen/miete", cents, "hausverwaltung")
+    r = tk.reihen(conn, bis=STICHTAG)
+    reihe = r.nach_schluessel("hausverwaltung", "wohnen/miete")
+    assert sum(c for *_, c in _teile(reihe)) == -1_300_000
+    b = tk.beitrag_in_basis(_teile(reihe), r, von=date(2025, 10, 1), bis=STICHTAG)
+    assert (b.takt_jahr, b.rest_cents, len(b.reihen)) == (-1_200_000, 0, 1)
+    assert b.im_jahr(12) == -1_200_000
+
+
+def test_the_contribution_counts_the_rest_in_the_window_and_the_outlier_there(conn):
+    for tag, cents in _bis_stichtag(12, -10_000, tag=2):
+        _buche(conn, tag, "a", "konsum/essen", cents, "abo")
+    _buche(conn, date(2026, 3, 12), "a", "konsum/essen", -30_000, "abo")
+    r = tk.reihen(conn, bis=STICHTAG)
+    reihe = r.nach_schluessel("abo", "konsum/essen")
+    b = tk.beitrag_in_basis(_teile(reihe), r, von=date(2025, 10, 1), bis=STICHTAG)
+    assert (b.takt_jahr, b.rest_cents) == (-120_000, -30_000)
+    # Aufs Jahr: bei zwoelf Monaten die Summe, bei sechs das Doppelte des Rests.
+    assert b.im_jahr(12) == -150_000
+    assert b.je_monat(12) == pytest.approx(-12_500)
+    assert tk.beitrag_in_basis(_teile(reihe), r, von=date(2026, 4, 1), bis=STICHTAG
+                               ).rest_cents == 0
+
+
+def test_the_contribution_names_its_series_largest_first_whatever_the_order_of_the_parts(conn):
+    """Der Rechenweg einer Planzeile nennt Namen, die der Haushalt aendern kann: gross vor
+    klein, nicht in der Reihenfolge, in der die Abfrage die Teile liefert."""
+    for tag, cents in _bis_stichtag(12, -1_000, tag=2):
+        _buche(conn, tag, "a", "konsum/essen", cents, "aaa")
+    for tag, cents in _bis_stichtag(12, -9_000, tag=4):
+        _buche(conn, tag, "a", "konsum/essen", cents, "zzz")
+    r = tk.reihen(conn, bis=STICHTAG)
+    teile = [t for reihe in r.reihen for t in _teile(reihe)]
+    for reihenfolge in (teile, teile[::-1]):
+        b = tk.beitrag_in_basis(reihenfolge, r, von=date(2025, 10, 1), bis=STICHTAG)
+        assert [x.gegenpartei for x in b.reihen] == ["zzz", "aaa"]
+
+
+def test_a_running_series_counts_even_when_its_term_lies_before_the_window(conn):
+    """Die Basis schreibt eine laufende Reihe fort, auch wenn ihr Termin vor dem
+    Messfenster liegt: Ein Wegfall nimmt sie dann auch ab."""
+    _buche(conn, date(2025, 8, 15), "a", "versicherung/auto", -60_000, "versicherer")
+    r = tk.reihen(conn, bis=STICHTAG)
+    reihe = r.nach_schluessel("versicherer", "versicherung/auto")
+    assert reihe.takt == 12 and reihe.beitrag.laeuft
+    b = tk.beitrag_in_basis(_teile(reihe), r, von=date(2025, 10, 1), bis=STICHTAG)
+    assert (b.takt_jahr, b.rest_cents) == (-60_000, 0)
+
+
+def test_a_series_that_is_over_contributes_nothing(conn):
+    for tag, cents in _monatlich(date(2025, 1, 1), 6, -90_000, tag=3):
+        _buche(conn, tag, "a", "wohnen/miete", cents, "hausverwaltung")
+    r = tk.reihen(conn, bis=STICHTAG)
+    reihe = r.nach_schluessel("hausverwaltung", "wohnen/miete")
+    b = tk.beitrag_in_basis(_teile(reihe), r, von=date(2025, 10, 1), bis=STICHTAG)
+    assert (b.takt_jahr, b.rest_cents, b.reihen) == (0, 0, ())
+
+
+def test_a_part_that_belongs_to_no_series_counts_in_the_rest(conn):
+    _buche(conn, date(2026, 3, 3), "a", "konsum/essen", -2_500, "")
+    r = tk.reihen(conn, bis=STICHTAG)
+    b = tk.beitrag_in_basis([("h1", "konsum/essen", date(2026, 3, 3), -2_500)], r,
+                            von=date(2025, 10, 1), bis=STICHTAG)
+    assert (b.takt_jahr, b.rest_cents) == (0, -2_500)
+
+
+def test_the_bookings_a_measurement_does_not_see_form_no_term(conn):
+    """`ausschluss.hashes`: eine einmalige Planzeile bleibt aus der Messung und
+    bildet auch keinen Termin."""
+    for i, (tag, cents) in enumerate(_bis_stichtag(12, -90_000, tag=3)):
+        _buche(conn, tag, "a", "wohnen/miete", cents, "hausverwaltung")
+        if i == 11:
+            _buche(conn, tag + timedelta(days=1), "a", "wohnen/miete", -300_000,
+                   "hausverwaltung")
+    kennung = conn.execute("SELECT dedup_hash FROM transactions "
+                           "ORDER BY id DESC LIMIT 1").fetchone()[0]
+    mit = _reihe_aus(conn)
+    ohne = _reihe_aus(conn, ausschluss=Ausschluss(hashes=frozenset({kennung})))
+    assert len(mit.termine) == len(ohne.termine) + 1
+    assert kennung not in {t.dedup_hash for t in ohne.teile}
 
 
 def test_takt_names():

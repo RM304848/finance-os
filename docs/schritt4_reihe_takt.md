@@ -719,6 +719,69 @@ Hochrechnung), die Auswertung, die aus der Hochrechnung liest, `/planung`
 Hochrechnung. Keine im Hauptbuch, auf `/konten` oder in der Ableitung der
 Kontoprognose.
 
+**Umgesetzt am 05.10.2026.** `Vorschau.reihen` (die Reihen eines Stichtags als Wert),
+`Gemessen.teile`, `Fortgeschrieben.reihe/takt/beitrag/monate` und `Zerlegung` in
+`fortschreibung.py`: Je Schlüssel zählt eine laufende Reihe mit festem Takt mit ihrem
+Jahreswert, ihre Teile im Termin, im Verlauf und an einer beendeten Reihe zählen im Rest
+nirgends, ein Ausreißer im Rest. `takt.Reihe.einordnen` sagt je Buchungstag „Takt“, „Rest“
+oder „nirgends“, `takt.beitrag_in_basis` rechnet denselben Beitrag für die Basis, einen
+Wegfall und ein Vertragsende (Entscheidung 10). `jahre._basis` liefert dazu je Kategorie die
+`Zerlegung` (Reihen, Rest, Monate des Rests), `Eingaben.base_reihen` trägt sie. Auslegungen,
+wo der Plan offen ließ oder anders lag:
+
+- **`Eingaben.base_reihen` statt `Eingaben.reihen`.** Die Wirkung tauscht `base` je Block;
+  ein einziges Feld `reihen` ließe sich nicht je Block tauschen. `base_reihen` hält je Block
+  und Kategorie die Reihen mit ihrem Beitrag und den Rest samt seinen Monaten, wird mit `base`
+  und `base_monate` getauscht und macht die zweite Abfrage der Wirkung (`_monatsbetraege`)
+  überflüssig: Die Monate „raus“ und „rein“ kommen aus den Eingaben beider Stichtage.
+- **Die Hochrechnung geht von den Reihen aus, nicht von den Teilen im Fenster.** Eine
+  laufende Reihe zählt auch dann, wenn ihr einziger Termin vor dem Fenster liegt (jährlich:
+  13 Monate her, läuft noch). Eine beendete steht nur im Rechenweg (mit null), wenn ein Teil
+  von ihr im Fenster liegt. Das ist der Grund „Termin gezählt statt Monat“ in seiner
+  Randform (0 statt 1).
+- **Der Block einer Reihe** ist der ihres letzten Termins (`Reihe.block`); Teile in einem
+  anderen Block zählen dort nirgends. Auf der Entwicklungskopie hat keine Reihe Teile in zwei
+  Blöcken.
+- **Die Art der Kategorie (Kosten oder Einnahme) entscheidet sich am Rest.** Hebt sich der Rest
+  einer Kostenkategorie auf oder dreht das Vorzeichen, rechnet er als Einnahme (kein Jüngst).
+- **`takt.reihen` und `reihen.laden` nehmen einen `ausschluss`**: Buchungen einmaliger
+  Planzeilen bilden keinen Termin, wie sie in keiner Messung stehen.
+- **Wegfall und Vertragsende:** `szenarien.messung(conn, line, f, reihen=None)` fügt `takt_jahr`,
+  `rest_cents` und `takt_reihen` hinzu, `jahreswirkung` rechnet mit `gemessen_je_monat`. `cents`
+  bleibt die Summe im Fenster: Die Kontoprognose und `/planung` lesen sie (Entscheidung 10, sie
+  bleibt dabei). Die Reihen eines Wegfalls und eines Vertrags werden ohne Fenster gesucht;
+  im Rest zählt nur das Fenster. Die Obergrenze „nie mehr versprechen, als der Vertrag kostet“
+  gilt weiter. Der Rechenweg nennt die Reihe mit Takt statt „gemessen über 12 Monate“.
+  Eine Reihe, die schon eine Wegfall-Zeile abzieht, zieht die Kündigung nicht noch einmal ab,
+  auch nicht über ihre Termine vor dem Fenster (`schon_reihen`; ein erster Entwurf zählte sie
+  doppelt, gefunden beim Vergleich der Vertragsenden vorher und nachher).
+- **Treffer-Check** (Entscheidung 12): `treffer._soll_je_block` nimmt `jahre._basis` zum Ende
+  des Fensters, durch zwölf. Zinsen, Kapitalertragsteuer (`GERECHNET`) und abgewählte
+  Kategorien zählen im Soll weiter wie gebucht, ebenso wie die Buchungen einmaliger
+  Planzeilen: Das Ist ist, was gebucht wurde, und der Hinweis aus 3.6 gilt weiter.
+- **Reihenfolge der Reihen im Rechenweg:** groß vor klein, dann Takt und letzter Termin, erst
+  zuletzt der Name (`takt.groesse`, `fortschreibung._reihenfolge`). Alphabetisch hing sie an
+  Namen, die der Haushalt ändern kann, und `test_umbenennen_aendert_keine_zahl` fiel um; die
+  Teile eines Wegfalls kamen zudem in der Reihenfolge der Abfrage.
+- **Wirkung auf der Seite:** Eine Kategorie mit bewegten Reihen zeigt die Kategorie, je Reihe
+  eine Zeile (begonnen, beendet, Betrag je Termin von X auf Y, Takt) und den Rest mit seinen
+  Monaten. `KategorieWandel.reihen`, `rest_vorher`, `rest_nachher`; ihre Summe ist die Änderung.
+- **Handbuch:** Wirkung, Prognosebasis und `/reihen` nennen die Reihen. Die Gründe auf
+  `/annahmen` („Jahresrechnung: Zwölfmonatsschnitt“) bleiben für 4.5, wo beide Spalten
+  neu formuliert werden.
+
+**Gemessen und verglichen (Entwicklungskopie).** Beide Läufe der Suite grün; auf den
+echten Daten fällt allein `test_referenz` (das ist `pruefen`). Browsertests grün. `pruefen`
+zeigt 18 Unterschiede: `/hochrechnung`, `/ziele`, `/annahmen` samt Prognosebasis, `start`,
+`bestaende` und `monatsabschluss` (nur die Zeile „Barista FIRE … hochgerechnet“), dazu in
+`ableitung/` Basis, Jahre, Prognosebasis und den Treffer-Check (nur die Jahresbasis);
+Hauptbuch, `/konten`, `/planung`, Abgleich und Kontoprognose bleiben gleich. 20 Kategorien
+ändern ihren Jahreswert; die Gründe: Reihe beendet, Reihe neu, Termin gezählt statt Monat
+und Betrag je Termin statt Schnitt. Der Bericht der Sitzung legt je Seite die zehn größten
+Unterschiede mit Grund bei. Seitenzeiten, zweiter Aufruf, vorher gleich nachher: `/ziele`
+0,04 s gleich 0,07 s, `/hochrechnung` 0,09 s gleich 0,12 s, `/monatsabschluss` 0,23 s gleich
+0,28 s, `/konten` 0,13 s gleich 0,14 s, `/annahmen` 0,12 s gleich 0,30 s.
+
 ### 4.5 Die Kontoprognose mit Takt (gewollt)
 
 Entscheidungen 5 und 6.
@@ -980,3 +1043,29 @@ Schritt es anfassen muss.
   fünf Dateien nicht; (c) `tests/referenz.py` bekommt eine Umbenennungstabelle für
   Dateien außerhalb der Seiten. (b) und (c) ändern, wie die Sicherung gemessen wird oder
   was Entscheidung 9 sagt.
+- **4.4, die Zeit von `/annahmen` wächst, die von `/monatsabschluss` kaum:** Der Treffer-Check
+  baut für jeden seiner sechs Monate die Reihen zum Stichtag neu (rund 30 ms je Stichtag). Auf
+  `/annahmen` steht er unter „Prognose gegen Ist“; auf `/monatsabschluss` nur der eine Monat
+  der Hinweise. **Warum:** Entscheidung 12 verlangt die Basis zu diesem Stichtag. **Schritt:**
+  6 („Der Server baut das HTML“), falls die Zeit stört; `takt.reihen` könnte die Teile für
+  alle sechs Stichtage einmal lesen.
+- **4.4, `abgleich` und die Kontoprognose bleiben:** `ableitung/abgleich.json`, `/konten` und der
+  Konten-Teil des Treffer-Checks ändern sich nicht; sie messen Gebuchtes oder rechnen noch nach
+  dem alten Weg (4.5).
+- **4.4, eine einzelne Gutschrift in einer Fixkosten-Kategorie zählt jährlich:** Die Ausnahme
+  aus 4.2 („genau ein Termin in einer Fixkosten-Kategorie ist jährlich“) schreibt jetzt auch
+  eine einmalige Einnahme (der Verkauf eines Geräts in einer Abo-Kategorie) als Jahreswert
+  fort, solange sie im Zeitraum von eineinhalb Jahren liegt. **Warum:** Wortlaut von
+  Entscheidung 3. **Schritt:** keiner; der Haushalt setzt sie auf `/reihen` einmalig.
+- **4.4, zwei Schreibweisen derselben Zahlung zählen doppelt:** Eine Jahreszahlung, deren
+  Gegenpartei sich von Jahr zu Jahr anders schreibt (ein Verwendungszweck mit Jahr, eine
+  Referenz), sind zwei Reihen mit je einem Termin. Beide laufen anderthalb Jahre, und die
+  Hochrechnung zählt beide: Auf der Entwicklungskopie verdoppelt sich so eine Steuer von 72 auf
+  144 Euro im Jahr, ihr Termin vor 13 Monaten lag vorher außerhalb des Fensters. **Warum:**
+  Die Gegenpartei zerfällt (4.2, „Zerfallene Gegenparteien“); mit dem Takt wirkt es auf eine
+  Zahl, solange die ältere Reihe läuft. **Schritt:** eine Frage des Importers
+  (`counterparty_norm`); bis dahin legt der Haushalt eine der Reihen auf `/reihen` als
+  `unregelmaessig` fest.
+- **4.4, Block `kredit` in der Basis:** Die Basis führt auch Blöcke, die `rechnen` nicht liest
+  (`kredit`, `gehalt`, `objekt`). Reihen gelten dort wie überall; ein beendeter Kredit
+  (Rückzahlung) steht mit null. Keine Zahl der Rechnung ändert das, die Anzeige schon.

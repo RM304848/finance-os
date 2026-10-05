@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 from finctl.forecast import fortschreibung as kern
+from finctl.forecast import takt as tk
 from finctl.forecast import verfahren as vf
 from finctl.forecast.fortschreibung import Vorschau, fortschreibung
 from finctl.forecast.konten import vorschau_konto
@@ -249,8 +250,201 @@ def test_tables_per_block_need_the_block_in_the_key():
         _haushalt(je_block=False, regeln_je_block={"konsum": vf.HOCHRECHNUNG_JUENGST})
 
 
-def test_the_core_knows_only_the_measurement_and_the_methods():
+# ------------------------------------------------------- Reihen mit Takt
+
+STICHTAG = date(2026, 9, 30)
+
+
+@pytest.fixture
+def konn():
+    """Ein Hauptbuch im Speicher mit Gegenpartei, wie `takt.reihen` es liest."""
+    c = sqlite3.connect(":memory:")
+    c.row_factory = sqlite3.Row
+    c.executescript("""
+        CREATE TABLE mgmt_categories (id TEXT PRIMARY KEY, kind TEXT,
+                                      fixkosten INTEGER DEFAULT 0, einmalig INTEGER DEFAULT 0);
+        CREATE TABLE transactions (id INTEGER PRIMARY KEY, account_id TEXT,
+                                   booking_date TEXT, dedup_hash TEXT NOT NULL,
+                                   counterparty_norm TEXT);
+        CREATE TABLE splits (transaction_id INTEGER, mgmt_category_id TEXT,
+                             amount_cents INTEGER, transfer_account_id TEXT,
+                             property_id TEXT);
+        INSERT INTO mgmt_categories (id, kind, fixkosten) VALUES
+            ('wohnen/miete', 'expense', 1),
+            ('versicherung/auto', 'expense', 1),
+            ('konsum/essen', 'expense', 0),
+            ('einkommen/gutschrift', 'income', 0);
+    """)
+    yield c
+    c.close()
+
+
+def _kauf(c, tag, kategorie, cents, gegenpartei, konto="a"):
+    n = c.execute("SELECT COUNT(*) FROM transactions").fetchone()[0] + 1
+    c.execute("INSERT INTO transactions VALUES (?, ?, ?, ?, ?)",
+              (n, konto, tag.isoformat(), f"h{n}", gegenpartei))
+    c.execute("INSERT INTO splits VALUES (?, ?, ?, NULL, NULL)", (n, kategorie, cents))
+
+
+def _monate_bis_stichtag(n: int, tag: int = 1) -> list[date]:
+    """Die letzten n Monate bis September 2026, je ein Tag."""
+    index = 2026 * 12 + 8 - (n - 1)
+    return [date((index + i) // 12, (index + i) % 12 + 1, tag) for i in range(n)]
+
+
+def _mit_reihen(c, **anders) -> Vorschau:
+    """Die Hochrechnung zum Stichtag, mit den Reihen aus dem Hauptbuch."""
+    return _haushalt(
+        je_block=True, since="2025-10-01", until=STICHTAG.isoformat(), fenster_monate=12,
+        reihen=tk.reihen(c, bis=STICHTAG), **anders)
+
+
+def _je_reihe(posten) -> dict[tuple[str, str], int]:
+    return {(p.kategorie, p.reihe): p.ergebnis.cents for p in posten}
+
+
+def test_a_payment_that_slid_over_the_month_end_counts_twelve_terms_not_thirteen(konn):
+    """Dreizehn Buchungen im Fenster: die Miete des Oktobers kam am 30.9. Ohne Reihen
+    zaehlt die Summe, mit Reihen der Betrag je Termin mal zwoelf."""
+    for tag in _monate_bis_stichtag(12):
+        _kauf(konn, tag, "wohnen/miete", -100_000, "vermieter")
+    _kauf(konn, date(2026, 9, 30), "wohnen/miete", -100_000, "vermieter")
+    ohne = _haushalt(je_block=True, since="2025-10-01", until=STICHTAG.isoformat(),
+                     fenster_monate=12)
+    assert [p.ergebnis.cents for p in fortschreibung(konn, ohne)] == [-1_300_000]
+    mit = fortschreibung(konn, _mit_reihen(konn))
+    [p] = mit
+    assert (p.kategorie, p.block, p.reihe, p.takt, p.ergebnis.cents) == (
+        "wohnen/miete", "fixkosten", "vermieter", 1, -1_200_000)
+    assert p.beitrag.laeuft and p.monate == ()
+    assert "vermieter: monatlich, je Termin" in p.ergebnis.herkunft.herleitung
+
+
+def test_a_series_that_is_over_is_listed_with_zero_and_its_parts_count_nowhere(konn):
+    for tag in _monate_bis_stichtag(12)[:6]:
+        _kauf(konn, tag, "wohnen/miete", -100_000, "vermieter")
+    [p] = fortschreibung(konn, _mit_reihen(konn))
+    assert (p.reihe, p.ergebnis.cents, p.beitrag.laeuft) == ("vermieter", 0, False)
+    assert p.ergebnis.herkunft.herleitung == (
+        "vermieter: monatlich, beendet, zuletzt 03/2026, 0,00 € im Jahr")
+
+
+def test_a_series_that_ended_before_the_window_is_not_listed(konn):
+    for tag in _monate_bis_stichtag(22)[:6]:
+        _kauf(konn, tag, "wohnen/miete", -100_000, "vermieter")
+    assert fortschreibung(konn, _mit_reihen(konn)) == []
+
+
+def test_a_new_series_counts_in_full_from_its_third_term(konn):
+    for tag in _monate_bis_stichtag(3):
+        _kauf(konn, tag, "wohnen/miete", -200_000, "vermieter")
+    ohne = _haushalt(je_block=True, since="2025-10-01", until=STICHTAG.isoformat(),
+                     fenster_monate=12)
+    assert [p.ergebnis.cents for p in fortschreibung(konn, ohne)] == [-600_000]
+    [p] = fortschreibung(konn, _mit_reihen(konn))
+    assert p.ergebnis.cents == -2_400_000
+
+
+def test_a_back_payment_next_to_an_advance_stays_in_the_rest_of_its_category(konn):
+    for tag in _monate_bis_stichtag(12, tag=2):
+        _kauf(konn, tag, "wohnen/miete", -100_000, "vermieter")
+    _kauf(konn, date(2026, 3, 9), "wohnen/miete", -300_000, "vermieter")
+    posten = fortschreibung(konn, _mit_reihen(konn))
+    assert [(p.reihe, p.ergebnis.cents) for p in posten] == [
+        ("vermieter", -1_200_000), ("", -300_000)]
+    rest = posten[1]
+    assert [(m.monat, m.cents, m.buchungen) for m in rest.monate] == [("2026-03", -300_000, 1)]
+
+
+def test_the_rest_keeps_what_belongs_to_no_series(konn):
+    """Ein Teil ohne Gegenpartei und eine Reihe ohne festen Takt rechnen wie bisher."""
+    for tag in _monate_bis_stichtag(12, tag=2):
+        _kauf(konn, tag, "konsum/essen", -5_000, "abo")
+    _kauf(konn, date(2026, 1, 5), "konsum/essen", -12_000, "")
+    _kauf(konn, date(2026, 2, 20), "konsum/essen", -7_000, "markt")
+    _kauf(konn, date(2026, 6, 11), "konsum/essen", -9_000, "markt")
+    posten = fortschreibung(konn, _mit_reihen(konn))
+    assert [(p.reihe, p.ergebnis.cents) for p in posten] == [
+        ("abo", -60_000), ("", vf.summe_aufs_jahr(-12_000 - 7_000 - 9_000, 12))]
+
+
+def test_the_history_of_a_series_counts_nowhere(konn):
+    """Zehn Termine zu 1.000, dann zwei zu 1.500: Die Reihe zaehlt die neue Hoehe, und
+    die alten Termine stehen weder in der Reihe noch im Rest."""
+    for i, tag in enumerate(_monate_bis_stichtag(12, tag=2)):
+        _kauf(konn, tag, "wohnen/miete", -100_000 if i < 10 else -150_000, "vermieter")
+    posten = fortschreibung(konn, _mit_reihen(konn))
+    assert [(p.reihe, p.ergebnis.cents) for p in posten] == [("vermieter", -1_800_000)]
+
+
+def test_a_running_series_counts_with_a_term_before_the_window(konn):
+    """Die Versicherung kam im August 2025, vor dem Fenster, und laeuft noch."""
+    _kauf(konn, date(2025, 8, 15), "versicherung/auto", -60_000, "versicherer")
+    ohne = _haushalt(je_block=True, since="2025-10-01", until=STICHTAG.isoformat(),
+                     fenster_monate=12)
+    assert fortschreibung(konn, ohne) == []
+    [p] = fortschreibung(konn, _mit_reihen(konn))
+    assert (p.reihe, p.takt, p.ergebnis.cents) == ("versicherer", 12, -60_000)
+
+
+def test_a_series_with_a_known_end_or_left_out_is_handled_like_a_category(konn):
+    for tag in _monate_bis_stichtag(12):
+        _kauf(konn, tag, "wohnen/miete", -100_000, "vermieter")
+    assert fortschreibung(konn, _mit_reihen(konn, ausser=frozenset({"wohnen/miete"}))) == []
+    ende = date(2027, 3, 1)
+    [p] = fortschreibung(konn, _mit_reihen(konn, enden={"wohnen/miete": ende}))
+    assert p.ende == ende
+
+
+def test_juengst_counts_only_the_rest_and_the_series_count_the_same(konn):
+    for tag in _monate_bis_stichtag(12, tag=2):
+        _kauf(konn, tag, "konsum/essen", -10_000, "abo")
+    _kauf(konn, date(2026, 1, 8), "konsum/essen", -3_000, "markt")
+    _kauf(konn, date(2026, 8, 20), "konsum/essen", -9_000, "")
+    schnitt = _mit_reihen(konn)
+    juengst = _mit_reihen(konn, regeln_je_block={"konsum": vf.HOCHRECHNUNG_JUENGST})
+    gemessen = kern.messen(konn, schnitt)
+    a = _je_reihe(kern.fortschreiben(konn, schnitt, gemessen))
+    b = _je_reihe(kern.fortschreiben(konn, juengst, gemessen))
+    assert a[("konsum/essen", "abo")] == b[("konsum/essen", "abo")] == -120_000
+    assert a[("konsum/essen", "")] == vf.summe_aufs_jahr(-12_000, 12)
+    assert b[("konsum/essen", "")] == vf.summe_aufs_jahr(-9_000, 3)
+    rest = next(p for p in kern.fortschreiben(konn, juengst, gemessen) if not p.reihe)
+    assert rest.ergebnis.letzte_monate == 3
+    assert next(p for p in kern.fortschreiben(konn, juengst, gemessen)
+                if p.reihe).ergebnis.letzte_monate == 0
+
+
+def test_the_order_of_the_series_does_not_depend_on_their_names(konn):
+    """Der Rechenweg zeigt Namen, die der Haushalt aendern kann: gross vor klein, nicht
+    alphabetisch."""
+    for tag in _monate_bis_stichtag(12):
+        _kauf(konn, tag, "konsum/essen", -1_000, "zzz")
+        _kauf(konn, tag, "konsum/essen", -9_000, "aaa")
+    assert [p.reihe for p in fortschreibung(konn, _mit_reihen(konn))] == ["aaa", "zzz"]
+
+
+def test_series_in_the_account_preview_are_refused_until_it_takes_them(konn):
+    with pytest.raises(ValueError, match="Haushalt"):
+        _haushalt(reihe="konto", je_block=True, reihen=tk.reihen(konn, bis=STICHTAG))
+    with pytest.raises(ValueError, match="je Block"):
+        _haushalt(je_block=False, reihen=tk.reihen(konn, bis=STICHTAG))
+
+
+def test_a_measurement_without_parts_does_not_serve_a_preview_with_series(konn):
+    _kauf(konn, date(2026, 3, 3), "wohnen/miete", -100_000, "vermieter")
+    gemessen = kern.messen(konn, _haushalt(
+        je_block=True, since="2025-10-01", until=STICHTAG.isoformat(), fenster_monate=12))
+    assert gemessen.teile is None
+    with pytest.raises(ValueError, match="Teile"):
+        kern.fortschreiben(konn, _mit_reihen(konn), gemessen)
+
+
+def test_the_core_knows_only_the_measurement_the_methods_and_the_series():
     """Wer eine Vorschau baut, steht bei seiner Vorschau. Importiert der Kern
-    Konfiguration, Vertraege oder `konten`, kennt er wieder, wer ihn ruft."""
+    Konfiguration, Vertraege oder `konten`, kennt er wieder, wer ihn ruft. Die
+    Reihen mit Takt kommen als Wert herein (`Vorschau.reihen`); der Kern kennt ihre
+    Typen, nicht ihre Quelle."""
     assert _importe(Path(kern.__file__)) == {
-        "finctl.forecast.messung", "finctl.forecast.verfahren"}
+        "finctl.forecast.messung", "finctl.forecast.verfahren",
+        "finctl.forecast.takt", "finctl.forecast.herkunft"}

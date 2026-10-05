@@ -148,6 +148,7 @@ def test_bis_changes_only_what_comes_from_the_ledger(umschwung):
     frueh = _eingaben(umschwung, bis=date(2025, 6, 30))
     gleich = dataclasses.replace(
         frueh, monat=spaet.monat, base=spaet.base, base_monate=spaet.base_monate,
+        base_reihen=spaet.base_reihen,
         gehalt_median=spaet.gehalt_median, planzeilen=spaet.planzeilen)
     assert gleich == spaet
 

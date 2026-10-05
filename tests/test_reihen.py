@@ -273,20 +273,33 @@ def test_the_block_is_evaluated_first_but_shown_where_the_sondereffekte_stood(ha
 
 
 def test_a_marked_booking_leaves_the_base_of_the_projection(haushalt):
-    """Aus der Basis der Hochrechnung faellt, was einmalig ist: Die Miete eines Monats,
-    einmalig gesetzt, zaehlt weder im Jahreswert der Kategorie noch irgendwo sonst."""
-    kennungen = _miete(haushalt)
+    """Aus der Basis der Hochrechnung faellt, was einmalig ist: Eine Buchung, einmalig
+    gesetzt, zaehlt weder im Jahreswert der Kategorie noch irgendwo sonst."""
+    # Zwei Einkaeufe ohne Takt: ihre Summe zaehlt im Rest, aufs Jahr.
+    gross = _buche(haushalt, date(2026, 3, 3), -120_000, "konsum/essen", "markt")
+    _buche(haushalt, date(2026, 5, 20), -12_000, "konsum/essen", "markt")
     f = ag.fenster(haushalt, bis=STICHTAG)
     assert f is not None and f.monate == 12
-    basis = jm._base_kategorien(haushalt, f)
-    assert basis["fixkosten"]["wohnen/miete"] == -12 * 90_000
+    assert jm._base_kategorien(haushalt, f)["konsum"]["konsum/essen"] == -132_000
 
-    reihen.einmalig_setzen(haushalt, kennungen[0], True)
+    reihen.einmalig_setzen(haushalt, gross, True)
     basis = jm._base_kategorien(haushalt, f)
-    assert basis["fixkosten"]["wohnen/miete"] == -11 * 90_000
+    assert basis["konsum"]["konsum/essen"] == -12_000
     assert ag.EINMALIG not in jm.FROM_BASE
     assert not any(ag.EINMALIG in b for k, b in basis.items() if k in jm.FROM_BASE)
     # Gemessen steht es weiter, im eigenen Block: nichts verschwindet aus dem Hauptbuch.
+    assert ag.measure(haushalt, f)[ag.EINMALIG] == -120_000
+
+
+def test_a_marked_month_of_a_series_does_not_shorten_its_year(haushalt):
+    """Eine Miete, deren einer Monat einmalig gesetzt ist, bleibt eine Reihe mit Takt:
+    Ihr Jahreswert sind zwoelf Termine, nicht elf. Die gesetzte Buchung steht im Block
+    `einmalig` und zaehlt dort."""
+    kennungen = _miete(haushalt)
+    f = ag.fenster(haushalt, bis=STICHTAG)
+    assert jm._base_kategorien(haushalt, f)["fixkosten"]["wohnen/miete"] == -12 * 90_000
+    reihen.einmalig_setzen(haushalt, kennungen[5], True)
+    assert jm._base_kategorien(haushalt, f)["fixkosten"]["wohnen/miete"] == -12 * 90_000
     assert ag.measure(haushalt, f)[ag.EINMALIG] == -90_000
 
 

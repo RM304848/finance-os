@@ -7,7 +7,8 @@ dieses Monats gehalten.
 
 Zwei Pruefungen, weil es zwei Rechnungen gibt:
 
-* JAHRESBASIS: die laufenden Bloecke als Zwoelfmonatsschnitt vor dem Monat,
+* JAHRESBASIS: die laufenden Bloecke so, wie die Basis der Hochrechnung sie vor
+  dem Monat fortgeschrieben haette (Reihen mit Takt plus Rest, durch zwoelf),
   das Gehalt als Median der 24 Monate davor, die Kreditraten aus dem
   Tilgungsplan. Das ist, womit die Jahresrechnung jedes Jahr fortschreibt.
 * KONTEN: je Konto die abgeleiteten Posten mit Fenster bis zum Vormonat, dazu
@@ -101,6 +102,22 @@ def fenster_vor(conn: sqlite3.Connection, monat: date, monate: int = 12):
     return ag.Fenster(von=von, bis=bis, monate=anzahl)
 
 
+def _soll_je_block(conn: sqlite3.Connection, f) -> dict[str, int]:
+    """Was die Hochrechnung zum Ende des Fensters je Monat erwartet hat: der
+    Jahreswert je Block aus ihrer Basis, durch zwoelf.
+
+    Dieselbe Rechnung wie die Basis -- Reihen mit Takt plus Rest --, sonst
+    pruefte der Check eine Rechnung, die die Hochrechnung nicht mehr macht.
+    Zwei Dinge zaehlen hier wie gebucht, nicht wie die Hochrechnung sie
+    fortschreibt: Zinsen und Kapitalertragsteuer (`GERECHNET`), und eine
+    abgewaehlte Kategorie. Das Ist ist, was gebucht wurde.
+    """
+    from finctl.forecast import jahre as jm
+
+    basis = jm._basis(conn, f, auch_abgewaehlte=True, ausser=frozenset())[0]
+    return {b: round(sum(basis.get(b, {}).values()) / 12) for b in jm.FROM_BASE}
+
+
 def jahresbasis(conn: sqlite3.Connection, monate: list[date], *,
                 plaene: list | None = None, objekt_cents=None) -> list[Monat]:
     """Die Jahresbasis gegen das Ist, Monat fuer Monat.
@@ -121,9 +138,7 @@ def jahresbasis(conn: sqlite3.Connection, monate: list[date], *,
         f = fenster_vor(conn, m)
         eintrag = Monat(monat=m)
         if f is not None:
-            gemessen = ag.measure(conn, f)
-            for b in jm.FROM_BASE:
-                eintrag.soll[b] = round(gemessen.get(b, 0) / f.monate)
+            eintrag.soll.update(_soll_je_block(conn, f))
         median = jm.gehalt_median_cents(conn, vor=m)
         eintrag.soll["gehalt"] = median or 0
         eintrag.soll["kredit"] = -sum(

@@ -33,8 +33,10 @@ def _konto(c, konto: str) -> None:
 
 
 def _auszuege(c, konto: str, monate: dict[str, dict[str, int]], *, start: int = 0,
-              zaehler: int = 0) -> int:
-    """Ein Auszug je Monat. `monate`: "2025-03" -> {Kategorie: Cent}. Gibt den Endsaldo."""
+              zaehler: int = 0, gegenpartei: dict[str, str] | None = None) -> int:
+    """Ein Auszug je Monat. `monate`: "2025-03" -> {Kategorie: Cent}. Gibt den Endsaldo.
+    `gegenpartei` nennt je Kategorie die Gegenpartei der Buchungen; ohne sie haben sie
+    keine, und es gibt keine Reihen mit Takt."""
     saldo, n = start, zaehler
     for monat, buchungen in sorted(monate.items()):
         erster = date.fromisoformat(monat + "-01")
@@ -51,10 +53,10 @@ def _auszuege(c, konto: str, monate: dict[str, dict[str, int]], *, start: int = 
             n += 1
             tid = c.execute(
                 "INSERT INTO transactions (account_id, statement_id, booking_date, "
-                "amount_cents, raw_text, seq_in_statement, dedup_hash, created_at) "
-                "VALUES (?,?,?,?,'x',?,?,'now')",
-                (konto, sid, erster.replace(day=tag).isoformat(), cents, n,
-                 f"{konto}{n}")).lastrowid
+                "amount_cents, counterparty_norm, raw_text, seq_in_statement, dedup_hash, "
+                "created_at) VALUES (?,?,?,?,?,'x',?,?,'now')",
+                (konto, sid, erster.replace(day=tag).isoformat(), cents,
+                 (gegenpartei or {}).get(kategorie), n, f"{konto}{n}")).lastrowid
             c.execute("INSERT INTO splits (transaction_id, amount_cents, mgmt_category_id, "
                       "source, created_at, updated_at) VALUES (?,?,?,'rule','now','now')",
                       (tid, cents, kategorie))
@@ -62,18 +64,20 @@ def _auszuege(c, konto: str, monate: dict[str, dict[str, int]], *, start: int = 
     return saldo
 
 
-def _hauptbuch(tmp_path, monate: dict[str, dict[str, int]]):
+def _hauptbuch(tmp_path, monate: dict[str, dict[str, int]], *,
+               gegenpartei: dict[str, str] | None = None):
     c = connect(init_db(tmp_path / "t.db"))
     _konto(c, "a")
     for kid, kind in (("wohnen", "expense"), ("wohnen/miete", "expense"),
                       ("konsum", "expense"), ("konsum/sonstiges", "expense"),
+                      ("konsum/abo_a", "expense"), ("konsum/abo_b", "expense"),
                       ("einkommen", "income"), ("einkommen/gehalt", "income"),
                       ("einkommen/zinsen", "income"),
                       ("investment", "expense"), ("investment/etf", "expense")):
         c.execute("INSERT INTO mgmt_categories (id, parent_id, name, kind, fixkosten) "
                   "VALUES (?,?,?,?,?)", (kid, kid.split("/")[0] if "/" in kid else None,
                                          kid, kind, int(kid == "wohnen/miete")))
-    _auszuege(c, "a", monate)
+    _auszuege(c, "a", monate, gegenpartei=gegenpartei)
     return c
 
 
@@ -451,11 +455,12 @@ def test_the_default_for_a_stand_with_a_later_entry_is_that_entries_month(tmp_pa
 
 # ------------------------------------------------ die Kategorien einer Tempo-Ursache
 
-def _eingaben_je_tempo(c, tmp_path, tempo, *, inflation: float = 0.0):
+def _eingaben_je_tempo(c, tmp_path, tempo, *, inflation: float = 0.0,
+                       stichtage=(date(2026, 1, 31), date(2026, 2, 28))):
     annahmen = _annahmen(tmp_path, inflation=inflation)
     return [_hermetisch(jm.eingaben(c, bis=bis, assumptions=annahmen, tempo=tempo,
                                     toepfe={"tagesgeld": st.saldo_zum(c, "a", bis)}))
-            for bis in (date(2026, 1, 31), date(2026, 2, 28))]
+            for bis in stichtage]
 
 
 def test_a_tempo_cause_names_its_categories_and_the_months_that_moved(tmp_path):
@@ -471,7 +476,7 @@ def test_a_tempo_cause_names_its_categories_and_the_months_that_moved(tmp_path):
         }
         for tempo, (monate, vorher, nachher, raus) in erwartet.items():
             davor, heute = _eingaben_je_tempo(c, tmp_path, tempo)
-            wandel = wk.kategorien(davor, heute, wk._monatsbetraege(c, davor, heute))
+            wandel = wk.kategorien(davor, heute)
             assert set(wandel) == {"konsum"}, tempo
             [k] = wandel["konsum"]
             assert (k.kategorie, k.vorher, k.nachher) == ("konsum/sonstiges", vorher, nachher)
@@ -483,29 +488,93 @@ def test_a_tempo_cause_names_its_categories_and_the_months_that_moved(tmp_path):
         c.close()
 
 
-def test_a_payment_that_slid_over_the_month_end_shows_as_two_bookings(tmp_path):
-    """Dreizehn Zahlungen in zwoelf Monaten: der Jahreswert steigt, obwohl sich kein Betrag
-    geaendert hat. Die Zahl der Buchungen im neuen Monat zeigt es."""
+def _rutschende_zahlung(c, gegenpartei: str | None = None) -> None:
+    """Eine dreizehnte Zahlung der Miete, am Monatsende des letzten Monats."""
+    sid = c.execute("SELECT id FROM statements WHERE period_start = '2026-02-01'"
+                    ).fetchone()[0]
+    tid = c.execute(
+        "INSERT INTO transactions (account_id, statement_id, booking_date, "
+        "amount_cents, counterparty_norm, raw_text, seq_in_statement, dedup_hash, "
+        "created_at) VALUES ('a', ?, '2026-02-28', -90000, ?, 'x', 99, "
+        "'nochmal', 'now')", (sid, gegenpartei)).lastrowid
+    c.execute("INSERT INTO splits (transaction_id, amount_cents, mgmt_category_id, "
+              "source, created_at, updated_at) VALUES (?, -90000, 'wohnen/miete', "
+              "'rule', 'now', 'now')", (tid,))
+    c.commit()
+
+
+def test_a_payment_without_a_series_that_slid_over_the_month_end_shows_as_two_bookings(
+        tmp_path):
+    """Ohne Gegenpartei gibt es keine Reihe: Dreizehn Zahlungen in zwoelf Monaten, der
+    Jahreswert steigt, obwohl sich kein Betrag geaendert hat. Die Zahl der Buchungen im
+    neuen Monat zeigt es."""
     c = _hauptbuch(tmp_path, _monate("2025-01", "2026-02", RUHIG))
     try:
-        sid = c.execute("SELECT id FROM statements WHERE period_start = '2026-02-01'"
-                        ).fetchone()[0]
-        tid = c.execute(
-            "INSERT INTO transactions (account_id, statement_id, booking_date, "
-            "amount_cents, raw_text, seq_in_statement, dedup_hash, created_at) "
-            "VALUES ('a', ?, '2026-02-28', -90000, 'x', 99, 'nochmal', 'now')",
-            (sid,)).lastrowid
-        c.execute("INSERT INTO splits (transaction_id, amount_cents, mgmt_category_id, "
-                  "source, created_at, updated_at) VALUES (?, -90000, 'wohnen/miete', "
-                  "'rule', 'now', 'now')", (tid,))
-        c.commit()
+        _rutschende_zahlung(c)
         davor, heute = _eingaben_je_tempo(c, tmp_path, "schnitt")
-        wandel = wk.kategorien(davor, heute, wk._monatsbetraege(c, davor, heute))
+        wandel = wk.kategorien(davor, heute)
         [k] = wandel["fixkosten"]
         assert k.kategorie == "wohnen/miete"
         assert (k.vorher, k.nachher) == (-10_800_00, -11_700_00)
         assert k.heraus == (wk.MonatBetrag(date(2025, 2, 1), -900_00, 1),)
         assert k.dazu == (wk.MonatBetrag(date(2026, 2, 1), -1_800_00, 2),)
+        assert k.reihen == ()
+        assert (k.rest_vorher, k.rest_nachher) == (-10_800_00, -11_700_00)
+    finally:
+        c.close()
+
+
+def test_a_payment_of_a_series_that_slid_over_the_month_end_moves_nothing(tmp_path):
+    """Dieselben dreizehn Zahlungen, aber die Miete ist eine Reihe mit Takt: Sie zaehlt
+    ihre Termine, nicht die Monate des Fensters, und der Jahreswert bleibt bei zwoelf."""
+    c = _hauptbuch(tmp_path, _monate("2025-01", "2026-02", RUHIG),
+                   gegenpartei={"wohnen/miete": "vermieter"})
+    try:
+        _rutschende_zahlung(c, "vermieter")
+        davor, heute = _eingaben_je_tempo(c, tmp_path, "schnitt")
+        assert davor.base["fixkosten"]["wohnen/miete"] == -10_800_00
+        assert heute.base["fixkosten"]["wohnen/miete"] == -10_800_00
+        assert "fixkosten" not in wk.kategorien(davor, heute)
+    finally:
+        c.close()
+
+
+def test_a_category_splits_into_the_series_that_moved_and_the_rest(tmp_path):
+    """Eine Reihe endet, eine beginnt, die Miete bleibt. Die Reihen nennen ihren Grund,
+    der Rest die Monate; die Summe beider ist die Aenderung der Kategorie."""
+    gegenpartei = {"wohnen/miete": "vermieter", "konsum/abo_a": "kino", "konsum/abo_b": "neu"}
+    monate = _monate("2025-01", "2026-01", RUHIG)
+    for m, buchungen in monate.items():
+        if m <= "2025-12":
+            buchungen["konsum/abo_a"] = -15_00
+        if m >= "2025-11":
+            buchungen["konsum/abo_b"] = -10_00
+    c = _hauptbuch(tmp_path, monate, gegenpartei=gegenpartei)
+    try:
+        davor, heute = _eingaben_je_tempo(
+            c, tmp_path, "schnitt", stichtage=(date(2025, 12, 31), date(2026, 1, 31)))
+        wandel = wk.kategorien(davor, heute)
+        assert set(wandel) == {"konsum"}
+        je_kat = {k.kategorie: k for k in wandel["konsum"]}
+        assert set(je_kat) == {"konsum/abo_a", "konsum/abo_b"}
+
+        kino = je_kat["konsum/abo_a"]
+        assert (kino.vorher, kino.nachher) == (-180_00, 0)
+        assert kino.reihen == (wk.ReiheWandel(
+            "kino", -180_00, 0, "beendet", 1, None, -15_00, None),)
+        assert kino.reihen[0].beschreibung == "beendet, monatlich, bisher je Termin −15,00 €"
+        assert (kino.rest_vorher, kino.rest_nachher) == (0, 0)
+
+        neu = je_kat["konsum/abo_b"]
+        assert (neu.vorher, neu.nachher) == (-20_00, -120_00)
+        assert neu.reihen == (wk.ReiheWandel(
+            "neu", 0, -120_00, "begonnen", None, 1, None, -10_00),)
+        assert neu.reihen[0].beschreibung == "begonnen, monatlich, je Termin −10,00 €"
+        # Vorher zwei Zahlungen im Rest, aufs Jahr; heute stecken sie in der Reihe.
+        assert (neu.rest_vorher, neu.rest_nachher) == (-20_00, 0)
+        for k in (kino, neu):
+            assert k.aenderung == (sum(r.aenderung for r in k.reihen)
+                                   + k.rest_nachher - k.rest_vorher)
     finally:
         c.close()
 

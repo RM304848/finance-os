@@ -33,6 +33,7 @@ import yaml
 
 from finctl.dateien import schreiben_wenn_geaendert, yaml_lesen
 from finctl.forecast import takt as _takt
+from finctl.forecast.messung import KEIN_AUSSCHLUSS, Ausschluss
 from finctl.forecast.takt import EINMALIG, FESTE_TAKTE, UNREGELMAESSIG, Reihen, Takt
 from finctl.ledger import reihe as _reihe
 from finctl.pfade import CONFIG_DIR
@@ -165,9 +166,13 @@ def notizen(conn: sqlite3.Connection) -> dict[Schluessel, Eintrag]:
     return aus
 
 
-def laden(conn: sqlite3.Connection, bis: date) -> Reihen:
-    """Die Reihen bis `bis`, mit den Handentscheidungen der Datei."""
-    return _takt.reihen(conn, bis=bis, festgelegt=festgelegt(conn))
+def laden(conn: sqlite3.Connection, bis: date, *,
+          ausschluss: Ausschluss = KEIN_AUSSCHLUSS) -> Reihen:
+    """Die Reihen bis `bis`, mit den Handentscheidungen der Datei.
+
+    `ausschluss` nennt Buchungen, die eine Messung nicht sieht; sie bilden auch
+    keinen Termin (`takt.reihen`)."""
+    return _takt.reihen(conn, bis=bis, festgelegt=festgelegt(conn), ausschluss=ausschluss)
 
 
 # ------------------------------------------------------------- Schreiben

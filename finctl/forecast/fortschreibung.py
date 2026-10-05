@@ -12,6 +12,11 @@ Verfahren rechnet auf einer Monatsreihe und weiss nicht, ob sie von einem Konto
 oder vom Haushalt stammt. Bei `reihe="haushalt"` rundet es deshalb von selbst
 einmal auf der Haushaltssumme, nicht je Konto.
 
+Hat eine Vorschau `reihen`, teilt jeder Schluessel sich in die Reihen mit festem
+Takt (`takt.py`) und den Rest: Eine Reihe zaehlt mit ihrem Betrag je Termin mal
+Termine je Jahr, nicht mit der Summe ihrer Monate; was in keiner Reihe mit Takt
+steht, rechnet das Verfahren wie bisher. Die Reihen kommen als Wert herein.
+
 Wer eine `Vorschau` baut, steht bei seiner Vorschau (`konten.kontoprognose`,
 `jahre._hochrechnung`), nicht hier: Der Kern nimmt Werte und liest keine
 Konfiguration. `tests/test_fortschreibung.py` haelt seine Importe fest.
@@ -26,8 +31,9 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Literal
 
-from finctl.forecast import messung, verfahren
-from finctl.forecast.messung import Monatssumme
+from finctl.forecast import messung, takt, verfahren
+from finctl.forecast.herkunft import Posten
+from finctl.forecast.messung import Monatssumme, Teil
 from finctl.forecast.verfahren import add_months
 
 
@@ -60,10 +66,16 @@ class Vorschau:
     #: Eine eigene Tabelle fuer einzelne Bloecke; ein Block, der hier fehlt,
     #: nimmt `regeln`. Nur mit `je_block=True`: ohne Block gibt es keinen Schluessel.
     regeln_je_block: Mapping[str, verfahren.Regeln] = field(default_factory=dict)
+    #: Die Reihen mit ihrem Takt (`takt.reihen`, ein Stichtag, einmal gelesen).
+    #: Gesetzt: Reihen mit festem Takt zaehlen mit ihrem Jahreswert, der Rest
+    #: rechnet nach `regeln`. Nur mit `reihe="haushalt"` und `je_block=True`.
+    reihen: takt.Reihen | None = None
 
     def __post_init__(self) -> None:
         if self.regeln_je_block and not self.je_block:
             raise ValueError("regeln_je_block braucht je_block=True")
+        if self.reihen is not None and (self.reihe != "haushalt" or not self.je_block):
+            raise ValueError("Reihen mit Takt gelten für den Haushalt und je Block")
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,6 +93,36 @@ class Fortgeschrieben:
     ergebnis: verfahren.Ergebnis
     ende: date | None
     gemessen_bis: date | None
+    #: Nur mit `Vorschau.reihen`: bei einer Reihe mit festem Takt ihre Gegenpartei,
+    #: ihr Takt und was sie beitraegt, beim Rest einer Kategorie `reihe=""` und
+    #: seine Monate (`monate`), damit die Wirkung sie nennen kann.
+    reihe: str = ""
+    takt: int | None = None
+    beitrag: takt.Beitrag | None = None
+    monate: tuple[Monatsbetrag, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class Monatsbetrag:
+    """Was ein Monat zum Rest einer Kategorie beitrug: Cent und Zahl der Buchungen."""
+
+    monat: str              # 'JJJJ-MM'
+    cents: int
+    buchungen: int
+
+
+@dataclass(frozen=True, slots=True)
+class Zerlegung:
+    """Woraus der Jahreswert einer Kategorie besteht: ihre Reihen mit festem Takt
+    (auch beendete, mit null) und der Rest. Ihre Summe ist der Jahreswert."""
+
+    reihen: tuple[Fortgeschrieben, ...]
+    rest_cents: int
+    rest_monate: tuple[Monatsbetrag, ...]
+
+    @property
+    def cents(self) -> int:
+        return sum(r.ergebnis.cents for r in self.reihen) + self.rest_cents
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,6 +141,8 @@ class Gemessen:
     is_fixed: frozenset[str]
     summen: Mapping[tuple[str, str, str | None, str], int]
     letzter: Mapping[str, date]
+    #: Die Teile des Fensters; nur gelesen, wo die Vorschau Reihen hat.
+    teile: tuple[Teil, ...] | None = None
 
 
 def _messt(v: Vorschau) -> tuple:
@@ -120,8 +164,11 @@ def messen(conn: sqlite3.Connection, vorschau: Vorschau, *,
 
     konto_von = _konto_von(vorschau)
     summen = messung.summiere(zeilen, lambda z: (konto_von(z), z.kategorie, z.block, z.monat))
+    teile = None if vorschau.reihen is None else tuple(messung.teile(
+        conn, von=vorschau.since, bis=vorschau.until, konten=konten,
+        ausschluss=vorschau.ausschluss, je_block=vorschau.je_block))
     return Gemessen(_messt(vorschau), frozenset(is_fixed), summen,
-                    _letzte_monate(zeilen, konto_von))
+                    _letzte_monate(zeilen, konto_von), teile)
 
 
 def fortschreiben(conn: sqlite3.Connection, vorschau: Vorschau,
@@ -135,6 +182,13 @@ def fortschreiben(conn: sqlite3.Connection, vorschau: Vorschau,
         raise ValueError("die Vorschau misst anders als die Messung, auf der sie rechnet")
     summen, letzter = gemessen.summen, gemessen.letzter
     is_fixed = set(gemessen.is_fixed)
+    reihen_posten: list[Fortgeschrieben] = []
+    rest_monate: dict[tuple[str, str, str | None], tuple[Monatsbetrag, ...]] = {}
+    if vorschau.reihen is not None:
+        if gemessen.teile is None:
+            raise ValueError("die Messung hat keine Teile: Reihen mit Takt brauchen sie")
+        summen, rest_monate, im_fenster = _rest(vorschau, gemessen.teile)
+        reihen_posten = _reihen_posten(vorschau, im_fenster, letzter)
 
     # Das Fenster haengt am Konto, nicht an der Kategorie: einmal rechnen.
     einstellungen: dict[str, verfahren.Einstellung] = {}
@@ -154,14 +208,83 @@ def fortschreiben(conn: sqlite3.Connection, vorschau: Vorschau,
             ende, vorschau.regeln_je_block.get(block, vorschau.regeln))
         if erg is not None:
             ergebnis.append(Fortgeschrieben(
-                konto, kategorie, block, erg, ende, letzter.get(konto)))
-    return ergebnis
+                konto, kategorie, block, erg, ende, letzter.get(konto),
+                monate=rest_monate.get((konto, kategorie, block), ())))
+    return sorted([*reihen_posten, *ergebnis], key=_reihenfolge)
 
 
 def fortschreibung(conn: sqlite3.Connection, vorschau: Vorschau, *,
                    konten: frozenset[str] | None = None) -> list[Fortgeschrieben]:
     """Messung, Reihe bilden, je Reihe `verfahren.wahl`."""
     return fortschreiben(conn, vorschau, messen(conn, vorschau, konten=konten))
+
+
+def _reihenfolge(p: Fortgeschrieben) -> tuple:
+    """Konto, Kategorie, Block; darin die Reihen vor dem Rest, die groesste zuerst.
+
+    Nach Groesse, Takt und letztem Termin statt nach der Gegenpartei: Der Rechenweg
+    zeigt Namen, die der Haushalt aendern kann, und seine Reihenfolge haengt nicht
+    daran. Erst bei gleicher Groesse, gleichem Takt und gleichem letzten Termin
+    entscheidet der Name."""
+    letzter = p.beitrag.letzter_termin if p.beitrag else date.min
+    return (p.konto, p.kategorie, p.block or "", p.reihe == "", -abs(p.ergebnis.cents),
+            p.takt or 0, letzter, p.reihe)
+
+
+def _rest(vorschau: Vorschau, teile: tuple[Teil, ...],
+          ) -> tuple[dict[tuple[str, str, str | None, str], int],
+                     dict[tuple[str, str, str | None], tuple[Monatsbetrag, ...]],
+                     set[tuple[str, str]]]:
+    """Die Teile, die nach den Reihen mit festem Takt im Rest bleiben.
+
+    Zurueck kommen ihre Monatssummen je Schluessel (wie `Gemessen.summen`), je
+    Schluessel die Monate mit Buchungen, und die Reihen, von denen ein Teil im
+    Fenster liegt. Ein Teil im Termin einer Reihe steckt in deren Jahreswert; ein
+    Teil im Verlauf oder an einer beendeten Reihe zaehlt nirgends; ein Ausreisser,
+    ein Teil ohne Gegenpartei und einer einer Reihe ohne festen Takt bleiben im
+    Rest. Ein einmaliger Teil gehoert zu keiner Reihe.
+    """
+    assert vorschau.reihen is not None
+    summen: dict[tuple[str, str, str | None, str], int] = {}
+    kennungen: dict[tuple[str, str, str | None, str], set[str]] = {}
+    gesehen: set[tuple[str, str]] = set()
+    for teil in teile:
+        reihe = takt.reihe_des_teils(vorschau.reihen, teil)
+        if reihe is not None and reihe.fest:
+            gesehen.add((reihe.gegenpartei, reihe.kategorie))
+            if reihe.einordnen(teil.tag) != takt.IM_REST:
+                continue
+        k = ("", teil.kategorie, teil.block, teil.monat)
+        summen[k] = summen.get(k, 0) + teil.cents
+        kennungen.setdefault(k, set()).add(teil.dedup_hash)
+    monate: dict[tuple[str, str, str | None], list[Monatsbetrag]] = {}
+    for (konto, kategorie, block, monat), cents in sorted(summen.items()):
+        monate.setdefault((konto, kategorie, block), []).append(
+            Monatsbetrag(monat, cents, len(kennungen[(konto, kategorie, block, monat)])))
+    return summen, {k: tuple(v) for k, v in monate.items()}, gesehen
+
+
+def _reihen_posten(vorschau: Vorschau, im_fenster: set[tuple[str, str]],
+                   letzter: Mapping[str, date]) -> list[Fortgeschrieben]:
+    """Je Reihe mit festem Takt ein Posten: ihr Jahreswert, bei einer beendeten
+    null. Eine beendete steht nur da, wenn ein Teil von ihr im Fenster liegt; eine
+    laufende immer, auch wenn ihr letzter Termin vor dem Fenster liegt."""
+    assert vorschau.reihen is not None
+    aus = []
+    for r in vorschau.reihen.reihen:
+        b = r.beitrag
+        if (b is None or not r.fest or r.kategorie in vorschau.ausser or r.block is None
+                or not (b.laeuft or (r.gegenpartei, r.kategorie) in im_fenster)):
+            continue
+        text = f"{r.gegenpartei}: {b.text}" + ("" if b.laeuft else ", 0,00 € im Jahr")
+        aus.append(Fortgeschrieben(
+            "", r.kategorie, r.block,
+            verfahren.Ergebnis(b.jahreswert, Posten(
+                label=r.kategorie, cents=b.jahreswert, quelle="gemessen",
+                herleitung=text, verweis=r.kategorie)),
+            vorschau.enden.get(r.kategorie), letzter.get(""),
+            reihe=r.gegenpartei, takt=int(r.takt), beitrag=b))
+    return aus
 
 
 def _konto_von(vorschau: Vorschau) -> Callable[[Monatssumme], str]:

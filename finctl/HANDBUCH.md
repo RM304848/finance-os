@@ -437,7 +437,10 @@ letzten drei Monate.
 - **Tempo** nennt die Kategorien, deren Jahreswert sich geändert hat, mit dem Monat, der aus
   dem Zeitraum fiel, und dem, der dazukam, je mit Betrag und Zahl der Buchungen. So siehst du,
   ob sich ein Betrag geändert hat oder nur ein Zahlungstag über das Monatsende gerutscht ist.
-  Das Urteil trifft die Seite nicht.
+  Das Urteil trifft die Seite nicht. Wo eine Zahlung zu einer [Reihe](#reihen) mit festem Takt
+  gehört, nennt die Zeile die Reihe, die sich bewegt hat — begonnen, beendet oder ein anderer
+  Betrag je Termin —, und dazu den Rest mit seinen Monaten; ein Zahlungstag, der über das
+  Monatsende rutscht, bewegt keine Reihe.
 - **Der Monat** hat Hinweise in Euro des Monats: Prognose gegen Ist und die Kursbewegung der
   Depots. Sie gehören nicht zur Wirkung, denn die läuft bis zum Stichdatum weiter.
 - **Der Verlauf** hält fest, was am Monatsabschluss stand. Für den Stichtag davor braucht
@@ -600,7 +603,8 @@ Rechnungen.
 - **Prognosebasis** (unten, aufklappbar) zeigt je Kategorie, worin sich die beiden
   Rechnungen unterscheiden: **Konten** fragt, ob ein Konto ins Minus rutscht — Median der
   letzten Monate, nur was oft genug vorkam, Gehalt mit Untergrenze; die
-  **Jahresrechnung** fragt, was sich anhäuft — Zwölfmonatsschnitt, Gehalt mit Median.
+  **Jahresrechnung** fragt, was sich anhäuft — Reihen mit festem Takt mit ihrem Betrag je
+  Termin mal Termine je Jahr, der Rest im Zwölfmonatsschnitt, Gehalt mit Median.
   *unregelmäßig* heißt: in weniger als der Hälfte der Monate gebucht und trotzdem
   fortgeschrieben. Abgewählt gilt für **beide** Rechnungen.
 

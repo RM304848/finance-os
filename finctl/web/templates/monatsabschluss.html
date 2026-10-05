@@ -386,7 +386,21 @@ async function verbindlichkeitStreichen(kennung, name){
           <tr><td style="overflow-wrap:anywhere"><code>{{ k.kategorie or '(ohne Kategorie)' }}</code></td>
             <td class="num {{ k.vorher|vz }}">{{ k.vorher|euro }}</td>
             <td class="num {{ k.nachher|vz }}">{{ k.nachher|euro }}</td>
+            {% if k.reihen %}<td colspan="2" class="muted">{{ k.reihen|length }}
+              {{ 'Reihe' if k.reihen|length == 1 else 'Reihen' }} mit Takt bewegt, dazu der Rest</td>
+            {% else %}<td>{{ monate(k.heraus) }}</td><td>{{ monate(k.dazu) }}</td>{% endif %}</tr>
+          {% for r in k.reihen %}
+          <tr class="reihe"><td style="overflow-wrap:anywhere;padding-left:1rem"><code>{{ r.gegenpartei }}</code></td>
+            <td class="num {{ r.vorher|vz }}">{{ r.vorher|euro }}</td>
+            <td class="num {{ r.nachher|vz }}">{{ r.nachher|euro }}</td>
+            <td colspan="2" class="muted">{{ r.beschreibung }}</td></tr>
+          {% endfor %}
+          {% if k.reihen %}
+          <tr class="rest"><td style="padding-left:1rem" class="muted">Rest</td>
+            <td class="num {{ k.rest_vorher|vz }}">{{ k.rest_vorher|euro }}</td>
+            <td class="num {{ k.rest_nachher|vz }}">{{ k.rest_nachher|euro }}</td>
             <td>{{ monate(k.heraus) }}</td><td>{{ monate(k.dazu) }}</td></tr>
+          {% endif %}
           {% endfor %}
         </table></div></td></tr>
         {% endif %}

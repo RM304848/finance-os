@@ -699,8 +699,8 @@ def test_juengst_changes_only_the_konsum_costs_of_the_base(conn):
             if block != "konsum" or cents >= 0:
                 assert juengst.base[block][kategorie] == cents, (block, kategorie)
     # Alles andere, was gelesen wird, haengt nicht am Tempo.
-    assert dataclasses.replace(juengst, base=schnitt.base,
-                               base_monate=schnitt.base_monate) == schnitt
+    assert dataclasses.replace(juengst, base=schnitt.base, base_monate=schnitt.base_monate,
+                               base_reihen=schnitt.base_reihen) == schnitt
 
 
 def test_both_tempi_are_read_once_and_equal_two_separate_reads(conn):

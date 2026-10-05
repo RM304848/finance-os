@@ -21,10 +21,11 @@ in keiner Gruppe getauscht wird und sich trotzdem unterscheidet, waere eine
 Wirkung ohne Ursache; `wirkung` wirft dann einen Fehler, der das Feld nennt.
 
 JEDE TEMPO-URSACHE NENNT IHRE KATEGORIEN (`KategorieWandel`): den Jahreswert
-vorher und nachher, den Monat, der aus dem Fenster fiel, und den, der
-dazukam, je mit Betrag und Zahl der Buchungen. Sie sind Zahlen und kein Urteil:
-Ob ein Betrag sich geaendert hat oder nur ein Zahlungstag ueber das Monatsende
-gerutscht ist, sieht man an ihnen, aber dieses Modul sagt es nicht.
+vorher und nachher, geteilt in die Reihen mit festem Takt, die sich bewegt haben
+(begonnen, beendet, anderer Betrag je Termin), und den Rest: den Monat, der aus
+dem Fenster fiel, und den, der dazukam, je mit Betrag und Zahl der Buchungen. Ein
+Zahlungstag, der ueber das Monatsende rutscht, bewegt keine Reihe mehr: sie zaehlt
+ihre Termine, nicht die Monate des Fensters.
 
 FEHLT EIN STAND VON DAMALS, GIBT ES KEINE ZAHLEN. Ein getippter Stand, den
 niemand zum Stichtag davor eingetragen hat, zaehlt nicht als null
@@ -39,7 +40,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, fields, replace
 from datetime import date, timedelta
 from pathlib import Path
-from typing import NamedTuple
+from typing import Literal, NamedTuple
 
 from finctl import assumptions as ann
 from finctl import bestaende as best
@@ -47,17 +48,19 @@ from finctl.forecast import abgleich as ag
 from finctl.forecast import jahre as jm
 from finctl.forecast import messung
 from finctl.forecast import rentenluecke as rl
-from finctl.forecast import szenarien as sz
 from finctl.forecast import treffer as tr
 from finctl.forecast import ziele as zl
+from finctl.forecast.fortschreibung import Fortgeschrieben, Zerlegung
 from finctl.forecast.herkunft import Posten, eur_genau, monat
+from finctl.forecast.takt import Beitrag, takt_name
 from finctl.forecast.verfahren import add_months
 
 Tempo = jm.Tempo
 
 #: Welche Felder von `jahre.Eingaben` eine Ursache tauscht. Alle anderen gelten
 #: in beiden Rechnungen gleich (`_gleiche_felder`).
-GETAUSCHT = frozenset({"monat", "base", "base_monate", "gehalt_median", "planzeilen"})
+GETAUSCHT = frozenset({"monat", "base", "base_monate", "base_reihen", "gehalt_median",
+                       "planzeilen"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,12 +74,52 @@ class MonatBetrag:
 
 
 @dataclass(frozen=True, slots=True)
+class ReiheWandel:
+    """Eine Reihe mit festem Takt, deren Jahreswert sich zwischen den Stichtagen geaendert hat.
+
+    `grund` sagt, warum: `begonnen` (damals nicht dabei oder beendet, heute laeuft sie),
+    `beendet`, `betrag` (anderer Betrag je Termin) oder `takt` (anderer Takt, derselbe
+    Betrag). Wo die Reihe damals oder heute nicht zaehlt, steht null und kein Betrag.
+    """
+
+    gegenpartei: str
+    #: Der Jahreswert der Reihe in `Eingaben.base`, damals und heute (null, wo beendet).
+    vorher: int
+    nachher: int
+    grund: Literal["begonnen", "beendet", "betrag", "takt"]
+    #: Takt und Betrag je Termin, damals und heute; None, wo die Reihe nicht zaehlt.
+    takt_vorher: int | None
+    takt_nachher: int | None
+    betrag_vorher: int | None
+    betrag_nachher: int | None
+
+    @property
+    def aenderung(self) -> int:
+        return self.nachher - self.vorher
+
+    @property
+    def beschreibung(self) -> str:
+        name = takt_name(self.takt_nachher or self.takt_vorher or 1)
+        if self.grund == "begonnen":
+            return f"begonnen, {name}, je Termin {eur_genau(self.betrag_nachher or 0)}"
+        if self.grund == "beendet":
+            return f"beendet, {name}, bisher je Termin {eur_genau(self.betrag_vorher or 0)}"
+        if self.grund == "takt":
+            return (f"{takt_name(self.takt_vorher or 1)} → {name}, "
+                    f"je Termin {eur_genau(self.betrag_nachher or 0)}")
+        return (f"{name}, je Termin {eur_genau(self.betrag_vorher or 0)} → "
+                f"{eur_genau(self.betrag_nachher or 0)}")
+
+
+@dataclass(frozen=True, slots=True)
 class KategorieWandel:
     """Wie sich der Jahreswert einer Kategorie zwischen den Stichtagen geaendert hat.
 
-    `heraus` sind die Monate, die aus ihrem Fenster fielen, `dazu` die, die
-    dazukamen: bei einem Fenster, das um einen Monat rueckt, je einer. Ein Monat
-    ohne Buchung steht mit null und null Buchungen da.
+    Er teilt sich in die `reihen` mit festem Takt, die sich bewegt haben, und den
+    Rest: `rest_vorher` und `rest_nachher`, mit den Monaten, die aus dem Fenster fielen
+    (`heraus`) und dazukamen (`dazu`), bei einem Fenster, das um einen Monat rueckt je
+    einer. Ein Monat ohne Buchung im Rest steht mit null und null Buchungen da. Die
+    Summe der Reihen und des Rests ist die Aenderung der Kategorie.
     """
 
     kategorie: str
@@ -85,6 +128,9 @@ class KategorieWandel:
     nachher: int
     heraus: tuple[MonatBetrag, ...]
     dazu: tuple[MonatBetrag, ...]
+    reihen: tuple[ReiheWandel, ...] = ()
+    rest_vorher: int = 0
+    rest_nachher: int = 0
 
     @property
     def aenderung(self) -> int:
@@ -203,8 +249,9 @@ def _folge(heute: jm.Eingaben, davor: date, stichtag: date) -> list[_Tausch]:
     Bestand ein grosses Plus (er liegt jetzt auf dem Konto), und beide hoben sich
     fast auf. Zusammen bleibt, was der Monat anders brachte als erwartet.
 
-    `base` und `base_monate` gehoeren zusammen und werden je Block gemeinsam
-    getauscht, sonst nennte der Rechenweg das Fenster des anderen Stichtags.
+    `base`, `base_monate` und `base_reihen` gehoeren zusammen und werden je Block
+    gemeinsam getauscht, sonst nennte der Rechenweg das Fenster oder die Reihen des
+    anderen Stichtags.
     """
     von, bis = monat(davor), monat(stichtag)
     namen = {b.id: b.label for b in ag.bloecke()}
@@ -219,7 +266,8 @@ def _folge(heute: jm.Eingaben, davor: date, stichtag: date) -> list[_Tausch]:
             f"von Ende {von} auf Ende {bis}",
             lambda e, b=block: replace(
                 e, base=_block(e.base, heute.base, b),
-                base_monate=_block(e.base_monate, heute.base_monate, b))))
+                base_monate=_block(e.base_monate, heute.base_monate, b),
+                base_reihen=_block(e.base_reihen, heute.base_reihen, b))))
     folge.append(_Tausch(
         "Gehalt", None, "gemessen", f"gemessenes Gehalt von Ende {von} auf Ende {bis}",
         lambda e: replace(e, gehalt_median=heute.gehalt_median)))
@@ -405,8 +453,6 @@ def vergleichen(conn: sqlite3.Connection, ziele: dict, *,
         conn, tempi, damals, ziele, davor, assumptions, szenarien)
     balken = None if fehlt else {p.goal_id: p.have_cents
                                  for p in zl.progress(ziele, damals)}
-    summen = {} if vorher is None else _monatsbetraege(
-        conn, vorher[tempi[0]], heute[tempi[0]])
 
     aus: dict[Tempo, list[ZielWirkung]] = {}
     for t in tempi:
@@ -417,7 +463,7 @@ def vergleichen(conn: sqlite3.Connection, ziele: dict, *,
                 fehlt=tuple(fehlt), fehlt_grund=grund, ab=ab) for p in progs]
             continue
         w0, w1, ursachen = tauschen(vorher[t], heute[t], messen, davor, stichtag)
-        wandel = kategorien(vorher[t], heute[t], summen)
+        wandel = kategorien(vorher[t], heute[t])
         aus[t] = [ZielWirkung(
             p, stichtag, davor, w0[p.goal_id], w1[p.goal_id], ursachen[p.goal_id],
             balken_vorher=balken[p.goal_id], balken_heute=p.have_cents, kategorien=wandel)
@@ -449,37 +495,57 @@ def _fenstermonate(e: jm.Eingaben, block: str, kategorie: str) -> frozenset[date
     return frozenset(add_months(ende, -i) for i in range(n))
 
 
-def _monatsbetraege(conn: sqlite3.Connection, davor: jm.Eingaben,
-                    heute: jm.Eingaben) -> dict[tuple[str, str, date], MonatBetrag]:
-    """Je Block, Kategorie und Monat beider Fenster, was gebucht ist und wie viele Buchungen.
+def _monate(zerlegt: Zerlegung | None, monate: frozenset[date]) -> tuple[MonatBetrag, ...]:
+    """Die Monate `monate` im Rest einer Kategorie: was gebucht ist und wie viele
+    Buchungen; ein Monat, den der Rest nicht kennt, steht mit null."""
+    je_monat = {m.monat: m for m in (zerlegt.rest_monate if zerlegt else ())}
+    out = []
+    for m in sorted(monate):
+        gebucht = je_monat.get(f"{m.year}-{m.month:02d}")
+        out.append(MonatBetrag(m, gebucht.cents, gebucht.buchungen) if gebucht
+                   else MonatBetrag(m, 0, 0))
+    return tuple(out)
 
-    Gemessen wie die Basis der Hochrechnung (`jahre._hochrechnung`): dieselben
-    Umbuchungen und dieselben einmaligen Planzeilen draussen.
-    """
-    fenster = [e.monat.fenster for e in (davor, heute)]
-    if None in fenster:
-        return {}
-    ohne = sz.einmalig_zugeordnet(list(heute.szenarien))
-    vorschau = jm._hochrechnung(heute.monat.fenster, ohne)
-    zeilen = messung.monatssummen(
-        conn, von=min(f.von for f in fenster), bis=max(f.bis for f in fenster),
-        ausschluss=vorschau.ausschluss, je_block=True)
-    out: dict[tuple[str, str, date], MonatBetrag] = {}
-    for z in zeilen:
-        m = date(int(z.monat[:4]), int(z.monat[5:7]), 1)
-        alt = out.get((z.block, z.kategorie, m))
-        out[(z.block, z.kategorie, m)] = MonatBetrag(
-            m, z.cents + (alt.cents if alt else 0), z.buchungen + (alt.buchungen if alt else 0))
-    return out
+
+def _zaehlt(posten: Fortgeschrieben | None) -> Beitrag | None:
+    """Der Beitrag einer Reihe, wo sie laeuft; None, wo sie fehlt oder beendet ist."""
+    beitrag = posten.beitrag if posten else None
+    return beitrag if beitrag and beitrag.laeuft else None
+
+
+def _reihe_wandel(gegenpartei: str, vorher: Fortgeschrieben | None,
+                  nachher: Fortgeschrieben | None) -> ReiheWandel | None:
+    """Wie sich eine Reihe zwischen den Stichtagen bewegt hat; None, wo nicht."""
+    v0 = vorher.ergebnis.cents if vorher else 0
+    v1 = nachher.ergebnis.cents if nachher else 0
+    if v0 == v1:
+        return None
+    b0, b1 = _zaehlt(vorher), _zaehlt(nachher)
+    grund = ("begonnen" if not b0 else "beendet" if not b1
+             else "betrag" if b0.betrag_je_termin != b1.betrag_je_termin else "takt")
+    return ReiheWandel(
+        gegenpartei, v0, v1, grund,
+        b0.takt if b0 else None, b1.takt if b1 else None,
+        b0.betrag_je_termin if b0 else None, b1.betrag_je_termin if b1 else None)
+
+
+def _reihen_wandel(vorher: Zerlegung | None, nachher: Zerlegung | None,
+                   ) -> tuple[ReiheWandel, ...]:
+    """Die Reihen mit festem Takt einer Kategorie, die sich bewegt haben, nach der
+    Groesse der Aenderung."""
+    alt = {r.reihe: r for r in vorher.reihen} if vorher else {}
+    neu = {r.reihe: r for r in nachher.reihen} if nachher else {}
+    liste = [w for g in sorted(set(alt) | set(neu))
+             if (w := _reihe_wandel(g, alt.get(g), neu.get(g)))]
+    return tuple(sorted(liste, key=lambda w: (-abs(w.aenderung), w.gegenpartei)))
 
 
 def kategorien(davor: jm.Eingaben, heute: jm.Eingaben,
-               summen: Mapping[tuple[str, str, date], MonatBetrag],
                ) -> dict[str, tuple[KategorieWandel, ...]]:
     """Je Block die Kategorien, deren Jahreswert sich zwischen den Eingaben geaendert hat.
 
-    Rein, wie `tauschen`: `summen` sind die Monatsbetraege aus `_monatsbetraege`.
-    Ein Monat, den die Messung nicht kennt, steht mit null.
+    Rein, wie `tauschen`: Die Reihen und die Monate des Rests stehen in
+    `Eingaben.base_reihen`. Ein Monat, den der Rest nicht kennt, steht mit null.
     """
     out: dict[str, tuple[KategorieWandel, ...]] = {}
     for block in jm.FROM_BASE:
@@ -489,14 +555,13 @@ def kategorien(davor: jm.Eingaben, heute: jm.Eingaben,
             v0, v1 = alt.get(kat, 0), neu.get(kat, 0)
             if v0 == v1:
                 continue
+            z0 = davor.base_reihen.get(block, {}).get(kat)
+            z1 = heute.base_reihen.get(block, {}).get(kat)
             im_alt, im_neu = _fenstermonate(davor, block, kat), _fenstermonate(heute, block, kat)
-
-            def nehmen(monate, block=block, kat=kat):
-                return tuple(summen.get((block, kat, m)) or MonatBetrag(m, 0, 0)
-                             for m in sorted(monate))
-
-            liste.append(KategorieWandel(kat, v0, v1, nehmen(im_alt - im_neu),
-                                         nehmen(im_neu - im_alt)))
+            liste.append(KategorieWandel(
+                kat, v0, v1, _monate(z0, im_alt - im_neu), _monate(z1, im_neu - im_alt),
+                _reihen_wandel(z0, z1), z0.rest_cents if z0 else 0,
+                z1.rest_cents if z1 else 0))
         if liste:
             out[block] = tuple(sorted(liste, key=lambda k: (-abs(k.aenderung), k.kategorie)))
     return out
@@ -547,7 +612,8 @@ def tauschen(davor: jm.Eingaben, heute: jm.Eingaben, messen: Messung,
         werte = jetzt
     # Was `rechnen` nicht liest (Bloecke ausserhalb von FROM_BASE in `base`), ist
     # kein Wert der Rechnung; es zu tauschen aendert kein Ergebnis.
-    e = replace(e, base=heute.base, base_monate=heute.base_monate)
+    e = replace(e, base=heute.base, base_monate=heute.base_monate,
+                base_reihen=heute.base_reihen)
     if e != heute:
         raise AssertionError("nach dem letzten Tausch sind es nicht die Eingaben von heute")
     return erste, werte, ursachen

@@ -330,7 +330,7 @@ def dated_amounts(scenarios: list[Scenario], horizon_end: date) -> list[dict]:
 # wie viel von ihr noch im Fenster steckt, und das schrumpft mit jedem
 # importierten Monat von selbst.
 
-def messung(conn, line: Line, f) -> dict:
+def messung(conn, line: Line, f, reihen=None) -> dict:
     """Was von dieser Zeile im Messfenster steckt.
 
     NUR ZUGEORDNETES ZAEHLT: genau diese Buchungen, und die Reihe, zu der
@@ -341,6 +341,13 @@ def messung(conn, line: Line, f) -> dict:
     Kategorie hat verschleiert, woran eine Zeile eigentlich rechnet; was
     passen koennte, zeigt `vorschlaege`, und gezaehlt wird es erst nach dem
     Zuordnen.
+
+    Mit `reihen` (`takt.Reihen` zum Ende des Fensters) steht dazu, was die
+    zugeordneten Buchungen in der Basis der Hochrechnung zaehlen
+    (`takt.beitrag_in_basis`): `takt_jahr` die Jahreswerte ihrer laufenden Reihen
+    mit festem Takt, `rest_cents` den Rest im Fenster, `takt_reihen` die Reihen mit
+    ihrem Takt als Text. `cents` bleibt die Summe im Fenster: Die Kontoprognose
+    rechnet damit.
     """
     from finctl.ledger import reihe as _reihe
 
@@ -378,8 +385,39 @@ def messung(conn, line: Line, f) -> dict:
             WHERE  {' AND '.join(bedingung)}
             ORDER  BY t.booking_date DESC""", args).fetchall()
     buchungen = [dict(r) for r in rows]
-    return {"cents": sum(b["amount_cents"] for b in buchungen), "monate": f.monate,
-            "buchungen": buchungen, "quelle": quelle}
+    gemessen = {"cents": sum(b["amount_cents"] for b in buchungen), "monate": f.monate,
+                "buchungen": buchungen, "quelle": quelle}
+    if reihen is not None:
+        gemessen.update(_im_takt(conn, reihen, f, bedingung[1:], args[2:]))
+    return gemessen
+
+
+def _im_takt(conn, reihen, f, bedingung: list[str], args: list) -> dict:
+    """Was die zugeordneten Teile in der Basis zaehlen. Gesucht wird ohne das
+    Fenster: Eine laufende Reihe zaehlt in der Basis auch mit einem Termin davor."""
+    from finctl.forecast import takt as _takt
+
+    alle = conn.execute(
+        f"""SELECT t.dedup_hash, COALESCE(s.mgmt_category_id, '') AS kategorie,
+                   t.booking_date, s.amount_cents
+            FROM   transactions t JOIN splits s ON s.transaction_id = t.id
+            WHERE  {' AND '.join(bedingung)}""", args).fetchall()
+    b = _takt.beitrag_in_basis(
+        ((h, k, date.fromisoformat(tag), int(c)) for h, k, tag, c in alle), reihen,
+        von=f.von, bis=f.bis)
+    return {"takt_jahr": b.takt_jahr, "rest_cents": b.rest_cents,
+            "takt_reihen": [f"{r.gegenpartei}: {r.beitrag.text}" for r in b.reihen
+                            if r.beitrag]}
+
+
+def gemessen_je_monat(m: dict) -> float:
+    """Was die zugeordneten Buchungen in der Basis der Hochrechnung je Monat zaehlen:
+    mit Reihen ihr Beitrag nach Takt (`messung`), sonst die Summe des Fensters durch
+    seine Monate."""
+    n = m.get("monate") or 0
+    if "takt_jahr" in m:
+        return m["takt_jahr"] / 12 + (m["rest_cents"] / n if n else 0)
+    return m["cents"] / n
 
 
 def vorschlaege(conn, line: Line, f, limit: int = 60) -> list[dict]:
@@ -471,12 +509,12 @@ def jahreswirkung(line: Line, m: dict, year: int, after_month: int,
     if not aktiv:
         return 0
     if line.kind == "wegfall":
-        return round(-m["cents"] / n * len(aktiv)) if n else 0
+        return round(-gemessen_je_monat(m) * len(aktiv)) if n else 0
     geplant = sum(line.amount_cents for w in line.months(horizon_end)
                   if w.year == year and w.month > after_month)
     if not n:
         return geplant
-    rest = geplant - round(m["cents"] / n * len(aktiv))
+    rest = geplant - round(gemessen_je_monat(m) * len(aktiv))
     return rest if rest and _gleiches_vorzeichen(rest, geplant) else 0
 
 
