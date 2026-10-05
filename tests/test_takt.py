@@ -1,0 +1,398 @@
+"""Der Takt einer Reihe: je Fall eine erfundene Reihe, runde Betraege.
+
+`erkennen` und `fortschreiben` rechnen auf Listen, ohne Datenbank und ohne
+Datei. Nur `reihen` liest, und das auf einem Hauptbuch im Speicher.
+"""
+
+from __future__ import annotations
+
+import builtins
+import sqlite3
+from datetime import date, timedelta
+from pathlib import Path
+
+import pytest
+
+from finctl.forecast import takt as tk
+from finctl.forecast.takt import (
+    EINMALIG,
+    UNREGELMAESSIG,
+    erkennen,
+    fortschreiben,
+    termine_bilden,
+)
+
+STICHTAG = date(2026, 9, 30)
+
+
+def _monatlich(erster: date, n: int, cents: int, *, tag: int = 1) -> list[tuple[date, int]]:
+    """n Buchungen, je eine im Monat, am `tag` (am Monatsende gekappt)."""
+    out = []
+    for i in range(n):
+        index = erster.month - 1 + i
+        jahr, monat = erster.year + index // 12, index % 12 + 1
+        letzter = (date(jahr + monat // 12, monat % 12 + 1, 1) - timedelta(days=1)).day
+        out.append((date(jahr, monat, min(tag, letzter)), cents))
+    return out
+
+
+def _bis_stichtag(n: int, cents: int, *, tag: int = 1) -> list[tuple[date, int]]:
+    """Die letzten n Monate bis einschliesslich September 2026."""
+    index = 2026 * 12 + 8 - (n - 1)
+    return _monatlich(date(index // 12, index % 12 + 1, 1), n, cents, tag=tag)
+
+
+# ------------------------------------------------------------- erkennen
+
+
+def test_a_monthly_series_with_a_sliding_day_is_monthly_and_counts_twelve_terms():
+    """Faellig am 1., gebucht an manchen Monaten schon am Letzten davor: Das
+    Fenster hat dreizehn Buchungen, davon zwei im Oktober, aber nur zwoelf
+    Termine."""
+    buchungen = _monatlich(date(2025, 10, 1), 13, -1_000)       # 10/2025 bis 10/2026
+    for i in (1, 5, 9, 12):                                       # 31.10., 28.02., 30.06., 30.09.
+        buchungen[i] = (buchungen[i][0] - timedelta(days=1), -1_000)
+    buchungen.sort()
+    im_fenster = [b for b in buchungen if b[0] <= STICHTAG]
+    assert len(im_fenster) == 13
+    erkannt = erkennen(im_fenster, fixkosten=False)
+    assert erkannt.takt == 1
+    beitrag = fortschreiben(erkannt.termine, 1, stichtag=STICHTAG)
+    assert beitrag.betrag_je_termin == -1_000
+    assert beitrag.jahreswert == -12_000
+    assert sum(c for _, c in im_fenster) == -13_000
+
+
+def test_rent_one_month_late_is_still_monthly():
+    """Ein Monat ohne Buchung, ein anderer mit zwei: drei Viertel der Abstaende
+    reichen."""
+    buchungen = [b for b in _bis_stichtag(14, -80_000, tag=3)
+                 if b[0] != date(2026, 3, 3)]
+    buchungen.append((date(2026, 4, 1), -80_000))
+    erkannt = erkennen(sorted(buchungen), fixkosten=False)
+    assert erkannt.takt == 1
+    assert fortschreiben(erkannt.termine, 1, stichtag=STICHTAG).jahreswert == -960_000
+
+
+def test_quarterly_with_one_debit_two_weeks_late_is_three():
+    buchungen = _monatlich(date(2025, 1, 1), 8, -34_000, tag=15)[::3]
+    buchungen[2] = (buchungen[2][0] + timedelta(days=14), -34_000)
+    assert [c for _, c in buchungen] == [-34_000] * 3
+    erkannt = erkennen(buchungen, fixkosten=False)
+    assert erkannt.takt == 3
+    assert fortschreiben(erkannt.termine, 3, stichtag=date(2025, 9, 30)
+                         ).jahreswert == -136_000
+
+
+def test_a_yearly_premium_in_two_instalments_is_one_term_per_year():
+    """Januar und Februar sind eine Zahlung in Raten, zwei Jahre lang: Takt 12,
+    der Betrag je Termin die Summe der Raten."""
+    buchungen = [(date(2025, 1, 10), -40_000), (date(2025, 2, 10), -20_000),
+                 (date(2026, 1, 10), -40_000), (date(2026, 2, 10), -20_000)]
+    erkannt = erkennen(buchungen, fixkosten=False)
+    assert erkannt.takt == 12
+    assert [t.cents for t in erkannt.termine] == [-60_000, -60_000]
+    beitrag = fortschreiben(erkannt.termine, 12, stichtag=STICHTAG)
+    assert beitrag.betrag_je_termin == -60_000
+    assert beitrag.jahreswert == -60_000
+
+
+def test_a_weekly_shop_with_scattered_amounts_is_irregular():
+    start = date(2025, 10, 4)
+    betraege = [-4_200, -9_100, -2_300, -7_800, -5_500, -3_100, -8_800]
+    buchungen = [(start + timedelta(days=7 * i), betraege[i % len(betraege)])
+                 for i in range(60)]
+    assert erkennen(buchungen, fixkosten=False).takt == UNREGELMAESSIG
+    assert erkennen(buchungen, fixkosten=True).takt == UNREGELMAESSIG
+
+
+def test_equal_spacing_with_amounts_beyond_the_tolerance_is_irregular():
+    """Regelmaessiger Abstand allein macht keinen Takt: die Haelfte der Betraege
+    liegt ausserhalb von +-25 %."""
+    buchungen = [(d, -1_000 if i % 2 else -2_000)
+                 for i, (d, _) in enumerate(_bis_stichtag(12, 0, tag=15))]
+    assert erkennen(buchungen, fixkosten=False).takt == UNREGELMAESSIG
+
+
+def test_a_series_that_stopped_three_months_ago_is_over_and_counts_nothing():
+    buchungen = _monatlich(date(2025, 7, 1), 12, -1_500)          # bis Juni 2026
+    erkannt = erkennen(buchungen, fixkosten=False)
+    assert erkannt.takt == 1
+    beitrag = fortschreiben(erkannt.termine, 1, stichtag=STICHTAG)
+    assert beitrag.laeuft is False
+    assert beitrag.letzter_termin == date(2026, 6, 1)
+    assert beitrag.jahreswert == 0
+    assert beitrag.text == "monatlich, beendet, zuletzt 06/2026"
+
+
+def test_a_new_series_with_three_terms_runs_at_full_value():
+    buchungen = _bis_stichtag(3, -2_900, tag=5)
+    erkannt = erkennen(buchungen, fixkosten=False)
+    assert erkannt.takt == 1
+    beitrag = fortschreiben(erkannt.termine, 1, stichtag=STICHTAG)
+    assert beitrag.laeuft and beitrag.jahreswert == -34_800
+
+
+def test_a_series_stays_running_until_it_is_half_a_term_overdue():
+    """Monatlich: der letzte Termin darf bis 1,5 Monate vor dem Monatsende
+    liegen. Der 20. August ist 41 Tage vor dem 30. September, der 10. August 51."""
+    spaet = _monatlich(date(2025, 11, 20), 10, -1_000, tag=20)      # bis 20.08.2026
+    assert spaet[-1][0] == date(2026, 8, 20)
+    assert fortschreiben(erkennen(spaet, fixkosten=False).termine, 1,
+                         stichtag=STICHTAG).laeuft
+    zu_spaet = [(d.replace(day=10), c) for d, c in spaet]
+    assert not fortschreiben(erkennen(zu_spaet, fixkosten=False).termine, 1,
+                             stichtag=STICHTAG).laeuft
+
+
+def test_one_term_counts_as_yearly_only_for_a_fixed_cost_category():
+    einmal = [(date(2026, 3, 12), -9_000)]
+    erkannt = erkennen(einmal, fixkosten=True)
+    assert erkannt.takt == 12 and len(erkannt.termine) == 1
+    assert fortschreiben(erkannt.termine, 12, stichtag=STICHTAG).jahreswert == -9_000
+    assert erkennen(einmal, fixkosten=False).takt == UNREGELMAESSIG
+
+
+def test_two_terms_a_year_apart_need_no_fixed_cost_flag_but_one_booking_does():
+    zwei = [(date(2025, 3, 12), -9_000), (date(2026, 3, 12), -9_000)]
+    assert erkennen(zwei, fixkosten=False).takt == 12
+
+
+def test_a_monthly_advance_with_one_back_payment_keeps_the_advance_as_the_term():
+    """Nachzahlung beim selben Empfaenger: Der Abschlag bleibt der Takt, die
+    Nachzahlung ein Ausreisser, der im Rest seiner Kategorie zaehlt."""
+    buchungen = _bis_stichtag(12, -10_000, tag=2)
+    buchungen.append((date(2026, 5, 20), -60_000))
+    erkannt = erkennen(sorted(buchungen), fixkosten=False)
+    assert erkannt.takt == 1
+    beitrag = fortschreiben(erkannt.termine, 1, stichtag=STICHTAG)
+    assert beitrag.betrag_je_termin == -10_000
+    assert [t.cents for t in beitrag.ausreisser] == [-60_000]
+    assert beitrag.jahreswert == -120_000
+    assert beitrag.laeuft and beitrag.letzter_termin == date(2026, 9, 2)
+
+
+def test_a_raise_two_terms_ago_is_the_new_amount_each_term():
+    buchungen = _bis_stichtag(10, -10_000, tag=2)[:-2] + _bis_stichtag(2, -14_000, tag=2)
+    erkannt = erkennen(buchungen, fixkosten=False)
+    assert erkannt.takt == 1
+    beitrag = fortschreiben(erkannt.termine, 1, stichtag=STICHTAG)
+    assert beitrag.betrag_je_termin == -14_000
+    assert beitrag.jahreswert == -168_000
+
+
+def test_a_raise_one_term_ago_is_not_yet_the_amount():
+    buchungen = _bis_stichtag(10, -10_000, tag=2)[:-1] + _bis_stichtag(1, -14_000, tag=2)
+    beitrag = fortschreiben(erkennen(buchungen, fixkosten=False).termine, 1,
+                            stichtag=STICHTAG)
+    assert beitrag.betrag_je_termin == -10_000
+
+
+def test_a_refund_with_the_opposite_sign_is_no_term_of_the_series():
+    buchungen = _bis_stichtag(12, -10_000, tag=2)
+    buchungen.append((date(2026, 6, 15), 10_000))
+    beitrag = fortschreiben(erkennen(sorted(buchungen), fixkosten=False).termine, 1,
+                            stichtag=STICHTAG)
+    assert [t.cents for t in beitrag.ausreisser] == [10_000]
+
+
+def test_income_series_keep_their_sign():
+    beitrag = fortschreiben(erkennen(_bis_stichtag(6, 95_000, tag=15),
+                                     fixkosten=False).termine, 1, stichtag=STICHTAG)
+    assert beitrag.jahreswert == 1_140_000
+
+
+def test_the_detection_never_returns_einmalig():
+    for buchungen in ([], [(date(2026, 1, 1), -100)],
+                      [(date(2026, 1, 1), -100), (date(2026, 1, 2), -100)]):
+        assert erkennen(buchungen, fixkosten=False).takt not in (EINMALIG,)
+        assert erkennen(buchungen, fixkosten=True).takt != EINMALIG
+
+
+def test_no_bookings_is_irregular_even_for_fixed_costs():
+    assert erkennen([], fixkosten=True) == tk.Erkannt(UNREGELMAESSIG, ())
+
+
+def test_terms_merge_bookings_less_than_half_a_term_after_the_first():
+    buchungen = [(date(2026, 1, 5), -100), (date(2026, 1, 25), -100),
+                 (date(2026, 4, 5), -100)]
+    assert [len(t.buchungen) for t in termine_bilden(buchungen, 3)] == [2, 1]
+    assert [len(t.buchungen) for t in termine_bilden(buchungen, 1)] == [1, 1, 1]
+
+
+def test_only_fixed_cadences_can_be_forwarded():
+    termine = termine_bilden([(date(2026, 1, 5), -100)], 1)
+    with pytest.raises(ValueError):
+        fortschreiben(termine, UNREGELMAESSIG, stichtag=STICHTAG)   # type: ignore[arg-type]
+    with pytest.raises(ValueError):
+        fortschreiben(termine, 5, stichtag=STICHTAG)
+    with pytest.raises(ValueError):
+        fortschreiben((), 1, stichtag=STICHTAG)
+
+
+def test_the_text_names_cadence_amount_factor_and_the_back_payment():
+    buchungen = [*_bis_stichtag(12, -10_000, tag=2), (date(2026, 5, 20), -60_000)]
+    beitrag = fortschreiben(erkennen(sorted(buchungen), fixkosten=False).termine, 1,
+                            stichtag=STICHTAG)
+    assert beitrag.text == (
+        "monatlich, je Termin −100,00 € (Median der letzten 3 Termine), "
+        "× 12 = −1.200,00 € im Jahr; 1 abweichender Termin zählt im Rest der Kategorie")
+
+
+def test_erkennen_and_fortschreiben_touch_neither_the_ledger_nor_config(monkeypatch):
+    """Reine Funktionen auf Listen: ohne Datei, ohne Datenbank dasselbe."""
+    buchungen = _bis_stichtag(12, -10_000, tag=2)
+    erwartet = erkennen(buchungen, fixkosten=False)
+    erwartet_beitrag = fortschreiben(erwartet.termine, 1, stichtag=STICHTAG)
+
+    def verboten(*_a, **_k):
+        raise AssertionError("die Rechnung greift auf Datei oder Datenbank zu")
+
+    with monkeypatch.context() as mp:
+        for name in ("read_text", "read_bytes", "exists", "is_file", "open"):
+            mp.setattr(Path, name, verboten)
+        mp.setattr(builtins, "open", verboten)
+        mp.setattr(sqlite3, "connect", verboten)
+        assert erkennen(buchungen, fixkosten=False) == erwartet
+        assert fortschreiben(erwartet.termine, 1, stichtag=STICHTAG) == erwartet_beitrag
+
+
+# --------------------------------------------------------------- reihen
+
+
+@pytest.fixture
+def conn():
+    c = sqlite3.connect(":memory:")
+    c.row_factory = sqlite3.Row
+    c.executescript("""
+        CREATE TABLE mgmt_categories (id TEXT PRIMARY KEY, kind TEXT,
+                                      fixkosten INTEGER DEFAULT 0);
+        CREATE TABLE transactions (id INTEGER PRIMARY KEY, account_id TEXT,
+                                   booking_date TEXT, dedup_hash TEXT NOT NULL,
+                                   counterparty_norm TEXT);
+        CREATE TABLE splits (transaction_id INTEGER, mgmt_category_id TEXT,
+                             amount_cents INTEGER, transfer_account_id TEXT,
+                             property_id TEXT);
+        INSERT INTO mgmt_categories VALUES
+            ('wohnen/miete', 'expense', 1),
+            ('versicherung/auto', 'expense', 1),
+            ('konsum/essen', 'expense', 0),
+            ('transfer/eigenkonto', 'transfer', 0);
+    """)
+    yield c
+    c.close()
+
+
+def _buche(c, tag, konto, kategorie, cents, gegenpartei):
+    n = c.execute("SELECT COUNT(*) FROM transactions").fetchone()[0] + 1
+    c.execute("INSERT INTO transactions VALUES (?, ?, ?, ?, ?)",
+              (n, konto, tag.isoformat(), f"h{n}", gegenpartei))
+    c.execute("INSERT INTO splits VALUES (?, ?, ?, NULL, NULL)", (n, kategorie, cents))
+
+
+def test_a_series_is_counterparty_and_category_across_all_accounts(conn):
+    for i, (tag, cents) in enumerate(_bis_stichtag(12, -90_000, tag=3)):
+        _buche(conn, tag, "a" if i < 6 else "b", "wohnen/miete", cents, "hausverwaltung")
+    _buche(conn, date(2026, 9, 4), "a", "konsum/essen", -2_500, "hausverwaltung")
+    r = tk.reihen(conn, bis=STICHTAG)
+    assert [(x.gegenpartei, x.kategorie) for x in r.reihen] == [
+        ("hausverwaltung", "konsum/essen"), ("hausverwaltung", "wohnen/miete")]
+    miete = r.nach_schluessel("hausverwaltung", "wohnen/miete")
+    assert miete.takt == 1 and not miete.festgelegt and len(miete.teile) == 12
+    assert miete.beitrag.jahreswert == -1_080_000
+    assert r.nach_schluessel("hausverwaltung", "konsum/essen").takt == UNREGELMAESSIG
+
+
+def test_parts_without_a_counterparty_belong_to_no_series(conn):
+    for tag, cents in _bis_stichtag(6, -1_000, tag=3):
+        _buche(conn, tag, "a", "konsum/essen", cents, None)
+        _buche(conn, tag, "a", "konsum/essen", cents, "")
+    assert tk.reihen(conn, bis=STICHTAG).reihen == ()
+
+
+def test_transfers_are_not_series(conn):
+    for tag, cents in _bis_stichtag(6, -50_000, tag=3):
+        _buche(conn, tag, "a", "transfer/eigenkonto", cents, "sparkonto")
+    assert tk.reihen(conn, bis=STICHTAG).reihen == ()
+
+
+def test_the_window_is_24_months_up_to_the_cutoff(conn):
+    """Eine Buchung im 25. Monat davor und eine nach dem Stichtag bleiben aussen."""
+    _buche(conn, date(2024, 8, 15), "a", "konsum/essen", -100, "markt")
+    _buche(conn, date(2024, 10, 1), "a", "konsum/essen", -100, "markt")
+    _buche(conn, date(2026, 10, 2), "a", "konsum/essen", -100, "markt")
+    r = tk.reihen(conn, bis=STICHTAG)
+    assert r.von == date(2024, 10, 1)
+    assert [t.tag for t in r.reihen[0].teile] == [date(2024, 10, 1)]
+
+
+def test_a_fixed_cost_category_with_one_booking_is_yearly(conn):
+    _buche(conn, date(2026, 1, 15), "a", "versicherung/auto", -60_000, "versicherer")
+    _buche(conn, date(2026, 1, 15), "a", "konsum/essen", -60_000, "markt")
+    r = tk.reihen(conn, bis=STICHTAG)
+    assert r.nach_schluessel("versicherer", "versicherung/auto").takt == 12
+    assert r.nach_schluessel("markt", "konsum/essen").takt == UNREGELMAESSIG
+
+
+def test_a_decision_beats_the_detection(conn):
+    for tag, cents in _bis_stichtag(12, -90_000, tag=3):
+        _buche(conn, tag, "a", "wohnen/miete", cents, "hausverwaltung")
+    schluessel = ("hausverwaltung", "wohnen/miete")
+    drei = tk.reihen(conn, bis=STICHTAG, festgelegt={schluessel: 3}
+                     ).nach_schluessel(*schluessel)
+    assert drei.takt == 3 and drei.festgelegt
+    # Der festgelegte Takt bildet seine Termine selbst: Buchungen im Monatsabstand
+    # liegen weniger als einen halben Takt auseinander und werden paarweise ein Termin.
+    assert len(drei.termine) == 6
+    frei = tk.reihen(conn, bis=STICHTAG, festgelegt={schluessel: UNREGELMAESSIG}
+                     ).nach_schluessel(*schluessel)
+    assert frei.takt == UNREGELMAESSIG and frei.beitrag is None
+
+
+def test_a_decision_can_not_make_a_whole_series_einmalig(conn):
+    """Einmalig gilt fuer Buchungen, nicht fuer die Reihe."""
+    with pytest.raises(ValueError):
+        tk.reihen(conn, bis=STICHTAG, festgelegt={("x", "y"): EINMALIG})
+    with pytest.raises(ValueError):
+        tk.reihen(conn, bis=STICHTAG, festgelegt={("x", "y"): 5})
+
+
+def test_a_decided_cadence_can_still_be_over(conn):
+    """Der Haushalt sagt, wie oft, nicht, dass es weitergeht."""
+    for tag, cents in _monatlich(date(2025, 1, 1), 6, -1_000):
+        _buche(conn, tag, "a", "konsum/essen", cents, "markt")
+    r = tk.reihen(conn, bis=STICHTAG, festgelegt={("markt", "konsum/essen"): 1})
+    reihe = r.reihen[0]
+    assert reihe.festgelegt and reihe.beitrag.laeuft is False
+    assert reihe.beitrag.jahreswert == 0
+
+
+def test_takt_names():
+    assert [tk.takt_name(t) for t in (1, 2, 3, 6, 12, EINMALIG, UNREGELMAESSIG)] == [
+        "monatlich", "alle 2 Monate", "alle 3 Monate", "alle 6 Monate", "jährlich",
+        "einmalig", "unregelmäßig"]
+
+
+# ------------------------------------------------------------------- CLI
+
+
+def test_the_reihen_command_only_reads_and_lists_fixed_series():
+    """Auf den Daten des Testlaufs: lesen, nichts schreiben; `--alle` zeigt dazu
+    die unregelmaessigen, der Rest ist gleich."""
+    import json
+
+    from typer.testing import CliRunner
+
+    from finctl.cli import app
+
+    fest = CliRunner().invoke(app, ["reihen", "--json"])
+    assert fest.exit_code == 0, fest.output
+    alle = CliRunner().invoke(app, ["reihen", "--alle", "--json"])
+    assert alle.exit_code == 0, alle.output
+    fest, alle = json.loads(fest.output), json.loads(alle.output)
+    assert all(isinstance(z["takt"], int) for z in fest["reihen"])
+    assert [z for z in alle["reihen"] if isinstance(z["takt"], int)] == fest["reihen"]
+    assert all(z["takt"] == UNREGELMAESSIG for z in alle["reihen"]
+               if not isinstance(z["takt"], int))
+    text = CliRunner().invoke(app, ["reihen"])
+    assert text.exit_code == 0 and "mit festem Takt" in text.output

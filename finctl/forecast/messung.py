@@ -4,8 +4,9 @@ Jede Vorschau misst dasselbe und entscheidet nur, was sie nicht sehen will.
 Frueher stand die Abfrage fuenfmal da, jedes Mal mit ihrer eigenen Umbuchungs-
 regel und ihrem eigenen Ausschluss, und jede Kopie konnte sich um eine Buchung
 von den anderen unterscheiden. Hier steht sie einmal; wer misst, ruft
-`monatssummen` und fasst in Python mit `summiere` zusammen. Summen ueber ganze
-Cent sind exakt, egal in welcher Reihenfolge addiert wird.
+`monatssummen` und fasst in Python mit `summiere` zusammen; wer die einzelnen
+Teile braucht (die Reihe und ihr Takt), ruft `teile`. Summen ueber ganze Cent
+sind exakt, egal in welcher Reihenfolge addiert wird.
 
 Was HIER entschieden wird, ist nur, was je Buchung entschieden werden muss
 (`Ausschluss`). Was je Kategorie entschieden wird -- Kredite, `exclude_from_
@@ -19,7 +20,7 @@ import sqlite3
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import date
-from typing import Literal
+from typing import Literal, Protocol
 
 #: Das Praefix, an dem die Umbuchungsregel "praefix" eine Umbuchung erkennt.
 UMBUCHUNG_PRAEFIX = "transfer/"
@@ -69,6 +70,32 @@ class Monatssumme:
     buchungen: int = field(default=0, compare=False)
 
 
+@dataclass(frozen=True, slots=True)
+class Teil:
+    """Ein Teil einer Buchung, so wie ihn die Messung sieht.
+
+    Die Reihe (`reihe.py`) ist Gegenpartei und Kategorie; `gegenpartei` ist
+    leer, wo die Buchung keine hat.
+    """
+
+    konto: str
+    kategorie: str          # '' fuer Teile ohne Kategorie
+    block: str | None       # nur mit je_block=True, sonst None
+    tag: date
+    cents: int
+    gegenpartei: str        # counterparty_norm, '' ohne
+    dedup_hash: str
+
+    @property
+    def monat(self) -> str:
+        return self.tag.isoformat()[:7]
+
+
+class _MitCent(Protocol):
+    @property
+    def cents(self) -> int: ...
+
+
 def _tag(tag: date | str) -> str:
     return tag.isoformat() if isinstance(tag, date) else tag
 
@@ -92,20 +119,13 @@ def _umbuchung(ausschluss: Ausschluss) -> tuple[str, list[str]]:
     return f"(m.kind IS NULL OR m.kind <> 'transfer'{auf_durchlauf})", durchlaufend
 
 
-def monatssummen(conn: sqlite3.Connection, *, von: date | str,
-                 bis: date | str | None = None,
-                 ausschluss: Ausschluss = KEIN_AUSSCHLUSS,
-                 konten: frozenset[str] | None = None,
-                 je_block: bool = False) -> list[Monatssumme]:
-    """Monatssummen der Teile je Konto, Kategorie, (optional) Block und Monat.
+def _bedingungen(*, von: date | str, bis: date | str | None,
+                 ausschluss: Ausschluss,
+                 konten: frozenset[str] | None) -> tuple[str, list[str]]:
+    """Die WHERE-Klausel der Messung, fuer Monatssummen und Teile gleich.
 
     `von` und `bis` gelten einschliesslich, auf dem Buchungstag. `bis=None`
-    heisst: kein Ende. `konten=None`: jede Buchung im Hauptbuch. Sortiert nach
-    (konto, kategorie, block, monat) -- fest, damit niemand von der Reihenfolge
-    abhaengt, die `GROUP BY` zufaellig liefert.
-
-    Den Block rechnet nur, wer ihn braucht: die Zuordnung liest die
-    Konfiguration der Objekte, und `abgleich` importiert dieses Modul.
+    heisst: kein Ende. `konten=None`: jede Buchung im Hauptbuch.
     """
     bedingungen = ["t.booking_date >= ?"]
     args: list[str] = [_tag(von)]
@@ -125,14 +145,35 @@ def monatssummen(conn: sqlite3.Connection, *, von: date | str,
         bedingungen.append(
             f"t.dedup_hash NOT IN ({','.join('?' * len(ausschluss.hashes))})")
         args.extend(sorted(ausschluss.hashes))
+    return "\n          AND  ".join(bedingungen), args
 
-    if je_block:
-        from finctl.forecast import abgleich as _ag
 
-        block = _ag._case_expression()
-    else:
-        block = "NULL"
-    wo = "\n          AND  ".join(bedingungen)
+def _block_ausdruck(je_block: bool) -> str:
+    """Den Block rechnet nur, wer ihn braucht: die Zuordnung liest die
+    Konfiguration der Objekte, und `abgleich` importiert dieses Modul."""
+    if not je_block:
+        return "NULL"
+    from finctl.forecast import abgleich as _ag
+
+    return _ag._case_expression()
+
+
+def monatssummen(conn: sqlite3.Connection, *, von: date | str,
+                 bis: date | str | None = None,
+                 ausschluss: Ausschluss = KEIN_AUSSCHLUSS,
+                 konten: frozenset[str] | None = None,
+                 je_block: bool = False) -> list[Monatssumme]:
+    """Monatssummen der Teile je Konto, Kategorie, (optional) Block und Monat.
+
+    `von` und `bis` gelten einschliesslich, auf dem Buchungstag. `bis=None`
+    heisst: kein Ende. `konten=None`: jede Buchung im Hauptbuch. Sortiert nach
+    (konto, kategorie, block, monat) -- fest, damit niemand von der Reihenfolge
+    abhaengt, die `GROUP BY` zufaellig liefert.
+
+    Den Block rechnet nur, wer ihn braucht (`_block_ausdruck`).
+    """
+    wo, args = _bedingungen(von=von, bis=bis, ausschluss=ausschluss, konten=konten)
+    block = _block_ausdruck(je_block)
     zeilen = conn.execute(f"""
         SELECT t.account_id AS konto,
                COALESCE(s.mgmt_category_id, '') AS kategorie,
@@ -151,8 +192,41 @@ def monatssummen(conn: sqlite3.Connection, *, von: date | str,
             for konto, kategorie, blk, monat, cents, anzahl in zeilen]
 
 
-def summiere[K](zeilen: Iterable[Monatssumme],
-                schluessel: Callable[[Monatssumme], K]) -> dict[K, int]:
+def teile(conn: sqlite3.Connection, *, von: date | str,
+          bis: date | str | None = None,
+          ausschluss: Ausschluss = KEIN_AUSSCHLUSS,
+          konten: frozenset[str] | None = None,
+          je_block: bool = False) -> list[Teil]:
+    """Dieselbe Messung wie `monatssummen`, aber je Teil statt je Monat.
+
+    Die Bedingungen stehen in `_bedingungen`, damit beide Fragen dieselben
+    Buchungen sehen: `summiere` ueber die Teile je Monat ergibt genau
+    `monatssummen`. Sortiert nach Tag, dann nach Kennung des Teils, damit die
+    Reihenfolge nicht vom Zufall der Abfrage abhaengt.
+    """
+    wo, args = _bedingungen(von=von, bis=bis, ausschluss=ausschluss, konten=konten)
+    block = _block_ausdruck(je_block)
+    zeilen = conn.execute(f"""
+        SELECT t.account_id AS konto,
+               COALESCE(s.mgmt_category_id, '') AS kategorie,
+               {block} AS block,
+               t.booking_date AS tag,
+               s.amount_cents AS cents,
+               COALESCE(t.counterparty_norm, '') AS gegenpartei,
+               t.dedup_hash AS dedup_hash
+        FROM   splits s
+        JOIN   transactions t ON t.id = s.transaction_id
+        LEFT   JOIN mgmt_categories m ON m.id = s.mgmt_category_id
+        WHERE  {wo}
+        ORDER  BY t.booking_date, t.id, s.rowid
+    """, args).fetchall()
+    return [Teil(konto, kategorie, blk, date.fromisoformat(tag), int(cents or 0),
+                 gegenpartei, dedup_hash)
+            for konto, kategorie, blk, tag, cents, gegenpartei, dedup_hash in zeilen]
+
+
+def summiere[K, Z: _MitCent](zeilen: Iterable[Z],
+                             schluessel: Callable[[Z], K]) -> dict[K, int]:
     """Cent je Schluessel. Nullsummen bleiben drin, wie bei SQL-GROUP BY."""
     summen: dict[K, int] = {}
     for zeile in zeilen:

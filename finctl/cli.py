@@ -355,6 +355,74 @@ def abgleich(
 
 
 @app.command()
+def reihen(
+    alle: bool = typer.Option(False, "--alle", help=(
+        "Auch die unregelmäßigen Reihen mit mindestens zwei Buchungen.")),
+    json: bool = typer.Option(False, "--json"),
+) -> None:
+    """Welche Reihen zahlen in welchem Takt? (nur lesen)
+
+    Die Reihen der 24 Monate bis zum Stichtag, je Gegenpartei und Kategorie:
+    erkannter Takt, Betrag je Termin, letzter Termin, ob sie noch läuft. Für
+    das Prüfen der Erkennung; noch rechnet keine Vorschau damit.
+    """
+    from finctl.forecast import stichtag as _stichtag
+    from finctl.forecast import takt as _takt
+
+    conn = _require_db()
+    try:
+        bis = _stichtag.stichtag(conn)
+        gefunden = _takt.reihen(conn, bis=bis)
+    finally:
+        conn.close()
+
+    zeilen = [r for r in gefunden.reihen
+              if r.fest or (alle and r.takt == _takt.UNREGELMAESSIG
+                            and len(r.teile) >= 2)]
+
+    def eintrag(r) -> dict:
+        b = r.beitrag
+        return {
+            "gegenpartei": r.gegenpartei, "kategorie": r.kategorie,
+            "takt": r.takt, "festgelegt": r.festgelegt,
+            "buchungen": len(r.teile), "termine": len(r.termine),
+            "betrag_je_termin_cents": b.betrag_je_termin if b else None,
+            "letzter_termin": b.letzter_termin.isoformat() if b else None,
+            "laeuft": b.laeuft if b else None,
+            "jahreswert_cents": b.jahreswert if b else None,
+            "ausreisser": len(b.ausreisser) if b else 0,
+        }
+
+    payload = {"stichtag": bis.isoformat(), "von": gefunden.von.isoformat(),
+               "reihen": [eintrag(r) for r in zeilen]}
+
+    def render(p: dict) -> None:
+        eur = ledger.format_eur
+        fest = [z for z in p["reihen"] if isinstance(z["takt"], int)]
+        typer.secho(f"Reihen {p['von'][:7]} bis {p['stichtag'][:7]}: "
+                    f"{len(fest)} mit festem Takt, "
+                    f"{sum(1 for z in fest if not z['laeuft'])} davon beendet",
+                    bold=True)
+        typer.echo(f"{'Gegenpartei':26}{'Kategorie':34}{'Takt':>14}{'Buch.':>6}"
+                   f"{'je Termin':>12}{'zuletzt':>9}  {'Stand':8}{'Jahr':>12}")
+        for z in p["reihen"]:
+            name = _takt.takt_name(z["takt"]) + ("*" if z["festgelegt"] else "")
+            if z["laeuft"] is None:
+                rest = f"{'—':>12}{'':>9}  {'':8}{'—':>12}"
+            else:
+                tag = z["letzter_termin"]
+                rest = (f"{eur(z['betrag_je_termin_cents']):>12}"
+                        f"{tag[5:7] + '/' + tag[2:4]:>9}  "
+                        f"{'läuft' if z['laeuft'] else 'beendet':8}"
+                        f"{eur(z['jahreswert_cents']):>12}")
+            typer.echo(f"{z['gegenpartei'][:25]:26}{z['kategorie'][:33]:34}"
+                       f"{name:>14}{z['buchungen']:>6}{rest}"
+                       + (f"  ({z['ausreisser']} abweichend)" if z["ausreisser"] else ""))
+
+    _emit(payload, json, render)
+
+
+@app.command()
 def treffer(
     monate: int = typer.Option(6, "--monate", help="Wie viele vollständige Monate zurück."),
     json: bool = typer.Option(False, "--json"),

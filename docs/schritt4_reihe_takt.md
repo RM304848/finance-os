@@ -371,6 +371,30 @@ Entscheidungen 1 bis 5. Noch rechnet keine Vorschau damit.
 der Entwicklungskopie bei (im Chat, nicht im Repository) und nennt, welche
 Reihen ihm falsch erkannt vorkommen.
 
+**Umgesetzt am 05.10.2026.** `messung.teile` mit der Bedingungsfunktion
+`_bedingungen`, die `monatssummen` und `teile` gemeinsam benutzen (Test: je
+Umbuchungsregel, `hashes`, `ohne_kategorie` und Kontenwahl ergibt `summiere`
+über die Teile genau `monatssummen`). `finctl/forecast/takt.py` mit
+`erkennen`, `termine_bilden`, `fortschreiben` (rein; ein Test sperrt Dateien und
+`sqlite3.connect`) und `reihen` (liest die 24 Monate bis `bis`; `festgelegt` ist
+ein Mapping `(Gegenpartei, Kategorie) -> Takt`, in 4.3 füllt es die Datei).
+`finctl reihen [--alle] [--json]`. `tests/test_takt.py`: je Fall der Liste oben
+eine erfundene Reihe, dazu Lesen, Entscheidung und der Befehl. Auslegungen, wo
+der Plan offen ließ:
+
+- **Median bei gerader Zahl** ist das obere mittlere Element, wie
+  `verfahren.median`: ein Betrag, der gebucht wurde.
+- **Ausreißer** prüft nur die Termine der letzten zwölf Monate (das Fenster,
+  aus dem der Betrag je Termin kommt); ältere zählen in keinem Fenster einer
+  Vorschau. **Letzter Termin** ist der letzte Termin ohne Ausreißer: Eine
+  Nachzahlung nach der Kündigung hält den Abschlag nicht am Leben.
+- **Ein festgelegter Takt** bildet seine Termine mit demselben Zusammenlegen
+  wie die Erkennung; `einmalig` ist in `festgelegt` ein Fehler (es gilt für
+  Buchungen, Entscheidung 8).
+- **`--alle`** zeigt die unregelmäßigen Reihen mit mindestens zwei Buchungen
+  (wie später die Seite), nicht jede Einzelbuchung.
+- Der Text des Beitrags nennt keine Gegenpartei; die setzt 4.4 davor.
+
 ### 4.3 Handentscheidung, Einmalig und die Seite `/reihen` (gleich in den Zahlen)
 
 Entscheidungen 8 und 9.
@@ -526,3 +550,60 @@ Schritt es anfassen muss.
   tauchten im Profil von `/konten` und `/monatsabschluss` nicht auf (die Regeln
   und die Taxonomie liest der Importer einmal je Lauf). Ändert keine Zahl.
   **Schritt:** keiner; wer sie umstellt, ändert eine Zeile je Stelle.
+- **4.2, Entscheidung 4: Termine vor einer dauerhaften Änderung des Betrags sind
+  „Ausreißer“.** Ändert sich der Betrag je Termin um mehr als 25 %, weichen
+  alle Termine davor von dem neuen Betrag ab und kämen in 4.4 in den Rest ihrer
+  Kategorie: Die Reihe zählt den neuen Betrag mal 12/t, und der Rest zählt die
+  alten Monate dazu. Auf der Entwicklungskopie betrifft das einen Dauerauftrag
+  (10 von 12 Terminen des Fensters) und Kreditzinsen mit sinkendem Betrag (7).
+  Das ändert Zahlen, sobald 4.4 rechnet. **Vorschlag für 4.4:** Ausreißer sind
+  nur abweichende Termine nach dem ersten Termin der Höhe, die gilt; was davor
+  liegt, ist der Verlauf der Reihe, gehört weder zum Takt noch zum Rest.
+  **Schritt:** Entscheidung vor 4.4.
+- **4.2, Entscheidung 3: ein Jahrestermin darf beliebig viele Buchungen
+  schlucken.** Bei t = 12 genügen zwei Termine, und ein Termin legt alles
+  zusammen, was weniger als ein halbes Jahr nach seiner ersten Buchung liegt.
+  Unregelmäßige Ausgaben (Tanken, Nebeneinkommen) in zwei Jahren mit
+  ähnlicher Halbjahressumme sind damit „jährlich“, mit der Summe eines
+  Halbjahrs als Jahreswert (Entwicklungskopie: sieben Buchungen Kraftstoff, vier
+  Buchungen Nebeneinkommen). Auch ein Gehalt, von dem das
+  Hauptbuch nur das vierte Quartal je Jahr kennt. **Vorschlag:** höchstens drei
+  Buchungen je Termin bei t = 12 (Raten einer Prämie), sonst kein Jahrestermin.
+  **Schritt:** vor 4.4.
+- **4.2, Entscheidung 3: der Betragstest gilt über 24 Monate.** Eine Preis- oder
+  Tarifänderung vor mehr als einem Jahr drückt den Anteil gleicher Beträge unter
+  75 %, die Reihe wird unregelmäßig und fehlt (Entwicklungskopie: ein
+  Internetvertrag, 15 von 23 Buchungen auf dem neuen Preis; Mobilfunk mit
+  Zusatzbuchungen beim selben Anbieter). Ändert keine Zahl gegenüber heute (der
+  Rest rechnet wie bisher), nimmt aber der Reihe die Vorteile aus Entscheidung 5.
+  **Vorschlag:** Beträge nur über die letzten zwölf Monate prüfen.
+  **Schritt:** vor 4.4.
+- **4.2, Entscheidung 1: zwei verschiedene Beträge je Monat unter einer Reihe.**
+  Ein Abschlag und eine Gebühr beim selben Empfänger in derselben Kategorie
+  (52 Buchungen, zwei je Monat am selben Tag): bei t = 1 scheitern Abstände und
+  Beträge, ab t = 2 legt das Zusammenlegen die Monate ungleichmäßig zu Paaren
+  zusammen. Die Reihe bleibt unregelmäßig und rechnet im Rest wie heute.
+  **Schritt:** keiner, oder 4.3 als Handentscheidung; ein Zusammenlegen
+  gleichzeitiger Buchungen schon bei t = 1 wäre eine Änderung von Entscheidung 3.
+- **4.2, Entscheidung 3: „halber Takt“ bei t = 2 ist ein Monat.** Buchungen im
+  Monatsabstand (30 bis 31 Tage) liegen je nach Monatslänge knapp über oder
+  unter 30,4 Tagen und werden ungleichmäßig zusammengelegt. Betrifft nur t = 2:
+  eine Reihe, deren Buchungen abwechselnd am Monatsersten und am Monatsletzten
+  liegen (Abstände 1 und 60 Tage), wird „alle 2 Monate“ mit richtigem
+  Jahreswert, aber falschem Namen; ein von Hand auf 2 gesetzter Takt für
+  monatliche Buchungen bildet acht statt sechs Termine. **Schritt:** keiner;
+  4.3 zeigt den Namen.
+- **4.2, Entscheidung 1: die Gegenpartei zerfällt.** `counterparty_norm` trägt
+  bei manchen Zahlern Referenznummern oder ein Stichwort aus dem Verwendungszweck.
+  Auf der Entwicklungskopie stehen sechs Buchungen am selben Tag mit gleichem
+  Betrag in einer Fixkosten-Kategorie unter sechs Gegenparteien: sechs „jährliche“
+  Reihen statt einer monatlichen. Dieselbe Hausverwaltung unter zwei Schreibweisen
+  gibt eine beendete und eine laufende Reihe, im Betrag richtig. Das ist die
+  Definition der Reihe, nicht der Takt. **Schritt:** keiner in Schritt 4; wer es
+  ändert, ändert `counterparty_norm` im Importer.
+- **4.2, Entscheidung 3: die Ausnahme für Fixkosten macht eine Anschaffung zur
+  Jahreszahlung.** Ein Gerät in einer Abo-Kategorie ist eine Reihe mit einem
+  Termin und zählt als jährlich, wie der Jahresposten der Kontoprognose heute. In
+  der Hochrechnung zählt es heute einmal in der Summe des Fensters, später als
+  Jahreswert; gleich, solange es im Fenster liegt. **Schritt:** 4.3 (Einmalig
+  setzen), nicht Erkennung.

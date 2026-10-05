@@ -8,7 +8,7 @@ from datetime import date
 
 import pytest
 
-from finctl.forecast.messung import Ausschluss, Monatssumme, monatssummen, summiere
+from finctl.forecast.messung import Ausschluss, Monatssumme, Teil, monatssummen, summiere, teile
 
 
 @pytest.fixture
@@ -19,7 +19,8 @@ def conn():
         CREATE TABLE mgmt_categories (id TEXT PRIMARY KEY, kind TEXT,
                                       fixkosten INTEGER DEFAULT 0);
         CREATE TABLE transactions (id INTEGER PRIMARY KEY, account_id TEXT,
-                                   booking_date TEXT, dedup_hash TEXT NOT NULL);
+                                   booking_date TEXT, dedup_hash TEXT NOT NULL,
+                                   counterparty_norm TEXT);
         CREATE TABLE splits (transaction_id INTEGER, mgmt_category_id TEXT,
                              amount_cents INTEGER, transfer_account_id TEXT,
                              property_id TEXT);
@@ -33,10 +34,10 @@ def conn():
     c.close()
 
 
-def _buche(c, tag, konto, kategorie, cents, *, hash_=None, ziel=None):
+def _buche(c, tag, konto, kategorie, cents, *, hash_=None, ziel=None, gegenpartei=None):
     n = c.execute("SELECT COUNT(*) FROM transactions").fetchone()[0] + 1
-    c.execute("INSERT INTO transactions VALUES (?, ?, ?, ?)",
-              (n, konto, tag, hash_ or f"h{n}"))
+    c.execute("INSERT INTO transactions VALUES (?, ?, ?, ?, ?)",
+              (n, konto, tag, hash_ or f"h{n}", gegenpartei))
     c.execute("INSERT INTO splits VALUES (?, ?, ?, ?, NULL)",
               (n, kategorie, cents, ziel))
 
@@ -166,3 +167,82 @@ def test_summiere_keeps_zero_sums(conn):
     zeilen = monatssummen(conn, von="2026-01-01")
     assert summiere(zeilen, lambda z: z.kategorie) == {"konsum/essen": 0}
     assert summiere(zeilen, lambda z: z.monat) == {"2026-01": 0}
+
+
+# ----------------------------------------------------------------- teile
+
+
+def _alle_faelle(c) -> None:
+    """Je Umbuchungsregel und Ausschlussfeld eine Buchung, die hinein- oder
+    herausfaellt, und eine Buchung mit zwei Teilen derselben Kategorie."""
+    _buche(c, "2026-01-05", "a", "konsum/essen", -100, gegenpartei="markt")
+    _buche(c, "2026-01-20", "a", "konsum/essen", -250, gegenpartei="markt")
+    _buche(c, "2026-02-03", "b", "einkommen/gehalt", 5000, gegenpartei="firma")
+    _buche(c, "2026-02-04", "a", "transfer/eigenkonto", -700, ziel="paypal")
+    _buche(c, "2026-02-05", "a", "transfer/eigenkonto", -9000, ziel="sparbuch")
+    _buche(c, "2026-02-06", "a", "konsum/umschichtung", -900)
+    _buche(c, "2026-02-07", "a", None, -40, gegenpartei="kiosk")
+    _buche(c, "2026-03-01", "b", "konsum/essen", -75, hash_="roh", gegenpartei="markt")
+    c.execute("INSERT INTO splits VALUES (1, 'konsum/essen', -5, NULL, NULL)")
+    c.execute("UPDATE mgmt_categories SET kind = 'expense' "
+              "WHERE id = 'transfer/eigenkonto'")
+
+
+FAELLE = {
+    "praefix": Ausschluss(),
+    "art": Ausschluss(umbuchung="art"),
+    "art_zaehlen": Ausschluss(umbuchung="art", umbuchungen_zaehlen=True),
+    "art_durchlaufend": Ausschluss(umbuchung="art", durchlaufend=frozenset({"paypal"})),
+    "beide": Ausschluss(umbuchung="beide", durchlaufend=frozenset({"paypal"})),
+    "ohne_kategorie": Ausschluss(ohne_kategorie=False),
+    "hashes": Ausschluss(hashes=frozenset({"roh"})),
+}
+
+
+@pytest.mark.parametrize("name", sorted(FAELLE))
+@pytest.mark.parametrize("konten", [None, frozenset({"b"})])
+def test_the_parts_add_up_to_the_monthly_sums_for_every_rule(conn, name, konten):
+    """Eine Abfrage, zwei Formen: `summiere` ueber die Teile je Monat ergibt
+    genau `monatssummen`."""
+    _alle_faelle(conn)
+    ausschluss = FAELLE[name]
+    gemessen = {(z.konto, z.kategorie, z.monat): z.cents for z in monatssummen(
+        conn, von="2026-01-01", ausschluss=ausschluss, konten=konten)}
+    aus_teilen = summiere(
+        teile(conn, von="2026-01-01", ausschluss=ausschluss, konten=konten),
+        lambda t: (t.konto, t.kategorie, t.monat))
+    assert aus_teilen == gemessen
+    assert gemessen
+
+
+def test_the_parts_respect_von_and_bis_and_the_block(conn):
+    _alle_faelle(conn)
+    alle = teile(conn, von=date(2026, 1, 20), bis=date(2026, 2, 3))
+    assert [t.tag for t in alle] == [date(2026, 1, 20), date(2026, 2, 3)]
+    assert all(t.block is None for t in alle)
+
+
+def test_a_part_carries_account_category_day_amount_counterparty_and_hash(conn):
+    _buche(conn, "2026-01-05", "a", "konsum/essen", -100, hash_="eins", gegenpartei="markt")
+    _buche(conn, "2026-01-06", "a", None, -40)
+    assert teile(conn, von="2026-01-01") == [
+        Teil("a", "konsum/essen", None, date(2026, 1, 5), -100, "markt", "eins"),
+        Teil("a", "", None, date(2026, 1, 6), -40, "", "h2")]
+    assert teile(conn, von="2026-01-01")[0].monat == "2026-01"
+
+
+def test_a_booking_with_two_parts_gives_two_parts(conn):
+    """Die Buchung zaehlt in `monatssummen` einmal, ihre Teile in `teile` je Teil."""
+    _buche(conn, "2026-01-05", "a", "konsum/essen", -100, gegenpartei="markt")
+    conn.execute("INSERT INTO splits VALUES (1, 'konsum/essen', -20, NULL, NULL)")
+    assert sorted(t.cents for t in teile(conn, von="2026-01-01")) == [-100, -20]
+    [summe] = monatssummen(conn, von="2026-01-01")
+    assert (summe.cents, summe.buchungen) == (-120, 1)
+
+
+def test_the_parts_come_in_a_fixed_order(conn):
+    _buche(conn, "2026-02-03", "b", "konsum/essen", -300)
+    _buche(conn, "2026-01-05", "a", "konsum/essen", -100)
+    _buche(conn, "2026-01-05", "a", "konsum/essen", -50)
+    assert [(t.tag.isoformat(), t.cents) for t in teile(conn, von="2026-01-01")] == [
+        ("2026-01-05", -100), ("2026-01-05", -50), ("2026-02-03", -300)]
