@@ -5,7 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
-from finctl.dateien import schreiben_wenn_geaendert
+from finctl.dateien import schreiben_wenn_geaendert, yaml_lesen
 from finctl.web.basis import (
     CONFIG_DIR,
     TEMPLATES,
@@ -57,13 +57,12 @@ SZENARIEN_HEADER = """# Eigene Was-wäre-wenn-Pläne, im Dashboard gepflegt.
 
 
 def _read_szenarien() -> dict:
-    import yaml as _y
 
     from finctl.forecast.szenarien import mit_teilzeit
 
     if not SZENARIEN_PATH.exists():
         return mit_teilzeit({"szenarien": []})
-    return mit_teilzeit(_y.safe_load(SZENARIEN_PATH.read_text(encoding="utf-8"))
+    return mit_teilzeit(yaml_lesen(SZENARIEN_PATH)
                         or {"szenarien": []})
 
 
@@ -177,8 +176,7 @@ def planung(request: Request):
 
     def read(name):
         path = CONFIG_DIR / name
-        import yaml as _y
-        return (_y.safe_load(path.read_text(encoding="utf-8")) or {}) if path.exists() else {}
+        return (yaml_lesen(path) or {}) if path.exists() else {}
 
     goals = read("goals.yaml")
     from finctl import bestaende as _best
@@ -240,12 +238,11 @@ def planung(request: Request):
             "SELECT id FROM accounts WHERE active = 1 ORDER BY id")]
         # Wohin eine Zeile ohne Konto bucht -- mit Kennung, nicht nur als
         # "Betriebskonto": das Wort allein verriet nicht, welches Konto es ist.
-        import yaml as _yb
 
         from finctl.ops import _operating_account
         fpfad = CONFIG_DIR / "forecast.yaml"
         betriebskonto = _operating_account(
-            (_yb.safe_load(fpfad.read_text(encoding="utf-8")) or {}) if fpfad.exists() else {})
+            (yaml_lesen(fpfad) or {}) if fpfad.exists() else {})
         # Je Verkaufszeile: Restschuld, Netto, Frist -- dieselbe Rechnung wie
         # auf /immobilien, nur mit Termin und Preis aus der Zeile.
         objekte = [dict(r) for r in c2.execute("SELECT * FROM properties ORDER BY id")]

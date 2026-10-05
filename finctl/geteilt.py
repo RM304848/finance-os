@@ -28,6 +28,7 @@ from pathlib import Path
 
 import yaml
 
+from finctl.dateien import yaml_lesen
 from finctl.pfade import CONFIG_DIR
 
 PFAD = CONFIG_DIR / "geteilt_custom.yaml"
@@ -89,7 +90,7 @@ def laden(pfad: Path | None = None) -> Daten:
     pfad = pfad or PFAD
     if not pfad.exists():
         return Daten()
-    roh = yaml.safe_load(pfad.read_text(encoding="utf-8")) or {}
+    roh = yaml_lesen(pfad) or {}
     d = Daten()
     for p in roh.get("personen") or []:
         d.personen[str(p["id"])] = str(p.get("name") or p["id"])

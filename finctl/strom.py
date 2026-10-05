@@ -16,7 +16,7 @@ from pathlib import Path
 
 import yaml
 
-from finctl.dateien import gleicher_inhalt
+from finctl.dateien import gleicher_inhalt, yaml_lesen
 from finctl.energie.zaehler import (  # noqa: F401 -- weitergereicht
     STROM,
     Ablesung,
@@ -57,7 +57,7 @@ KOPF = """\
 def laden(pfad: Path = PFAD) -> tuple[list[Zeitraum], list[Ablesung]]:
     if not pfad.exists():
         return [], []
-    return aus_roh(yaml.safe_load(pfad.read_text(encoding="utf-8")) or {})
+    return aus_roh(yaml_lesen(pfad) or {})
 
 
 def schreiben(zeitraeume: list[Zeitraum], ablesungen: list[Ablesung],

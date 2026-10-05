@@ -21,6 +21,7 @@ from __future__ import annotations
 import sqlite3
 from dataclasses import dataclass
 
+from finctl.dateien import yaml_lesen
 from finctl.pfade import CONFIG_DIR
 
 
@@ -166,12 +167,9 @@ def split_annuity(conn: sqlite3.Connection, kpi: PropertyKPI) -> PropertyKPI:
     """
     from datetime import date
 
-    import yaml
-
     from finctl.realestate.loan import amortise, opening_balance_cents, segments_from
 
-    spec = yaml.safe_load(
-        (CONFIG_DIR / "loans.yaml").read_text(encoding="utf-8")) or {}
+    spec = yaml_lesen(CONFIG_DIR / "loans.yaml") or {}
     for loan in spec.get("loans", []):
         if loan.get("property_id") != kpi.property_id or not loan.get("segments"):
             continue

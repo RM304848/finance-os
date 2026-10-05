@@ -24,8 +24,7 @@ from datetime import date
 from functools import lru_cache
 from pathlib import Path
 
-import yaml
-
+from finctl.dateien import yaml_lesen
 from finctl.pfade import CONFIG_DIR
 
 PATH = CONFIG_DIR / "assumptions.yaml"
@@ -39,7 +38,7 @@ def _load(path: str) -> dict:
             f"{path} fehlt. Ohne Annahmen kann nichts projiziert werden -- "
             f"eine leere Datei waere schlimmer, weil dann Vorgabewerte "
             f"rechnen wuerden, die niemand gewaehlt hat.")
-    return yaml.safe_load(p.read_text(encoding="utf-8")) or {}
+    return yaml_lesen(p) or {}
 
 
 #: Welche Annahmen sich im Dashboard drehen lassen, und wo sie in der Datei

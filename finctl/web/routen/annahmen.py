@@ -12,6 +12,7 @@ import re
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
+from finctl.dateien import yaml_lesen
 from finctl.ledger import db as ledger
 from finctl.web.basis import (
     CONFIG_DIR,
@@ -151,10 +152,9 @@ def annahmen(request: Request):
 
 def _lies(name: str) -> dict:
     """Eine YAML-Datei aus `config/`; leer, wo sie fehlt."""
-    import yaml as _y
 
     pfad = CONFIG_DIR / name
-    return (_y.safe_load(pfad.read_text(encoding="utf-8")) or {}) if pfad.exists() else {}
+    return (yaml_lesen(pfad) or {}) if pfad.exists() else {}
 
 
 def _tagesgeldkonten() -> list[str]:

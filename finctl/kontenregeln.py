@@ -20,6 +20,7 @@ neu schreibt, loescht das beim ersten Klick.
 
 from __future__ import annotations
 
+from finctl.dateien import yaml_lesen
 from finctl.pfade import CONFIG_DIR
 
 BASIS = "forecast.yaml"
@@ -58,12 +59,11 @@ def _gleich(feld: str, wert, basis) -> bool:
 
 
 def _lesen(name: str) -> dict:
-    import yaml
 
     pfad = CONFIG_DIR / name
     if not pfad.exists():
         return {}
-    return yaml.safe_load(pfad.read_text(encoding="utf-8")) or {}
+    return yaml_lesen(pfad) or {}
 
 
 def overlay() -> dict:

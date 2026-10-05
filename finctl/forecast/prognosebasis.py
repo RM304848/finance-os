@@ -22,6 +22,7 @@ import sqlite3
 from datetime import date
 
 from finctl import overlays
+from finctl.dateien import yaml_lesen
 from finctl.forecast import abgleich as _ag
 from finctl.forecast import messung
 
@@ -45,12 +46,11 @@ REGELMAESSIG_AB = 6
 
 
 def nicht_fortschreiben() -> set[str]:
-    import yaml
 
     pfad = overlays.CONFIG_DIR / DATEI
     if not pfad.exists():
         return set()
-    spec = yaml.safe_load(pfad.read_text(encoding="utf-8")) or {}
+    spec = yaml_lesen(pfad) or {}
     return {str(k) for k in (spec.get(SCHLUESSEL) or [])}
 
 

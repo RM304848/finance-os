@@ -33,6 +33,7 @@ from pathlib import Path
 
 import yaml
 
+from finctl.dateien import yaml_lesen
 from finctl.pfade import CONFIG_DIR, STATEMENTS_DIR
 
 BASIS = "accounts.yaml"
@@ -99,7 +100,7 @@ def profile() -> list[str]:
 def _yaml(pfad: Path) -> dict:
     if not pfad.exists():
         return {}
-    return yaml.safe_load(pfad.read_text(encoding="utf-8")) or {}
+    return yaml_lesen(pfad) or {}
 
 
 def laden(config_dir: Path | None = None) -> list[dict]:

@@ -13,7 +13,7 @@ import datetime as _dtm
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
-from finctl.dateien import schreiben_wenn_geaendert
+from finctl.dateien import schreiben_wenn_geaendert, yaml_lesen
 from finctl.web.basis import (
     CONFIG_DIR,
     TEMPLATES,
@@ -312,14 +312,13 @@ def kredite(request: Request):
     Those are exactly the numbers that need to be visible without remembering
     a command.
     """
-    import yaml as _y
 
     from finctl.forecast import szenarien as _szm
     from finctl.realestate.loan import amortise, opening_balance_cents, segments_from
     from finctl.realestate.loan import lade_kredite as _lade
 
     custom = CONFIG_DIR / "loans_custom.yaml"
-    follow = ((_y.safe_load(custom.read_text(encoding="utf-8")) or {}).get("anschluss")
+    follow = ((yaml_lesen(custom) or {}).get("anschluss")
               or {}) if custom.exists() else {}
     want = request.query_params.get("jahr") or ""
 
@@ -415,7 +414,7 @@ async def api_kredit_anschluss(request: Request):
         return JSONResponse({"error": "Kredit fehlt"}, status_code=400)
 
     path = CONFIG_DIR / "loans_custom.yaml"
-    spec = (_y.safe_load(path.read_text(encoding="utf-8")) or {}) if path.exists() else {}
+    spec = (yaml_lesen(path) or {}) if path.exists() else {}
     entries = spec.get("anschluss") or {}
 
     if body.get("entfernen"):
@@ -468,7 +467,7 @@ async def api_kredit_vorlage(request: Request):
         "principal_cents": "betrag", "annual_rate_pct": "zahl", "annuitaet_cents": "betrag"})
     lid = str(body.get("id") or "").strip()
     basis = CONFIG_DIR / "loans.yaml"
-    spec = (_y.safe_load(basis.read_text(encoding="utf-8")) or {}) if basis.exists() else {}
+    spec = (yaml_lesen(basis) or {}) if basis.exists() else {}
     loan = next((x for x in spec.get("loans") or [] if str(x.get("id")) == lid), None)
     if loan is None:
         return JSONResponse({"error": "unbekannter Kredit"}, status_code=404)
@@ -480,7 +479,7 @@ async def api_kredit_vorlage(request: Request):
             status_code=400)
 
     path = CONFIG_DIR / "loans_custom.yaml"
-    spec_c = (_y.safe_load(path.read_text(encoding="utf-8")) or {}) if path.exists() else {}
+    spec_c = (yaml_lesen(path) or {}) if path.exists() else {}
     vorlagen = spec_c.get("vorlagen") or {}
 
     if body.get("entfernen"):

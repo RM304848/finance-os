@@ -46,6 +46,7 @@ from finctl import objekte as _objekte
 from finctl import person as _person
 from finctl import renten as _renten
 from finctl import zinssaetze as _zs
+from finctl.dateien import yaml_lesen
 from finctl.forecast import abgleich as ag
 from finctl.forecast import fortschreibung as _fs
 from finctl.forecast import messung as _ms
@@ -709,12 +710,11 @@ def _monate_ohne(v: Verkauf, year: int, after_month: int) -> int:
 
 
 def _szenarien_laden(spec_path: Path | str | None = None) -> list:
-    import yaml
 
     path = Path(spec_path) if spec_path else CONFIG_DIR / "szenarien.yaml"
     if not path.exists():
         return []
-    return _sz.load(yaml.safe_load(path.read_text(encoding="utf-8")) or {})
+    return _sz.load(yaml_lesen(path) or {})
 
 
 _FREQ_TEXT = {"monatlich": "monatlich", "quartalsweise": "quartalsweise",

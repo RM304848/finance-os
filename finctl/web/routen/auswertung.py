@@ -11,6 +11,7 @@ from itertools import pairwise
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, Response
 
+from finctl.dateien import yaml_lesen
 from finctl.web.basis import (
     CAPITAL_PREFIXES,
     CONFIG_DIR,
@@ -542,8 +543,6 @@ def monatsabschluss(request: Request):
     """
     from datetime import date as _d
 
-    import yaml as _y
-
     from finctl import monatsabschluss as _ma
     from finctl.forecast.herkunft import QUELLEN as _QUELLEN
 
@@ -552,7 +551,7 @@ def monatsabschluss(request: Request):
 
     from finctl import bestaende as _best
 
-    bal = _y.safe_load((CONFIG_DIR / "balances.yaml").read_text(encoding="utf-8")) or {}
+    bal = yaml_lesen(CONFIG_DIR / "balances.yaml") or {}
     c = conn()
     try:
         balances = _best.zusammenfuehren(c, bal)["balances"]
@@ -583,8 +582,7 @@ def monatsabschluss(request: Request):
         kacheln = _kacheln(c, jahr)
         wirkung = _ma.wirkung(c, heute)
         _fpk = CONFIG_DIR / "forecast.yaml"
-        ohne_objekt = _ob.kennzahl(c, views, (_y.safe_load(
-            _fpk.read_text(encoding="utf-8")) or {}) if _fpk.exists() else {})
+        ohne_objekt = _ob.kennzahl(c, views, (yaml_lesen(_fpk) or {}) if _fpk.exists() else {})
     finally:
         c.close()
     schritte.append(fortschritt)
@@ -748,14 +746,12 @@ def _fortschritt_zeile(c: sqlite3.Connection) -> dict:
     """
     from datetime import date as _d
 
-    import yaml as _y
-
     from finctl.forecast import jahre as _jm
     from finctl.forecast import ziele as _ziele
 
     def read(name):
         p = CONFIG_DIR / name
-        return (_y.safe_load(p.read_text(encoding="utf-8")) or {}) if p.exists() else {}
+        return (yaml_lesen(p) or {}) if p.exists() else {}
 
     goals = _ziele.merge_edits(read("goals.yaml"), read("ziele_custom.yaml"))
     from finctl import bestaende as _best

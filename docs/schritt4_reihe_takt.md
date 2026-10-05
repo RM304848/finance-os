@@ -292,6 +292,27 @@ Entscheidung 14.
 **Fertig wenn:** gleich, und `/konten` und `/monatsabschluss` lesen jede
 Datei höchstens einmal je Aufruf.
 
+**Umgesetzt am 05.10.2026.** `dateien.yaml_lesen` mit Speicher je absolutem
+Pfad, Schlüssel `(st_mtime_ns, st_size)`, tiefe Kopie bei jedem Rückgabewert;
+`schreiben_wenn_geaendert` leert den Eintrag. Umgestellt sind alle 50 Stellen
+der Form `safe_load(pfad.read_text())` in 30 Modulen (die Liste aus Schritt 3
+und was das Profil danach zeigte: `accounts.yaml`, `forecast*.yaml`,
+`balances*.yaml`, `renten*.yaml`, `goals.yaml`, `lebensplan.yaml`, `backup.yaml`),
+nicht die in `ingest/`, `rules/`, `tax/taxonomy.py`, `cli.py`, `auth.py` und
+`einrichtung.py`. Gemessen auf der Entwicklungskopie, zweiter Aufruf
+(`TestClient`), vorher gleich nachher:
+
+| Seite | Zeit vorher | Zeit nachher | Lesevorgänge vorher | nachher |
+|---|---|---|---|---|
+| `/ziele` | 0,13 s | 0,05 s | 35 | 0 |
+| `/hochrechnung` | 0,22 s | 0,12 s | 49 | 0 |
+| `/monatsabschluss` | 1,45 s | 0,40 s | 361 (21 Dateien) | 0 |
+| `/konten` | 1,15 s | 0,15 s | 276 (13 Dateien) | 0 |
+
+Der erste Aufruf eines frischen Prozesses (Speicher leer) liest jede Datei
+genau einmal: `/konten` 14 Dateien, 0,25 s; `/monatsabschluss` 22 Dateien,
+0,41 s. `tests/test_dateien.py` hält beides fest.
+
 ### 4.2 Teile messen und Takt erkennen (gleich)
 
 Entscheidungen 1 bis 5. Noch rechnet keine Vorschau damit.
@@ -478,3 +499,25 @@ Entscheidungen 5 und 6.
 Hier tragen die Sitzungen ein, was ihnen auffällt und nicht in ihren
 Teilschritt gehört: wo, was, ob es eine Zahl ändern würde, warum, und welcher
 Schritt es anfassen muss.
+
+- **4.1, Entscheidung 14 sagt nichts zu einer frisch geschriebenen Datei:** Der
+  Schlüssel `(st_mtime_ns, st_size)` genügt nicht, wenn zwei Schreibvorgänge
+  gleicher Länge innerhalb der Auflösung der Dateizeit liegen (Linux: einige
+  Millisekunden); dann sähe der zweite Lesende den Inhalt des ersten. Deshalb
+  kommt eine Datei, die vor weniger als `FRIST_NS` (2 s) geändert wurde, nicht
+  in den Speicher. Ändert keine Zahl und kostet nur Zeit, solange eine Datei
+  jung ist (der Server liest sie bis dahin je Aufruf wie vorher). **Warum:**
+  Ein Test, der eine Datei zweimal in schneller Folge schreibt, hätte sonst
+  gelegentlich den alten Inhalt gesehen. **Schritt:** keiner; wer die Frist
+  verkürzen will, ändert eine Konstante in `finctl/dateien.py`.
+- **4.1, der Speicher gilt je Prozess:** Das laufende Dashboard behält gelesene
+  Dateien über Aufrufe hinweg und sieht eine Änderung von Hand am nächsten
+  Aufruf (die Dateizeit ändert sich). Eine Datei, die ein Programm ändert und
+  dabei Größe und Dateizeit erhält, bliebe unbemerkt; das tut kein Editor.
+  **Schritt:** keiner.
+- **4.1, offene Lesestellen:** `safe_load(pfad.read_text())` steht noch in
+  `ingest/`, `rules/`, `tax/taxonomy.py`, `cli.py`, `web/auth.py` und
+  `web/routen/einrichtung.py`. Sie laufen nicht je Konto oder je Kategorie und
+  tauchten im Profil von `/konten` und `/monatsabschluss` nicht auf (die Regeln
+  und die Taxonomie liest der Importer einmal je Lauf). Ändert keine Zahl.
+  **Schritt:** keiner; wer sie umstellt, ändert eine Zeile je Stelle.

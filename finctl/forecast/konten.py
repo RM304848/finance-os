@@ -13,6 +13,7 @@ import sqlite3
 from collections.abc import Iterable, Mapping
 from datetime import date, timedelta
 
+from finctl.dateien import yaml_lesen
 from finctl.forecast import messung, verfahren
 from finctl.forecast.fortschreibung import Vorschau
 from finctl.forecast.herkunft import Posten
@@ -286,8 +287,6 @@ def _planposten(conn, account: str, fcfg: dict, as_of: str, months: int) -> list
     """
     from datetime import date as _date
 
-    import yaml as _yaml
-
     from finctl.forecast import abgleich as _ag
     from finctl.forecast import engine as fc
     from finctl.forecast import szenarien as _sz
@@ -295,7 +294,7 @@ def _planposten(conn, account: str, fcfg: dict, as_of: str, months: int) -> list
     pfad = CONFIG_DIR / "szenarien.yaml"
     if not pfad.exists():
         return []
-    geladen = _sz.load(_yaml.safe_load(pfad.read_text(encoding="utf-8")) or {})
+    geladen = _sz.load(yaml_lesen(pfad) or {})
     fenster = _ag.fenster(conn)
     zeilen = {(s.id, i): line for s in _sz.active(geladen)
               for i, line in enumerate(s.lines)}
@@ -328,14 +327,12 @@ def _planposten(conn, account: str, fcfg: dict, as_of: str, months: int) -> list
 
 def _klammern() -> list:
     """Die Klammern aus szenarien.yaml, geladen -- oder keine."""
-    import yaml as _yaml
-
     from finctl.forecast import szenarien as _sz
 
     pfad = CONFIG_DIR / "szenarien.yaml"
     if not pfad.exists():
         return []
-    return _sz.load(_yaml.safe_load(pfad.read_text(encoding="utf-8")) or {})
+    return _sz.load(yaml_lesen(pfad) or {})
 
 
 def wegfall_posten(conn, account: str, klammern: list, abgeleitet: list,
@@ -629,12 +626,10 @@ def forecast_config() -> dict:
     Untergrenze, Deckel, Abraeumen, Auffuellen, Budget. Ein Overlay, das nur
     an einem davon ankommt, aendert die Anzeige, ohne die Rechnung zu aendern.
     """
-    import yaml as _y
-
     from finctl import kontenregeln as _kr
 
     pfad = CONFIG_DIR / "forecast.yaml"
-    basis = (_y.safe_load(pfad.read_text(encoding="utf-8")) or {}) if pfad.exists() else {}
+    basis = (yaml_lesen(pfad) or {}) if pfad.exists() else {}
     return _kr.zusammenfuehren(basis)
 
 

@@ -8,7 +8,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
 from finctl import konten as _kn
-from finctl.dateien import schreiben_wenn_geaendert
+from finctl.dateien import schreiben_wenn_geaendert, yaml_lesen
 from finctl.ledger import db as ledger
 from finctl.web import diagramm as _dg
 from finctl.web.basis import (
@@ -182,10 +182,9 @@ def konten(request: Request, months: int = 12, konto: str = ""):
     # Das Fenster des laufenden Medians steht in forecast.yaml und wird hier
     # gelesen statt in den Text geschrieben -- sonst stimmt der Hinweis nach
     # der ersten Aenderung nicht mehr.
-    import yaml as _y
 
     _fp = CONFIG_DIR / "forecast.yaml"
-    median_monate = int(((_y.safe_load(_fp.read_text(encoding="utf-8")) or {})
+    median_monate = int(((yaml_lesen(_fp) or {})
                          .get("window_months") or 0) if _fp.exists() else 0)
     # Ein geplanter Verkauf im Horizont ist hier NICHT eingerechnet -- er wirkt
     # nur in der Jahresrechnung. Das muss dastehen, sonst laeuft die Rate auf
@@ -368,12 +367,11 @@ def bestaende_daten() -> dict:
     """
     from datetime import date as _date
 
-    import yaml as _y
 
     base = CONFIG_DIR / "balances.yaml"
-    spec = (_y.safe_load(base.read_text(encoding="utf-8")) or {}) if base.exists() else {}
+    spec = (yaml_lesen(base) or {}) if base.exists() else {}
     custom_path = CONFIG_DIR / "balances_custom.yaml"
-    custom = (_y.safe_load(custom_path.read_text(encoding="utf-8")) or {}) \
+    custom = (yaml_lesen(custom_path) or {}) \
         if custom_path.exists() else {}
     overrides = {str(k): v for k, v in (custom.get("overrides") or {}).items()}
 
@@ -506,10 +504,9 @@ def _bestand_eintrag(entry: dict, body: dict) -> dict | None:
 
 def _basis_lesen() -> dict:
     """balances.yaml, wie sie in `zusammenfuehren` als Basis gebraucht wird."""
-    import yaml as _y
 
     quelle = CONFIG_DIR / "balances.yaml"
-    return (_y.safe_load(quelle.read_text(encoding="utf-8")) or {}) if quelle.exists() else {}
+    return (yaml_lesen(quelle) or {}) if quelle.exists() else {}
 
 
 @router.post("/api/bestand")
@@ -521,7 +518,6 @@ async def api_bestand(request: Request):
     ETFs are zero, whose money part of a balance is -- and a dashboard that
     rewrites it would destroy that on the first edit.
     """
-    import yaml as _y
 
     body = await request.json()
     key = (body.get("key") or "").strip()
@@ -529,7 +525,7 @@ async def api_bestand(request: Request):
         return JSONResponse({"error": "key required"}, status_code=400)
 
     path = CONFIG_DIR / "balances_custom.yaml"
-    spec = (_y.safe_load(path.read_text(encoding="utf-8")) or {}) if path.exists() else {}
+    spec = (yaml_lesen(path) or {}) if path.exists() else {}
     overrides = spec.get("overrides") or {}
 
     # Konten mit Auszug -- Girokonten, Tagesgeld -- kommen aus dem Auszug. Ein
@@ -577,7 +573,6 @@ async def api_verpflichtung(request: Request):
     öffnen. Getilgt wird sie gestrichen; ihre Begründung bleibt in
     balances.yaml stehen.
     """
-    import yaml as _y
 
     from finctl import bestaende as _best
 
@@ -588,7 +583,7 @@ async def api_verpflichtung(request: Request):
         return JSONResponse({"error": "Name fehlt"}, status_code=400)
 
     path = CONFIG_DIR / "balances_custom.yaml"
-    spec = (_y.safe_load(path.read_text(encoding="utf-8")) or {}) if path.exists() else {}
+    spec = (yaml_lesen(path) or {}) if path.exists() else {}
     eigene = spec.get("verpflichtungen") or {}
     eintrag = dict(eigene.get(kennung) or {})
 

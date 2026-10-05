@@ -34,7 +34,7 @@ from pathlib import Path
 
 import yaml
 
-from finctl.dateien import gleicher_inhalt
+from finctl.dateien import gleicher_inhalt, yaml_lesen
 from finctl.ingest.base import normalize_counterparty
 from finctl.kalender import plus_monate
 from finctl.ledger.db import format_eur, parse_de_amount
@@ -110,14 +110,14 @@ def alle_vertraege() -> list[dict]:
 def _roh_basis(pfad: Path, art: str = "abo") -> dict[str, dict]:
     if not pfad.exists():
         return {}
-    spec = yaml.safe_load(pfad.read_text(encoding="utf-8")) or {}
+    spec = yaml_lesen(pfad) or {}
     return {str(e["id"]): dict(e) for e in spec.get(ARTEN[art][2]) or [] if e.get("id")}
 
 
 def _roh_custom(pfad: Path, art: str = "abo") -> dict[str, dict]:
     if not pfad.exists():
         return {}
-    spec = yaml.safe_load(pfad.read_text(encoding="utf-8")) or {}
+    spec = yaml_lesen(pfad) or {}
     return {str(k): dict(v or {}) for k, v in (spec.get(ARTEN[art][2]) or {}).items()}
 
 

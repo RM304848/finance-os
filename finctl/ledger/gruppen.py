@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
+from finctl.dateien import yaml_lesen
 from finctl.pfade import CONFIG_DIR
 
 CONFIG_PATH = CONFIG_DIR / "groups.yaml"
@@ -75,12 +76,11 @@ def _as_date(value) -> date:
 
 
 def load(path: Path | str = CONFIG_PATH) -> list[Gruppe]:
-    import yaml
 
     p = Path(path)
     if not p.exists():
         return []
-    spec = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
+    spec = yaml_lesen(p) or {}
     out = []
     for raw in spec.get("gruppen") or []:
         match = raw.get("match") or {}

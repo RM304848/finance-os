@@ -34,6 +34,7 @@ import sqlite3
 from datetime import date, timedelta
 from pathlib import Path
 
+from finctl.dateien import yaml_lesen
 from finctl.pfade import CONFIG_DIR
 
 
@@ -79,10 +80,9 @@ def overlay(pfad: Path | None = None) -> dict:
     Datei je fuer sich, und der Monatsabschluss las sie gar nicht -- dort
     zaehlte ein gerade abgelegter Stand deshalb nicht als abgelegt.
     """
-    import yaml
 
     quelle = pfad or CONFIG_DIR / "balances_custom.yaml"
-    spec = (yaml.safe_load(quelle.read_text(encoding="utf-8")) or {}) \
+    spec = (yaml_lesen(quelle) or {}) \
         if quelle.exists() else {}
     return {"overrides": spec.get("overrides") or {},
             "verpflichtungen": spec.get("verpflichtungen") or {},
@@ -91,10 +91,9 @@ def overlay(pfad: Path | None = None) -> dict:
 
 def basisdatei() -> dict:
     """`balances.yaml`: die Positionen und Verpflichtungen, wie sie genannt sind."""
-    import yaml
 
     quelle = CONFIG_DIR / "balances.yaml"
-    return (yaml.safe_load(quelle.read_text(encoding="utf-8")) or {}) \
+    return (yaml_lesen(quelle) or {}) \
         if quelle.exists() else {}
 
 

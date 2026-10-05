@@ -24,6 +24,7 @@ from pathlib import Path
 from finctl import pfade as _p
 
 # Die Kontoprognose steht in finctl/forecast/konten.py.
+from finctl.dateien import yaml_lesen
 from finctl.forecast.konten import (  # noqa: F401 -- weitergereicht, siehe dort
     HORIZON_DEFAULT,
     HORIZON_LONG,
@@ -183,14 +184,13 @@ def backup_settings() -> tuple[Path, int]:
     schlimmer: die Sicherung liefe scheinbar, und im Ernstfall stuende man
     vor einem Ordner, den man nie gesehen hat.
     """
-    import yaml
 
     from finctl import overlays
 
     path = CONFIG_DIR / "backup.yaml"
     spec = {}
     if path.exists():
-        spec = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        spec = yaml_lesen(path) or {}
     # Was im Dashboard gesetzt wurde, gewinnt -- aber die Basisdatei behaelt
     # ihre Kommentare, statt beim ersten Klick ueberschrieben zu werden.
     spec = {**spec, **overlays.sicherung()}

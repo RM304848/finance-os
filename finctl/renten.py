@@ -22,7 +22,7 @@ from typing import Any
 
 import yaml
 
-from finctl.dateien import schreiben_wenn_geaendert
+from finctl.dateien import schreiben_wenn_geaendert, yaml_lesen
 from finctl.pfade import CONFIG_DIR
 
 BASIS = "renten.yaml"
@@ -71,7 +71,7 @@ class Quelle:
 def _yaml(pfad: Path) -> dict:
     if not pfad.exists():
         return {}
-    return yaml.safe_load(pfad.read_text(encoding="utf-8")) or {}
+    return yaml_lesen(pfad) or {}
 
 
 def _datum(wert) -> date | None:

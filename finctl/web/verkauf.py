@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import sqlite3
 
+from finctl.dateien import yaml_lesen
 from finctl.pfade import CONFIG_DIR
 
 
@@ -34,8 +35,6 @@ def _verkauf_kontext(c: sqlite3.Connection, prop: dict) -> dict:
     falsch eintragen kann, wo eine Formel genuegt.
     """
     import datetime as _dt
-
-    import yaml
 
     from finctl.forecast import jahre as _jm
 
@@ -64,7 +63,7 @@ def _verkauf_kontext(c: sqlite3.Connection, prop: dict) -> dict:
         ab = _dt.date.fromisoformat(str(prop["planned_sale_on"]))
         ab = _dt.date(ab.year, ab.month, 1)
         path = CONFIG_DIR / "loans.yaml"
-        spec = (yaml.safe_load(path.read_text(encoding="utf-8")) or {}) \
+        spec = (yaml_lesen(path) or {}) \
             if path.exists() else {}
         loan = next((x for x in spec.get("loans") or []
                      if x.get("property_id") == prop["id"]), None)

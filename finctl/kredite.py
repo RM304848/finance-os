@@ -26,7 +26,7 @@ from pathlib import Path
 
 import yaml
 
-from finctl.dateien import schreiben_wenn_geaendert
+from finctl.dateien import schreiben_wenn_geaendert, yaml_lesen
 from finctl.pfade import CONFIG_DIR
 
 BASIS = "loans.yaml"
@@ -50,7 +50,7 @@ _ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,40}$")
 def _yaml(pfad: Path) -> dict:
     if not pfad.exists():
         return {}
-    return yaml.safe_load(pfad.read_text(encoding="utf-8")) or {}
+    return yaml_lesen(pfad) or {}
 
 
 def _tag(wert) -> date | None:
@@ -206,7 +206,7 @@ def tilgungsplan(loan_id: str) -> dict[str, tuple[int, int, str]]:
 
     table: dict[str, tuple[int, int, str]] = {}
     pfad = CONFIG_DIR / BASIS
-    spec = (yaml.safe_load(pfad.read_text(encoding="utf-8")) or {}) if pfad.exists() else {}
+    spec = (yaml_lesen(pfad) or {}) if pfad.exists() else {}
     for loan in spec.get("loans", []) or []:
         if str(loan.get("id")) != loan_id or not loan.get("segments"):
             continue

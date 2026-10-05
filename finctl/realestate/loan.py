@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 
+from finctl.dateien import yaml_lesen
 from finctl.pfade import CONFIG_DIR
 
 
@@ -124,14 +125,10 @@ def lade_kredite(config_dir: Path | str = CONFIG_DIR) -> list[dict]:
     keine -- die Prognose rechnete dann mit anderen Zahlen als die Seite, auf
     der man sie eingetragen hat.
     """
-    import yaml
-
     basis = Path(config_dir) / "loans.yaml"
-    spec = (yaml.safe_load(basis.read_text(encoding="utf-8")) or {}) \
-        if basis.exists() else {}
+    spec = (yaml_lesen(basis) or {}) if basis.exists() else {}
     eigen = Path(config_dir) / "loans_custom.yaml"
-    roh = (yaml.safe_load(eigen.read_text(encoding="utf-8")) or {}) \
-        if eigen.exists() else {}
+    roh = (yaml_lesen(eigen) or {}) if eigen.exists() else {}
     vorlagen = roh.get("vorlagen") or {}
     # Was auf /kredite angelegt oder entfernt wurde. `entfernt: true` blendet
     # einen Kredit der Basisdatei aus, ohne deren Begruendung zu loeschen --

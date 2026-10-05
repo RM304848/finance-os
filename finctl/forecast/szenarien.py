@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 
+from finctl.dateien import yaml_lesen
 from finctl.pfade import CONFIG_DIR
 
 FREQUENCIES = ("einmalig", "monatlich", "quartalsweise", "jaehrlich")
@@ -277,12 +278,10 @@ def aktive_ids(spec_path: Path | str | None = None) -> set[str]:
     Verpflichtungen zaehlen immer mit -- `Scenario.active` traegt das bereits,
     weil `obligation` es erzwingt.
     """
-    import yaml
-
     path = Path(spec_path) if spec_path else CONFIG_DIR / "szenarien.yaml"
     if not path.exists():
         return set()
-    spec = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    spec = yaml_lesen(path) or {}
     return {s.id for s in load(spec) if s.active}
 
 

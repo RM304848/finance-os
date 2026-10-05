@@ -21,17 +21,15 @@ from __future__ import annotations
 
 from typing import Any
 
-from finctl.dateien import schreiben_wenn_geaendert
+from finctl.dateien import schreiben_wenn_geaendert, yaml_lesen
 from finctl.pfade import CONFIG_DIR
 
 
 def lesen(datei: str, schluessel: str) -> dict[str, Any]:
-    import yaml
-
     pfad = CONFIG_DIR / datei
     if not pfad.exists():
         return {}
-    spec = yaml.safe_load(pfad.read_text(encoding="utf-8")) or {}
+    spec = yaml_lesen(pfad) or {}
     return spec.get(schluessel) or {}
 
 

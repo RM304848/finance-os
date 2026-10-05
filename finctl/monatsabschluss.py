@@ -28,6 +28,7 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import TYPE_CHECKING
 
+from finctl.dateien import yaml_lesen
 from finctl.pfade import CONFIG_DIR
 
 if TYPE_CHECKING:
@@ -265,10 +266,9 @@ def _monat(wert) -> str:
 
 
 def _szspec() -> dict:
-    import yaml
 
     pfad = CONFIG_DIR / "szenarien.yaml"
-    return (yaml.safe_load(pfad.read_text(encoding="utf-8")) or {}) \
+    return (yaml_lesen(pfad) or {}) \
         if pfad.exists() else {}
 
 
@@ -279,7 +279,6 @@ def planung_offen(conn: sqlite3.Connection, heute: date, periode: str) -> list[P
     zaehlen voll, auch wenn sie laengst gebucht sind. Die Zeile verschwindet
     mit der Zuordnung, nicht mit einem Haken.
     """
-    import yaml
 
     from finctl.forecast import abgleich as ag
     from finctl.forecast import szenarien as sz
@@ -287,7 +286,7 @@ def planung_offen(conn: sqlite3.Connection, heute: date, periode: str) -> list[P
     pfad = CONFIG_DIR / "szenarien.yaml"
     if not pfad.exists():
         return []
-    geladen = sz.load(yaml.safe_load(pfad.read_text(encoding="utf-8")) or {})
+    geladen = sz.load(yaml_lesen(pfad) or {})
     f = ag.fenster(conn)
     monat = heute.replace(day=1)
     out = []
@@ -380,7 +379,6 @@ class Wirkung:
 def wirkung(conn: sqlite3.Connection, heute: date) -> Wirkung | None:
     """Die Wirkung der Ziele gegenueber dem Stichtag davor; None ohne Modul Ziele,
     ohne Hauptbuch oder ohne Ziele."""
-    import yaml
 
     from finctl import module
     from finctl.forecast import abgleich as ag
@@ -393,7 +391,7 @@ def wirkung(conn: sqlite3.Connection, heute: date) -> Wirkung | None:
 
     def lesen(name: str) -> dict:
         pfad = CONFIG_DIR / name
-        return (yaml.safe_load(pfad.read_text(encoding="utf-8")) or {}) if pfad.exists() else {}
+        return (yaml_lesen(pfad) or {}) if pfad.exists() else {}
 
     ziele = zl.merge_edits(lesen("goals.yaml"), lesen("ziele_custom.yaml"))
     v = _wk.vergleichen(conn, ziele, mit_luecke=True, mit_hinweisen=True)

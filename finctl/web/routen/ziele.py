@@ -10,7 +10,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 
 from finctl import bestaende
 from finctl import person as _person
-from finctl.dateien import schreiben_wenn_geaendert
+from finctl.dateien import schreiben_wenn_geaendert, yaml_lesen
 from finctl.forecast import jahre as _jm
 from finctl.forecast import rentenluecke as _rl
 from finctl.forecast import ziele as _ziele
@@ -27,7 +27,7 @@ router = APIRouter()
 def _lesen(name: str) -> dict:
     """Eine Datei aus `config/`, leer wenn es sie nicht gibt."""
     pfad = CONFIG_DIR / name
-    return (yaml.safe_load(pfad.read_text(encoding="utf-8")) or {}) if pfad.exists() else {}
+    return (yaml_lesen(pfad) or {}) if pfad.exists() else {}
 
 
 @router.get("/ziele", response_class=HTMLResponse)

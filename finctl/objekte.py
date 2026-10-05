@@ -39,7 +39,7 @@ from pathlib import Path
 
 import yaml
 
-from finctl.dateien import schreiben_wenn_geaendert
+from finctl.dateien import schreiben_wenn_geaendert, yaml_lesen
 from finctl.pfade import CONFIG_DIR
 
 BASIS = "properties.yaml"
@@ -64,7 +64,7 @@ _ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,40}$")
 def _yaml(pfad: Path) -> dict:
     if not pfad.exists():
         return {}
-    return yaml.safe_load(pfad.read_text(encoding="utf-8")) or {}
+    return yaml_lesen(pfad) or {}
 
 
 def objekt(felder: dict) -> dict:

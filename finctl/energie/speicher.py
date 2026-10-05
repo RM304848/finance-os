@@ -16,7 +16,7 @@ from pathlib import Path
 import yaml
 
 from finctl import strom as _strom
-from finctl.dateien import gleicher_inhalt
+from finctl.dateien import gleicher_inhalt, yaml_lesen
 from finctl.energie import profil as _profil
 from finctl.energie import vorrat as _vorrat
 from finctl.energie import zaehler as _z
@@ -122,7 +122,7 @@ def strom_zaehler(pfad: Path | None = None) -> Zaehler:
 
 def laden(pfad: Path | None = None) -> Bestand:
     pfad = pfad or PFAD
-    roh = (yaml.safe_load(pfad.read_text(encoding="utf-8")) or {}) if pfad.exists() else {}
+    roh = (yaml_lesen(pfad) or {}) if pfad.exists() else {}
     zaehler = {"strom": strom_zaehler()}
     for zid, z in (roh.get("zaehler") or {}).items():
         if str(zid) == "strom":
