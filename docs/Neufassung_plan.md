@@ -273,6 +273,17 @@ Der Rückkaufswert steht als Notfallwert daneben, die jährliche Mitteilung
 als Prüfwert. Gewollt sind höhere Auszahlungen der Policen und ein größeres
 Depot ab dem Jahr der Auszahlung.
 
+### 4c. Barista: Das Ziel zählt, was danach kommt (gewollt)
+
+Arbeitsplan: `docs/schritt_barista.md` (B.1 bis B.3). Nach 4b.
+
+Ein Ziel nach der 4-%-Regel rechnet Policen und betriebliche
+Altersvorsorge, die nach seinem Stichtag auszahlen, mit ihrem Barwert als
+„zugesagt“ an, unter dem Szenario, das zum Ziel gehört. Die betriebliche
+Altersvorsorge bekommt ein Modell aus Stand, Arbeitgeberbeitrag und der
+Hochrechnung ihrer Mitteilung, und ihr Beitrag sinkt mit der Teilzeit.
+Gewollt ist ein kleinerer Restbetrag am Barista-Ziel.
+
 ### 5. Notiz statt Kommentar (gleich)
 
 ADR 0001. Jeder Eintrag hat einen Ort und eine datierte Notiz. Die
