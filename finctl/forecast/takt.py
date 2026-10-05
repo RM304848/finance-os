@@ -58,6 +58,10 @@ BETRAGSFENSTER_MONATE = 12
 #: Mindestzahl Termine; bei `jaehrlich` genuegen zwei.
 MIN_TERMINE = 3
 MIN_TERMINE_JAEHRLICH = 2
+#: Wie viele Termine ab der geltenden Hoehe zum Betrag passen muessen, bei
+#: `jaehrlich` einer: Eine Erhoehung ist nach zwei Terminen eine Reihe.
+MIN_TERMINE_HOEHE = 2
+MIN_TERMINE_HOEHE_JAEHRLICH = 1
 #: Ab Takt 2 legt ein Termin hoechstens so viele Buchungstage zusammen: Raten
 #: einer Praemie sind zwei oder drei, ein Halbjahr Tanken ist keine.
 MAX_TAGE_JE_TERMIN = 3
@@ -96,8 +100,11 @@ class Beitrag:
     """Was eine Reihe mit festem Takt fortgeschrieben beitraegt.
 
     `ausreisser` sind die Termine der letzten zwoelf Monate ab der geltenden
-    Hoehe, deren Betrag zu weit vom Betrag je Termin liegt: Sie gehoeren nicht
-    zum Takt, sondern zum Rest ihrer Kategorie. `verlauf` sind die Termine vor
+    Hoehe, deren Betrag zu weit vom Betrag je Termin liegt und die ausserdem
+    weniger als einen halben Takt neben einem passenden Termin liegen: Sie
+    kommen zusaetzlich, gehoeren nicht zum Takt, sondern zum Rest ihrer
+    Kategorie. Ein abweichender Termin auf seinem eigenen Platz ist ein Termin
+    des Takts mit anderem Betrag. `verlauf` sind die Termine vor
     der geltenden Hoehe, der Weg der Reihe bis zu ihrem heutigen Betrag: Sie
     zaehlen weder im Takt noch im Rest. `jahreswert` ist null, wo die Reihe
     beendet ist.
@@ -164,17 +171,29 @@ def _abstaende_regelmaessig(termine: tuple[Termin, ...], takt: int) -> bool:
     return bool(abstaende) and passend >= ANTEIL_REGELMAESSIG * len(abstaende)
 
 
+def _ohne_luecke(termine: tuple[Termin, ...], takt: int) -> bool:
+    """Die Zahl der Abstaende ist mindestens drei Viertel der Spanne vom ersten
+    zum letzten Termin, gemessen in Takten: Drei Raten einer Jahrespraemie in
+    drei Folgemonaten sind kein monatlicher Takt, auch wenn vier von fuenf
+    Abstaenden einen Monat lang sind."""
+    spanne = (termine[-1].tag - termine[0].tag).days / (takt * TAGE_JE_MONAT)
+    return len(termine) - 1 >= ANTEIL_REGELMAESSIG * spanne
+
+
 def _traegt(termine: tuple[Termin, ...], takt: int, stichtag: date | None) -> bool:
-    """Genug Termine, nicht zu viele Tage je Termin, regelmaessiger Abstand,
-    und ab der geltenden Hoehe wieder genug Termine."""
+    """Genug Termine, nicht zu viele Tage je Termin, regelmaessiger Abstand ohne
+    Luecke, und ab der geltenden Hoehe genug Termine."""
     mindest = MIN_TERMINE_JAEHRLICH if takt == 12 else MIN_TERMINE
     if len(termine) < mindest or not _abstaende_regelmaessig(termine, takt):
+        return False
+    if not _ohne_luecke(termine, takt):
         return False
     if takt > 1 and any(t.tage > MAX_TAGE_JE_TERMIN for t in termine):
         return False
     betrag, _ = _betrag_je_termin(termine, takt, stichtag or termine[-1].tag)
     beginn = beginn_der_hoehe(termine, betrag)
-    return beginn is not None and len(termine) - beginn >= mindest
+    hoehe = MIN_TERMINE_HOEHE_JAEHRLICH if takt == 12 else MIN_TERMINE_HOEHE
+    return beginn is not None and len(termine) - beginn >= hoehe
 
 
 def erkennen(buchungen: list[tuple[date, int]], *, fixkosten: bool,
@@ -182,7 +201,8 @@ def erkennen(buchungen: list[tuple[date, int]], *, fixkosten: bool,
     """Der Takt einer Reihe aus ihren Buchungen `(Tag, Cent)`.
 
     Der erste Takt in der Reihenfolge 1, 2, 3, 4, 6, 12, dessen Termine genug
-    sind, regelmaessig liegen und ab der geltenden Hoehe gleich viel zahlen.
+    sind, regelmaessig und ohne Luecke liegen und ab der geltenden Hoehe (zwei
+    Termine, jaehrlich einer) gleich viel zahlen.
     Keiner: `unregelmaessig`, ausser bei einer Kategorie mit Fixkosten-Merkmal,
     die im Fenster genau einen Termin (als Jahrestermin gebildet, mit hoechstens
     `MAX_TAGE_JE_TERMIN` Buchungstagen) hat: Die gilt als jaehrlich, damit die
@@ -242,6 +262,18 @@ def beginn_der_hoehe(termine: tuple[Termin, ...], betrag: int) -> int | None:
     return beginn
 
 
+def _ausreisser(geltend: tuple[Termin, ...], betrag: int, takt: int,
+                stichtag: date) -> tuple[Termin, ...]:
+    """Die Termine der letzten zwoelf Monate, die zusaetzlich kommen: Der Betrag
+    weicht ab, und weniger als einen halben Takt daneben liegt ein passender
+    Termin. Ein abweichender Termin allein auf seinem Platz im Takt ist keiner."""
+    halb = takt * TAGE_JE_MONAT / 2
+    passend = [t for t in geltend if _nah(t.cents, betrag)]
+    return tuple(t for t in _betragsfenster(geltend, stichtag)
+                 if not _nah(t.cents, betrag)
+                 and any(abs((t.tag - p.tag).days) < halb for p in passend))
+
+
 def _text(takt: int, betrag: int, jahr: int, gewaehlt: list[Termin],
           ausreisser: tuple[Termin, ...]) -> str:
     wo = (f"Median der letzten {len(gewaehlt)} Termine" if len(gewaehlt) > 1
@@ -263,8 +295,13 @@ def fortschreiben(termine: tuple[Termin, ...], takt: int, *, stichtag: date) -> 
     Beitraege ueberstimmt. Die Termine vor der geltenden Hoehe
     (`beginn_der_hoehe`) sind der Verlauf; hat die Reihe keine, etwa bei einem
     festgelegten Takt ueber streuende Betraege, gibt es keinen. Ein Termin ab der
-    geltenden Hoehe, der mehr als `reihe.TOLERANZ` vom Betrag abweicht, ist ein
-    Ausreisser.
+    geltenden Hoehe, der mehr als `reihe.TOLERANZ` vom Betrag abweicht und
+    weniger als einen halben Takt neben einem passenden Termin liegt, ist ein
+    Ausreisser: Er kommt zusaetzlich. Ein abweichender Termin allein auf seinem
+    Platz ist ein Termin des Takts; sein Monat steckt im Betrag je Termin mal
+    12/t. Der Preis: Eine Schlussabrechnung, die mehr als einen halben Takt nach
+    dem letzten Abschlag kommt, haelt eine gekuendigte Reihe 1,5 Takte laenger am
+    Laufen.
 
     Eine Reihe laeuft, bis ihr naechster Termin um mehr als einen halben Takt
     ueberfaellig ist: Liegt ihr letzter Termin des Takts (ohne Verlauf und
@@ -276,8 +313,7 @@ def fortschreiben(termine: tuple[Termin, ...], takt: int, *, stichtag: date) -> 
     betrag, gewaehlt = _betrag_je_termin(termine, takt, stichtag)
     beginn = beginn_der_hoehe(termine, betrag) or 0
     verlauf, geltend = termine[:beginn], termine[beginn:]
-    ausreisser = tuple(t for t in _betragsfenster(geltend, stichtag)
-                       if not _nah(t.cents, betrag))
+    ausreisser = _ausreisser(geltend, betrag, takt, stichtag)
     im_takt = [t for t in geltend if t not in ausreisser] or list(geltend)
     letzter = im_takt[-1].tag
     laeuft = (_monatsende(stichtag) - letzter).days <= (

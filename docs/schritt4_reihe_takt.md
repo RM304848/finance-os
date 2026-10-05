@@ -541,6 +541,39 @@ keine Vorschau mit dem Takt, also bleibt `pruefen` gleich.
 
 **Fertig wenn:** gleich.
 
+**Umgesetzt am 05.10.2026.** `_ohne_luecke` in `_traegt` (`ANTEIL_REGELMAESSIG`),
+`MIN_TERMINE_HOEHE = 2` und `MIN_TERMINE_HOEHE_JAEHRLICH = 1`, `_ausreisser`
+für den Zusatz-Test. Ein Test je Fall der Liste, dazu drei angepasst (die
+Erhöhung vor zwei Terminen gilt wieder; ein festgelegter Takt über streuende
+Beträge hat keine Ausreißer mehr; neu: ein Jahrestermin mit einem Termin ab der
+Höhe, Nachzahlung im Monat des Abschlags, Lücke von zwei Terminen schadet nicht).
+Auslegungen, wo der Plan offen ließ:
+
+- **Die Spanne** der Lücke ist die Zahl der Tage vom ersten zum letzten Termin
+  durch `takt × TAGE_JE_MONAT`; die Zahl der Abstände ist die der Termine minus
+  eins. Der Test gilt für jeden Takt, bei t = 12 mit zwei Terminen ist er
+  immer erfüllt.
+- **„Näher als einen halben Takt“** heißt: weniger als `takt × TAGE_JE_MONAT / 2`
+  Tage (bei Takt 1 rund 15 Tage) zu einem Termin ab der geltenden Höhe, der zum
+  Betrag passt, davor oder danach. Eine erwartete nächste Stelle, zu der noch
+  kein Termin existiert, zählt nicht (siehe „Gefundene Abweichungen“).
+- **Die Erkennung braucht weiter drei Termine insgesamt** (`MIN_TERMINE`, bei
+  t = 12 zwei); neu ist nur, dass davon zwei (bei t = 12 einer) zur geltenden
+  Höhe gehören dürfen.
+
+`finctl reihen --alle` auf der Entwicklungskopie, vorher und nachher: 21 von 271
+Reihen ändern sich, keine kommt dazu oder fällt weg. Gründe: Die Lücke macht zwei
+Reihen unregelmäßig (Kraftstoff, „alle 2 Monate“ über 13 Monate verteilt;
+Kreditzinsen mit elf Monaten Pause, deren Rest eine zweite, zerfallene
+Gegenpartei trägt) und eine Gehaltsreihe jährlich statt monatlich (eine
+Sonderzahlung je Jahr). Zwei Termine ab der Höhe genügen: ein Dauerauftrag mit
+neuem Betrag seit zwei Terminen ist monatlich mit Verlauf; zwei kurze Reihen aus
+dem Jahr davor sind monatlich und beendet, ohne Wirkung, weil sie im Fenster der
+Vorschau nicht mehr liegen. Drei abweichende Termine auf ihrem eigenen Platz
+(eine letzte Rechnung, ein Gutschriftbetrag, eine Erstattung) sind keine
+Ausreißer mehr; zwei davon halten ihre Reihe am Laufen. 12 Reihen sind von
+unregelmäßig zu jährlich geworden, siehe unten.
+
 ### 4.3 Handentscheidung, Einmalig und die Seite `/reihen` (gleich in den Zahlen)
 
 Entscheidungen 8 und 9.
@@ -786,4 +819,29 @@ Schritt es anfassen muss.
   **Schritt:** vor 4.4: nur Termine als Verlauf zählen, wenn sie unter dem Betrag
   liegen, auf den eine Stufe folgt (zwei Termine in Folge innerhalb der Toleranz
   vor dem ersten Termin der Höhe), oder Ausreißer am Ende nicht als Beendigung
-  lesen.
+  lesen. **Erledigt in 4.2c** (Ausreißer nur, wer zusätzlich kommt; der Verlauf
+  bleibt, wie er war).
+- **4.2c, Entscheidung 3: ein Jahrestermin mit einem Termin ab der Höhe nimmt
+  jede zweite Buchung im Abstand von neun bis fünfzehn Monaten.** Bei t = 12
+  genügt seit 4.2c ein Termin ab der geltenden Höhe, und der Abstand darf um 25 %
+  von einem Jahr abweichen. Zwei Einkäufe beim selben Händler in derselben
+  Kategorie, ein Jahr (± drei Monate) auseinander und mit verschiedenem Betrag,
+  sind damit eine jährliche Reihe mit dem letzten Betrag als Jahreswert und dem
+  ersten im Verlauf. Auf der Entwicklungskopie sind 12 Reihen neu jährlich:
+  einige echt (Versicherungsbeitrag mit neuem Preis), die meisten Zufall
+  (Supermarkt, Veranstaltung, Spiel, Möbel, Wertpapierkauf, Arzt). In 4.4
+  verschwände ihr Verlauf aus der Rechnung, und sie zählten einmal im Jahr statt
+  mit der Summe ihres Fensters. **Warum:** Wortlaut von 4.2c. **Schritt:** vor 4.4
+  entscheiden: bei t = 12 weiter zwei Termine ab der Höhe verlangen, außer in einer
+  Kategorie mit Fixkosten-Merkmal; oder den Abstand bei t = 12 enger fassen.
+- **4.2c, Entscheidung 4: „näher als einen halben Takt“ kennt nur vorhandene
+  Termine.** Eine Erstattung mit anderem Vorzeichen, die drei Wochen nach der
+  Monatsrate und eine Woche vor der nächsten kommt, ist weder nah an einem
+  Termin (22 Tage) noch am erwarteten nächsten (der noch nicht existiert) und gilt
+  als Termin des Takts mit anderem Betrag: Sie fehlt im Rest und wird in 4.4
+  nirgends gezählt. Auf der Entwicklungskopie trifft es die Erstattung einer
+  Krankenversicherung im letzten Monat und hat den „letzten Termin“ der Reihe vom
+  Monatsersten auf den 23. verschoben. **Warum:** Entscheidung 4 misst nur an
+  passenden Terminen. **Schritt:** vor 4.4: ein Termin mit anderem Vorzeichen ist
+  immer ein Ausreißer, oder die Nähe misst auch an der erwarteten Stelle (letzter
+  passender Termin plus Takt).

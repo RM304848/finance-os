@@ -183,15 +183,23 @@ def test_a_raise_three_terms_ago_is_the_new_amount_each_term():
     assert len(beitrag.verlauf) == 7 and beitrag.ausreisser == ()
 
 
-def test_a_raise_two_terms_ago_is_not_yet_a_series_but_a_decided_one_has_the_new_amount():
-    """Ab der geltenden Hoehe fehlt ein dritter Termin: Die Erkennung nennt die
-    Reihe unregelmaessig (sie rechnet im Rest wie heute), bis er kommt. Wer den
-    Takt festlegt, bekommt den neuen Betrag, die alten Termine im Verlauf."""
+def test_a_raise_two_terms_ago_is_already_the_new_amount():
+    """Zwei Termine ab der geltenden Hoehe genuegen: Die Reihe bleibt monatlich,
+    mit dem neuen Betrag, und die alten Termine sind der Verlauf."""
     buchungen = _bis_stichtag(10, -10_000, tag=2)[:-2] + _bis_stichtag(2, -14_000, tag=2)
-    assert erkennen(buchungen, fixkosten=False, stichtag=STICHTAG).takt == UNREGELMAESSIG
-    beitrag = fortschreiben(termine_bilden(buchungen, 1), 1, stichtag=STICHTAG)
-    assert beitrag.betrag_je_termin == -14_000
-    assert len(beitrag.verlauf) == 8
+    erkannt = erkennen(buchungen, fixkosten=False, stichtag=STICHTAG)
+    assert erkannt.takt == 1
+    beitrag = fortschreiben(erkannt.termine, 1, stichtag=STICHTAG)
+    assert beitrag.betrag_je_termin == -14_000 and beitrag.jahreswert == -168_000
+    assert len(beitrag.verlauf) == 8 and beitrag.ausreisser == ()
+
+
+def test_a_yearly_term_needs_only_one_term_at_the_height_that_applies():
+    buchungen = [(date(2025, 3, 12), -9_000), (date(2026, 3, 12), -15_000)]
+    erkannt = erkennen(buchungen, fixkosten=False, stichtag=STICHTAG)
+    assert erkannt.takt == 12
+    beitrag = fortschreiben(erkannt.termine, 12, stichtag=STICHTAG)
+    assert beitrag.betrag_je_termin == -15_000 and len(beitrag.verlauf) == 1
 
 
 def test_a_raise_one_term_ago_is_not_yet_the_amount():
@@ -281,9 +289,11 @@ def test_amounts_that_scatter_without_a_stable_height_are_not_a_series():
     buchungen = [(d, c) for (d, _), c in zip(
         _bis_stichtag(4, 0), (-6_000, -6_000, -9_000, -3_000), strict=True)]
     assert erkennen(buchungen, fixkosten=False, stichtag=STICHTAG).takt == UNREGELMAESSIG
-    # Ein festgelegter Takt rechnet trotzdem: ohne Verlauf, mit Ausreissern.
+    # Ein festgelegter Takt rechnet trotzdem: ohne Verlauf, und die abweichenden
+    # Termine stehen auf ihrem Platz im Takt, sind also keine Ausreisser.
     beitrag = fortschreiben(termine_bilden(buchungen, 1), 1, stichtag=STICHTAG)
-    assert beitrag.verlauf == () and len(beitrag.ausreisser) >= 1
+    assert beitrag.verlauf == () and beitrag.ausreisser == ()
+    assert beitrag.betrag_je_termin == -6_000
 
 
 def test_a_yearly_premium_in_three_instalments_two_weeks_apart_stays_yearly():
@@ -317,6 +327,76 @@ def test_the_height_that_applies_begins_where_three_quarters_of_the_rest_fit():
     # Passt keine Stelle (Betrag null, streuende Betraege): keine geltende Hoehe.
     assert tk.beginn_der_hoehe(termine([-10_000, -20_000]), 0) is None
     assert tk.beginn_der_hoehe(termine([-10_000, -20_000, -10_000, -20_000]), -15_000) is None
+
+
+def test_a_back_payment_in_the_month_of_an_advance_is_an_outlier():
+    """Zehn Tage nach dem Abschlag: Sie kommt zusaetzlich, der Abschlag des Monats
+    bleibt ein Termin."""
+    buchungen = [*_bis_stichtag(12, -10_000, tag=2), (date(2026, 5, 12), -60_000)]
+    beitrag = fortschreiben(erkennen(sorted(buchungen), fixkosten=False).termine, 1,
+                            stichtag=STICHTAG)
+    assert [t.cents for t in beitrag.ausreisser] == [-60_000]
+    assert beitrag.jahreswert == -120_000
+
+
+def test_a_credit_that_swings_but_keeps_a_level_is_no_outlier_and_still_runs():
+    """Ein abweichender Termin auf seinem eigenen Platz im Takt, auch der letzte,
+    ist ein Termin mit anderem Betrag: Er zaehlt nicht im Rest und beendet die
+    Reihe nicht."""
+    betraege = [9_000, 10_000, 10_000, 18_000, 10_000, 9_500, 10_000, 20_000]
+    buchungen = [(d, c) for (d, _), c in zip(_bis_stichtag(8, 0, tag=15), betraege,
+                                             strict=True)]
+    erkannt = erkennen(buchungen, fixkosten=False, stichtag=STICHTAG)
+    assert erkannt.takt == 1
+    beitrag = fortschreiben(erkannt.termine, 1, stichtag=STICHTAG)
+    assert beitrag.betrag_je_termin == 10_000 and beitrag.jahreswert == 120_000
+    assert beitrag.ausreisser == ()
+    assert beitrag.laeuft and beitrag.letzter_termin == date(2026, 9, 15)
+
+
+def test_a_final_bill_two_months_after_the_last_advance_keeps_the_series_running():
+    """Der Preis aus Entscheidung 4: Die Schlussabrechnung liegt auf ihrem
+    eigenen Platz, ist also ein Termin des Takts, und haelt die gekuendigte
+    Reihe 1,5 Takte laenger am Laufen."""
+    abschlaege = _monatlich(date(2025, 6, 2), 12, -10_000, tag=2)         # bis 05/2026
+    assert abschlaege[-1][0] == date(2026, 5, 2)
+    schluss = (date(2026, 7, 25), -60_000)
+    stichtag = date(2026, 8, 31)
+    ohne = fortschreiben(erkennen(abschlaege, fixkosten=False, stichtag=stichtag).termine,
+                         1, stichtag=stichtag)
+    mit = fortschreiben(erkennen([*abschlaege, schluss], fixkosten=False,
+                                 stichtag=stichtag).termine, 1, stichtag=stichtag)
+    assert not ohne.laeuft
+    assert mit.laeuft and mit.letzter_termin == schluss[0]
+    assert mit.ausreisser == () and mit.betrag_je_termin == -10_000
+
+
+def test_three_instalments_in_consecutive_months_every_year_are_yearly_not_monthly():
+    """Vier von fuenf Abstaenden sind einen Monat lang, aber neun Monate Luecke
+    dazwischen: kein monatlicher Takt."""
+    buchungen = [(date(j, m, 10), -20_000) for j in (2024, 2025) for m in (1, 2, 3)]
+    assert len(termine_bilden(buchungen, 1)) == 6
+    erkannt = erkennen(buchungen, fixkosten=False, stichtag=STICHTAG)
+    assert erkannt.takt == 12
+    assert [t.cents for t in erkannt.termine] == [-60_000, -60_000]
+    # Ein einmaliges Jahr davon ist ebenso nicht monatlich.
+    assert erkennen(buchungen[:3], fixkosten=False, stichtag=STICHTAG).takt == 1
+
+
+def test_january_to_march_and_september_to_november_is_irregular():
+    buchungen = [(date(2025, m, 5), -10_000) for m in (1, 2, 3, 9, 10, 11)]
+    assert erkennen(buchungen, fixkosten=False, stichtag=STICHTAG).takt == UNREGELMAESSIG
+    zwei_jahre = [(date(j, m, 5), -10_000) for j in (2025, 2026)
+                  for m in (1, 2, 3, 9, 10, 11)]
+    assert erkennen(zwei_jahre, fixkosten=False, stichtag=STICHTAG).takt == UNREGELMAESSIG
+
+
+def test_a_gap_of_a_term_or_two_does_not_break_a_series():
+    """Zwei fehlende Monate in zwoelf: elf von dreizehn Takten sind noch genug."""
+    buchungen = [b for b in _bis_stichtag(13, -10_000, tag=2)
+                 if b[0].month not in (3, 4) or b[0].year != 2026]
+    assert len(buchungen) == 11
+    assert erkennen(buchungen, fixkosten=False, stichtag=STICHTAG).takt == 1
 
 
 def test_the_detection_never_returns_einmalig():
