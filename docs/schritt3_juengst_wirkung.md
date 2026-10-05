@@ -738,6 +738,15 @@ nur hinzugefügte Zeilen auf `/monatsabschluss`. Bericht mit dem Diff.
 - Tests: `tests/test_wirkung.py` (7 neue), `tests/test_wirkung_seite.py` (7, beide
   Datenlagen), ein Browsertest für das Aufklappen.
 
+**Abgenommen am 05.10.2026** (`b2fe628`), Referenz danach neu geschrieben.
+Im Browser auf dem Musterhaushalt angesehen: Aufklappen zeigt je Tempo-Ursache
+die Kategorien mit Monat raus und Monat rein. Die Entscheidungen der Sitzung
+(Hinweise einmal unter der Tabelle, Konfigurationsfuß unverändert, Rentenlücke
+mit Zielbetrag aus dem Schnitt) sind abgenommen. Die Kategorien stehen als
+Kennung da, nicht mit Anzeigenamen; das gehört zu Schritt 6. `/monatsabschluss`
+braucht mit Verlauf rund 0,5 s mehr, davon 0,13 s die Rentenlücke, die ihre
+Annahmen je Aufruf neu liest (unten).
+
 ### 3.7 Aufräumen
 
 - Die Closure-Reste in `finctl/web/routen/ziele.py`, die 3.3 übrig ließ.
@@ -748,6 +757,8 @@ nur hinzugefügte Zeilen auf `/monatsabschluss`. Bericht mit dem Diff.
   sperrt Dateien, aber nicht die Datenbank: `sqlite3.connect` öffnet die
   Datei ohne Python-`open`. Er sperrt auch `sqlite3.connect`, sonst hält er
   sein „neither the ledger“ nicht.
+- `rentenluecke.rechnen` liest Annahmen und Person je Aufruf neu (rund 0,13 s);
+  einmal lesen wie `eingaben` seit 3.1. Gleich, nur Zeit.
 - Seitenzeiten von `/konten` und `/monatsabschluss` messen und nach dem
   Muster aus 3.1 suchen (Annahmen, die in einer Schleife je Aufruf Datei und
   Overlay lesen). Nur berichten und unter „Gefundene Abweichungen“
