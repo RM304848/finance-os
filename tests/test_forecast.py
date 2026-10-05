@@ -879,8 +879,8 @@ def test_a_wegfall_still_saves_money_in_year_nineteen():
         ohne = jm.project(c, opening_cents=0, end_year=2040)
         mit = jm.project(c, opening_cents=0, end_year=2040, szenarien=f.name)
         # Nicht nur im ersten Jahr: der Wegfall muss auch 2039 noch tragen.
-        assert mit.year(2027).blocks["sondereffekt"] > 0
-        assert mit.year(2039).blocks["sondereffekt"] > 0
+        assert mit.year(2027).blocks["einmalig"] > 0
+        assert mit.year(2039).blocks["einmalig"] > 0
         assert mit.final_cents > ohne.final_cents
     finally:
         c.close()

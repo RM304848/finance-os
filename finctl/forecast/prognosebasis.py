@@ -204,7 +204,8 @@ def _block_fuer(conn: sqlite3.Connection, kategorie: str) -> str | None:
 
     row = conn.execute(
         f"SELECT {ag._case_expression()} AS block FROM (SELECT ? AS mgmt_category_id, "
-        "NULL AS property_id) s LEFT JOIN mgmt_categories m ON m.id = s.mgmt_category_id",
+        "NULL AS property_id) s LEFT JOIN mgmt_categories m ON m.id = s.mgmt_category_id "
+        "CROSS JOIN (SELECT NULL AS dedup_hash) t",
         (kategorie,)).fetchone()
     return row["block"] if row else None
 
@@ -237,7 +238,7 @@ def _grund(kategorie, block, konto, jahr, abgewaehlt, ausgeschlossen_konten,
         return "Kreditraten kommen in beiden Rechnungen aus dem Tilgungsplan"
     if block == "investment":
         return "Umschichtung, keine Ausgabe: in beiden Rechnungen nicht fortgeschrieben"
-    if block in ("sondereffekt", _ag.OBJEKT):
+    if block in (_ag.EINMALIG, _ag.OBJEKT):
         return "eigene Quelle: Planung bzw. Annahme, nicht die Messung"
     if kategorie in kontext["overrides"]:
         return "Floor statt Median: /konten rechnet vorsichtig für die Dispo-Frage"

@@ -203,13 +203,13 @@ def hauptbuch():
     c.row_factory = sqlite3.Row
     c.executescript("""
         CREATE TABLE mgmt_categories (id TEXT PRIMARY KEY, kind TEXT,
-                                      fixkosten INTEGER DEFAULT 0);
+                                      fixkosten INTEGER DEFAULT 0, einmalig INTEGER DEFAULT 0);
         CREATE TABLE transactions (id INTEGER PRIMARY KEY, account_id TEXT,
                                    booking_date TEXT, dedup_hash TEXT NOT NULL);
         CREATE TABLE splits (transaction_id INTEGER, mgmt_category_id TEXT,
                              amount_cents INTEGER, transfer_account_id TEXT,
                              property_id TEXT);
-        INSERT INTO mgmt_categories VALUES
+        INSERT INTO mgmt_categories (id, kind, fixkosten) VALUES
             ('einkommen/zinsen', 'income', 0),
             ('steuern/kapitalertragsteuer', 'expense', 0),
             ('einkommen/dividende', 'income', 0),

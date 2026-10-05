@@ -104,13 +104,14 @@ def test_the_account_derivation_stops_before_the_cut_off(konstant):
 
 
 def test_the_actual_of_an_account_leaves_out_what_no_derivation_describes(konstant):
-    """Umbuchung (Praefix oder Art), Investment und Kaufnebenkosten zaehlen im
+    """Umbuchung (Praefix oder Art), Investment und Einmaliges zaehlen im
     Ist nicht; Kreditbuchungen nur, wenn das Soll sie auch nicht hat."""
     for kid, kind in (("transfer/eigenkonto", "transfer"), ("investment/depot", "expense"),
                       ("immobilie/kaufnebenkosten", "expense"), ("kredit/rate", "expense"),
                       ("konsum/umschichtung", "transfer")):
-        konstant.execute("INSERT INTO mgmt_categories (id, name, kind) VALUES (?,?,?)",
-                         (kid, kid, kind))
+        konstant.execute("INSERT INTO mgmt_categories (id, name, kind, einmalig) "
+                         "VALUES (?,?,?,?)",
+                         (kid, kid, kind, int(kid == "immobilie/kaufnebenkosten")))
     for n, (kat, cents) in enumerate((
             ("transfer/eigenkonto", -1000), ("investment/depot", -2000),
             ("immobilie/kaufnebenkosten", -3000), ("kredit/rate", -4000),
@@ -123,8 +124,8 @@ def test_the_actual_of_an_account_leaves_out_what_no_derivation_describes(konsta
                          "source, created_at, updated_at) "
                          "VALUES (?,?,?,'rule','now','now')", (tid, cents, kat))
     zeilen = tr._ist_je_konto(konstant, date(2026, 2, 1), ["a"])["a"]
-    mit = sum(z.cents for z in zeilen if tr._ist_zaehlt(z.kategorie, False))
-    ohne = sum(z.cents for z in zeilen if tr._ist_zaehlt(z.kategorie, True))
+    mit = sum(z.cents for z in zeilen if tr._ist_zaehlt(z, False))
+    ohne = sum(z.cents for z in zeilen if tr._ist_zaehlt(z, True))
     # Miete, Konsum und Zinsen des Monats, dazu die Kreditbuchung.
     assert mit == -90000 - 25000 + 1500 - 4000
     assert ohne == -90000 - 25000 + 1500

@@ -98,7 +98,7 @@ def test_the_proceeds_are_price_minus_costs_minus_the_remaining_debt(conn, tmp_p
     rest, _ = jm.restschuld(KREDIT, VERKAUFSMONAT)
     assert v.netto_cents == 200_000_00 - 8_000_00 - rest
     lauf = jm.project(conn, end_year=2031, szenarien=plan)
-    erloes = [p for p in lauf.year(2030).posten["sondereffekt"] if "Nettoerlös" in p.label]
+    erloes = [p for p in lauf.year(2030).posten["einmalig"] if "Nettoerlös" in p.label]
     assert [p.cents for p in erloes] == [v.netto_cents]
     assert erloes[0].einmalig
     assert lauf.year(2030).cashflow()["einmalig_rein"] >= v.netto_cents

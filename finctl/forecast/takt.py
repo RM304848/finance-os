@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Literal
 
-from finctl.forecast import messung
+from finctl.forecast import abgleich, messung
 from finctl.forecast.herkunft import eur_genau
 from finctl.forecast.herkunft import monat as _mm
 from finctl.forecast.verfahren import add_months
@@ -404,7 +404,10 @@ def reihen(conn: sqlite3.Connection, *, bis: date,
 
     Gelesen werden alle Teile aller Konten, Umbuchungen nach dem Praefix
     heraus (die Regel "praefix" der Messung). Teile ohne Gegenpartei gehoeren
-    zu keiner Reihe. `festgelegt` sind die Handentscheidungen je (Gegenpartei,
+    zu keiner Reihe. Einmaliges -- Teile im Block `einmalig`, also einer Buchung,
+    die der Haushalt einmalig gesetzt hat, oder einer Kategorie mit dem Merkmal --
+    ist nie Teil einer Reihe: Es kommt nicht wieder, und ein Termin daraus
+    schriebe es fort. `festgelegt` sind die Handentscheidungen je (Gegenpartei,
     Kategorie): Sie schlagen die Erkennung.
     """
     festgelegt = festgelegt or {}
@@ -413,8 +416,8 @@ def reihen(conn: sqlite3.Connection, *, bis: date,
     fixkosten = {r[0] for r in conn.execute(
         "SELECT id FROM mgmt_categories WHERE fixkosten = 1")}
     gruppen: dict[tuple[str, str], list[messung.Teil]] = defaultdict(list)
-    for teil in messung.teile(conn, von=von, bis=bis):
-        if teil.gegenpartei:
+    for teil in messung.teile(conn, von=von, bis=bis, je_block=True):
+        if teil.gegenpartei and teil.block != abgleich.EINMALIG:
             gruppen[(teil.gegenpartei, teil.kategorie)].append(teil)
     return Reihen(bis, von, tuple(
         _reihe(g, k, teile, fixkosten=k in fixkosten,

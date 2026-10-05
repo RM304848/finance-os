@@ -122,6 +122,11 @@ CREATE TABLE IF NOT EXISTS mgmt_categories (
     -- Mobilität, where they also belong. So the tree keeps saying WHAT a cost is
     -- and this says WHETHER it is contractually fixed.
     fixkosten   INTEGER NOT NULL DEFAULT 0,
+    -- A fifth, and the same kind of thing: WHAT a cost is stays in the tree,
+    -- this says it does not come back. Everything booked here falls out of
+    -- every projection (the block `einmalig` in forecast/abgleich.py), whatever
+    -- else the category is.
+    einmalig    INTEGER NOT NULL DEFAULT 0,
     sort_order  INTEGER NOT NULL DEFAULT 0,
     active      INTEGER NOT NULL DEFAULT 1
 );

@@ -184,14 +184,14 @@ def test_the_crossing_point_ignores_salary(conn):
     Kapitaldeckung 2045 bei 59 % laufender Deckung.
     """
     assert "gehalt" not in jm.PASSIV
-    assert "sondereffekt" not in jm.PASSIV
+    assert "einmalig" not in jm.PASSIV
 
 
 def test_a_one_off_does_not_count_as_coverage(conn):
     """Eine grosse Erstattung liesse ein Jahr wie erreichte Unabhängigkeit
     aussehen. Sie deckt keinen laufenden Bedarf."""
-    assert "sondereffekt" not in jm.PASSIV
-    assert "sondereffekt" not in jm.BEDARF
+    assert "einmalig" not in jm.PASSIV
+    assert "einmalig" not in jm.BEDARF
 
 
 def test_loan_payments_count_as_ongoing_need(conn):
@@ -499,7 +499,7 @@ def test_a_plan_line_on_a_depot_account_takes_from_the_depot(conn, tmp_path):
     # Rechenweg wie jede andere Ausgabe (Konvention rechenweg-zu-jeder-prognose).
     assert f"vom Depot ({depot[0]})" in entnahme[0].herleitung
     assert entnahme[0].quelle == "plan"
-    assert not any("Abhebung" in p.label for p in auf_depot.posten["sondereffekt"])
+    assert not any("Abhebung" in p.label for p in auf_depot.posten["einmalig"])
     assert not auf_giro.posten.get("depotentnahme")
 
 

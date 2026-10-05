@@ -10,7 +10,7 @@ Kaufraten stecken.
 ZWEI SEITEN, DIESELBE ABGRENZUNG:
 
 * GEMESSEN je vollstaendigem Monat aus dem Ledger, mit der Blockzuordnung aus
-  abgleich. Heraus fallen der Objektblock, die Kaufraten (`sondereffekt`) und
+  abgleich. Heraus fallen der Objektblock, das Einmalige (`einmalig`) und
   Investments; Umbuchungen zaehlen dort ohnehin nicht.
 * VORAUSGERECHNET je Monat aus den Posten von /konten ueber alle Konten.
   Heraus fallen die Zeilen der zugehoerigen Planklammer und alle
@@ -20,7 +20,7 @@ ZWEI SEITEN, DIESELBE ABGRENZUNG:
 
 WELCHES Objekt gemeint ist, steht in der Konfiguration, nicht hier: die
 Kennung in assumptions.yaml, Ziel, Soll und Planklammer in forecast.yaml. Ohne
-beides rechnet das Modul den Cashflow ohne Sondereffekte und Investments --
+beides rechnet das Modul den Cashflow ohne Einmaliges und Investments --
 eine sinnvolle Zahl auch fuer den, der kein Objekt hat.
 
 Daneben das Gemeinschaftskonto gegen sein Soll aus forecast.yaml, weil es der
@@ -38,7 +38,7 @@ from finctl.forecast import abgleich as ag
 #: Bloecke, die gemessen NICHT zum Cashflow ohne das Objekt zaehlen. Der
 #: Objektblock steht nur in der Liste, wenn eines eingetragen ist -- sonst
 #: gibt es ihn nicht, und die Kennung laeuft ins Leere statt etwas zu treffen.
-GEMESSEN_OHNE = frozenset({ag.OBJEKT, "sondereffekt", "investment"})
+GEMESSEN_OHNE = frozenset({ag.OBJEKT, ag.EINMALIG, "investment"})
 GEMEINSCHAFTSKONTO = "familie/gemeinschaftskonto"
 #: Etiketten aus /konten, die Geld zwischen eigenen Konten bewegen.
 _UMBUCHUNG = ("budget:", "budget/", "Auffüllung ", "Übertrag von ",
@@ -92,9 +92,12 @@ def gemessen(conn: sqlite3.Connection, monate: int = 12) -> list[Monat]:
     return out
 
 
-def zaehlt(label: str, herkunft: dict | None,
-           klammer: str | None = None) -> bool:
-    """Gehoert ein Posten aus /konten zum Cashflow ohne das Objekt?"""
+def zaehlt(label: str, herkunft: dict | None, klammer: str | None = None,
+           einmalig: frozenset[str] = frozenset()) -> bool:
+    """Gehoert ein Posten aus /konten zum Cashflow ohne das Objekt?
+
+    `einmalig` sind die Kategorien mit dem Merkmal: eine Planzeile darauf ist
+    kein Cashflow, wie die Buchungen dort gemessen keiner sind."""
     if label.startswith(_UMBUCHUNG):
         return False
     herkunft = herkunft or {}
@@ -103,16 +106,15 @@ def zaehlt(label: str, herkunft: dict | None,
     # Planzeilen tragen ihre Kategorie: eine Umbuchung zwischen eigenen
     # Konten oder ein Depotverkauf ist auch als Planzeile kein Cashflow.
     kategorie = str(herkunft.get("kategorie") or "")
-    if kategorie.startswith(("transfer/", "investment/")) \
-            or kategorie == "immobilie/kaufnebenkosten":
+    if kategorie.startswith(("transfer/", "investment/")) or kategorie in einmalig:
         return False
     if not klammer:
         return True
     return str(herkunft.get("verweis") or "").split(":", 1)[0] != klammer
 
 
-def vorausgerechnet(views: list[dict],
-                    klammer: str | None = None) -> list[Monat]:
+def vorausgerechnet(views: list[dict], klammer: str | None = None,
+                    einmalig: frozenset[str] = frozenset()) -> list[Monat]:
     """Je Prognosemonat die Summe der zaehlenden Posten ueber alle Konten.
 
     `views` ist die Rueckgabe von ops.household_accounts.
@@ -128,7 +130,7 @@ def vorausgerechnet(views: list[dict],
             summe.setdefault(monat, 0)
             gemeinschaft.setdefault(monat, 0)
             for label, cents in (row.get("detail") or {}).items():
-                if not zaehlt(label, herkunft.get(label), klammer):
+                if not zaehlt(label, herkunft.get(label), klammer, einmalig):
                     continue
                 summe[monat] += cents
                 if label == GEMEINSCHAFTSKONTO:
@@ -147,7 +149,7 @@ def kennzahl(conn: sqlite3.Connection, views: list[dict], fcfg: dict,
     """Alles, was die Seiten zeigen: Monate, Schnitte, Ziel und Soll."""
     ein = einstellungen(fcfg)
     ist = gemessen(conn, monate_gemessen)
-    prog = vorausgerechnet(views, ein["klammer"])
+    prog = vorausgerechnet(views, ein["klammer"], ag.einmalige_kategorien(conn))
     naechste = prog[:12]
     letzter = ist[-1] if ist else None
     return {

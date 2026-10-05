@@ -203,7 +203,7 @@ def planung(request: Request):
     # Ohne Objekt mit Prognose gibt es nichts herauszunehmen. Die Bedingung
     # ganz wegzulassen ist dann richtiger, als sie gegen NULL laufen zu
     # lassen -- das schluckte jede Kaufrate ohne Objektzuordnung mit.
-    ohne_kaufraten = ("AND NOT (s.mgmt_category_id = 'immobilie/kaufnebenkosten'"
+    ohne_kaufraten = (f"AND NOT (({_ag._case_expression()}) = '{_ag.EINMALIG}'"
                       f" AND s.property_id IN ({', '.join('?' * len(kennungen))}))"
                       ) if kennungen else ""
     c = conn()
@@ -212,6 +212,7 @@ def planung(request: Request):
             SELECT SUM(CASE WHEN s.amount_cents > 0 THEN s.amount_cents ELSE 0 END) AS ein,
                    SUM(CASE WHEN s.amount_cents < 0 THEN -s.amount_cents ELSE 0 END) AS aus
             FROM   splits s JOIN transactions t ON t.id = s.transaction_id
+            LEFT   JOIN mgmt_categories m ON m.id = s.mgmt_category_id
             WHERE  t.booking_date >= date('now', '-12 months')
               AND  s.mgmt_category_id NOT LIKE 'transfer/%'
               AND  s.mgmt_category_id NOT LIKE 'investment/%'

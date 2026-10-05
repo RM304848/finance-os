@@ -279,7 +279,9 @@ management:
       instandhaltung:  {name: Instandhaltung, tax: anlage_v/erhaltungsaufwand}
       # NOT deductible: acquisition costs are capitalised into the AfA base
       # under §6 EStG, not written off in the year they are paid.
-      kaufnebenkosten: Kaufnebenkosten
+      # einmalig: true -- a purchase happens once. Whatever is booked here
+      # falls out of every projection instead of being carried forward.
+      kaufnebenkosten: {name: Kaufnebenkosten, einmalig: true}
       sonstiges:       {name: Sonstiges, tax: anlage_v/sonstige}
 
   kredit:

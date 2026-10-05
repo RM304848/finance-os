@@ -363,16 +363,18 @@ def reihen(
     """Welche Reihen zahlen in welchem Takt? (nur lesen)
 
     Die Reihen der 24 Monate bis zum Stichtag, je Gegenpartei und Kategorie:
-    erkannter Takt, Betrag je Termin, letzter Termin, ob sie noch läuft. Für
-    das Prüfen der Erkennung; noch rechnet keine Vorschau damit.
+    Takt (erkannt, oder mit * vom Haushalt festgelegt in `reihen_custom.yaml`),
+    Betrag je Termin, letzter Termin, ob sie noch läuft. Für das Prüfen der
+    Erkennung; noch rechnet keine Vorschau damit.
     """
+    from finctl import reihen as _reihen
     from finctl.forecast import stichtag as _stichtag
     from finctl.forecast import takt as _takt
 
     conn = _require_db()
     try:
         bis = _stichtag.stichtag(conn)
-        gefunden = _takt.reihen(conn, bis=bis)
+        gefunden = _reihen.laden(conn, bis)
     finally:
         conn.close()
 

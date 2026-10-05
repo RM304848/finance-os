@@ -40,6 +40,7 @@ def connect(db_path: Path | str = DEFAULT_DB) -> sqlite3.Connection:
 # column is a large hammer for a small change.
 _ADDED_COLUMNS: tuple[tuple[str, str, str], ...] = (
     ("mgmt_categories", "fixkosten", "INTEGER NOT NULL DEFAULT 0"),
+    ("mgmt_categories", "einmalig", "INTEGER NOT NULL DEFAULT 0"),
     ("properties", "afa_base_cents", "INTEGER"),
     ("properties", "afa_extra_annual_cents", "INTEGER"),
     # EINE Gruppe je Transaktion: eine Gruppe sagt "ist Teil von".

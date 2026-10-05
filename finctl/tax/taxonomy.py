@@ -224,21 +224,26 @@ def load_into_db(conn: sqlite3.Connection, path: Path = TAXONOMY_PATH) -> dict[s
         # insurance and every subscription is a fixed cost, and repeating the
         # flag on each one would just be noise to keep in sync.
         parent_fix = bool(node.get("fix", False))
+        # `einmalig: true` works like `fix: true`: on the parent for every child,
+        # on a child for itself. What is booked there does not come back.
+        parent_einmalig = bool(node.get("einmalig", False))
         conn.execute(
             """
             INSERT INTO mgmt_categories (id, parent_id, name, kind, sort_order,
-                                         fixkosten, active)
-            VALUES (?, NULL, ?, ?, ?, ?, 1)
+                                         fixkosten, einmalig, active)
+            VALUES (?, NULL, ?, ?, ?, ?, ?, 1)
             ON CONFLICT(id) DO UPDATE SET
                 name = excluded.name, kind = excluded.kind,
                 sort_order = excluded.sort_order,
                 fixkosten = excluded.fixkosten,
+                einmalig = excluded.einmalig,
                 -- Re-declaring revives: without this a category that was once
                 -- retired stays dead forever, and any split migrated into it is
                 -- silently orphaned.
                 active = 1
             """,
-            (parent_id, node["name"], kind, order, int(parent_fix)),
+            (parent_id, node["name"], kind, order, int(parent_fix),
+             int(parent_einmalig)),
         )
         counts["mgmt"] += 1
         for child_order, (leaf, value) in enumerate(node.get("children", {}).items()):
@@ -247,22 +252,25 @@ def load_into_db(conn: sqlite3.Connection, path: Path = TAXONOMY_PATH) -> dict[s
             if isinstance(value, dict):
                 label, default_tax = value.get("name", leaf), value.get("tax")
                 fix = bool(value.get("fix", parent_fix))
+                einmalig = bool(value.get("einmalig", parent_einmalig))
             else:
                 label, default_tax, fix = value, None, parent_fix
+                einmalig = parent_einmalig
             conn.execute(
                 """
                 INSERT INTO mgmt_categories (id, parent_id, name, kind, sort_order,
-                                             default_tax_id, fixkosten, active)
-                VALUES (?, ?, ?, ?, ?, ?, ?, 1)
+                                             default_tax_id, fixkosten, einmalig, active)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
                 ON CONFLICT(id) DO UPDATE SET
                     name = excluded.name, parent_id = excluded.parent_id,
                     kind = excluded.kind, sort_order = excluded.sort_order,
                     default_tax_id = excluded.default_tax_id,
                     fixkosten = excluded.fixkosten,
+                    einmalig = excluded.einmalig,
                     active = 1
                 """,
                 (f"{parent_id}/{leaf}", parent_id, label, kind, child_order,
-                 default_tax, int(fix)),
+                 default_tax, int(fix), int(einmalig)),
             )
             counts["mgmt"] += 1
 

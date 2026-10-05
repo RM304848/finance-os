@@ -28,7 +28,7 @@ from finctl.forecast import abgleich as ag
 from finctl.forecast import messung
 from finctl.forecast.messung import Monatssumme
 
-#: Diese Bloecke vergleicht die Jahresbasis. `sondereffekt` ist nicht
+#: Diese Bloecke vergleicht die Jahresbasis. `einmalig` ist nicht
 #: vorhersehbar, `investment` keine Ausgabe, das Objekt steht als Annahme
 #: daneben.
 BLOECKE = ("gehalt", "miete", "einkommen_sonst", "kredit", "immobilie",
@@ -139,7 +139,7 @@ def jahresbasis(conn: sqlite3.Connection, monate: list[date], *,
 
         ist = ag.measure(conn, ag.Fenster(von=m, bis=ag._month_end(m), monate=1))
         eintrag.ist = {b: ist.get(b, 0) for b in BLOECKE}
-        eintrag.unvorhersehbar_cents = ist.get("sondereffekt", 0)
+        eintrag.unvorhersehbar_cents = ist.get(ag.EINMALIG, 0)
         out.append(eintrag)
     return out
 
@@ -159,18 +159,18 @@ def _ist_je_konto(conn: sqlite3.Connection, monat: date,
     je_konto: dict[str, list[Monatssumme]] = {}
     for z in messung.monatssummen(
             conn, von=monat, bis=ag._month_end(monat), konten=frozenset(konten_ids),
-            ausschluss=messung.Ausschluss(umbuchung="beide")):
+            ausschluss=messung.Ausschluss(umbuchung="beide"), je_block=True):
         je_konto.setdefault(z.konto, []).append(z)
     return je_konto
 
 
-def _ist_zaehlt(kategorie: str, ohne_kredit: bool) -> bool:
-    """Was das Ist ausser Umbuchungen nicht zaehlt: Investments und Kaufnebenkosten
-    kann keine Fortschreibung beschreiben; Kreditbuchungen nur dort, wo auch der
-    Tilgungsplan sie dem Soll nicht gibt."""
-    if kategorie.startswith("investment/") or kategorie == "immobilie/kaufnebenkosten":
+def _ist_zaehlt(z: Monatssumme, ohne_kredit: bool) -> bool:
+    """Was das Ist ausser Umbuchungen nicht zaehlt: Investments und Einmaliges
+    (der Block `einmalig`) kann keine Fortschreibung beschreiben; Kreditbuchungen
+    nur dort, wo auch der Tilgungsplan sie dem Soll nicht gibt."""
+    if z.kategorie.startswith("investment/") or z.block == ag.EINMALIG:
         return False
-    return not (ohne_kredit and kategorie.startswith("kredit/"))
+    return not (ohne_kredit and z.kategorie.startswith("kredit/"))
 
 
 def konten(conn: sqlite3.Connection, monate: list[date]) -> list[KontoMonat]:
@@ -229,7 +229,7 @@ def konten(conn: sqlite3.Connection, monate: list[date]) -> list[KontoMonat]:
                 if termin["faellig"] < naechster:
                     soll += termin["betrag_cents"]
             ist = sum(z.cents for z in ist_je_konto.get(konto, ())
-                      if _ist_zaehlt(z.kategorie, ohne_kredit))
+                      if _ist_zaehlt(z, ohne_kredit))
             if soll or ist:
                 out.append(KontoMonat(monat=m, konto=konto, soll_cents=soll,
                                       ist_cents=ist, ohne_kredit=ohne_kredit))

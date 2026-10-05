@@ -8,6 +8,9 @@ from datetime import date
 from finctl.forecast import abgleich as ag
 from finctl.forecast import ohne_objekt as ob
 
+#: Eine Kategorie mit dem Merkmal `einmalig`, wie sie `mgmt_categories` liefert.
+EINMALIG = frozenset({"immobilie/kaufnebenkosten"})
+
 #: Erfundenes Objekt, wie CLAUDE.md es verlangt. Die Kennung ist zugleich die
 #: Planklammer -- so heisst es in der Konfiguration, und der Test rechnet mit
 #: dem, was er selbst mitgibt.
@@ -32,7 +35,7 @@ def test_transfers_object_lines_and_purchases_do_not_count():
                          OBJEKT)
     assert not ob.zaehlt("X: Rate", {"quelle": "plan", "verweis": "x:0",
                                      "kategorie": "immobilie/kaufnebenkosten"},
-                         OBJEKT)
+                         OBJEKT, EINMALIG)
     assert ob.zaehlt("X: Nebenjob", {"quelle": "plan", "verweis": "x:3",
                                      "kategorie": "einkommen/gehalt-nebentaetig"},
                      OBJEKT)
@@ -48,7 +51,11 @@ def test_without_a_configured_bracket_plan_lines_still_count():
              "kategorie": "immobilie/nebenkosten"}
     assert ob.zaehlt("Grundsteuer", zeile)
     assert not ob.zaehlt("X: Rate", {"quelle": "plan", "verweis": "x:0",
-                                     "kategorie": "immobilie/kaufnebenkosten"})
+                                     "kategorie": "immobilie/kaufnebenkosten"},
+                         einmalig=EINMALIG)
+    # Ohne das Merkmal ist dieselbe Kategorie eine Ausgabe wie jede andere.
+    assert ob.zaehlt("X: Rate", {"quelle": "plan", "verweis": "x:0",
+                                 "kategorie": "immobilie/kaufnebenkosten"})
 
 
 def test_the_forecast_sums_counting_items_across_accounts():
@@ -83,7 +90,9 @@ def _ledger() -> sqlite3.Connection:
             booking_date TEXT, dedup_hash TEXT);
         CREATE TABLE splits (transaction_id INTEGER, amount_cents INTEGER,
             mgmt_category_id TEXT, property_id TEXT);
-        CREATE TABLE mgmt_categories (id TEXT PRIMARY KEY, fixkosten INTEGER);
+        CREATE TABLE mgmt_categories (id TEXT PRIMARY KEY, fixkosten INTEGER,
+            einmalig INTEGER);
+        INSERT INTO mgmt_categories VALUES ('immobilie/kaufnebenkosten', 0, 1);
         INSERT INTO statements VALUES (1, 'dkb', '2026-07-01', '2026-08-31', 'imported');
     """)
     buchungen = [

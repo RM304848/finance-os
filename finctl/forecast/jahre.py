@@ -67,7 +67,7 @@ FROM_BASE = ("miete", "einkommen_sonst", "fixkosten", "immobilie",
 #: fortgeschriebene Durchschnittsrate wuerde das Auslaufen eines Kredits
 #: verschweigen.
 #:
-#: `sondereffekt` sind datierte Einmalvorgaenge. Sie fortzuschreiben hiesse,
+#: `einmalig` sind datierte Einmalvorgaenge. Sie fortzuschreiben hiesse,
 #: einmalige Kaufraten jedes Jahr erneut zu zahlen.
 #:
 #: `investment` faellt ganz heraus: ein Kauf verschiebt Geld vom Konto ins
@@ -76,7 +76,7 @@ FROM_BASE = ("miete", "einkommen_sonst", "fixkosten", "immobilie",
 #: Der Objektblock haette aus dem Basisjahr einen einzelnen Mietmonat auf
 #: acht verteilt und diese Verwaesserung zwanzig Jahre fortgeschrieben --
 #: ein Achtel der Miete im Monat statt der ganzen.
-SPECIAL = ("gehalt", "kredit", "sondereffekt", ag.OBJEKT)
+SPECIAL = ("gehalt", "kredit", ag.EINMALIG, ag.OBJEKT)
 IGNORED = ("investment",)
 
 #: Bloecke, deren laufender Saldo als "rein" zaehlt.
@@ -166,7 +166,7 @@ class Year:
             netto = sum(p.cents for p in liste if not p.einmalig)
             if block in _EINNAHMEBLOECKE:
                 out["laufend_rein"] += netto
-            elif block == "sondereffekt":
+            elif block == ag.EINMALIG:
                 out["laufend_rein" if netto > 0 else "laufend_raus"] += netto
             else:
                 out["laufend_raus"] += netto
@@ -187,7 +187,7 @@ class Year:
 
 #: Was auch ohne Erwerbsarbeit weiterfliesst.
 #:
-#: `gehalt` fehlt hier, und das ist der ganze Punkt. `sondereffekt` ebenfalls:
+#: `gehalt` fehlt hier, und das ist der ganze Punkt. `einmalig` ebenfalls:
 #: eine einmalige Zahlung deckt keinen laufenden Bedarf, und sie
 #: mitzuzaehlen liesse ein Jahr mit einer grossen Erstattung wie erreichte
 #: Unabhaengigkeit aussehen.
@@ -512,7 +512,7 @@ def _base_kategorien(conn: sqlite3.Connection, f,
     Rechenweg exakt aufgeht.
 
     Was unter Prognosebasis (/annahmen) abgewaehlt ist, faellt heraus -- in den laufenden
-    Bloecken. Gehalt, Kredit und Sondereffekte haben ihre eigene Quelle. Das
+    Bloecken. Gehalt, Kredit und Einmaliges haben ihre eigene Quelle. Das
     gilt nur dort, deshalb faellt es erst hier heraus und nicht in der
     Fortschreibung, die eine Kategorie in allen Bloecken streichen wuerde.
     """
@@ -1654,7 +1654,7 @@ def rechnen(e: Eingaben, *, end_year: int = 2045,
         # keinen Anteil -- aber im Basisjahr zaehlen nur die Monate, die noch
         # kommen, denn die frueheren stehen schon im Ledger.
         posten["kredit"] = _kreditposten(e.tilgungsplaene, year, nach, kredit_endet)
-        (posten["sondereffekt"], abfluss,
+        (posten[ag.EINMALIG], abfluss,
          posten["depotentnahme"]) = _planposten(e.szenarien, e.planzeilen.messungen,
                                                 year, nach, e.depotkonten)
 
@@ -1682,7 +1682,7 @@ def rechnen(e: Eingaben, *, end_year: int = 2045,
                                         f" × {faktor(fakt)} Inflation × {weg}/12"
                                         f", verkauft ab {monat(v.ab)}")))
             if year == v.ab.year and v.ab.month > nach:
-                posten["sondereffekt"].append(Posten(
+                posten[ag.EINMALIG].append(Posten(
                     label=f"Verkauf {v.name}: Nettoerlös", cents=v.netto_cents,
                     quelle="plan", einmalig=True,
                     verweis=(f"{v.klammer_id}" if v.klammer_id else v.property_id),
@@ -1698,7 +1698,7 @@ def rechnen(e: Eingaben, *, end_year: int = 2045,
 
         # Die Blocksummen AUS den Posten, nicht daneben gerechnet.
         blocks = {b: summe(posten[b]) for b in
-                  (*FROM_BASE, "gehalt", "kredit", "sondereffekt", ag.OBJEKT, RENTE)}
+                  (*FROM_BASE, "gehalt", "kredit", ag.EINMALIG, ag.OBJEKT, RENTE)}
 
         # Auszahlende Policen verlassen den Topf, bevor verzinst wird.
         anfang = tg + dp + po

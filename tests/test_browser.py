@@ -588,3 +588,70 @@ def test_klappzustand_ueberlebt_das_neuladen(seite, config, adresse):
     seite.locator("details#prognosebasis > summary").click()
     seite.reload()
     assert seite.locator("details#prognosebasis").evaluate("d => d.open") is False
+
+
+# ------------------------------------------------------------- /reihen
+
+def _reihen_eintraege() -> list:
+    return _yaml("reihen_custom.yaml").get("reihen", [])
+
+
+def test_reihen_oeffnen_festlegen_und_speichern_ohne_aenderung(seite, config, adresse):
+    """Die Zeile zeigt, ein Klick oeffnet den Bereich darunter (immer nur einer). Speichern
+    ohne Aenderung schreibt keine Datei; ein Takt wird geschrieben, ein zweites Speichern
+    desselben Takts aendert nichts mehr, und Zuruecknehmen leert den Eintrag."""
+    seite.goto_("/reihen")
+    zeilen = seite.locator("table.reihen tr.klappbar")
+    if zeilen.count() < 2:
+        pytest.skip("/reihen: weniger als zwei Reihen mit festem Takt")
+    # Eine Zeile mit Bereich laesst sich nicht sortieren: der Bereich bliebe zurueck.
+    expect(seite.locator("table.reihen th.sortable")).to_have_count(0)
+    kennung = zeilen.first.get_attribute("id")
+    panel = seite.locator(f"#p-{kennung}")
+    expect(panel).to_be_hidden()
+    zeilen.first.click()
+    expect(panel).to_be_visible()
+    zeilen.nth(1).click()
+    expect(panel).to_be_hidden()                  # offen ist immer nur einer
+    zeilen.first.click()
+    expect(panel).to_be_visible()
+
+    # Ohne etwas zu aendern: der Server nimmt die Anfrage und schreibt nichts.
+    _speichern_und_warten(seite, panel.get_by_role("button", name="Speichern"))
+    assert _dateien() == config
+
+    seite.locator(f"#t-{kennung}").select_option("12")
+    seite.locator(f"#n-{kennung}").fill("von Hand")
+    _speichern_und_warten(seite, panel.get_by_role("button", name="Speichern"))
+    [eintrag] = _reihen_eintraege()
+    assert (eintrag["takt"], eintrag["notiz"]) == (12, "von Hand")
+
+    # Die Seite laedt neu und oeffnet dieselbe Reihe, nun als festgelegt.
+    expect(seite.locator(f"#{kennung} .pill.eigen")).to_have_text("festgelegt")
+    expect(seite.locator(f"#p-{kennung}")).to_be_visible()
+    gesehen = (Path("config") / "reihen_custom.yaml").read_bytes()
+    _speichern_und_warten(seite, seite.locator(f"#p-{kennung}").get_by_role(
+        "button", name="Speichern"))
+    assert (Path("config") / "reihen_custom.yaml").read_bytes() == gesehen
+
+    _speichern_und_warten(seite, seite.locator(f"#p-{kennung}").get_by_role(
+        "button", name="Festlegung zurücknehmen"))
+    assert _reihen_eintraege() == []
+
+
+def test_reihen_einmalig_setzen_und_zuruecknehmen(seite, config, adresse):
+    seite.goto_("/reihen")
+    zeilen = seite.locator("table.reihen tr.klappbar")
+    if zeilen.count() == 0:
+        pytest.skip("/reihen: keine Reihe mit festem Takt")
+    kennung = zeilen.first.get_attribute("id")
+    zeilen.first.click()
+    _speichern_und_warten(
+        seite, seite.locator(f"#p-{kennung}").get_by_role("button", name="einmalig").first)
+    [eintrag] = _reihen_eintraege()
+    assert eintrag["takt"] == "einmalig" and len(eintrag["buchungen"]) == 1
+
+    knopf = seite.locator("#einmalig ~ .wrap").get_by_role("button", name="Zurücknehmen")
+    expect(knopf).to_have_count(1)
+    _speichern_und_warten(seite, knopf)
+    assert _reihen_eintraege() == []

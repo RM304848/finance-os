@@ -628,6 +628,46 @@ Entscheidungen 8 und 9.
 ein Test zeigt, dass eine einmalig gesetzte Buchung im Block `einmalig`
 landet und aus der Basis der Hochrechnung fällt.
 
+**Umgesetzt am 05.10.2026.** `finctl/reihen.py` liest und schreibt
+`reihen_custom.yaml` (`lesen`, `festgelegt`, `festlegen`, `einmalig_setzen`,
+`laden` = `takt.reihen` mit den Einträgen); die Seite ist
+`finctl/web/routen/reihen.py` mit `reihen.html`, im Modul Prognose, in der
+Navigation unter Stammdaten, mit Handbuchabschnitt. Merkmal `einmalig`:
+Spalte `mgmt_categories.einmalig`, im Lader wie `fix` (am Ast für alle Kinder
+oder am Kind). Block `einmalig` (`abgleich.EINMALIG`), bei der Zuordnung zuerst
+ausgewertet, in `abgleich.bloecke` an der Stelle der Sondereffekte; `jahre`, `treffer`, `ohne_objekt` und `prognosebasis`
+nennen ihn statt `sondereffekt`. Auslegungen, wo der Plan offen ließ:
+
+- **Eine einmalige Buchung ist nie Teil einer Reihe.** `takt.reihen` misst mit
+  `je_block=True` und lässt Teile im Block `einmalig` aus (Merkmal der Kategorie
+  oder gesetzte Buchung): Sonst bildete sie einen Termin, und 4.4 schriebe sie
+  fort. Die Seite führt gesetzte Buchungen darum unter der Tabelle („Einmalig“),
+  nicht in einer Reihe; dort nimmt man sie zurück.
+- **`treffer._ist_zaehlt` nimmt die Monatssumme statt der Kategorie** (die Messung
+  des Ist läuft `je_block`), `ohne_objekt.zaehlt` die Menge der Kategorien mit dem
+  Merkmal (`abgleich.einmalige_kategorien`), die Abfrage in `routen/planung.py`
+  den Blockausdruck. Eine einmalig gesetzte Buchung fällt damit auch dort heraus.
+  In der Kontoprognose steht sie bis 4.5 weiter im Soll (Entscheidung 9).
+- **Ein Eintrag je Buchungskennung, mehrere Reihen je Eintrag erlaubt.** Von Hand
+  geschriebene Einträge dürfen Buchungen mehrerer Reihen nennen; die Seite ersetzt
+  nur die Kennungen der einen Reihe und behält den Rest. Hat eine Reihe zwei
+  Einträge, gilt der spätere. Eine Reihe, die schon so festgelegt ist (gleicher
+  Takt, gleiche Notiz), lässt die Datei in Ruhe, auch über eine andere ihrer
+  Buchungen angesprochen. Ohne Eintrag entsteht die Datei nicht.
+- **Die Notiz trägt ihr Datum** (`notiz_vom`), das bei unverändertem Text stehen
+  bleibt: ADR 0001, bis Schritt 5 für alle Einträge einen Weg festlegt.
+- **Kennungen gehen als Text in SQL** (`abgleich._einmalig_block`), wie die des
+  Objektblocks; `reihen.lesen` lässt nur Hexzeichen durch und nennt den Eintrag
+  einer kaputten Datei beim Namen.
+- **Die Termine auf der Seite nennen den Verlauf „früherer Betrag“:** „Verlauf“ ist
+  im Glossar der Weg der getippten Stände.
+
+Browsertests: Öffnen (immer nur eine Reihe), Speichern ohne Änderung, Festlegen mit
+Notiz, Zurücknehmen, Einmalig setzen und zurücknehmen
+(`tests/test_browser.py`, `/reihen`); der allgemeine Speichern-Test sieht den
+Bereich nicht, weil er hinter einem Klick liegt. `tests/test_reihen.py`: Datei,
+Taxonomie, Block, Basis der Hochrechnung, Reihe, Seite und Schnittstelle.
+
 ### 4.4 Die Hochrechnung mit Takt (gewollt)
 
 Entscheidungen 6, 7, 10, 12, 13.
@@ -687,6 +727,9 @@ Entscheidungen 5 und 6.
 
 ### 4.6 Aufräumen (gleich)
 
+- **Bestehende Datenordner nachführen:** Eine `taxonomy.yaml`, die nirgends `einmalig`
+  trägt, bekommt das Merkmal an Kaufnebenkosten, bevor der echte Datenordner diesen Code
+  sieht (Fund aus 4.3, bestehende Datenordner kennen `einmalig` nicht).
 - Die Einträge aus Schritt 2, die auf Schritt 4 zeigen
   (`docs/schritt2_fortschreibung.md`, „Gefundene Abweichungen“): ob
   `szenarien.messung`, `szenarien.vorschlaege`, `jahre._vertragsenden` und
@@ -863,3 +906,58 @@ Schritt es anfassen muss.
   passenden Terminen. **Schritt:** vor 4.4: ein Termin mit anderem Vorzeichen ist
   immer ein Ausreißer, oder die Nähe misst auch an der erwarteten Stelle (letzter
   passender Termin plus Takt).
+- **4.3, bestehende Datenordner kennen `einmalig` nicht:** Die Startvorlage
+  `vorgaben/taxonomy.yaml` wird nur kopiert, wo `config/taxonomy.yaml` fehlt
+  (`vorgaben.sicherstellen`). Ein Datenordner, der schon eine hat, bekommt das Merkmal
+  an Kaufnebenkosten nicht: Der Block `einmalig` bliebe leer, die Kaufraten zählten in
+  „Immobilienkosten“, und Zahlen von Hochrechnung, Ziele und Treffer-Check änderten sich
+  ohne Hinweis. Auf der Entwicklungskopie steht die Zeile von Hand
+  (`kaufnebenkosten: {name: Kaufnebenkosten, einmalig: true}`); der Musterhaushalt holt
+  sie sich aus der Startvorlage. **Warum:** Der Plan sagt „die mitgelieferte Taxonomie
+  gibt Kaufnebenkosten das Merkmal“, das erreicht nur neue Einrichtungen. **Schritt:**
+  vor dem ersten Alltagsstart mit diesem Code: den echten Datenordner nachziehen, oder
+  eine Migration, die einer `taxonomy.yaml` ohne ein einziges `einmalig` das Merkmal an
+  Kaufnebenkosten gibt (Schritt 5 fasst den Datenordner ohnehin an).
+- **4.3, Umbenennen auf /kategorien verliert die Merkmale einer Kategorie:**
+  `taxonomy.save_custom` schreibt ein umbenanntes Kind als nackten Namen, und
+  `load_spec` ersetzt damit den ganzen Eintrag aus `taxonomy.yaml`: `fix: true` und
+  seit 4.3 `einmalig: true` sind danach weg. Gesehen mit einer erfundenen Vorlage; die
+  Seite hat es nicht gezeigt. Ändert Zahlen, sobald jemand eine Kategorie mit Merkmal
+  umbenennt (Fixkosten fallen in „Konsum“, Kaufraten in „Immobilienkosten“).
+  **Schritt:** keiner der Schritte 4; ein eigener Gleich-Schritt, `save_custom` schreibt
+  `{name: …}` und lässt die Merkmale stehen, mit einem Test je Merkmal.
+- **4.3, `/reihen` ist groß:** Jede Zeile trägt ihr Panel mit den Terminen: 0,6 MB in der
+  Vorgabe, 1,0 MB mit „Alle“, auf der Entwicklungskopie. Es lädt in 0,06 s und rendert
+  flott; mit mehr Reihen wächst es linear. **Schritt:** 6 („Der Server baut das HTML“) kann
+  das Panel beim Öffnen nachladen.
+- **4.3, `pruefen --nur-zahlen` blieb bei diesem Schritt rot, ohne dass sich eine Zahl
+  ändert:** Die Referenz hält mehr fest als den Text der Seiten. Gegen die Referenz vom
+  02.10.2026 zeigt `pruefen --nur-zahlen` acht Unterschiede: (1) `hauptbuch/mgmt_categories.json`
+  (neue Spalte `einmalig` in jeder der 110 Zeilen, die Zeile mit 1 sortiert anders),
+  (2) vier Dateien in `ableitung/` (Abgleich, Basis, Jahre, Prognosebasis), in denen der
+  Block vorher `sondereffekt` hieß: Schlüssel, Etikett, `where` und Platz in der Liste,
+  (3) die **Reihenfolge** der Zahlen auf `/hochrechnung` (Rechenweg: die Gruppe „Einmalig“
+  steht jetzt vor „Gehalt“) und `/planung` (Abgleich: die Zeile „Einmalig“ steht vor
+  „Gehalt“), und (4) die neue Seite `/reihen`. Rechnet man die Umbenennung auf der alten
+  Referenz nach (`sondereffekt` zu `einmalig`, Etikett, die Spalte, Reihenfolge nach
+  Kennung), sind alle fünf Dateien und alle 41 Seiten gleich: Zeilen als Mehrfachmenge
+  verglichen, bleibt nur die eine Zeile „Reihen“ in der Navigation. Der Text unterscheidet
+  sich auf 35 Seiten: 33 nur durch diese Zeile, `/annahmen` und `/prognosebasis` dazu
+  durch die Kennung (`sondereffekt` zu `einmalig`), `/hochrechnung` und `/planung` durch
+  das Etikett „Einmalig“ an neuer Stelle. **Warum:** Der Plan sagt, die Zahlen blieben
+  gleich und der Text ändere sich nur im Namen. Die Dumps der Referenz lesen jede Spalte
+  der Tabelle und jeden Blockschlüssel; ein neues Merkmal und ein umbenannter Block
+  bleiben dort nicht unsichtbar. Dass der Block „an erster Stelle“ steht (Entscheidung
+  9), ordnet zugleich die Anzeige um, weil Abgleich und Rechenweg dieselbe Liste
+  (`abgleich.bloecke`) lesen. **Entschieden (Opus, 05.10.2026): (b).** `_case_expression`
+  wertet `einmalig` zuerst aus (`Block.zuerst`), `bloecke()` zeigt es an der alten Stelle
+  der Sondereffekte, nach „Gehalt“; ein Test hält beides fest. Damit zeigt `pruefen
+  --nur-zahlen` genau die fünf Dateien und die neue Seite. Die Referenz schreibt Opus neu.
+  Zur Wahl standen
+  (a) so lassen und die Referenz in einem eigenen Schritt neu schreiben wie nach
+  4.4 und 4.5; (b) die Anzeige in der alten Reihenfolge halten, indem die Reihenfolge
+  der Auswertung (`_case_expression`: Einmalig zuerst) von der der Anzeige (`bloecke()`)
+  getrennt wird: dann bleiben `/hochrechnung` und `/planung` in den Zahlen gleich, die
+  fünf Dateien nicht; (c) `tests/referenz.py` bekommt eine Umbenennungstabelle für
+  Dateien außerhalb der Seiten. (b) und (c) ändern, wie die Sicherung gemessen wird oder
+  was Entscheidung 9 sagt.

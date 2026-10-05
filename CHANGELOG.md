@@ -6,6 +6,21 @@ macht daraus beim Veröffentlichen die neue Version.
 
 ## Unveröffentlicht
 
+- **Reihen, neue Seite unter Stammdaten:** Sie zeigt zu jeder Zahlung, die regelmäßig
+  kommt, wie oft sie kommt (monatlich, alle zwei, drei, vier oder sechs Monate, jährlich
+  oder unregelmäßig), den Betrag je Termin, den letzten Termin, ob sie noch läuft, und
+  den Jahreswert. Eine Reihe ist derselbe Empfänger in derselben Kategorie, über alle
+  Konten. Aufklappen zeigt die Termine; was zusätzlich kommt, etwa eine Nachzahlung, ist
+  als Ausreißer markiert. Den Takt legst du je Reihe fest, mit Notiz, oder nimmst die
+  Festlegung zurück; er steht in `reihen_custom.yaml`. Kontoprognose und Hochrechnung
+  rechnen noch nicht mit den Reihen, ihre Zahlen ändern sich dadurch nicht.
+- **Einmalig statt Sondereffekte:** Der Bereich „Sondereffekte“ heißt überall „Einmalig“.
+  Auf **Reihen** setzt du einzelne Buchungen einmalig, bei den Terminen einer Reihe; sie
+  zählen dann in keiner Fortschreibung und gehören in keine Reihe. Kategorien tragen dafür
+  das Merkmal `einmalig` (wie `fix`); in der mitgelieferten Kategorienliste trägt es
+  „Kaufnebenkosten“. Wer eine eigene `taxonomy.yaml` hat, trägt `einmalig: true` bei
+  Kaufnebenkosten nach, sonst zählen sie wie Immobilienkosten. Die Datenbank wird beim
+  ersten Start erweitert, die Daten bleiben erhalten.
 - **Monatsabschluss, Wirkung auf deine Ziele:** Neuer Abschnitt. Er zeigt je Ziel,
   wie weit sich der erwartete Stand am Stichdatum gegenüber dem Monat davor bewegt
   hat, im Schnitt der letzten Monate und im Tempo der letzten drei Monate. Aufklappen

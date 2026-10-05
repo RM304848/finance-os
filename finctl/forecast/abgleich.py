@@ -40,6 +40,10 @@ class Block:
     where: str
     #: Income blocks read better positive, cost blocks positive-as-magnitude.
     income: bool = False
+    #: Wird bei der Zuordnung vor allen anderen geprueft, steht in der Anzeige
+    #: aber an seiner Stelle in `bloecke()`: Reihenfolge der Auswertung und der
+    #: Anzeige sind zwei Dinge.
+    zuerst: bool = False
 
 
 #: Kennung des Objektblocks: alle Objekte, deren Ertrag angenommen statt
@@ -78,6 +82,36 @@ def objekt_name() -> str:
     return liste[0].name if len(liste) == 1 else "Objekte"
 
 
+#: Kennung des Blocks `einmalig`: was geschehen ist und nicht wiederkommt. Er
+#: faengt jeden Teil einer Kategorie mit dem Merkmal `einmalig` und jeden Teil
+#: einer Buchung, die der Haushalt einmalig gesetzt hat (`finctl/reihen.py`).
+EINMALIG = "einmalig"
+
+
+def _einmalig_block() -> Block:
+    """Der Block `einmalig`: Was einmalig ist, gehoert in keinen anderen Block,
+    auch nicht ins Gehalt. Deshalb wertet `_case_expression` ihn zuerst aus; in
+    der Anzeige steht er an der Stelle, an der vorher die Sondereffekte standen.
+
+    Die Kennungen der gesetzten Buchungen stehen als Text im SQL (wie die des
+    Objektblocks); `reihen.lesen` prueft, dass es Hexzeichen sind, bevor sie
+    hier ankommen.
+    """
+    from finctl import reihen
+
+    kennungen = ", ".join(f"'{h}'" for h in sorted(reihen.einmalige_hashes()))
+    bedingung = "COALESCE(m.einmalig, 0) = 1"
+    if kennungen:
+        bedingung += f" OR t.dedup_hash IN ({kennungen})"
+    return Block(EINMALIG, "Einmalig", bedingung, zuerst=True)
+
+
+def einmalige_kategorien(conn: sqlite3.Connection) -> frozenset[str]:
+    """Die Kategorien mit dem Merkmal `einmalig`."""
+    return frozenset(r[0] for r in conn.execute(
+        "SELECT id FROM mgmt_categories WHERE einmalig = 1"))
+
+
 def _objekt_block() -> Block | None:
     """Die Objekte, deren Ertrag angenommen statt gemessen wird.
 
@@ -110,10 +144,10 @@ def bloecke() -> tuple[Block, ...]:
     return (
         Block("gehalt", "Gehalt",
               "s.mgmt_category_id LIKE 'einkommen/gehalt%'", income=True),
-        # Einmalige Objektkosten zuerst: Kaufraten wuerden jeden Monatsschnitt
-        # dominieren und den Vergleich unbrauchbar machen.
-        Block("sondereffekt", "Sondereffekte",
-              "s.mgmt_category_id = 'immobilie/kaufnebenkosten'"),
+        # Einmaliges vor allem Folgenden: Kaufraten wuerden jeden Monatsschnitt
+        # dominieren und den Vergleich unbrauchbar machen. Bei der Zuordnung steht
+        # es durch `zuerst` sogar vor dem Gehalt.
+        _einmalig_block(),
         *((objekt,) if objekt else ()),
         Block("miete", "Mieteinnahmen",
               "s.mgmt_category_id = 'immobilie/mieteinnahme'", income=True),
@@ -190,7 +224,9 @@ def _eur(cents: int) -> str:
 
 def _case_expression() -> str:
     """One CASE that assigns every split to the first block it matches."""
-    arms = "\n".join(f"        WHEN {b.where} THEN '{b.id}'" for b in bloecke())
+    # Stabil sortiert: `zuerst` rueckt nach vorn, der Rest behaelt seine Folge.
+    ordnung = sorted(bloecke(), key=lambda b: not b.zuerst)
+    arms = "\n".join(f"        WHEN {b.where} THEN '{b.id}'" for b in ordnung)
     return f"CASE\n{arms}\n    END"
 
 
