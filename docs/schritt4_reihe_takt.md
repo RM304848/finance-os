@@ -689,11 +689,22 @@ Entscheidungen 6, 7, 10, 12, 13.
 - `jahre.eingaben` liest die Reihen einmal; `Eingaben` trägt sie, damit
   `rechnen` nichts liest. Die Wirkung tauscht sie mit `base` (sie sind Teil
   der Messung, keine eigene Ursache).
+- Je Reihe mit festem Takt, die läuft: Betrag je Termin mal 12/t. Ihre Teile
+  im Fenster zählen nicht im Rest, außer den Ausreißern (Entscheidung 4, „kommt
+  zusätzlich“); Teile im Verlauf zählen nirgends. Eine beendete Reihe trägt
+  null bei, und ihre Teile zählen ebenfalls nicht im Rest. Einmalige Teile
+  stehen im Block `einmalig` und nie in einer Reihe (seit 4.3).
+- In der Hochrechnung ist der Schlüssel der Haushalt mit Block: Betrag und
+  „läuft“ einer Reihe gelten über alle ihre Teile, und sie steht in dem Block,
+  in dem ihr letzter Termin liegt. Liegen die Teile einer Reihe in zwei Blöcken,
+  nennt der Bericht sie (erwartet: keine oder wenige, etwa an einem Objekt).
 - Jüngst zählt im Konsum nur den Rest (Entscheidung 7).
 - Wegfall und Vertragsende in der Hochrechnung nehmen den Beitrag der Reihe
   aus derselben Funktion wie die Basis (Entscheidung 10): `szenarien.messung`
   und `jahre._vertragsenden` fragen sie, statt das Fenster selbst zu summieren.
-- `treffer.jahresbasis` nimmt sein Soll aus der Basis (Entscheidung 12).
+- `treffer.jahresbasis` nimmt sein Soll aus der Basis (Entscheidung 12). Das
+  sind sechs Stichtage je Aufruf; die Zeit von `/monatsabschluss` vorher und
+  nachher steht im Bericht (nach 4.1: 0,40 s).
 - `wirkung.KategorieWandel` nach Entscheidung 13; die Seite des
   Monatsabschlusses zeigt die Reihen, die sich bewegt haben, mit Grund.
 - **Erwartet** (Entwicklungskopie): Kategorien mit Monatsreihen bewegen sich
