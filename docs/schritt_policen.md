@@ -1,0 +1,210 @@
+# Schritt Policen: Beitrag, Kosten, Rückkaufswert
+
+Arbeitsplan für die Umsetzung, geschrieben für ein Modell, das ihn Teil für
+Teil abarbeitet (Claude Sonnet). Gesamtplan: `docs/Neufassung_plan.md`, dort
+zwischen Schritt 4 und Schritt 5. Begriffe: `CONTEXT.md`. Begonnen wird erst,
+wenn Schritt 4 abgenommen und die Referenz danach neu geschrieben ist: Beide
+Schritte ändern die Hochrechnung mit Absicht, und ihre Unterschiede müssen
+sich bei der Abnahme trennen lassen.
+
+## Ziel in einem Satz
+
+Eine Police wächst in der Hochrechnung so, wie ihre jährliche Mitteilung es
+rechnet: mit ihrem Beitrag bis zur Auszahlung und mit ihrer Rendite nach
+Kosten. Ihr Rückkaufswert steht als Notfallwert daneben, und die Mitteilung
+dient als Prüfwert.
+
+## Befund (Opus, 05.10.2026)
+
+- Die Anlageklasse Policen wächst in `jahre.kaskade` nur mit dem Depotsatz
+  auf den getippten Stand (`zins_policen = policen * satz_depot`). Der
+  Monatsbeitrag läuft als Ausgabe aus der Sparrate heraus und kommt nie in
+  der Police an. Auf der Entwicklungskopie zahlt die Hochrechnung deshalb
+  rund ein Drittel dessen aus, was die Mitteilungen erwarten lassen.
+- `Quelle.kosten_pa` (`finctl/renten.py`) wird gelesen und auf `/renten`
+  angezeigt, aber nirgends gerechnet.
+- Nach der Auszahlung bleibt der Beitrag in der Basis stehen: Die Messung
+  sieht keine Kündigung (`_vertragsenden` reagiert nur auf `gekuendigt_zum`).
+- Doppelt gezählt wird nichts: Eine Kapitalquelle mit `konto` zahlt den
+  fortgeschriebenen Anteil aus (`_policenwechsel`), ihr `cents` steht nur in
+  der Herleitung. Das bleibt so.
+- Gegenprobe: Beide Mitteilungen des Haushalts lassen sich mit dem Modell
+  „Stand plus Monatsbeitrag, Fondsrendite minus fester Abschlag“ auf weniger
+  als 0,1 Prozentpunkte nachrechnen, in jeder ihrer Spalten. Mehr Modell
+  braucht es nicht.
+
+## Entscheidungen (mit dem Haushalt abgestimmt, 05.10.2026)
+
+1. **Rendite je Police: Depotsatz minus `kosten_pa`.** `kosten_pa` sind die
+   Effektivkosten aus der Mitteilung (Vertrag und Fonds zusammen, weil der
+   Depotsatz eine Marktrendite ist). Ohne `kosten_pa` gilt 0, und `/renten`
+   zeigt wie heute „nicht bekannt“. Gerechnet wird monatlich wie in der
+   Mitteilung: Anteil mal Monatssatz, dann der Beitrag dazu.
+2. **Der Beitrag kommt vom Vertrag.** `renten.yaml` bekommt je Quelle das
+   Feld `beitrag: <vertrag-id>`, eine Kennung aus `versicherungen*.yaml`
+   oder `abos*.yaml`. Betrag und Takt stehen am Vertrag (`betrag_cents`,
+   `takt`) und werden nicht ein zweites Mal getippt. Fehlt der Vertrag, ist
+   das ein Fehler beim Lesen, kein stilles Null.
+3. **Der Beitrag bleibt eine Ausgabe** in seinem Block, denn das Geld verlässt
+   das Konto. Zusätzlich wächst der Anteil der Police um denselben Betrag:
+   eine Umschichtung in die Anlageklasse Policen, kein neues Geld. Im
+   Basisjahr nur für die Restmonate, wie alles andere.
+4. **Der Beitrag fließt, solange er als Ausgabe läuft.** Eine Regel für alle
+   Fälle: In die Police geht genau, was die Hochrechnung als Beitrag abzieht.
+   - Mit der Auszahlung (`renten.beginn(q)`) endet der Vertrag, über
+     denselben Weg wie `gekuendigt_zum` in `_vertragsenden`, ohne dass jemand
+     `gekuendigt_zum` schreibt. Eine Police ist kein gekündigter Vertrag, sie
+     läuft aus.
+   - **Beitragsfreistellung** ist ein Vertragsende vor der Auszahlung:
+     `gekuendigt_zum` am Vertrag, wenn sie beschlossen ist, oder eine
+     eingeschaltete Wegfall-Zeile über die Buchungen des Vertrags, wenn sie in
+     einem Szenario durchgespielt wird (Zeile und Vertrag teilen Buchungen).
+     Ab dort fließt kein Beitrag mehr, die Police wächst weiter mit ihrem
+     Satz, und die Quelle bleibt. Dafür braucht es kein eigenes Feld.
+   - **Nichts doppelt.** Endet der Beitrag, steigt die Sparrate um ihn, und
+     er geht über die Kaskade ins Depot. Im Ruhestand sinkt um ihn die
+     Entnahme. In die Police fließt er dann nicht mehr. Derselbe Euro steht
+     nie zugleich in der Police und im Depot, und die Police zahlt nie aus,
+     was nicht mehr eingezahlt wurde. Ein Test sichert das ab (P.2).
+   - Der Prüfwert setzt Beiträge bis zur Auszahlung voraus. Endet der
+     Beitrag früher, sagt die Herleitung „Prüfwert nicht vergleichbar,
+     Beitrag endet MM/JJJJ“, statt eine Abweichung zu zeigen.
+   - Der Beitrag ist **nominal fest**: In die Police fließt der Betrag am
+     Vertrag, ohne Inflation. Wächst die Ausgabe dafür in der Basis mit der
+     Inflation, ist das ein Fund für „Gefundene Abweichungen“: Nach Schritt 4
+     soll eine Reihe mit Takt ihren Betrag je Termin behalten.
+5. **Nur Kapital.** Eine Kapitalquelle mit `konto` geht wie heute zum Datum
+   `ab` ins Depot. Der Abzug bleibt pauschal `ruhestand.abzug_renten` auf die
+   ganze Auszahlung. Das ist bewusst zu vorsichtig (Krankenversicherung
+   möglich, die Halbbesteuerung nach zwölf Jahren und ab 62 wird nicht
+   gerechnet). Verrentung ist nicht Teil dieses Schritts.
+6. **Prüfwert statt Endwert.** Eine Kapitalquelle mit `konto` bekommt
+   `pruefwert: {satz: 0.06, cents: …, zum: JJJJ-MM}`, eine Spalte aus ihrer
+   Mitteilung (nominal, mit weiterlaufendem Beitrag). Die Herleitung der
+   Auszahlung nennt daneben, was das Modell bei diesem Satz minus `kosten_pa`
+   zum selben Datum ergibt, und die Abweichung in Prozent. Eine Warnschwelle
+   gibt es nicht. Erwartet ist, dass das Modell etwas darunter liegt, weil
+   `kosten_pa` die Fondskosten enthält, die der Satz der Mitteilung schon
+   abgezogen hat. `cents` einer solchen Quelle wird nicht mehr gerechnet und
+   darf fehlen. Ohne `pruefwert` steht in der Herleitung wie heute `cents`.
+7. **Rückkaufswert als Notfallwert.** Eine Position der Bestandsart
+   Rentenversicherung bekommt `rueckkauf_cents`, `rueckkauf_as_of` und
+   `eingezahlt_cents` (aus der Mitteilung). Der Notfallwert ist der
+   Rückkaufswert minus Abgeltungsteuer (`steuer_quote` der Annahmen) auf
+   `max(rueckkauf - eingezahlt, 0)`. Er wird nur angezeigt: Er zählt weder
+   zum Notgroschen noch ändert er das liquide Vermögen, das weiter den
+   Policenwert zählt. In späteren Monaten gilt das Verhältnis aus
+   Rückkaufswert und Policenwert der Mitteilung, angewandt auf den aktuellen
+   Policenwert.
+8. **Werte des Haushalts gehören nach `config/`**, nie in Code, Tests oder
+   diesen Plan. Die abgestimmten Werte und die erwarteten Auszahlungen stehen
+   in `notizen/policen.md` im echten Datenordner. Die Sitzung trägt sie in
+   die `config/` der Entwicklungskopie ein und vermerkt im Bericht, dass sie
+   beim Umstieg in den echten Datenordner gehören.
+
+## Was „gleich“ und was „gewollt“ heißt
+
+P.1 ist **gleich**, P.3 ist **gleich in den Zahlen**, P.2 ist **gewollt**.
+Regeln, Befehle und Bericht wie in `docs/schritt4_reihe_takt.md`, Abschnitte
+„Was ‚gleich‘ und was ‚gewollt‘ heißt“ und „Regeln für jede Sitzung“. Vor
+jedem Befehl gilt:
+
+```bash
+export FINCTL_DATEN="$HOME/Library/Application Support/Finance OS Entwicklung"
+```
+
+Beide Läufe der Suite (echte Daten und `FINCTL_TESTDATEN=muster`) sind nach
+jedem Teilschritt grün. Der Musterhaushalt hat schon zwei Policen
+(`police-a`, `police-b`). Er bekommt Beitrag, `kosten_pa`, Prüfwert und
+Rückkaufswert mit erfundenen, runden Werten, damit jeder Fall in beiden
+Läufen vorkommt.
+
+## Die Teilschritte
+
+### P.1 Felder lesen (gleich)
+
+- `renten.Quelle` bekommt `beitrag` (Kennung des Vertrags) und `pruefwert`.
+  `quellen()` liest sie und prüft, dass der Vertrag existiert (Entscheidung 2).
+- `balances` liest `rueckkauf_cents`, `rueckkauf_as_of`, `eingezahlt_cents`
+  an Positionen der Bestandsart Rentenversicherung. Gerechnet wird damit noch
+  nichts.
+- Tests: Lesen mit und ohne die neuen Felder; ein unbekannter Vertrag ist ein
+  Fehler.
+
+**Fertig wenn:** gleich.
+
+### P.2 Die Police wächst mit Beitrag und Kosten (gewollt)
+
+Entscheidungen 1 bis 6.
+
+- Der Zins der Anlageklasse Policen kommt aus den Anteilen je Police, jeder
+  mit Depotsatz minus seinen `kosten_pa`. `kaskade` bekommt ihn als Zahl,
+  statt ihn aus `satz_depot` zu rechnen. Die Kaskade bleibt rein und ohne
+  Ledger prüfbar.
+- `_anteile_fortschreiben` schreibt jeden Anteil mit seinem eigenen Satz und
+  Beitrag fort, nicht mehr verhältnisgleich aus der Summe.
+- Der Beitrag fließt monatlich bis zum Monat vor `renten.beginn(q)` in seinen
+  Anteil (Entscheidung 3). Im selben Monat endet die Ausgabe (Entscheidung 4).
+- Die Herleitung der Auszahlung (`_policenwechsel`) nennt Stand, Beitrag,
+  Satz nach Kosten und den Prüfwert (Entscheidung 6).
+- Tests mit erfundenen Zahlen: eine Police mit Stand, Beitrag und Kosten
+  ergibt nach n Monaten den Wert der geschlossenen Formel. Bei 0 % Kosten und
+  ohne Beitrag ist das Ergebnis genau das heutige. Der Beitrag endet mit der
+  Auszahlung. Er endet früher mit `gekuendigt_zum` und mit einer
+  eingeschalteten Wegfall-Zeile, und die Police wächst danach ohne ihn
+  weiter. Zwei Policen mit verschiedenen Kosten wachsen verschieden.
+- **Test gegen Doppelzählung:** Police mit `kosten_pa` 0, Policensatz gleich
+  Depotsatz, Puffer voll, Steuer im Depot 0. Mit und ohne eingeschaltete
+  Wegfall-Zeile über den Beitrag ist das Vermögen (Liquidität, Depot und
+  Policen) zum Auszahlungsdatum und danach gleich. Mit der Zeile ist nur
+  anders verteilt: weniger Police, mehr Depot.
+- **Erwartet** (Entwicklungskopie): Beide Auszahlungen landen nahe den Werten
+  in `notizen/policen.md`, Abschnitt „Erwartete Wirkung“. Das Depot ist ab dem
+  jeweiligen Jahr entsprechend größer. Die Sparrate ändert sich nicht, denn
+  der Beitrag war schon Ausgabe. Nach der Auszahlung steigt sie um den
+  Beitrag.
+
+**Seiten mit Unterschieden:** `/hochrechnung`, `/ziele`, `/monatsabschluss`
+(samt `start`, `bestaende`), `/annahmen` (Rentenlücke, Prognosebasis), die
+Auswertung, die aus der Hochrechnung liest, und `ableitung/` der
+Hochrechnung. Keine im Hauptbuch, auf `/konten` oder in der Kontoprognose.
+
+### P.3 Notfallwert und Prüfwert zeigen (gleich in den Zahlen)
+
+Entscheidungen 6 und 7. Vorher `docs/design_conventions.yaml` lesen.
+
+- Der Monatsabschluss fragt im Abschnitt „Rentenversicherungen“ neben dem
+  Policenwert den Rückkaufswert und die eingezahlten Beiträge ab, mit eigenem
+  Stand. Gespeichert wird über `finctl/dateien.py`, Beträge gehen als Text an
+  den Server.
+- `/konten` zeigt bei jeder Position der Bestandsart Rentenversicherung den
+  Notfallwert als Zusatz, etwa „im Notfall 20.000“, mit Herleitung
+  (Rückkaufswert, Steuer auf den Ertrag, Stand).
+- `/renten` zeigt bei einer Kapitalquelle mit `konto` den Prüfwert neben dem
+  Modellwert.
+- Browsertests: `.venv/bin/python -m pytest -m browser -n 0`.
+
+**Fertig wenn:** `pruefen --nur-zahlen` ist grün. Die Textebene zeigt nur die
+neuen Zusätze, und der Bericht legt sie bei.
+
+## Nicht in diesem Schritt
+
+- **Barista FIRE.** Die Policen zum Ziel zu zählen (als „zugesagt“ mit ihrem
+  Barwert zum Stichtag, oder als Brücke bis zur Auszahlung) wird getrennt
+  besprochen. Bis dahin bleibt das Ziel, wie es ist. Ebenso eine Zeilenart
+  für Szenarien, die den Betrag einer Rentenquelle ersetzt, solange das
+  Szenario eingeschaltet ist (etwa den beitragsfreien Wert einer
+  betrieblichen Altersvorsorge, wenn das Gehalt endet).
+- **Verrentung** und die genaue Besteuerung einer Kapitalauszahlung.
+- **Kapital ohne Position** (Rentenquelle `art: kapital` ohne `konto`, etwa
+  eine betriebliche Altersvorsorge, die nur der Arbeitgeber zahlt) bleibt,
+  wie es ist: einmal zu `ab` der Betrag der Mitteilung, minus Abzug. Der
+  Haushalt zahlt keinen Beitrag, und kündigen kann er nicht. Es gibt also
+  weder Umschichtung noch Notfallwert, und die Hochrechnung kann die Beiträge
+  des Arbeitgebers nicht kennen. Der Wert der Mitteilung ist hier die beste
+  Zahl. Nicht als Position mit Bestandsart Rentenversicherung anlegen: Sie
+  zählte sonst zum liquiden Vermögen.
+
+## Gefundene Abweichungen
+
+(Hier trägt jede Sitzung ein, was nicht in den Plan passt.)

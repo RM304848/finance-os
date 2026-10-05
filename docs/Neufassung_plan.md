@@ -261,6 +261,18 @@ Mit Takt rechnet eine monatliche Reihe Betrag je Termin mal zwölf, wie es
 die Kontoprognose mit dem verrutschten Buchungstag schon tut. Das ist der
 wichtigste Grund, Schritt 4 direkt nach Schritt 3 zu machen.
 
+### 4b. Policen (gewollt)
+
+Arbeitsplan: `docs/schritt_policen.md` (Teilschritte P.1 bis P.3). Erst nach
+Abnahme von Schritt 4 und neu geschriebener Referenz.
+
+Eine Police wächst in der Hochrechnung mit ihrem Beitrag bis zur Auszahlung
+und mit Depotsatz minus ihren Effektivkosten. Heute wächst sie nur mit dem
+Depotsatz auf den getippten Stand, und der Beitrag verschwindet als Ausgabe.
+Der Rückkaufswert steht als Notfallwert daneben, die jährliche Mitteilung
+als Prüfwert. Gewollt sind höhere Auszahlungen der Policen und ein größeres
+Depot ab dem Jahr der Auszahlung.
+
 ### 5. Notiz statt Kommentar (gleich)
 
 ADR 0001. Jeder Eintrag hat einen Ort und eine datierte Notiz. Die
