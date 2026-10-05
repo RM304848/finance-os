@@ -170,15 +170,28 @@ def test_a_monthly_advance_with_one_back_payment_keeps_the_advance_as_the_term()
     assert [t.cents for t in beitrag.ausreisser] == [-60_000]
     assert beitrag.jahreswert == -120_000
     assert beitrag.laeuft and beitrag.letzter_termin == date(2026, 9, 2)
+    assert beitrag.verlauf == ()
 
 
-def test_a_raise_two_terms_ago_is_the_new_amount_each_term():
-    buchungen = _bis_stichtag(10, -10_000, tag=2)[:-2] + _bis_stichtag(2, -14_000, tag=2)
-    erkannt = erkennen(buchungen, fixkosten=False)
+def test_a_raise_three_terms_ago_is_the_new_amount_each_term():
+    buchungen = _bis_stichtag(10, -10_000, tag=2)[:-3] + _bis_stichtag(3, -14_000, tag=2)
+    erkannt = erkennen(buchungen, fixkosten=False, stichtag=STICHTAG)
     assert erkannt.takt == 1
     beitrag = fortschreiben(erkannt.termine, 1, stichtag=STICHTAG)
     assert beitrag.betrag_je_termin == -14_000
     assert beitrag.jahreswert == -168_000
+    assert len(beitrag.verlauf) == 7 and beitrag.ausreisser == ()
+
+
+def test_a_raise_two_terms_ago_is_not_yet_a_series_but_a_decided_one_has_the_new_amount():
+    """Ab der geltenden Hoehe fehlt ein dritter Termin: Die Erkennung nennt die
+    Reihe unregelmaessig (sie rechnet im Rest wie heute), bis er kommt. Wer den
+    Takt festlegt, bekommt den neuen Betrag, die alten Termine im Verlauf."""
+    buchungen = _bis_stichtag(10, -10_000, tag=2)[:-2] + _bis_stichtag(2, -14_000, tag=2)
+    assert erkennen(buchungen, fixkosten=False, stichtag=STICHTAG).takt == UNREGELMAESSIG
+    beitrag = fortschreiben(termine_bilden(buchungen, 1), 1, stichtag=STICHTAG)
+    assert beitrag.betrag_je_termin == -14_000
+    assert len(beitrag.verlauf) == 8
 
 
 def test_a_raise_one_term_ago_is_not_yet_the_amount():
@@ -200,6 +213,110 @@ def test_income_series_keep_their_sign():
     beitrag = fortschreiben(erkennen(_bis_stichtag(6, 95_000, tag=15),
                                      fixkosten=False).termine, 1, stichtag=STICHTAG)
     assert beitrag.jahreswert == 1_140_000
+
+
+def test_an_advance_and_a_fee_on_the_same_day_are_one_term():
+    """Abschlag und Gebuehr beim selben Empfaenger: je Monat ein Termin, auch bei
+    Takt 1, Betrag die Summe."""
+    buchungen = sorted(b for d, c in _bis_stichtag(12, -10_000, tag=2)
+                       for b in ((d, c), (d, -500)))
+    assert len(buchungen) == 24
+    assert [len(t.buchungen) for t in termine_bilden(buchungen, 1)] == [2] * 12
+    erkannt = erkennen(buchungen, fixkosten=False, stichtag=STICHTAG)
+    assert erkannt.takt == 1
+    beitrag = fortschreiben(erkannt.termine, 1, stichtag=STICHTAG)
+    assert beitrag.betrag_je_termin == -10_500
+    assert beitrag.jahreswert == -126_000
+
+
+def test_a_standing_order_that_went_up_after_ten_terms_has_the_new_amount_and_a_history():
+    """Die alten Termine sind weder Takt noch Ausreisser: Die Reihe schreibt ihre
+    neue Hoehe fort, und die alte ist vorbei."""
+    buchungen = _bis_stichtag(22, -10_000, tag=2)[:10] + _bis_stichtag(12, -15_000, tag=2)
+    erkannt = erkennen(buchungen, fixkosten=False, stichtag=STICHTAG)
+    assert erkannt.takt == 1
+    beitrag = fortschreiben(erkannt.termine, 1, stichtag=STICHTAG)
+    assert beitrag.betrag_je_termin == -15_000
+    assert beitrag.jahreswert == -180_000
+    assert [t.cents for t in beitrag.verlauf] == [-10_000] * 10
+    assert beitrag.ausreisser == ()
+
+
+def test_a_price_change_15_months_ago_does_not_make_the_series_irregular():
+    """24 Termine, 9 zum alten Preis, 15 zum neuen: vorher unter drei Vierteln."""
+    buchungen = _bis_stichtag(24, -10_000, tag=2)[:9] + _bis_stichtag(15, -15_000, tag=2)
+    erkannt = erkennen(buchungen, fixkosten=False, stichtag=STICHTAG)
+    assert erkannt.takt == 1
+    beitrag = fortschreiben(erkannt.termine, 1, stichtag=STICHTAG)
+    assert beitrag.betrag_je_termin == -15_000 and len(beitrag.verlauf) == 9
+
+
+def test_a_series_that_falls_term_by_term_keeps_the_far_terms_as_history_not_outliers():
+    """Zinsen eines Kredits: Was mehr als 25 % vom heutigen Betrag liegt, ist der
+    Weg dorthin und zaehlt nicht im Rest."""
+    buchungen = [(d, -20_000 + 500 * i) for i, (d, _) in enumerate(_bis_stichtag(12, 0))]
+    beitrag = fortschreiben(erkennen(buchungen, fixkosten=False,
+                                     stichtag=STICHTAG).termine, 1, stichtag=STICHTAG)
+    assert beitrag.betrag_je_termin == -15_000
+    assert [t.cents for t in beitrag.verlauf] == [-20_000, -19_500, -19_000]
+    assert beitrag.ausreisser == ()
+    assert beitrag.jahreswert == -180_000
+
+
+def test_seven_irregular_bookings_of_a_similar_half_year_sum_are_not_yearly():
+    """Zwei Jahre Tanken: Die Summe eines Halbjahrs ist keine Jahreszahlung. Ein
+    Jahrestermin legt hoechstens drei Buchungstage zusammen."""
+    buchungen = [(date(2025, 1, 10), -5_000), (date(2025, 2, 2), -8_000),
+                 (date(2025, 2, 20), -3_000), (date(2025, 4, 14), -4_000),
+                 (date(2026, 1, 11), -6_000), (date(2026, 3, 5), -9_000),
+                 (date(2026, 4, 25), -5_000)]
+    assert [t.cents for t in termine_bilden(buchungen, 12)] == [-20_000, -20_000]
+    assert erkennen(buchungen, fixkosten=False, stichtag=STICHTAG).takt == UNREGELMAESSIG
+    assert erkennen(buchungen, fixkosten=True, stichtag=STICHTAG).takt == UNREGELMAESSIG
+
+
+def test_amounts_that_scatter_without_a_stable_height_are_not_a_series():
+    """Drei von vier Terminen muessen ab irgendeinem Punkt zum Betrag passen,
+    sonst gibt es keine geltende Hoehe -- auch nicht mit drei Terminen am Ende."""
+    buchungen = [(d, c) for (d, _), c in zip(
+        _bis_stichtag(4, 0), (-6_000, -6_000, -9_000, -3_000), strict=True)]
+    assert erkennen(buchungen, fixkosten=False, stichtag=STICHTAG).takt == UNREGELMAESSIG
+    # Ein festgelegter Takt rechnet trotzdem: ohne Verlauf, mit Ausreissern.
+    beitrag = fortschreiben(termine_bilden(buchungen, 1), 1, stichtag=STICHTAG)
+    assert beitrag.verlauf == () and len(beitrag.ausreisser) >= 1
+
+
+def test_a_yearly_premium_in_three_instalments_two_weeks_apart_stays_yearly():
+    buchungen = [(date(j, m, t), -20_000) for j in (2025, 2026)
+                 for m, t in ((1, 10), (1, 24), (2, 7))]
+    erkannt = erkennen(buchungen, fixkosten=False, stichtag=STICHTAG)
+    assert erkannt.takt == 12
+    assert [t.cents for t in erkannt.termine] == [-60_000, -60_000]
+    assert max(t.tage for t in erkannt.termine) == 3
+
+
+def test_one_term_of_a_fixed_cost_category_with_many_booking_days_is_not_yearly():
+    """Die Ausnahme fuer Fixkosten gilt fuer eine Anschaffung, nicht fuer ein
+    halbes Jahr Einkaeufe in einer Abo-Kategorie."""
+    drei = [(date(2026, 3, t), -1_000) for t in (3, 10, 17)]
+    fuenf = [(date(2026, 3, t), -1_000 * (t % 4 + 1)) for t in (3, 8, 13, 19, 25)]
+    assert erkennen(drei, fixkosten=True, stichtag=STICHTAG).takt == 12
+    assert erkennen(fuenf, fixkosten=True, stichtag=STICHTAG).takt == UNREGELMAESSIG
+
+
+def test_the_height_that_applies_begins_where_three_quarters_of_the_rest_fit():
+    def termine(betraege):
+        return termine_bilden([(date(2026, 1 + i, 5), c) for i, c in enumerate(betraege)], 1)
+
+    assert tk.beginn_der_hoehe(termine([-10_000] * 4 + [-20_000] * 4), -20_000) == 4
+    assert tk.beginn_der_hoehe(termine([-10_000] * 8), -10_000) == 0
+    # Ein Ausreisser am Ende schiebt den Beginn nicht: drei von vier passen.
+    assert tk.beginn_der_hoehe(termine([-10_000] * 3 + [-30_000]), -10_000) == 0
+    # Vorzeichen zaehlt: eine Gutschrift passt nicht zu einer Zahlung.
+    assert tk.beginn_der_hoehe(termine([10_000, -10_000, -10_000, -10_000]), -10_000) == 1
+    # Passt keine Stelle (Betrag null, streuende Betraege): keine geltende Hoehe.
+    assert tk.beginn_der_hoehe(termine([-10_000, -20_000]), 0) is None
+    assert tk.beginn_der_hoehe(termine([-10_000, -20_000, -10_000, -20_000]), -15_000) is None
 
 
 def test_the_detection_never_returns_einmalig():
@@ -301,6 +418,8 @@ def test_a_series_is_counterparty_and_category_across_all_accounts(conn):
     assert miete.takt == 1 and not miete.festgelegt and len(miete.teile) == 12
     assert miete.beitrag.jahreswert == -1_080_000
     assert r.nach_schluessel("hausverwaltung", "konsum/essen").takt == UNREGELMAESSIG
+    assert r.nach_schluessel("hausverwaltung", "wohnen/nebenkosten") is None
+    assert r.nach_schluessel("anderer", "wohnen/miete") is None
 
 
 def test_parts_without_a_counterparty_belong_to_no_series(conn):

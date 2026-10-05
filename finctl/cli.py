@@ -391,6 +391,7 @@ def reihen(
             "laeuft": b.laeuft if b else None,
             "jahreswert_cents": b.jahreswert if b else None,
             "ausreisser": len(b.ausreisser) if b else 0,
+            "verlauf": len(b.verlauf) if b else 0,
         }
 
     payload = {"stichtag": bis.isoformat(), "von": gefunden.von.isoformat(),
@@ -417,7 +418,8 @@ def reihen(
                         f"{eur(z['jahreswert_cents']):>12}")
             typer.echo(f"{z['gegenpartei'][:25]:26}{z['kategorie'][:33]:34}"
                        f"{name:>14}{z['buchungen']:>6}{rest}"
-                       + (f"  ({z['ausreisser']} abweichend)" if z["ausreisser"] else ""))
+                       + (f"  ({z['ausreisser']} abweichend)" if z["ausreisser"] else "")
+                       + (f"  ({z['verlauf']} im Verlauf)" if z["verlauf"] else ""))
 
     _emit(payload, json, render)
 

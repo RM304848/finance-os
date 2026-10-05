@@ -455,6 +455,32 @@ keine Vorschau mit dem Takt, also bleibt `pruefen` gleich.
 
 **Fertig wenn:** gleich.
 
+**Umgesetzt am 05.10.2026.** `termine_bilden` legt Buchungen am selben Tag bei
+jedem Takt zusammen; `MAX_TAGE_JE_TERMIN = 3` und `Termin.tage`. Der Beginn der
+geltenden Höhe ist `beginn_der_hoehe(termine, betrag)`; `erkennen` und
+`fortschreiben` benutzen ihn, `Beitrag.verlauf` nennt die Termine davor (für 4.4
+und `/reihen`: der Weg der Reihe, nicht zu verwechseln mit dem Verlauf der Stände
+im Glossar). `Reihen.nach_schluessel` sucht über ein Wörterbuch. Ein Test je Fall
+der Liste, dazu die Erhöhung vor zwei Terminen angepasst (siehe unten). `finctl
+reihen` zeigt „(n im Verlauf)“. Auslegungen, wo der Plan offen ließ:
+
+- **Keine geltende Höhe heißt: kein gleicher Betrag.** `beginn_der_hoehe` gibt
+  `None` zurück, wenn von keinem Termin an drei Viertel der folgenden zum Betrag
+  passen; die Erkennung trägt dann nicht, `fortschreiben` (festgelegter Takt)
+  rechnet ohne Verlauf, mit Ausreißern wie vorher. Ein erster Entwurf setzte den
+  Beginn dann auf null und machte streuende Zinsreihen zu „monatlich“.
+- **Die Obergrenze gilt auch für die Ausnahme der Fixkosten:** Ein Jahrestermin
+  mit mehr als drei Buchungstagen ist keine Anschaffung, sondern ein Halbjahr
+  Einkäufe. Für einen festgelegten Takt gilt sie nicht: Der Haushalt sagt, wie
+  oft.
+- **Die Abstände prüft die Erkennung über alle Termine**, nicht erst ab der
+  geltenden Höhe (Wortlaut von Entscheidung 3).
+- **`erkennen` nimmt einen optionalen `stichtag`,** damit sein Betrag je Termin
+  aus demselben Zwölfmonatsfenster kommt wie der von `fortschreiben`; ohne ihn gilt
+  der Tag der letzten Buchung. `takt.reihen` reicht ihn durch.
+- **Der Ausreißer-Test** prüft weiter nur die Termine der letzten zwölf Monate,
+  jetzt ab der geltenden Höhe.
+
 ### 4.3 Handentscheidung, Einmalig und die Seite `/reihen` (gleich in den Zahlen)
 
 Entscheidungen 8 und 9.
@@ -619,7 +645,7 @@ Schritt es anfassen muss.
   Das ändert Zahlen, sobald 4.4 rechnet. **Vorschlag für 4.4:** Ausreißer sind
   nur abweichende Termine nach dem ersten Termin der Höhe, die gilt; was davor
   liegt, ist der Verlauf der Reihe, gehört weder zum Takt noch zum Rest.
-  **Schritt:** Entscheidung vor 4.4.
+  **Schritt:** Entscheidung vor 4.4. **Erledigt in 4.2b.**
 - **4.2, Entscheidung 3: ein Jahrestermin darf beliebig viele Buchungen
   schlucken.** Bei t = 12 genügen zwei Termine, und ein Termin legt alles
   zusammen, was weniger als ein halbes Jahr nach seiner ersten Buchung liegt.
@@ -629,7 +655,7 @@ Schritt es anfassen muss.
   Buchungen Nebeneinkommen). Auch ein Gehalt, von dem das
   Hauptbuch nur das vierte Quartal je Jahr kennt. **Vorschlag:** höchstens drei
   Buchungen je Termin bei t = 12 (Raten einer Prämie), sonst kein Jahrestermin.
-  **Schritt:** vor 4.4.
+  **Schritt:** vor 4.4. **Erledigt in 4.2b** (drei Buchungstage, ab Takt 2).
 - **4.2, Entscheidung 3: der Betragstest gilt über 24 Monate.** Eine Preis- oder
   Tarifänderung vor mehr als einem Jahr drückt den Anteil gleicher Beträge unter
   75 %, die Reihe wird unregelmäßig und fehlt (Entwicklungskopie: ein
@@ -637,7 +663,8 @@ Schritt es anfassen muss.
   Zusatzbuchungen beim selben Anbieter). Ändert keine Zahl gegenüber heute (der
   Rest rechnet wie bisher), nimmt aber der Reihe die Vorteile aus Entscheidung 5.
   **Vorschlag:** Beträge nur über die letzten zwölf Monate prüfen.
-  **Schritt:** vor 4.4.
+  **Schritt:** vor 4.4. **Erledigt in 4.2b** (statt zwölf Monaten: ab der
+  geltenden Höhe).
 - **4.2, Entscheidung 1: zwei verschiedene Beträge je Monat unter einer Reihe.**
   Ein Abschlag und eine Gebühr beim selben Empfänger in derselben Kategorie
   (52 Buchungen, zwei je Monat am selben Tag): bei t = 1 scheitern Abstände und
@@ -645,6 +672,8 @@ Schritt es anfassen muss.
   zusammen. Die Reihe bleibt unregelmäßig und rechnet im Rest wie heute.
   **Schritt:** keiner, oder 4.3 als Handentscheidung; ein Zusammenlegen
   gleichzeitiger Buchungen schon bei t = 1 wäre eine Änderung von Entscheidung 3.
+  **Erledigt in 4.2b** (Entscheidung 3 geändert: Buchungen am selben Tag sind
+  ein Termin).
 - **4.2, Entscheidung 3: „halber Takt“ bei t = 2 ist ein Monat.** Buchungen im
   Monatsabstand (30 bis 31 Tage) liegen je nach Monatslänge knapp über oder
   unter 30,4 Tagen und werden ungleichmäßig zusammengelegt. Betrifft nur t = 2:
@@ -667,3 +696,34 @@ Schritt es anfassen muss.
   der Hochrechnung zählt es heute einmal in der Summe des Fensters, später als
   Jahreswert; gleich, solange es im Fenster liegt. **Schritt:** 4.3 (Einmalig
   setzen), nicht Erkennung.
+- **4.2b, Entscheidung 3 und 4: eine Erhöhung vor zwei Terminen macht die Reihe für
+  zwei Monate unregelmäßig.** Ab der geltenden Höhe verlangt die Erkennung drei
+  Termine (zwei bei t = 12); nach einer Erhöhung um mehr als 25 % hat die neue
+  Höhe erst nach dem dritten Termin so viele. Bis dahin rechnet die Reihe im Rest
+  wie heute (Summe des Fensters), danach mit dem neuen Betrag je Termin; ein
+  festgelegter Takt hat den neuen Betrag sofort. Auf der Entwicklungskopie trifft
+  es einen Dauerauftrag mit zwei Terminen am neuen Betrag nach fünfzehn am alten.
+  Vorher war er „monatlich“ mit zehn Ausreißern. **Warum:** Wortlaut von
+  Entscheidung 3 („genug Termine“ ab der geltenden Höhe). **Schritt:** vor 4.4
+  entscheiden: bei t ≤ 2 zwei Termine ab der Höhe genügen lassen, wenn der Rest
+  der Reihe davor mindestens drei Termine hatte, oder es bei der Wartezeit lassen.
+- **4.2b, Entscheidung 3: eine Prämie in drei Raten an aufeinanderfolgenden
+  Monaten ist „monatlich“,** nicht „jährlich“: Bei zwei Jahren (sechs Buchungen)
+  passen vier von fünf Abständen zum Monat. Nach dem letzten Termin des Jahres gilt
+  sie als beendet, ihr Jahreswert ist dann null statt der Summe der drei Raten. Das
+  war vor 4.2b so und ändert 4.2b nicht; Raten im Abstand von zwei Wochen werden
+  „jährlich“. **Schritt:** vor 4.4: ein Abstand-Test, der Lücken im Jahr
+  berücksichtigt (ein Abstand über 4 Monate bricht die Regelmäßigkeit), oder 4.3
+  als Handentscheidung.
+- **4.2b, Entscheidung 4: schwankende Beträge verlieren ihren Verlauf.** Eine
+  Reihe, die jeden Monat kommt, aber um mehr als 25 % schwankt (Gutschriften,
+  Zinsen), bekommt als geltende Höhe nur das Ende, der Rest ist „Verlauf“ und
+  zählt in 4.4 weder im Takt noch im Rest; liegt der letzte Termin außerhalb der
+  Toleranz, ist er ein Ausreißer und die Reihe nach 1,5 Takten „beendet“, obwohl
+  sie weiterläuft. Auf der Entwicklungskopie: eine Gutschrift mit acht Monaten,
+  die von „alle zwei Monate, läuft“ zu „monatlich, beendet“ mit null wird.
+  **Warum:** Entscheidung 4 geht von Stufen aus, nicht von Rauschen.
+  **Schritt:** vor 4.4: nur Termine als Verlauf zählen, wenn sie unter dem Betrag
+  liegen, auf den eine Stufe folgt (zwei Termine in Folge innerhalb der Toleranz
+  vor dem ersten Termin der Höhe), oder Ausreißer am Ende nicht als Beendigung
+  lesen.
