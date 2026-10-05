@@ -1,0 +1,160 @@
+# Schritt 4c: Teilzeit, betriebliche Altersvorsorge und Zielfortschritt
+
+Arbeitsplan für die Umsetzung, geschrieben für ein Modell, das ihn Teil für
+Teil abarbeitet (Claude Sonnet). Gesamtplan: `docs/Neufassung_plan.md`, dort
+als Schritt 4c. Begriffe: `CONTEXT.md`. Kommt nach Schritt 4b
+(`docs/schritt_policen.md`).
+
+## Ziel in einem Satz
+
+Die Teilzeit steht einmal, in den Annahmen, und alles, was an ihr hängt,
+folgt ihr: die Zeilen ihrer Klammer und der Beitrag einer betrieblichen
+Altersvorsorge, die nur der Arbeitgeber zahlt. Die Fortschrittszeile eines
+Ziels misst gegen dieselbe Basis wie /ziele.
+
+## Befund (Opus, 05.10.2026)
+
+- Anteil und Start der Teilzeit stehen auf /annahmen (`teilzeit_anteil`,
+  `teilzeit_ab`). Eine Teilzeit-Zeile ohne eigene Werte nimmt sie
+  (`szenarien._teilzeit_aus_annahmen`). Andere Zeilen der Klammer
+  „Teilzeit“, etwa ein wegfallender Policenbeitrag, brauchen aber ein eigenes
+  Datum und wandern nicht mit.
+- Eine Rentenquelle `art: kapital` ohne `konto` zahlt einen festen Betrag
+  aus. Eine betriebliche Altersvorsorge, die nur der Arbeitgeber zahlt, hängt
+  aber am Gehalt: Bei Teilzeit sinkt der Beitrag und damit die Auszahlung.
+  Heute rechnet die Hochrechnung bei jeder Teilzeit mit dem vollen Betrag,
+  und damit auch die Rentenlücke.
+- `auswertung._fortschritt_zeile` nimmt für „hochgerechnet“ `Year.frei_cents`,
+  und darin steckt die Anlageklasse Policen, auch wenn die Basis des Ziels
+  Rentenversicherungen ausschließt. /ziele rechnet dagegen nur die
+  Anlageklassen der Basis hoch (`ziele.toepfe_fuer_basis`). Auf der
+  Entwicklungskopie liegt die Zeile dadurch rund 20 Prozentpunkte über
+  /ziele.
+
+## Entscheidungen (mit dem Haushalt abgestimmt, 05.10.2026)
+
+1. **Teilzeit steht einmal, in den Annahmen.** Jede Zeile der Klammer
+   „Teilzeit“ (`szenarien.TEILZEIT_ID`) ohne `start` beginnt mit
+   `teilzeit_ab`. So fällt etwa ein Policenbeitrag (Wegfall-Zeile) mit dem
+   Wechsel weg und wandert mit, wenn sich das Datum ändert. Eine Zeile mit
+   eigenem `start` behält ihn. Außerhalb der Klammer bleibt eine Zeile ohne
+   `start` ein Fehler beim Lesen, wie heute.
+2. **Betriebliche Altersvorsorge als Modell.** Eine Rentenquelle
+   `art: kapital` ohne `konto` darf tragen: `stand_cents` und `stand_wert`
+   (Wert laut Mitteilung mit Datum), `beitrag_ag_cents` (Beitrag des
+   Arbeitgebers je Jahr, nominal fest) und `cents` (der Betrag zu `ab`, mit
+   dem der Haushalt rechnen will). Daraus ergibt sich **ein** Satz: der, mit
+   dem Stand plus Beitrag genau `cents` zu `ab` erreichen. Er wird einmal
+   gerechnet und steht in der Herleitung. Einen Zinssatz tippt der Haushalt
+   nicht.
+   - Ohne Teilzeit zahlt die Quelle damit genau `cents` aus.
+   - Mit Teilzeit wird der Beitrag ab ihrem Start mit ihrem `anteil`
+     multipliziert (`_sz.teilzeit_im_monat`, dieselbe Quelle wie das Gehalt).
+     Mit dem Gehalt (`rente_ab`) endet er ganz.
+   - Sie bleibt eine Rentenquelle, keine Position: kein Teil des liquiden
+     Vermögens, kein Notfallwert, kein Abzug von der Sparrate.
+   - Ohne die neuen Felder bleibt alles wie heute: fester Betrag.
+   - `cents` darf bewusst unter der Hochrechnung der Mitteilung liegen. Die
+     Zahl der Mitteilung steht dann als `pruefwert: {cents, zum}` daneben,
+     wie bei den Policen.
+   - Die Felder stehen beim Haushalt schon in `renten_custom.yaml` unter
+     `neu:`. Die heutige App ignoriert sie, und ihre Namen sind damit
+     festgelegt.
+3. **Die Fortschrittszeile misst gegen die Basis des Ziels**, mit derselben
+   Rechnung wie /ziele. Eine Anlageklasse, die die Basis nicht enthält,
+   zählt auch hochgerechnet nicht.
+4. **Werte des Haushalts gehören nach `config/`**, nie in Code, Tests oder
+   diesen Plan. Die Zahlen des Haushalts stehen in `notizen/policen.md` im
+   echten Datenordner.
+
+## Bewusst nicht: Renten als „zugesagt“ gegen ein Ziel
+
+Geprüft und verworfen (05.10.2026). Policen, betriebliche Altersvorsorge und
+gesetzliche Rente könnten mit ihrem Barwert zum Stichtag als „zugesagt“ gegen
+ein Ziel nach der 4-%-Regel stehen. Das senkte das nötige freie Kapital
+deutlich. Der Haushalt rechnet Barista FIRE aber als Kapitalerhalt: Bei 7 %
+Depotsatz und 2 % Inflation liegt die reale Rendite über der Entnahme von
+4 %, und das Kapital wird im Mittel nicht verzehrt. Später kommende Renten
+sind dann eine Reserve gegen schlechte frühe Jahre und höhere Kosten im
+Alter, kein Teil des Ziels. Wo Renten Kapital ersetzen, rechnet schon die
+Rentenlücke.
+
+Die Basis des Barista-Ziels schließt Rentenversicherungen deshalb mit
+Absicht aus. Entscheidung 3 sorgt dafür, dass das auch hochgerechnet gilt.
+
+## Was „gleich“ und was „gewollt“ heißt
+
+Wie in `docs/schritt4_reihe_takt.md`. Vor jedem Befehl gilt:
+
+```bash
+export FINCTL_DATEN="$HOME/Library/Application Support/Finance OS Entwicklung"
+```
+
+**Vorher, als eigener Schritt mit neu geschriebener Referenz:** Die
+Entwicklungskopie bekommt die betriebliche Altersvorsorge, die es im echten
+Datenordner schon gibt (`renten_custom.yaml`, `neu:`), dazu die Klammer
+„Teilzeit“ aus `szenarien.yaml` und `teilzeit_anteil`/`teilzeit_ab` aus
+`settings_custom.yaml`. Das ist eine Datenänderung, keine Codeänderung. Sie
+darf nicht in T.1 bis T.3 mitlaufen.
+
+Der Musterhaushalt bekommt eine betriebliche Altersvorsorge mit erfundenen,
+runden Werten und eine Klammer „Teilzeit“ mit einer Wegfall-Zeile ohne
+`start`.
+
+## Die Teilschritte
+
+### T.1 Teilzeitstart und betriebliche Altersvorsorge (gleich)
+
+Entscheidungen 1 und 2.
+
+- Zeilen der Klammer „Teilzeit“ ohne `start` beginnen mit `teilzeit_ab`.
+- `renten.Quelle` liest `stand_cents`, `stand_wert`, `beitrag_ag_cents`,
+  `pruefwert`. Eine Funktion rechnet daraus den Satz (Bisektion genügt) und
+  die Auszahlung zu `ab` bei gegebenem Teilzeitverlauf. Rein, ohne Ledger.
+- `_rentenposten` nimmt bei einer solchen Quelle die gerechnete Auszahlung
+  statt `cents`.
+- Tests:
+  - Eine Wegfall-Zeile ohne `start` in der Klammer beginnt mit den
+    Annahmen, eine außerhalb ist ein Fehler.
+  - Ohne Teilzeit ist die Auszahlung `cents` (auf den Cent).
+  - Mit 50 % ab der Hälfte der Zeit sinkt sie um den Endwert der halben
+    Beiträge der zweiten Hälfte.
+  - Ohne die neuen Felder bleibt `cents`.
+
+**Fertig wenn:** gleich. Die Klammer „Teilzeit“ der Entwicklungskopie ist
+ausgeschaltet. Eingeschaltet sinkt die Auszahlung der betrieblichen
+Altersvorsorge. Der Bericht nennt, um wie viel.
+
+### T.2 Fortschrittszeile gegen die Basis (gewollt)
+
+Entscheidung 3.
+
+- `auswertung._fortschritt_zeile` rechnet „hochgerechnet“ wie /ziele, über
+  `toepfe_fuer_basis` der Basis des Ziels. Die Rechnung steht danach an einer
+  Stelle, nicht an zweien.
+- Test: Ein Ziel, dessen Basis keine Rentenversicherung enthält, zeigt
+  hochgerechnet dasselbe mit und ohne Police im Bestand.
+- **Erwartet** (Entwicklungskopie): Die Prozentzahl „hochgerechnet“ sinkt um
+  den Anteil der Policen am Stichtag und stimmt mit /ziele überein.
+
+**Seiten mit Unterschieden:** die Fortschrittszeile im Monatsabschluss (samt
+`start`) und die Auswertung, die sie zeigt. Keine auf /ziele, in der
+Hochrechnung, im Hauptbuch, auf /konten oder in der Kontoprognose.
+
+### T.3 Zeigen (gleich in den Zahlen)
+
+Vorher `docs/design_conventions.yaml` lesen.
+
+- `/renten`: Bei einer betrieblichen Altersvorsorge mit Modell stehen Stand,
+  Beitrag, gerechneter Satz, Prüfwert mit seinem Satz und die Auszahlung mit
+  und ohne Teilzeit.
+- `/planung`: Eine Zeile der Klammer „Teilzeit“ ohne eigenes Datum zeigt
+  „ab Teilzeitstart (MM/JJJJ)“.
+- Browsertests: `.venv/bin/python -m pytest -m browser -n 0`.
+
+**Fertig wenn:** `pruefen --nur-zahlen` ist grün. Der Bericht legt die
+Textunterschiede bei.
+
+## Gefundene Abweichungen
+
+(Hier trägt jede Sitzung ein, was nicht in den Plan passt.)

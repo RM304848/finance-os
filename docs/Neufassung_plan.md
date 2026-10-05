@@ -273,16 +273,18 @@ Der Rückkaufswert steht als Notfallwert daneben, die jährliche Mitteilung
 als Prüfwert. Gewollt sind höhere Auszahlungen der Policen und ein größeres
 Depot ab dem Jahr der Auszahlung.
 
-### 4c. Barista: Das Ziel zählt, was danach kommt (gewollt)
+### 4c. Teilzeit, betriebliche Altersvorsorge, Zielfortschritt (gewollt)
 
-Arbeitsplan: `docs/schritt_barista.md` (B.1 bis B.3). Nach 4b.
+Arbeitsplan: `docs/schritt_teilzeit_bav.md` (T.1 bis T.3). Nach 4b.
 
-Ein Ziel nach der 4-%-Regel rechnet Policen und betriebliche
-Altersvorsorge, die nach seinem Stichtag auszahlen, mit ihrem Barwert als
-„zugesagt“ an, unter dem Szenario, das zum Ziel gehört. Die betriebliche
-Altersvorsorge bekommt ein Modell aus Stand, Arbeitgeberbeitrag und der
-Hochrechnung ihrer Mitteilung, und ihr Beitrag sinkt mit der Teilzeit.
-Gewollt ist ein kleinerer Restbetrag am Barista-Ziel.
+Die Teilzeit steht einmal, in den Annahmen, und die Zeilen ihrer Klammer
+folgen ihrem Start. Eine betriebliche Altersvorsorge, die nur der
+Arbeitgeber zahlt, bekommt ein Modell aus Stand, Arbeitgeberbeitrag und
+gewählter Hochrechnung, und ihr Beitrag sinkt mit der Teilzeit. Die
+Fortschrittszeile im Monatsabschluss misst gegen die Basis des Ziels wie
+/ziele. Gewollt ist nur Letzteres: Sie zählt die Policen nicht mehr mit.
+Renten als „zugesagt“ gegen Barista FIRE sind geprüft und verworfen
+(Kapitalerhalt, Begründung im Arbeitsplan).
 
 ### 5. Notiz statt Kommentar (gleich)
 

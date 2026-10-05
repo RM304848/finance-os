@@ -189,13 +189,13 @@ neuen Zusätze, und der Bericht legt sie bei.
 
 ## Nicht in diesem Schritt
 
-- **Barista FIRE** und die betriebliche Altersvorsorge mit Teilzeit: eigener
-  Schritt, `docs/schritt_barista.md`.
+- Die betriebliche Altersvorsorge mit Teilzeit: eigener Schritt,
+  `docs/schritt_teilzeit_bav.md`.
 - **Verrentung** und die genaue Besteuerung einer Kapitalauszahlung.
 - **Kapital ohne Position** (Rentenquelle `art: kapital` ohne `konto`, etwa
   eine betriebliche Altersvorsorge, die nur der Arbeitgeber zahlt) bleibt in
   diesem Schritt, wie es ist: einmal zu `ab` der Betrag der Mitteilung, minus
-  Abzug. Ihr Modell mit Teilzeit kommt in `docs/schritt_barista.md`. Der
+  Abzug. Ihr Modell mit Teilzeit kommt in `docs/schritt_teilzeit_bav.md`. Der
   Haushalt zahlt keinen Beitrag, und kündigen kann er nicht. Es gibt also
   weder Umschichtung noch Notfallwert, und die Hochrechnung kann die Beiträge
   des Arbeitgebers nicht kennen. Der Wert der Mitteilung ist hier die beste
