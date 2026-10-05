@@ -72,6 +72,22 @@ def test_without_its_own_date_a_pension_starts_with_retirement(tmp_path, monkeyp
     assert renten.beginn(q) == date(2061, 3, 1)
 
 
+def test_a_start_that_is_handed_in_is_not_read_again(monkeypatch):
+    """Wer viele Quellen fragt, liest den Rentenbeginn einmal -- auch wenn er
+    fehlt: `None` ist eine Antwort, kein Grund, noch einmal zu lesen."""
+    from finctl import person
+
+    def verboten():
+        raise AssertionError("der Rentenbeginn wurde noch einmal gelesen")
+
+    monkeypatch.setattr(person, "rentenbeginn", verboten)
+    ohne = renten.Quelle(id="x", name="x", art="rente", cents=1)
+    mit = renten.Quelle(id="y", name="y", art="rente", cents=1, ab=date(2050, 1, 1))
+    assert renten.beginn(ohne, date(2061, 3, 1)) == date(2061, 3, 1)
+    assert renten.beginn(ohne, None) is None
+    assert renten.beginn(mit, date(2061, 3, 1)) == date(2050, 1, 1)
+
+
 @pytest.mark.parametrize("felder", [{"cents": -1}, {"stand": "2999-01-01"}])
 def test_wrong_input_is_refused(tmp_path, felder):
     with pytest.raises(ValueError):

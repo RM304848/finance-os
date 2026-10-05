@@ -1208,6 +1208,11 @@ class Annahmen:
     rentenabzug: float
     #: Der Sparerpauschbetrag in Cent je Jahr: nominal fest, kein Wachstum.
     pauschbetrag: int
+    #: Bis zu welchem Alter gerechnet wird, und wie viel des Kapitals dahin
+    #: aufgebraucht werden darf. Die Hochrechnung braucht beides nicht; die
+    #: Rentenluecke liest sie hier, statt die Datei selbst zu oeffnen.
+    lebenserwartung: int
+    aufbrauchen: float
 
 
 @dataclass(frozen=True, slots=True)
@@ -1300,6 +1305,9 @@ class Eingaben:
     #: eigenes Datum zahlt ab dem Rentenbeginn der Einrichtung.
     rentenbeginne: Mapping[str, date | None]
     rentenbeginn: date | None
+    #: Das Geburtsdatum der planenden Person; mit `rentenbeginn` und der
+    #: Lebenserwartung rechnet die Rentenluecke.
+    geburtsdatum: date | None
     objektprognosen: tuple
     #: Je Block und Kategorie, ueber wie viele der letzten Monate des Fensters
     #: `base` gemessen ist, wo das weniger als das ganze Fenster sind (Jüngst).
@@ -1407,6 +1415,10 @@ def _eingaben(conn: sqlite3.Connection, tempi: tuple[Tempo, ...], *,
     except KeyError:
         vorgabe = None
     quellen = tuple(_renten.quellen())
+    # Die zwei Dateien der Person einmal: Rentenbeginn und Geburtsdatum
+    # kommen aus denselben Angaben.
+    person = _person.angaben()
+    rentenbeginn = _person.rentenbeginn_aus(person)
     vorab_satz, steuer_quote = ann.vorabpauschale(assumptions)
     erste, erste_monate = basen[tempi[0]]
     e = Eingaben(
@@ -1434,7 +1446,9 @@ def _eingaben(conn: sqlite3.Connection, tempi: tuple[Tempo, ...], *,
             gehalt_steigerung=ann.salary_growth_pa(assumptions),
             gehalt_vorgabe_cents=vorgabe,
             rentenabzug=ann.abzug_renten(assumptions),
-            pauschbetrag=ann.sparerpauschbetrag_cents(assumptions)),
+            pauschbetrag=ann.sparerpauschbetrag_cents(assumptions),
+            lebenserwartung=ann.lebenserwartung(assumptions),
+            aufbrauchen=ann.aufbrauchen(assumptions)),
         zinssaetze=_zs.lesen(),
         grenze=max(int(puffer_cents), 0) if puffer_cents is not None else None,
         depotkonten=depotkonten,
@@ -1445,8 +1459,9 @@ def _eingaben(conn: sqlite3.Connection, tempi: tuple[Tempo, ...], *,
         # Schalter die ganze Entscheidung statt dreier Stellen in zwei Dateien.
         tilgungsplaene=tuple(_tilgungsplaene(_sz.aktive_ids(szenarien))),
         rentenquellen=quellen,
-        rentenbeginne={q.id: _renten.beginn(q) for q in quellen},
-        rentenbeginn=_person.rentenbeginn(),
+        rentenbeginne={q.id: _renten.beginn(q, rentenbeginn) for q in quellen},
+        rentenbeginn=rentenbeginn,
+        geburtsdatum=person["geburtsdatum"],
         # Ein Szenario ist eine andere Annahmedatei; was es je Objekt anders
         # annimmt, steht dort unter immobilien.objekte.
         objektprognosen=tuple(_objekte.prognosen(

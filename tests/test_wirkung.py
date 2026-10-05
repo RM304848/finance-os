@@ -586,7 +586,7 @@ def test_the_pension_gap_joins_the_goals_with_one_amount_for_both_paces(seite, m
     c, annahmen, _ = seite
     gesehen = {}
 
-    def luecke(ziele, lauf):
+    def luecke(ziele, lauf, e):
         gesehen["bis"] = lauf.years[-1].year
         return {**ziele, "ziele": [*ziele["ziele"], {
             "id": "luecke", "name": "L", "cents": 500_000_00, "stichtag": "2031-01-01",

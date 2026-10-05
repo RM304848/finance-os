@@ -18,16 +18,22 @@ Ein festes Ziel mit denselben Regeln fuer alle, gerechnet statt getippt:
 
 Alles nominal, wie die Hochrechnung. Das Ziel misst gegen das gesamte liquide
 Vermoegen und seine Hochrechnung zum Rentenbeginn.
+
+Was sie ausser der Hochrechnung braucht (Geburtsdatum, Rentenbeginn, Satz,
+Inflation, Lebenserwartung, Anteil zum Aufbrauchen), steht in den `Eingaben`
+dieser Hochrechnung: Sie liest es einmal, die Rentenluecke oeffnet keine Datei.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date
-from pathlib import Path
+from typing import TYPE_CHECKING
 
-from finctl import assumptions as ann
 from finctl.forecast.herkunft import eur, prozent
+
+if TYPE_CHECKING:
+    from finctl.forecast.jahre import Eingaben
 
 ZIEL_ID = "rentenluecke"
 NAME = "Rentenlücke"
@@ -67,13 +73,11 @@ def kapitalbedarf(luecke: int, jahre: int, rendite: float, inflation: float,
     return round(barwert / (1 - rest)) if rest < 1 else 0
 
 
-def rechnen(lauf, assumptions: Path | str = ann.PATH) -> Luecke | None:
+def rechnen(lauf, e: Eingaben) -> Luecke | None:
     """Aus einer Hochrechnung, die mindestens das erste volle Rentenjahr
-    enthaelt. None ohne Geburtsdatum oder wenn die Rechnung zu frueh endet."""
-    from finctl import person
-
-    beginn = person.rentenbeginn()
-    geburtstag = person.geburtstag()
+    enthaelt, und den Eingaben, aus denen sie gerechnet ist. None ohne
+    Geburtsdatum oder wenn die Rechnung zu frueh endet."""
+    beginn, geburtstag = e.rentenbeginn, e.geburtsdatum
     if beginn is None or geburtstag is None:
         return None
     jahr = beginn.year + (1 if beginn.month > 1 else 0)
@@ -83,10 +87,9 @@ def rechnen(lauf, assumptions: Path | str = ann.PATH) -> Luecke | None:
     fluss = zeile.cashflow()
     bedarf = -fluss["laufend_raus"]
     einnahmen = fluss["laufend_rein"] - zeile.blocks.get("gehalt", 0)
-    bis_jahr = geburtstag.year + ann.lebenserwartung(assumptions)
-    rendite = ann.rendite_depot_pa(assumptions)
-    inflation = ann.inflation_pa(assumptions)
-    aufbrauchen = aufbrauchen_anteil(assumptions)
+    a = e.annahmen
+    bis_jahr = geburtstag.year + a.lebenserwartung
+    rendite, inflation, aufbrauchen = a.rendite_depot, a.inflation, a.aufbrauchen
     kapital = kapitalbedarf(bedarf - einnahmen, bis_jahr - jahr + 1, rendite,
                             inflation, aufbrauchen)
     luecke = Luecke(beginn=beginn, jahr=jahr, bis_jahr=bis_jahr, bedarf_cents=bedarf,
@@ -105,21 +108,16 @@ def rechnen(lauf, assumptions: Path | str = ann.PATH) -> Luecke | None:
     return luecke
 
 
-def aufbrauchen_anteil(path: Path | str = ann.PATH) -> float:
-    """Wie viel des Kapitals bis zur Lebenserwartung verbraucht werden darf."""
-    return float(ann.get("ruhestand", "aufbrauchen", path=path, default=1.0))
-
-
 def als_ziel(luecke: Luecke) -> dict:
     """Die Luecke als Ziel fuer /ziele: gerechnet, nicht bearbeitbar."""
     return {"id": ZIEL_ID, "name": NAME, "cents": luecke.kapital_cents,
             "stichtag": luecke.beginn.isoformat(), "fest": True}
 
 
-def mit_ziel(goals: dict, lauf) -> tuple[dict, Luecke | None]:
+def mit_ziel(goals: dict, lauf, e: Eingaben) -> tuple[dict, Luecke | None]:
     """Die Ziele samt Rentenluecke -- unveraendert, wenn sie sich nicht
     rechnen laesst (kein Geburtsdatum, Rechnung zu kurz)."""
-    luecke = rechnen(lauf)
+    luecke = rechnen(lauf, e)
     if luecke is None:
         return goals, None
     return {**goals, "ziele": [*(goals.get("ziele") or []), als_ziel(luecke)]}, luecke

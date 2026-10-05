@@ -18,6 +18,7 @@ import re
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
+from typing import Any
 
 import yaml
 
@@ -124,10 +125,20 @@ def _zahl(wert) -> float | None:
     return None if wert in (None, "") else float(wert)
 
 
-def beginn(q: Quelle) -> date | None:
-    """Ab wann die Quelle zahlt -- ohne eigenes Datum ab dem Rentenbeginn."""
+_UNGELESEN: Any = object()
+
+
+def beginn(q: Quelle, rentenbeginn: date | None = _UNGELESEN) -> date | None:
+    """Ab wann die Quelle zahlt -- ohne eigenes Datum ab dem Rentenbeginn.
+
+    Wer mehrere Quellen fragt, liest den Rentenbeginn einmal und reicht ihn
+    herein: Er kommt aus zwei Dateien, und `None` (kein Geburtsdatum) ist
+    eine gueltige Antwort, deshalb steht der Marker `_UNGELESEN` fuer "lies es".
+    """
     if q.ab:
         return q.ab
+    if rentenbeginn is not _UNGELESEN:
+        return rentenbeginn
     from finctl import person
 
     return person.rentenbeginn()

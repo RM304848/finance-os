@@ -211,6 +211,39 @@ Gewollt sind neue Zahlen auf `/ziele`, `/hochrechnung` und
 `/monatsabschluss`. Alle bestehenden Zahlen bleiben gleich, weil „im Schnitt“
 weiter so rechnet wie heute.
 
+**Erledigt am 05.10.2026** (Teilschritte 3.1 bis 3.7, dazu 3.2b und 3.2c;
+der Stand je Teil steht in `docs/schritt3_juengst_wirkung.md`). Die
+Hochrechnung rechnet wahlweise im Tempo der letzten drei Monate, `/ziele` zeigt
+beide Tempi, und der Monatsabschluss zeigt je Ziel die Wirkung gegenüber dem
+Vormonat nach Ursache, bei „Tempo“ mit den Kategorien dahinter. Dafür wurden
+Lesen und Rechnen der Hochrechnung getrennt (`Eingaben`), getippte Stände
+bekamen einen Verlauf, und die Zinsen auf Tagesgeld zählen nicht mehr doppelt:
+Sie werden je Konto gerechnet, die Kapitalertragsteuer mit dem
+Sparerpauschbetrag.
+
+Offen geblieben, jeweils mit Warum unter „Gefundene Abweichungen“ in dem Plan:
+- **Der Kalender bewegt die Ziele stärker als das Verhalten** (die Zwölfmonatssumme
+  zählt eine Zahlung dreizehnmal, wenn ihr Buchungstag über das Monatsende
+  rutscht). Das ist Schritt 4. Jüngst gilt bis dahin nur für Kosten im Block
+  Konsum und wird dort „jede Reihe ohne festen Takt“.
+- **Der Verlauf beginnt beim ersten Speichern.** Wer noch keinen Abschluss mit
+  Speichern gemacht hat, sieht im Abschnitt den Satz, ab wann es einen Vergleich
+  gibt, auch die Entwicklungskopie.
+- **Die Rentenlücke hat einen Zielbetrag für beide Tempi** (der aus dem Schnitt);
+  im Tempo der letzten drei Monate unterschätzt der Prozentwert sie. Die Kosten
+  für eine zweite Rechnung sind weg, ob sie kommt, ist eine Frage der Anzeige.
+- **Die Kategorien der Tempo-Ursachen stehen als Kennung da** (Schritt 6), und die
+  Kursbewegung gilt für den ganzen Topf Depot, nicht je Depot.
+- **Ein Abschluss nach dem Jahreswechsel**, bei dem die Auszüge des alten Jahres
+  fehlen, trägt den Sprung des Basisjahrs in „Der Monat“; nicht nachgestellt.
+- **Seitenzeit:** `/konten` und `/monatsabschluss` lesen ihre Dateien je Konto neu
+  (rund 300 Lesevorgänge je Aufruf, die meiste Zeit der Seite). Ein eigener
+  Gleich-Schritt; er ändert keine Zahl.
+- **Referenz:** Auf `/planung` steht der Hinweis an einer Wegfallzeile auf
+  Kapitalertragsteuer nur noch einmal; wo die Entwicklungskopie so eine Zeile
+  hat, zeigt `pruefen` dort ein `-`. Die Referenz wird dafür in einem eigenen
+  Schritt neu geschrieben.
+
 ### 4. Reihe und Takt (gewollt)
 
 Jede Reihe hat einen Takt, den die App erkennt oder der Haushalt per

@@ -258,6 +258,11 @@ def lebenserwartung(path: Path | str = PATH) -> int:
     return int(get("ruhestand", "lebenserwartung", path=path, default=95))
 
 
+def aufbrauchen(path: Path | str = PATH) -> float:
+    """Wie viel des Kapitals bis zur Lebenserwartung verbraucht werden darf."""
+    return float(get("ruhestand", "aufbrauchen", path=path, default=1.0))
+
+
 def abzug_renten(path: Path | str = PATH) -> float:
     """Anteil einer Rente, der fuer Steuer und Krankenversicherung abgeht."""
     return float(get("ruhestand", "abzug_renten", path=path, default=0.25))

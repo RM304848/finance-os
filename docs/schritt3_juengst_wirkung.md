@@ -747,7 +747,7 @@ Kennung da, nicht mit Anzeigenamen; das gehört zu Schritt 6. `/monatsabschluss`
 braucht mit Verlauf rund 0,5 s mehr, davon 0,13 s die Rentenlücke, die ihre
 Annahmen je Aufruf neu liest (unten).
 
-### 3.7 Aufräumen
+### 3.7 Aufräumen (gleich, bis auf den Hinweis auf /planung)
 
 - Die Closure-Reste in `finctl/web/routen/ziele.py`, die 3.3 übrig ließ.
 - `ZU_VERZWEIGT` auf gemessene Werte (`project` ist seit 3.1 heraus).
@@ -768,6 +768,62 @@ Annahmen je Aufruf neu liest (unten).
   dem, was offen bleibt.
 
 **Fertig wenn:** gleich.
+
+**Stand bei der Umsetzung (05.10.2026):**
+- **Closure-Reste:** Von der Closure `read` und den Importen in der Funktion ist in
+  `finctl/web/routen/ziele.py` nichts übrig. `_lesen(name)` liest eine Datei aus `config/`
+  für die Seite und beide Schreibwege (`/api/ziel`, `/api/ziele/reihenfolge`, die dasselbe
+  inline taten); die Importe stehen oben. `ziele()` ist in `_karte` (die Zeile eines Ziels),
+  `_hochrechnung_anhaengen` (beide Tempi neben den Balken), `_basis_arten` und
+  `_basis_beschriften` zerlegt, mit den Begründungen bei den Stücken, zu denen sie gehören.
+  Das HTML bleibt gleich (`pruefen`, Tests der Seite).
+- **`ZU_VERZWEIGT`:** Die Liste stimmte schon mit der Messung überein (19 Einträge, jeder
+  gleich). `engine.py::project` ist nicht `jahre.project`, sondern die ältere Funktion in
+  `engine.py`; sie steht bei 15 und bleibt. Nichts zu ändern. `api_ziel` bleibt bei 21: der
+  Umbau oben betrifft die Seite, nicht den Schreibweg.
+- **`/planung`, doppelter Hinweis:** `_klammer.html` zeigt „nur Kontoprognose“ an einer
+  Wegfallzeile nur noch, wenn die Zeile nicht den Satz „gilt nur für /konten; …“ trägt. Der
+  Satz sagt dasselbe und nennt dazu, was die Hochrechnung stattdessen tut. Ein Test legt eine
+  Wegfallzeile auf Kapitalertragsteuer mit zugeordneter Buchung an und zählt beide Texte; er
+  schlägt ohne die Änderung fehl. **`pruefen` darf auf `/planung` ein `-` zeigen**, wo die
+  Entwicklungskopie so eine Zeile hat: Das ist die gewollte Änderung, die Referenz folgt in
+  ihrem eigenen Schritt.
+- **Der Test sperrt jetzt auch die Datenbank:**
+  `test_the_calculation_touches_neither_the_ledger_nor_config` setzt `sqlite3.connect`
+  außer Kraft, und ein zweiter Test hält fest, dass die Sperre greift (`ledger.db.connect`
+  geht durch dasselbe Modul und fällt darauf herein).
+- **Die Rentenlücke liest nichts mehr:** `rentenluecke.rechnen(lauf, e)` und
+  `mit_ziel(goals, lauf, e)` nehmen die `Eingaben` der Hochrechnung. Dafür tragen die
+  `Eingaben` drei Werte mehr: `Annahmen.lebenserwartung`, `Annahmen.aufbrauchen`
+  (`ann.aufbrauchen` ersetzt `rentenluecke.aufbrauchen_anteil`) und `Eingaben.geburtsdatum`
+  (neben `rentenbeginn`, beide aus einem Lesen der Person: `person.rentenbeginn_aus`). Ein
+  Test rechnet die Lücke aus erfundenen Werten bei gesperrten Dateien und gesperrter
+  Datenbank nach. Als Nebenfolge rechnet sie mit den Annahmen, mit denen auch die
+  Hochrechnung gerechnet ist; vorher griff sie immer zur Standarddatei, auch wenn die
+  Eingaben aus einer anderen kamen. Die Tests, die `rl.rechnen` und `rl.mit_ziel`
+  ersetzen, nehmen die zweite Angabe mit.
+- **Gemessen, und das ist weniger, als der Plan sagte:** Ein Aufruf von
+  `rentenluecke.rechnen` kostete 4,3 ms auf der Entwicklungskopie (1,8 ms im Musterhaushalt)
+  und kostet jetzt unter 0,1 ms. Die 0,13 s aus dem Plan und der Abnahme von 3.6 ließen sich
+  nicht nachstellen: Die ganze Rentenlücke, samt der Hochrechnung bis ins erste Rentenjahr,
+  macht auf `/monatsabschluss` im Musterhaushalt (der einen Verlauf hat) 17 ms aus (0,457 s
+  ohne sie, 0,470 s mit). Die Zahl 0,13 s passt dagegen zur ganzen Wirkung: Die Seite braucht
+  dort 0,466 s, ohne den Abschnitt 0,334 s. Davon sind rund 0,02 s die Rentenlücke; den Rest
+  machen zwei Lesevorgänge der Eingaben (31 ms je Lesen im Musterhaushalt) und die
+  Rechnungen der Tausche aus.
+- **Gleich, nur Zeit, auch in `eingaben`:** `renten.beginn(q)` las die Person (zwei Dateien)
+  je Rentenquelle neu, mitten in `eingaben`. Jetzt nimmt es den Rentenbeginn als Wert
+  (`renten.beginn(q, rentenbeginn)`, mit einem Marker für „lies ihn“, weil `None` ein
+  gültiger Wert ist), und `eingaben` liest die Person einmal: zwei Lesevorgänge statt vier
+  bei einer Quelle ohne eigenes Datum, einen weniger je weiterer. Ein Test zählt sie.
+- **Seitenzeiten** (zweiter Aufruf, `TestClient`, vorher gleich nachher): Entwicklungskopie
+  `/ziele` 0,13 s, `/hochrechnung` 0,22 s, `/monatsabschluss` 1,44 s (ohne Verlauf),
+  `/konten` 1,14 s; Musterhaushalt (mit Verlauf) 0,05 s, 0,09 s, 0,49 s, 0,32 s. `eingaben`
+  87 ms.
+- **Das Muster aus 3.1 steht in `/konten` und `/monatsabschluss` noch** (Einträge unter
+  „Gefundene Abweichungen“): `/konten` öffnet 278 Mal eine YAML-Datei, `/monatsabschluss`
+  363 Mal, aus 14 beziehungsweise 22 Dateien; im Profil sind es rund 90 % der Zeit der
+  Seite. Behoben wird es nicht hier.
 
 ## Wo ein stärkeres Modell sich lohnt
 
@@ -849,13 +905,17 @@ Schritt es anfassen muss.
 - **3.2b, der Topf Tagesgeld enthält die Girokonten:** `ziele.TOPF` ordnet Giro und
   Tagesgeld demselben Topf zu. Mit Entscheidung 14 verdient ein Girokonto im Topf
   0 %, und sein Stand senkt den Satz des Topfs. Ohne Eintrag und ohne Girokonto im
-  Topf bleibt es bei dem Satz von vorher. **Schritt:** keiner.
+  Topf bleibt es bei dem Satz von vorher. **Warum:** Die Hochrechnung kennt Töpfe, keine
+  Konten; Giro und Tagesgeld sind ein Topf, weil beides jederzeit verfügbar liegt, und
+  Entscheidung 14 fragt nach dem Satz je Konto statt nach dem des Topfs. **Schritt:** keiner.
 - **3.2b, `tagesgeld_je_konto` liefert die Bestandsart mit:** Entscheidung 14
   entscheidet nach Art (Tagesgeld oder Giro), wenn ein Konto keinen Eintrag hat;
   die Art steht in der Bestandszeile, nicht im Satz. `ziele.tagesgeld_je_konto`
-  gibt deshalb `Konto(art, cents)` zurück, keine nackten Stände. **Schritt:** 3.4
-  und 3.5; `bestaende.zum` muss für den Stichtag davor dieselbe Form liefern, und
-  „Der Monat“ tauscht `Monat.tagesgeld_je_konto` mit dem übrigen Bestand.
+  gibt deshalb `Konto(art, cents)` zurück, keine nackten Stände. **Warum:** Ohne die Art
+  ließe sich ein Konto ohne eigenen Satz nicht einordnen (Tagesgeld verdient den
+  langfristigen Satz, Giro nichts). **Schritt:** 3.4 und 3.5; `bestaende.zum` muss für den
+  Stichtag davor dieselbe Form liefern, und „Der Monat“ tauscht `Monat.tagesgeld_je_konto`
+  mit dem übrigen Bestand. **Erledigt in 3.4 und 3.5.**
 - **3.2b, Prognosebasis auf /annahmen:** Für `einkommen/zinsen` und
   `steuern/kapitalertragsteuer` zeigt die Spalte „Jahresrechnung“ jetzt „—“ und der
   Grund sagt, dass die Jahresrechnung sie rechnet. Vorher stand dort der
@@ -893,8 +953,11 @@ Schritt es anfassen muss.
   (wer zuletzt weniger ausgab, braucht weniger); der gezeigte Prozentwert unterschätzt
   das. Eine zweite `rentenluecke.rechnen` kostete rund 7 ms, weil sie Annahmen und
   Person je Aufruf neu liest, und sprengte die Zeitgrenze von 3.3. **Warum:** Der Plan
-  nennt den Zielbetrag nur einmal. **Schritt:** keiner; wer es will, lässt
-  `rentenluecke.rechnen` die Annahmen als Wert nehmen (wie 3.1 bei `jahre`).
+  nennt den Zielbetrag nur einmal. **Schritt:** keiner. **Seit 3.7** nimmt
+  `rentenluecke.rechnen` die Annahmen als Wert (`Eingaben`) und kostet unter 0,1 ms; die
+  Zeitgrenze steht einem zweiten Aufruf nicht mehr im Weg. Ob der Jüngst-Wert einen eigenen
+  Zielbetrag bekommen soll, ist eine Entscheidung über die Anzeige, keine über die Zeit, und
+  bleibt offen.
 - **3.4, Bestandsart und Konto bei `bis`:** Ein Konto, dessen erster Auszug erst nach
   `bis` beginnt, zählt in `eingaben(bis=...)` und `bestaende.zum` als vorhanden: das
   Hauptbuch kennt seine Auszüge ja jetzt, und `saldo_zum` rechnet vor dem ersten Auszug
@@ -925,8 +988,10 @@ Schritt es anfassen muss.
   **Erledigt in 3.6.**
 - **3.3, Herleitung im Tempo der letzten Monate:** `Ergebnis.letzte_monate` und
   `Eingaben.base_monate` tragen, über wie viele Monate eine Kategorie gemessen ist; der
-  Rechenweg nennt dieses Fenster statt des ganzen. **Schritt:** 3.5; „Tempo: <Block>“
-  tauscht `base` und `base_monate` zusammen.
+  Rechenweg nennt dieses Fenster statt des ganzen. **Warum:** Im Tempo der letzten Monate
+  ist das Fenster kleiner als das der Hochrechnung, und eine Zahl über drei Monate darf
+  nicht „über zwölf“ heißen. **Schritt:** 3.5; „Tempo: <Block>“ tauscht `base` und
+  `base_monate` zusammen. **Erledigt in 3.5.**
 - **3.5, die Entwicklungskopie hat keinen Verlauf:** Niemand hat dort seit 3.4 einen
   Stand gespeichert, also fehlt jeder getippte Stand von damals und die Wirkung nennt für
   jedes Ziel nur `fehlt`. Das ist 3.4 so entschieden („wer nie speichert, hat keinen Verlauf“).
@@ -949,6 +1014,8 @@ Schritt es anfassen muss.
   schon lang. Rund 0,13 s je Aufruf. Ändert keine Zahl. **Warum:** Wie die Funktionen aus
   3.1, die einen Pfad statt eines Werts nehmen. **Schritt:** 3.7 (Muster aus 3.1 suchen);
   ein eigener Gleich-Schritt, der `rentenluecke.rechnen` die Annahmen als Wert nehmen lässt.
+  **Erledigt in 3.7**, dort statt in einem eigenen Schritt, weil die Änderung klein und gleich
+  ist. Gemessen waren es nicht 0,13 s, sondern 4,3 ms je Aufruf (siehe dort).
 - **3.6, der Kurs lässt sich keinem Depot zuordnen:** Die Buchungen unter `investment/` tragen
   kein Depot, also steht die Kursbewegung für den ganzen Topf Depot, Krypto eingeschlossen.
   Ändert keine Zahl. **Warum:** Der Plan sagt „Kursbewegung der Depots“ im Plural und kennt
@@ -961,4 +1028,27 @@ Schritt es anfassen muss.
   **Schritt:** keiner der Schritte 3.
 - **3.5, `Posten` der Wirkung tragen den Block in `verweis`:** Wer in 3.6 „Tempo: <Block>“
   verlinken will (etwa auf die Zeile im Rechenweg der Hochrechnung), nimmt `verweis`; das
-  Etikett ist der Name aus der Oberfläche und kein Schlüssel.
+  Etikett ist der Name aus der Oberfläche und kein Schlüssel. **Warum:** Ein Etikett, das
+  sich beim Umbenennen eines Bereichs ändert, taugt nicht, um eine Ursache wiederzufinden.
+  **Schritt:** 3.6. **Erledigt in 3.6:** Die Kategorien je Tempo-Ursache finden sich über
+  `Posten.verweis`.
+- **3.6, die Kategorien der Tempo-Ursachen stehen als Kennung da:** Die Seite zeigt
+  `konsum/sonstiges`, nicht den Anzeigenamen der Kategorie (Review 3.6). Ändert keine Zahl.
+  **Warum:** `wirkung.py` liefert die Kennung, und der Name gehört zur Oberfläche; der
+  Rechenweg der Hochrechnung führt dieselbe Kennung. **Schritt:** 6 (Oberfläche nach dem
+  Glossar).
+- **3.7, `/konten` und `/monatsabschluss` lesen die Dateien je Konto und Aufruf neu:** Das
+  Muster aus 3.1 steht dort noch. `/konten` öffnet 278 Mal eine YAML-Datei (14 Dateien),
+  `/monatsabschluss` 363 Mal (22 Dateien); im Profil sind es rund 90 % der Zeit der Seite
+  (`/konten` 1,14 s, `/monatsabschluss` 1,44 s auf der Entwicklungskopie, 0,32 s und 0,49 s
+  im Musterhaushalt). Die Stellen: `realestate/loan.lade_kredite` (52 und 58 Mal je Seite:
+  `loans.yaml` und `loans_custom.yaml` je Aufruf), `abos._roh_custom` (32 und 40),
+  `objekte._yaml` (50 und 62; `properties*.yaml`), `szenarien.aktive_ids` und
+  `konten._klammern`/`_planposten` (je acht, einmal je Konto), `forecast_config` (9) und das
+  Overlay der Annahmen (`overlays.lesen` für `settings_custom.yaml`, 40 und 63 Mal: jedes
+  `ann.get` öffnet es neu). Der größte Teil läuft unter `account_forecast`, das je Konto
+  gerufen wird (acht Aufrufe, im Profil 2,0 von 2,8 s auf `/konten`). Ändert keine Zahl. **Warum:** Die Funktionen nehmen einen Pfad statt eines Werts,
+  wie `ann.*` vor 3.1, und die Schleife über die Konten ruft sie je Konto. **Schritt:**
+  keiner der Schritte 3; ein eigener Gleich-Schritt, entweder mit einem Lesen je Aufruf der
+  Seite (die Werte hineinreichen, wie `eingaben`) oder einem Zwischenspeicher je Datei nach
+  Änderungszeit. Er lässt sich an `pruefen` messen und ändert keine Zahl.

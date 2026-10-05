@@ -435,7 +435,7 @@ def _mit_luecke(ziele: dict, heute: jm.Eingaben) -> dict:
                   if g.get("stichtag")]
     rentenjahr = [heute.rentenbeginn.year + 1] if heute.rentenbeginn else []
     lauf = jm.rechnen(heute, end_year=max([2045, *stichjahre, *rentenjahr]))
-    return rl.mit_ziel(ziele, lauf)[0]
+    return rl.mit_ziel(ziele, lauf, heute)[0]
 
 
 def _fenstermonate(e: jm.Eingaben, block: str, kategorie: str) -> frozenset[date]:

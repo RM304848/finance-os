@@ -89,7 +89,12 @@ def _mit_alter(g: date, alter: int) -> date:
 def rentenbeginn(config_dir: Path | None = None) -> date | None:
     """Der Monat NACH dem Geburtstag, an dem das Rentenalter erreicht ist --
     so legt die Rentenversicherung den Beginn fest."""
-    a = angaben(config_dir)
+    return rentenbeginn_aus(angaben(config_dir))
+
+
+def rentenbeginn_aus(a: dict) -> date | None:
+    """Dasselbe aus Angaben, die schon gelesen sind: wer Geburtstag und
+    Rentenbeginn braucht, liest die zwei Dateien einmal."""
     if a["geburtsdatum"] is None:
         return None
     tag = _mit_alter(a["geburtsdatum"], a["rente_ab_alter"])

@@ -160,7 +160,7 @@ def test_the_pension_gap_is_a_goal_even_before_it_can_be_computed(monkeypatch):
     trotzdem und sagt, was fehlt."""
     from finctl.forecast import rentenluecke as rl
 
-    monkeypatch.setattr(rl, "rechnen", lambda lauf: None)
+    monkeypatch.setattr(rl, "rechnen", lambda lauf, e: None)
     html = client.get("/ziele").text
     karte = html.split('data-ziel="rentenluecke"')[1].split("</div>\n</div>")[0]
     assert "Rentenlücke" in karte and 'href="/einrichtung#person"' in karte

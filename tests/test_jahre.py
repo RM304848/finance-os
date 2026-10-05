@@ -567,8 +567,13 @@ def test_project_is_reading_followed_by_calculating(conn):
 
 def test_the_calculation_touches_neither_the_ledger_nor_config(conn, monkeypatch):
     """Wer `rechnen` mehrfach braucht, soll nicht mehrfach lesen: ohne Datei,
-    ohne Datenbank kommt dieselbe Projektion heraus."""
+    ohne Datenbank kommt dieselbe Projektion heraus.
+
+    Die Datenbank sperrt `sqlite3.connect`: Es oeffnet die Datei in C, ohne
+    ein Python-`open`, und die Sperre der Dateien sah es deshalb nicht.
+    """
     import builtins
+    import sqlite3
 
     e = jm.eingaben(conn, base_year=2026, **_BESTAND)
     erwartet = jm.rechnen(e, end_year=2040)
@@ -580,7 +585,70 @@ def test_the_calculation_touches_neither_the_ledger_nor_config(conn, monkeypatch
         for name in ("read_text", "read_bytes", "exists", "is_file", "open"):
             mp.setattr(Path, name, verboten)
         mp.setattr(builtins, "open", verboten)
+        mp.setattr(sqlite3, "connect", verboten)
         assert jm.rechnen(e, end_year=2040) == erwartet
+
+
+def test_the_sqlite_guard_would_notice_a_connection(monkeypatch):
+    """Die Sperre oben haelt nur, wenn `sqlite3.connect` auch dort ankommt, wo
+    die Anwendung es ruft: `ledger.db.connect` geht durch das Modul."""
+    import sqlite3
+
+    from finctl.ledger.db import connect
+
+    def verboten(*_a, **_k):
+        raise AssertionError("verbunden")
+
+    monkeypatch.setattr(sqlite3, "connect", verboten)
+    with pytest.raises(AssertionError, match="verbunden"):
+        connect()
+
+
+def test_the_pension_gap_takes_what_it_needs_from_the_inputs(conn, monkeypatch):
+    """Geburtsdatum, Rentenbeginn, Lebenserwartung und Anteil zum Aufbrauchen
+    stehen in den Eingaben: die Luecke oeffnet weder Datei noch Datenbank, und
+    ihr Kapital folgt aus genau diesen Werten (erfundene, runde Zahlen)."""
+    import builtins
+    import sqlite3
+
+    from finctl.forecast import rentenluecke as rl
+
+    e = jm.eingaben(conn, base_year=2026, **_BESTAND)
+    e = dataclasses.replace(
+        e, geburtsdatum=date(1980, 5, 15), rentenbeginn=date(2047, 6, 1),
+        annahmen=dataclasses.replace(e.annahmen, lebenserwartung=90, aufbrauchen=0.5,
+                                     rendite_depot=0.05, inflation=0.02))
+    lauf = jm.rechnen(e, end_year=2050)
+
+    def verboten(*_a, **_k):
+        raise AssertionError("die Rentenluecke liest eine Datei")
+
+    with monkeypatch.context() as mp:
+        for name in ("read_text", "read_bytes", "exists", "is_file", "open"):
+            mp.setattr(Path, name, verboten)
+        mp.setattr(builtins, "open", verboten)
+        mp.setattr(sqlite3, "connect", verboten)
+        luecke = rl.rechnen(lauf, e)
+
+    assert (luecke.beginn, luecke.jahr, luecke.bis_jahr) == (date(2047, 6, 1), 2048, 2070)
+    assert (luecke.rendite, luecke.inflation, luecke.aufbrauchen) == (0.05, 0.02, 0.5)
+    assert luecke.kapital_cents == rl.kapitalbedarf(luecke.luecke_cents, 23, 0.05, 0.02, 0.5)
+    # Ohne Geburtsdatum laesst sie sich nicht rechnen, und das sagt sie, statt zu raten.
+    assert rl.rechnen(lauf, dataclasses.replace(e, geburtsdatum=None)) is None
+    assert rl.rechnen(lauf, dataclasses.replace(e, rentenbeginn=None)) is None
+
+
+def test_person_and_pension_start_come_from_one_reading(conn, monkeypatch):
+    """`eingaben` liest die zwei Dateien der Person einmal, nicht je Angabe."""
+    from finctl import person
+
+    gelesen = []
+    echt = person._yaml
+    monkeypatch.setattr(person, "_yaml", lambda pfad: gelesen.append(pfad) or echt(pfad))
+    e = jm.eingaben(conn, base_year=2026, **_BESTAND)
+    assert len(gelesen) == 2, gelesen
+    assert e.rentenbeginn == person.rentenbeginn()
+    assert e.geburtsdatum == person.geburtstag()
 
 
 def test_the_calculation_leaves_its_inputs_as_they_were(conn):

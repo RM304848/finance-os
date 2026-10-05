@@ -1097,6 +1097,44 @@ def test_a_plan_line_on_interest_says_where_it_applies_and_where_not():
     assert client.get("/annahmen").text.count("gilt in der Hochrechnung nicht") == vorher[1]
 
 
+def test_a_removal_line_on_a_calculated_category_says_it_once():
+    """Eine Wegfallzeile auf Kapitalertragsteuer, die nur ein Konto verlaesst und
+    der Buchungen zugeordnet sind, trug "nur Kontoprognose" UND den Satz "gilt
+    nur fuer /konten". Beides sagt dasselbe; es genuegt der Satz."""
+    import sqlite3
+
+    from finctl.forecast import jahre as jm
+
+    nur = " · nur Kontoprognose"
+    db = sqlite3.connect(DB)
+    try:
+        [konto] = db.execute("SELECT id FROM accounts WHERE ingest_mode = 'parsed' "
+                             "ORDER BY id LIMIT 1").fetchone()
+    finally:
+        db.close()
+    sid = "pytest-doppelt"
+    client.post("/api/szenario", json={"id": sid, "loeschen": True})
+    vorher = (client.get("/planung").text.count(nur),
+              client.get("/planung").text.count("gilt nur für /konten"))
+    try:
+        client.post("/api/szenario", json={"neu": True, "name": "Pytest Doppelt"})
+        zeilen = (("Steuer weg", jm.KAPITALERTRAGSTEUER), ("Kosten weg", "konsum/sonstiges"))
+        for nr, (label, kategorie) in enumerate(zeilen):
+            res = client.post("/api/szenario-zeile", json={
+                "szenario": sid, "art": "wegfall", "label": label, "start": "2027-03",
+                "kategorie": kategorie, "konto": konto, "nur_kontoprognose": True})
+            assert res.status_code == 200, res.text
+            res = client.post("/api/szenario-zeile-buchungen", json={
+                "szenario": sid, "index": nr, "buchungen": ["h" + str(nr)]})
+            assert res.status_code == 200, res.text
+        planung = client.get("/planung").text
+        # Die gerechnete Kategorie sagt es mit dem Satz; die andere behaelt ihre Marke.
+        assert planung.count("gilt nur für /konten") == vorher[1] + 1
+        assert planung.count(nur) == vorher[0] + 1
+    finally:
+        client.post("/api/szenario", json={"id": sid, "loeschen": True})
+
+
 def test_the_goals_page_carries_no_settings_any_more():
     """Every field there was either a second way to say what a goal says, or
     an editor that wrote where nothing reads it."""
