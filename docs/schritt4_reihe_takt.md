@@ -69,12 +69,19 @@ hört auf und berichtet, statt ihn anders umzusetzen.
      - **Regelmäßiger Abstand:** Mindestens drei Viertel der Abstände zwischen
        aufeinanderfolgenden Terminen liegen innerhalb von ±25 % von t Monaten
        (in Tagen: t mal die mittlere Monatslänge eines Jahres, `TAGE_JE_MONAT`).
+     - **Ohne Lücke:** Die Zahl der Abstände ist mindestens drei Viertel der
+       Spanne vom ersten zum letzten Termin, gemessen in Takten. Drei Raten
+       einer Jahresprämie in drei Folgemonaten, zwei Jahre lang, sind sonst
+       „monatlich“, weil vier von fünf Abständen einen Monat lang sind
+       (geändert nach 4.2b).
      - **Gleicher Betrag:** Ab dem Beginn der geltenden Höhe
-       (Entscheidung 4) gibt es mindestens so viele Termine, wie „genug
-       Termine“ verlangt. Geändert nach 4.2: Vorher mussten drei Viertel aller
-       Termine der 24 Monate zum Median passen, und eine Preisänderung vor
-       einem Jahr machte einen Vertrag unregelmäßig.
-     - Das erste t, das alle drei erfüllt, ist der Takt.
+       (Entscheidung 4) gibt es mindestens zwei Termine, bei t = 12 einen.
+       Geändert nach 4.2: Vorher mussten drei Viertel aller Termine der 24
+       Monate zum Median passen, und eine Preisänderung vor einem Jahr machte
+       einen Vertrag unregelmäßig. Geändert nach 4.2b: Vorher waren es drei
+       Termine, und eine Erhöhung vor zwei Terminen machte die Reihe zwei
+       Monate lang unregelmäßig, gegen den Satz in Entscheidung 4.
+     - Das erste t, das alle erfüllt, ist der Takt.
    - Keins erfüllt sie: `unregelmaessig`. Ausnahme, damit die Kontoprognose
      nicht verliert, was ihr Jahresposten heute findet: Eine Reihe in einer
      Kategorie mit Fixkosten-Merkmal, die im Fenster genau einen Termin (bei
@@ -99,11 +106,21 @@ hört auf und berichtet, statt ihn anders umzusetzen.
    (geändert nach 4.2: ein Dauerauftrag, der von einem Betrag auf einen
    höheren ging, zählte sonst seine alten Termine im Rest weiter).
 
-   Ein Termin ab der geltenden Höhe, dessen Betrag mehr als `reihe.TOLERANZ`
-   vom Betrag je Termin abweicht, gehört nicht zum Takt, sondern zum Rest
-   seiner Kategorie: Eine Nebenkostennachzahlung beim selben Empfänger wie der
-   monatliche Abschlag zählt in der Hochrechnung weiter einmal im Jahr, statt
-   im Betrag je Termin zu verschwinden.
+   **Ein Ausreißer kommt zusätzlich.** Ein Termin ab der geltenden Höhe, dessen
+   Betrag mehr als `reihe.TOLERANZ` vom Betrag je Termin abweicht und der
+   weniger als einen halben Takt neben einem passenden Termin liegt, gehört
+   nicht zum Takt, sondern zum Rest seiner Kategorie: Eine
+   Nebenkostennachzahlung beim selben Empfänger wie der monatliche Abschlag
+   zählt in der Hochrechnung weiter einmal im Jahr, statt im Betrag je Termin
+   zu verschwinden. Ein abweichender Termin, der allein auf seinem Platz im
+   Takt steht, ist dagegen ein Termin des Takts mit anderem Betrag: Er zählt
+   nicht im Rest (sein Monat ist im Betrag je Termin mal 12/t schon
+   enthalten) und hält die Reihe am Laufen. Geändert nach 4.2b: Eine Reihe mit
+   schwankendem Betrag (eine Gutschrift, die jeden Monat anders ausfällt)
+   galt sonst als beendet, wenn ihr letzter Termin abwich, und ihre
+   abweichenden Monate zählten im Rest ein zweites Mal. Der Preis: Eine
+   Schlussabrechnung, die mehr als einen halben Takt nach dem letzten
+   Abschlag kommt, hält eine gekündigte Reihe 1,5 Takte länger am Laufen.
 
 5. **Eine Reihe mit festem Takt läuft, bis ihr nächster Termin um mehr als
    einen halben Takt überfällig ist.** Liegt ihr letzter Termin mehr als
@@ -480,6 +497,49 @@ reihen` zeigt „(n im Verlauf)“. Auslegungen, wo der Plan offen ließ:
   der Tag der letzten Buchung. `takt.reihen` reicht ihn durch.
 - **Der Ausreißer-Test** prüft weiter nur die Termine der letzten zwölf Monate,
   jetzt ab der geltenden Höhe.
+
+**Abgenommen am 05.10.2026** (`97a43e6`), `pruefen` gleich. Die
+Auslegungen der Sitzung gelten; die erste (keine geltende Höhe heißt kein
+gleicher Betrag) hat der Vergleich vorher und nachher gefunden, und so ist er
+gedacht. Drei der vier Funde ändern Entscheidung 3 und 4 noch einmal
+(„geändert nach 4.2b“), umgesetzt in 4.2c. Ohne Änderung:
+- **Raten, die nur einmal beobachtet sind** (drei Folgemonate, danach nichts),
+  sind monatlich und beendet, bis sie im nächsten Jahr wiederkommen und
+  jährlich werden. Aus einem Jahr lässt sich eine Prämie in Raten nicht von
+  einem gekündigten Vertrag unterscheiden. Der Haushalt kann den Takt in 4.3
+  festlegen.
+- **Zinsen und Kapitalertragsteuer als monatlich:** Die Hochrechnung rechnet
+  beide selbst (3.2b); die Kontoprognose schreibt sie heute mit dem Median
+  fort und ab 4.5 mit dem Betrag je Termin, ein ähnlicher Wert.
+- **Ein Vertrag, dem ein Termin vor dem Stichtag fehlt,** ist beendet. Das ist
+  die Regel aus Entscheidung 5, und ob er gekündigt ist, weiß nur der Haushalt.
+
+### 4.2c Ausreißer kommen zusätzlich, Lücken, zwei Termine genügen (gleich)
+
+Die Änderungen an Entscheidung 3 und 4 nach dem Review von 4.2b. Noch rechnet
+keine Vorschau mit dem Takt, also bleibt `pruefen` gleich.
+
+- **Ohne Lücke** als weitere Bedingung in `_traegt` (Entscheidung 3), mit
+  `ANTEIL_REGELMAESSIG` als Schwelle.
+- **Gleicher Betrag:** ab der geltenden Höhe zwei Termine, bei t = 12 einer
+  (`MIN_TERMINE_HOEHE`, `MIN_TERMINE_HOEHE_JAEHRLICH`).
+- **Ausreißer** nur, wer zusätzlich kommt (Entscheidung 4): abweichend und
+  näher als einen halben Takt an einem passenden Termin. Abweichende Termine
+  auf ihrem eigenen Platz bleiben im Takt; für „läuft“ zählt der letzte
+  Termin, der kein Ausreißer ist.
+- Tests, je Fall einer, die bestehenden angepasst:
+  - Erhöhung vor zwei Terminen: monatlich, Betrag der neue (der Test aus 4.2
+    gilt wieder, der aus 4.2b mit drei Terminen fällt);
+  - Gutschrift, die jeden Monat um mehr als die Toleranz schwankt, acht Monate,
+    der letzte Termin weicht ab: monatlich, läuft, kein Ausreißer;
+  - Nachzahlung zwischen zwei gleichen Abschlägen im selben Monat: Ausreißer;
+  - Schlussabrechnung zwei Monate nach dem letzten Abschlag: Termin des
+    Takts, die Reihe läuft bis 1,5 Takte danach (hält den Preis fest);
+  - drei Raten in Folgemonaten, zwei Jahre: jährlich, Betrag die Summe;
+  - monatlich Januar bis März und September bis November: unregelmäßig.
+- `finctl reihen` vorher und nachher wie in 4.2b, mit Grund je Änderung.
+
+**Fertig wenn:** gleich.
 
 ### 4.3 Handentscheidung, Einmalig und die Seite `/reihen` (gleich in den Zahlen)
 
