@@ -825,6 +825,12 @@ Annahmen je Aufruf neu liest (unten).
   363 Mal, aus 14 beziehungsweise 22 Dateien; im Profil sind es rund 90 % der Zeit der
   Seite. Behoben wird es nicht hier.
 
+**Abgenommen am 05.10.2026** (`ea9aa90`), Referenz danach neu geschrieben.
+`pruefen` zeigte nur die eine Zeile auf `/planung`. Die 0,13 s im Plan waren
+meine Schätzung aus dem Profil der ganzen Wirkung, nicht der Rentenlücke; die
+Messung der Sitzung gilt. Der Marker `_UNGELESEN` in `renten.beginn` bleibt:
+Die übrigen Aufrufer fragen eine einzelne Quelle und sollen nicht selbst lesen.
+
 ## Wo ein stärkeres Modell sich lohnt
 
 - **Nach 3.2b, 3.3 und 3.6:** Review des Diffs von `pruefen`, dann schreibt

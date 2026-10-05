@@ -239,10 +239,6 @@ Offen geblieben, jeweils mit Warum unter „Gefundene Abweichungen“ in dem Pla
 - **Seitenzeit:** `/konten` und `/monatsabschluss` lesen ihre Dateien je Konto neu
   (rund 300 Lesevorgänge je Aufruf, die meiste Zeit der Seite). Ein eigener
   Gleich-Schritt; er ändert keine Zahl.
-- **Referenz:** Auf `/planung` steht der Hinweis an einer Wegfallzeile auf
-  Kapitalertragsteuer nur noch einmal; wo die Entwicklungskopie so eine Zeile
-  hat, zeigt `pruefen` dort ein `-`. Die Referenz wird dafür in einem eigenen
-  Schritt neu geschrieben.
 
 ### 4. Reihe und Takt (gewollt)
 
