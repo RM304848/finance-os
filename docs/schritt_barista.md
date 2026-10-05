@@ -148,6 +148,16 @@ Entscheidungen 2, 3, 4 und 7.
   diesem Szenario eingeschaltet. Bei mehreren solchen Zielen mit demselben
   Szenario nur einmal.
 - Tiefster Stand des freien Kapitals (Entscheidung 7).
+- **Die Fortschrittszeile misst gegen die Basis des Ziels** (Fund vom
+  05.10.2026). `auswertung._fortschritt_zeile` nimmt für „hochgerechnet“
+  `Year.frei_cents`, und darin steckt die Anlageklasse Policen, auch wenn
+  die Basis des Ziels Rentenversicherungen ausschließt. /ziele rechnet
+  dagegen nur die Anlageklassen der Basis hoch (`toepfe_fuer_basis`). Auf
+  der Entwicklungskopie liegt die Zeile dadurch rund 20 Prozentpunkte über
+  /ziele. Ab hier zählten die Policen sonst doppelt: im Bestand und als
+  zugesagt. Die Zeile nimmt dieselbe Rechnung wie /ziele. Allgemein gilt:
+  Eine Quelle, deren `konto` in der Basis des Ziels liegt, zählt dort und
+  nicht noch einmal als zugesagt.
 - Tests mit erfundenen Zahlen: Barwert einer Auszahlung in n Jahren, minus
   die Beiträge danach. Eine Auszahlung vor dem Stichtag zählt nicht. Ein Ziel
   ohne `rentenquellen` bleibt gleich. Mit `szenario:` ändert sich der Barwert
