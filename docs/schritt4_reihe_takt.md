@@ -668,6 +668,14 @@ Notiz, Zurücknehmen, Einmalig setzen und zurücknehmen
 Bereich nicht, weil er hinter einem Klick liegt. `tests/test_reihen.py`: Datei,
 Taxonomie, Block, Basis der Hochrechnung, Reihe, Seite und Schnittstelle.
 
+**Abgenommen am 05.10.2026** (`1ed49d0`), Referenz danach neu geschrieben.
+Nachgeprüft: Die vier Dateien in `ableitung/` sind nach der Umbenennung
+(`sondereffekt` zu `einmalig`, das Feld `zuerst`, die Bedingung des Blocks)
+gleich der alten Referenz; die übrigen Unterschiede waren die Spalte
+`einmalig` in `mgmt_categories` und die neue Seite. Für künftige Pläne: Die
+Referenz hält auch Spalten und Blockschlüssel fest, und eine Umbenennung dort
+ist für `--nur-zahlen` ein Unterschied.
+
 ### 4.4 Die Hochrechnung mit Takt (gewollt)
 
 Entscheidungen 6, 7, 10, 12, 13.
