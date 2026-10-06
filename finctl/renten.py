@@ -40,6 +40,19 @@ KOPF = """# Im Monatsabschluss eingetragen: Betrag und Stand je Rentenquelle.
 
 
 @dataclass(frozen=True, slots=True)
+class Pruefwert:
+    """Eine Spalte aus der Mitteilung einer Police, an der das Modell sich misst.
+
+    Nominal, mit weiterlaufendem Beitrag: `cents` stehen zum Monat `zum`, wenn
+    die Police mit `satz` waechst (Fondsrendite der Mitteilung, vor Kosten).
+    """
+
+    satz: float
+    cents: int
+    zum: date
+
+
+@dataclass(frozen=True, slots=True)
 class Quelle:
     id: str
     name: str
@@ -62,6 +75,11 @@ class Quelle:
     #: Im Monatsabschluss angelegt, nicht in renten.yaml -- und deshalb dort
     #: auch loeschbar.
     angelegt: bool = False
+    #: Kennung des Vertrags (abos*.yaml, versicherungen*.yaml), der die Police
+    #: speist: Betrag und Takt stehen dort, nicht noch einmal hier.
+    beitrag: str | None = None
+    #: Eine Spalte der Mitteilung als Gegenprobe zum Modell; nur bei Kapital.
+    pruefwert: Pruefwert | None = None
 
     def aktuell(self, heute: date) -> bool:
         """Ein Schreiben kommt einmal im Jahr: aktuell, wenn aus diesem Jahr."""
@@ -117,8 +135,45 @@ def quellen(config_dir: Path | None = None) -> list[Quelle]:
             eigen=bool(ueber) and not neu, basis_cents=roh.get("cents"),
             basis_ab=_datum(roh.get("ab")),
             kosten_pa=_zahl(ueber.get("kosten_pa", roh.get("kosten_pa"))),
-            angelegt=neu))
+            angelegt=neu,
+            beitrag=str(ueber.get("beitrag", roh.get("beitrag")) or "").strip() or None,
+            pruefwert=_pruefwert(ueber.get("pruefwert", roh.get("pruefwert")), kennung)))
+    _vertraege_pruefen(aus, config_dir)
     return aus
+
+
+def _pruefwert(roh, kennung: str) -> Pruefwert | None:
+    """`pruefwert: {satz, cents, zum}` aus der Datei; leer heisst keiner."""
+    if not roh:
+        return None
+    fehlt = (f"renten.yaml, {kennung}: pruefwert braucht satz, cents (nicht negativ) "
+             "und zum (JJJJ-MM)")
+    if not isinstance(roh, dict) or any(roh.get(f) in (None, "") for f in ("satz", "cents", "zum")):
+        raise ValueError(fehlt)
+    try:
+        satz, cents, zum = float(roh["satz"]), int(roh["cents"]), _datum(roh["zum"])
+    except (TypeError, ValueError):
+        raise ValueError(fehlt) from None
+    if cents < 0 or not -0.5 < satz < 0.5:
+        raise ValueError(fehlt)
+    return Pruefwert(satz=satz, cents=cents, zum=zum)
+
+
+def _vertraege_pruefen(quellen_: list[Quelle], config_dir: Path) -> None:
+    """Jeder `beitrag` zeigt auf einen Vertrag, sonst ist es ein Fehler beim Lesen.
+
+    Die Vertragsdateien werden nur gelesen, wenn eine Quelle einen Beitrag nennt.
+    """
+    if not any(q.beitrag for q in quellen_):
+        return
+    from finctl import abos
+
+    bekannt = {v["id"] for art, (basis, eigen, _) in abos.ARTEN.items()
+               for v in abos.laden(config_dir / basis, config_dir / eigen, art)}
+    for q in quellen_:
+        if q.beitrag and q.beitrag not in bekannt:
+            raise ValueError(f"renten.yaml, {q.id}: beitrag „{q.beitrag}“ ist kein Vertrag "
+                             "in abos*.yaml oder versicherungen*.yaml")
 
 
 def _zahl(wert) -> float | None:

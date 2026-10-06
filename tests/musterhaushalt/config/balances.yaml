@@ -37,6 +37,9 @@ balances:
     as_of: {M-5}-01
     kind: rentenversicherung
     liquidity: effectively_illiquid
+    rueckkauf_cents: 1150000  # 11.500, laut Mitteilung
+    rueckkauf_as_of: {M-5}-01
+    eingezahlt_cents: 1000000 # 10.000
     note: Beitrag 150 im Monat.
   - account_id: police-b
     name: Kapitalpolice B

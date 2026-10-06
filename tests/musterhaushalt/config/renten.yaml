@@ -15,6 +15,7 @@ renten:
     cents: 9000000             # 90.000
     ab: 2050-08
     konto: police-a
+    pruefwert: {satz: 0.06, cents: 9500000, zum: 2050-08}   # 95.000, Spalte der Mitteilung
     stand: null
     herleitung: Policenwert plus Beitrag, vorsichtig verzinst.
   - id: police-b

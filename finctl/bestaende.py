@@ -31,11 +31,52 @@ Auszug; `zum` fuegt beides fuer einen frueheren Stichtag zusammen.
 from __future__ import annotations
 
 import sqlite3
+from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
 
 from finctl.dateien import yaml_lesen
 from finctl.pfade import CONFIG_DIR
+
+#: Was eine Rentenversicherung zusaetzlich zu ihrem Stand aus der Mitteilung hat.
+RUECKKAUF_FELDER = ("rueckkauf_cents", "rueckkauf_as_of", "eingezahlt_cents")
+
+
+@dataclass(frozen=True, slots=True)
+class Rueckkauf:
+    """Was die Versicherung bei einer Kuendigung zahlen wuerde, laut Mitteilung."""
+
+    cents: int
+    as_of: date
+    #: Summe der gezahlten Beitraege; None, wenn die Mitteilung sie nicht nennt.
+    eingezahlt_cents: int | None
+
+
+def rueckkauf(zeile: dict) -> Rueckkauf | None:
+    """Der Rueckkaufswert einer Position der Bestandsart Rentenversicherung.
+
+    None bei jeder anderen Bestandsart und bei einer Police ohne Rueckkaufswert.
+    Ein Rueckkaufswert ohne Datum oder ein negativer Betrag ist ein Fehler beim
+    Lesen. Gerechnet wird damit hier nichts.
+    """
+    if str(zeile.get("kind") or "").strip().lower() != "rentenversicherung":
+        return None
+    name = zeile.get("name") or zeile.get("account_id") or "?"
+    cents, tag, einzahlt = (zeile.get(f) for f in RUECKKAUF_FELDER)
+    if cents in (None, ""):
+        if tag or einzahlt not in (None, ""):
+            raise ValueError(f"balances, {name}: rueckkauf_cents fehlt")
+        return None
+    stand = _tag(tag)
+    try:
+        cents = int(cents)
+        einzahlt = None if einzahlt in (None, "") else int(einzahlt)
+    except (TypeError, ValueError):
+        raise ValueError(f"balances, {name}: Rueckkaufswert und eingezahlt als Cent") from None
+    if stand is None or cents < 0 or (einzahlt is not None and einzahlt < 0):
+        raise ValueError(f"balances, {name}: rueckkauf_as_of (JJJJ-MM-TT) fehlt "
+                         "oder ein Betrag ist negativ")
+    return Rueckkauf(cents=cents, as_of=stand, eingezahlt_cents=einzahlt)
 
 
 def geparste_konten(conn: sqlite3.Connection) -> set[str]:
@@ -160,12 +201,14 @@ def zusammenfuehren(conn: sqlite3.Connection, basis: dict,
             # mit ihm aus demselben Blick in die Depot-App.
             if "gewinn_cents" in over:
                 row["gewinn_cents"] = over["gewinn_cents"]
+            row.update({f: over[f] for f in RUECKKAUF_FELDER if f in over})
         # DIE NOTIZ GILT AUCH FUER KONTEN MIT AUSZUG. Der Wert ist belegt, die
         # Notiz ist eine Aussage des Eigentuemers -- "davon gehoert ein Teil
         # jemand anderem" steht in keinem Auszug und muss trotzdem aenderbar
         # sein, sonst lebt sie fuer immer in einer Datei.
         if "note" in over:
             row["note"] = over["note"]
+        rueckkauf(row)              # ein falsches Feld faellt hier auf, nicht in der Anzeige
         out.append(row)
     return {**basis, "balances": out,
             "obligations": verpflichtungen(basis, eigene_verpflichtungen)}
@@ -310,7 +353,9 @@ def zum(conn: sqlite3.Connection, stichtag: date,
                 continue
             zeile.update(cents=eintrag["cents"],
                          as_of=eintrag.get("as_of") or zeile.get("as_of"))
-            zeile.pop("gewinn_cents", None)
+            # Der Rueckkaufswert hat keinen Verlauf: er galt nur zu seinem Datum.
+            for feld in ("gewinn_cents", *RUECKKAUF_FELDER):
+                zeile.pop(feld, None)
             if eintrag.get("gewinn_cents") is not None:
                 zeile["gewinn_cents"] = eintrag["gewinn_cents"]
         zeilen.append(zeile)

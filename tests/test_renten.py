@@ -212,3 +212,97 @@ def test_without_any_pension_the_page_opens_the_form(monkeypatch):
     monkeypatch.setattr(renten, "quellen", lambda *a, **k: [])
     seite = TestClient(app).get("/renten").text
     assert '<details class="klapp" id="rente-neu" open>' in seite
+
+
+# ------------------------------------------- Beitrag und Pruefwert einer Police
+
+VERTRAEGE = """versicherungen:
+  - id: police-beitrag
+    name: Beitrag Fondspolice
+    kategorie: versicherung/rente
+    konto: giro
+    betrag: -150.00
+    takt: 1
+    faellig: 2026-10-01
+"""
+ABOS = """abos:
+  - id: abo-beitrag
+    name: Beitrag Kapitalpolice
+    kategorie: versicherung/rente
+    konto: giro
+    betrag_cents: -9000
+    takt: 3
+    faellig: 2026-10-01
+"""
+
+
+def _police(tmp_path, zusatz: str):
+    (tmp_path / "renten.yaml").write_text(
+        "renten:\n  - id: police\n    name: Fondspolice\n    art: kapital\n"
+        "    cents: 5000000\n    ab: 2045-06\n    konto: police\n" + zusatz,
+        encoding="utf-8")
+    return tmp_path
+
+
+def test_a_source_without_the_new_fields_has_none(tmp_path):
+    [q] = renten.quellen(_police(tmp_path, ""))
+    assert (q.beitrag, q.pruefwert) == (None, None)
+
+
+def test_the_contribution_names_a_contract_from_either_contract_file(tmp_path):
+    (tmp_path / "versicherungen.yaml").write_text(VERTRAEGE, encoding="utf-8")
+    (tmp_path / "abos.yaml").write_text(ABOS, encoding="utf-8")
+    [q] = renten.quellen(_police(tmp_path, "    beitrag: police-beitrag\n"))
+    assert q.beitrag == "police-beitrag"
+    [q] = renten.quellen(_police(tmp_path, "    beitrag: abo-beitrag\n"))
+    assert q.beitrag == "abo-beitrag"
+
+
+def test_a_contract_that_only_the_page_file_knows_is_found(tmp_path):
+    (tmp_path / "versicherungen_custom.yaml").write_text(
+        "versicherungen:\n  eigen:\n    name: Eigener Beitrag\n"
+        "    kategorie: versicherung/rente\n    konto: giro\n    betrag_cents: -5000\n"
+        "    takt: 1\n    faellig: 2026-10-01\n", encoding="utf-8")
+    [q] = renten.quellen(_police(tmp_path, "    beitrag: eigen\n"))
+    assert q.beitrag == "eigen"
+
+
+def test_an_unknown_contract_is_an_error_not_a_silent_zero(tmp_path):
+    (tmp_path / "versicherungen.yaml").write_text(VERTRAEGE, encoding="utf-8")
+    with pytest.raises(ValueError, match=r"police.*gibt-es-nicht"):
+        renten.quellen(_police(tmp_path, "    beitrag: gibt-es-nicht\n"))
+
+
+def test_a_contract_in_neither_file_exists_for_a_source_without_files(tmp_path):
+    with pytest.raises(ValueError, match="kein Vertrag"):
+        renten.quellen(_police(tmp_path, "    beitrag: police-beitrag\n"))
+
+
+def test_the_contract_files_are_not_read_without_a_contribution(tmp_path):
+    (tmp_path / "versicherungen.yaml").write_text("versicherungen: [kaputt", encoding="utf-8")
+    [q] = renten.quellen(_police(tmp_path, ""))
+    assert q.beitrag is None
+
+
+def test_the_check_value_reads_rate_amount_and_month(tmp_path):
+    [q] = renten.quellen(_police(
+        tmp_path, "    pruefwert: {satz: 0.06, cents: 12000000, zum: 2056-02}\n"))
+    assert q.pruefwert == renten.Pruefwert(satz=0.06, cents=12_000_000, zum=date(2056, 2, 1))
+
+
+@pytest.mark.parametrize("pruefwert", [
+    "{satz: 0.06, cents: 12000000}", "{cents: 1, zum: 2056-02}",
+    "{satz: x, cents: 1, zum: 2056-02}",
+    "{satz: 0.06, cents: -1, zum: 2056-02}", "{satz: 0.06, cents: 1, zum: bald}", "5"])
+def test_a_check_value_with_a_missing_or_wrong_field_is_an_error(tmp_path, pruefwert):
+    with pytest.raises(ValueError, match="pruefwert"):
+        renten.quellen(_police(tmp_path, f"    pruefwert: {pruefwert}\n"))
+
+
+def test_the_overlay_may_replace_the_check_value_field_by_field(tmp_path):
+    cfg = _police(tmp_path, "    pruefwert: {satz: 0.06, cents: 1, zum: 2056-02}\n")
+    (cfg / "renten_custom.yaml").write_text(
+        "renten:\n  police:\n    pruefwert: {satz: 0.04, cents: 2, zum: 2057-02}\n",
+        encoding="utf-8")
+    [q] = renten.quellen(cfg)
+    assert (q.pruefwert.satz, q.pruefwert.cents) == (0.04, 2)

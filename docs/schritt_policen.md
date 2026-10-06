@@ -133,6 +133,25 @@ Läufen vorkommt.
 
 **Fertig wenn:** gleich.
 
+**Umgesetzt am 06.10.2026.** `renten.Quelle.beitrag` (Kennung) und
+`Quelle.pruefwert` (`renten.Pruefwert`: `satz`, `cents`, `zum`); beide auch aus
+`renten_custom.yaml` lesbar, geschrieben wird dort noch nichts. `quellen()`
+liest die Vertragsdateien (`abos*.yaml`, `versicherungen*.yaml`, mit ihren
+Seitendateien) nur, wenn eine Quelle einen `beitrag` nennt, und wirft bei einer
+unbekannten Kennung einen `ValueError`; ein `pruefwert` mit fehlendem oder
+falschem Feld ebenso. `bestaende.rueckkauf(zeile)` liefert
+`Rueckkauf(cents, as_of, eingezahlt_cents)` für Rentenversicherungen,
+`zusammenfuehren` nimmt die drei Felder aus der Basisdatei und aus dem Overlay
+und prüft sie beim Zusammenführen; `zum` lässt sie für frühere Stichtage weg
+(der Verlauf kennt nur den Stand). Auslegungen, wo der Plan offen ließ:
+`eingezahlt_cents` darf fehlen (dann „unbekannt“, P.3 entscheidet, wie die
+Steuer dann gerechnet wird); `rueckkauf_cents` ohne `rueckkauf_as_of` ist ein
+Fehler; die Felder an einer anderen Bestandsart zählen nicht. Im Musterhaushalt
+trägt `police-a` Rückkaufswert und Prüfwert; ein `beitrag` kommt mit P.2
+zusammen mit dem Vertrag, der ihn erst rechnerisch wirksam macht. Die Werte des
+Haushalts sind noch nicht eingetragen: P.1 braucht sie nicht, P.2 trägt
+`kosten_pa`, `beitrag` und `pruefwert` ein, P.3 den Rückkaufswert.
+
 ### P.2 Die Police wächst mit Beitrag und Kosten (gewollt)
 
 Entscheidungen 1 bis 6.
