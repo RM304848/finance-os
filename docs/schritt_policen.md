@@ -98,9 +98,11 @@ dient als Prüfwert.
    Policenwert.
 8. **Werte des Haushalts gehören nach `config/`**, nie in Code, Tests oder
    diesen Plan. Die abgestimmten Werte und die erwarteten Auszahlungen stehen
-   in `notizen/policen.md` im echten Datenordner. Die Sitzung trägt sie in
-   die `config/` der Entwicklungskopie ein und vermerkt im Bericht, dass sie
-   beim Umstieg in den echten Datenordner gehören.
+   in `notizen/policen.md`; eine Kopie liegt seit dem 06.10.2026 in
+   `notizen/` der Entwicklungskopie, und nur die liest eine Sitzung, nicht den
+   echten Datenordner. Die Sitzung trägt die Werte in die `config/` der
+   Entwicklungskopie ein und vermerkt im Bericht, dass sie beim Umstieg in den
+   echten Datenordner gehören.
 
 ## Was „gleich“ und was „gewollt“ heißt
 
@@ -152,6 +154,11 @@ zusammen mit dem Vertrag, der ihn erst rechnerisch wirksam macht. Die Werte des
 Haushalts sind noch nicht eingetragen: P.1 braucht sie nicht, P.2 trägt
 `kosten_pa`, `beitrag` und `pruefwert` ein, P.3 den Rückkaufswert.
 
+**Abgenommen am 06.10.2026 (Opus).** `pruefen` nachgerechnet: gleich. Die Auslegungen gelten.
+Ein falsches Rückkaufs-Feld in `balances` ist ein Fehler beim Lesen, wie ein unbekannter
+Vertrag (Entscheidung 2): Bis P.3 die Felder über den Monatsabschluss schreibt, tippt sie
+niemand von Hand.
+
 ### P.2 Die Police wächst mit Beitrag und Kosten (gewollt)
 
 Entscheidungen 1 bis 6.
@@ -184,7 +191,8 @@ Entscheidungen 1 bis 6.
   Beitrag.
 
 **Seiten mit Unterschieden:** `/hochrechnung`, `/ziele`, `/monatsabschluss`
-(samt `start`, `bestaende`), `/annahmen` (Rentenlücke, Prognosebasis), die
+(samt `start`, `bestaende`), `/renten` (die eingetragenen `kosten_pa` und was
+aus ihnen folgt), `/annahmen` (Rentenlücke, Prognosebasis), die
 Auswertung, die aus der Hochrechnung liest, und `ableitung/` der
 Hochrechnung. Keine im Hauptbuch, auf `/konten` oder in der Kontoprognose.
 
