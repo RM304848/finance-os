@@ -261,6 +261,21 @@ Mit Takt rechnet eine monatliche Reihe Betrag je Termin mal zwölf, wie es
 die Kontoprognose mit dem verrutschten Buchungstag schon tut. Das ist der
 wichtigste Grund, Schritt 4 direkt nach Schritt 3 zu machen.
 
+**Erledigt am 06.10.2026** (Teilschritte 4.1 bis 4.6, dazu 4.2b, 4.2c und 4.5b;
+der Stand je Teil steht in `docs/schritt4_reihe_takt.md`). Jede Reihe hat einen
+Takt, erkannt aus 24 Monaten Buchungen oder auf `/reihen` festgelegt. Eine Reihe
+mit festem Takt zählt mit ihrem Betrag je Termin, in der Hochrechnung so oft
+im Jahr, wie sie kommt, in der Kontoprognose als Posten an ihrem Termin. Ist
+sie beendet, zählt sie nirgends. Der Rest rechnet wie vorher, im Konsum
+wahlweise Jüngst. Einmalig ersetzt den Block Sondereffekt. Schreibweisen einer
+Gegenpartei führt der Haushalt auf `/reihen` zusammen. Die Kontoprognose bucht
+Kosten und Einnahmen einer Kategorie getrennt an ihrem Tag; der Tiefpunkt im
+Monat ist dadurch tiefer und näher an den echten Monaten. Offen und
+weitergereicht: ein Buchungstag je Reihe, das Nachladen der Bedienung auf
+`/reihen` (Schritt 6), die Merkmale beim Umbenennen einer Kategorie und
+`module.erststart` (Schritt 8). Alles mit Warum und Schritt steht unter
+„Gefundene Abweichungen“ im Arbeitsplan.
+
 ### 4b. Policen (gewollt)
 
 Arbeitsplan: `docs/schritt_policen.md` (Teilschritte P.1 bis P.3). Erst nach
@@ -328,3 +343,12 @@ dass der Code keinen Einzelfall mehr kennt.
 Wenn Schritt 5 durch ist, kann der Alltag auf `main` wechseln: Der echte
 Datenordner wird einmal umgestellt (Sicherung vorher), der Arbeitsbaum
 `basis` bleibt zum Nachsehen stehen.
+
+Was der Code dabei von selbst nachführt, beim ersten Befehl oder Start der App
+mit dem echten Ordner (`finctl/nachfuehren.py`, aus Schritt 4.6): Das
+Hauptbuch bekommt die Spalte `einmalig`. Kennt `taxonomy.yaml` das Merkmal
+nirgends, bekommt Kaufnebenkosten eine Zeile mit `einmalig: true`; die
+Kommentare bleiben. Danach werden die Kategorien neu geladen. Von Hand ist nichts zu
+tun. Steht die Zeile in einer Form, die sich nicht selbst ändern lässt, sagt
+die App es beim Start. Danach auf `/reihen` die Vorschläge zum Zusammenführen
+durchsehen, Einmaliges setzen und die beendeten Verträge prüfen.

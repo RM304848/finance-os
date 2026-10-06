@@ -29,6 +29,7 @@ from pathlib import Path
 
 import yaml
 
+from finctl import dateien
 from finctl.pfade import CONFIG_DIR
 
 #: Die Kategorie, die das Merkmal bekommt: eine Anschaffung geschieht einmal,
@@ -115,7 +116,7 @@ def taxonomie(config_dir: Path | None = None) -> list[str]:
                     "und die Zeile ist nicht in einer Form, die sich selbst aendern laesst. "
                     "Bitte von Hand eintragen.")
         return [von_hand]
-    pfad.write_text(neu, encoding="utf-8")
+    dateien.schreiben_wenn_geaendert(pfad, neu)
     return [f"config/taxonomy.yaml: {ELTERN}/{KIND} traegt jetzt `{MERKMAL}: true`"]
 
 

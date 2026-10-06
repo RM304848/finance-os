@@ -1098,6 +1098,14 @@ Formel), ebenso die Anzeige des Rests in `jahre._gemessen_text`.
 19 Funktionen mit denselben Werten, keine ist unter die Schwelle gefallen, keine neu dazugekommen
 (`cli.init` bleibt bei 16: das Nachführen sind zwei Zeilen ohne Verzweigung). Nichts zu ändern.
 
+**Abgenommen am 06.10.2026 (Opus).** Gleich, auch gegen die Kopie ohne Merkmal und Spalte,
+und die Gegenprobe mit dem alten Code ist rot: Das Nachführen beweist, was es soll. Geprüft
+auch gegen den Arbeitsbaum `basis`: Er schreibt `mgmt_categories` mit benannten Spalten, eine
+Spalte mehr stört ihn nicht. Geändert bei der Abnahme: `taxonomie` schreibt über
+`dateien.schreiben_wenn_geaendert`, wie jede Datei in `config/`. Den Punkt zu
+`docs/Neufassung_plan.md` hat Opus gemacht, mit dem Satz unter „Umstieg“. Damit ist Schritt 4
+erledigt.
+
 **„Gefundene Abweichungen“:** Alle 42 Einträge haben jetzt „Warum“ und „Schritt“. Von den 37
 vorhandenen fehlte bei 22 das Warum und bei 3 der Schritt; acht, die auf einen Teilschritt zeigten, der inzwischen kam, tragen jetzt
 „Erledigt in“ (4.2c, 4.3, 4.5, 4.5b, 4.6), und fünf Einträge sind neu aus 4.6. Wo ein Eintrag
