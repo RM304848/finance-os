@@ -16,9 +16,12 @@ hiess, an allen anderen vorbeizuscrollen.
 
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
+from finctl import nachfuehren as _nachfuehren
 from finctl import ops as _ops  # noqa: F401 -- schliesst die Module an
 from finctl.ledger import db as ledger
 
@@ -58,7 +61,19 @@ from finctl.web.routen import (
 )
 from finctl.web.routen.annahmen import _setting_pruefen  # noqa: F401
 
-app = FastAPI(title="Finance OS", docs_url=None, redoc_url=None)
+
+@asynccontextmanager
+async def _lebensdauer(_app: FastAPI):
+    """Beim Start einen bestehenden Datenordner auf diesen Code bringen.
+
+    Nicht beim Import: Ein Import darf keine Datei in `config/` schreiben.
+    """
+    _nachfuehren.beim_start()
+    yield
+
+
+app = FastAPI(title="Finance OS", docs_url=None, redoc_url=None, lifespan=_lebensdauer)
+
 
 def _anmeldeseite(falsch: bool = False) -> str:
     """Dieselben Farben und Formen wie die App, in beiden Themen.

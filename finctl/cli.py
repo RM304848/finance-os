@@ -20,6 +20,7 @@ import typer
 import yaml
 
 from finctl import konten as _konten
+from finctl import nachfuehren as _nachfuehren
 from finctl import ops as _ops
 from finctl import pfade as _p
 from finctl.ledger import db as ledger
@@ -61,7 +62,10 @@ def _require_db() -> sqlite3.Connection:
             typer.secho("No database yet. Run `finctl init` first.",
                         fg=typer.colors.RED, err=True)
         raise typer.Exit(1)
-    return ledger.connect(DB_PATH)
+    conn = ledger.connect(DB_PATH)
+    for zeile in _nachfuehren.daten(conn):
+        typer.secho(f"Nachgefuehrt: {zeile}", fg=typer.colors.YELLOW, err=True)
+    return conn
 
 
 # ----------------------------------------------------------------- init
@@ -72,6 +76,8 @@ def _init_bericht(p: dict) -> None:
     typer.secho(f"Initialised {p['database']}", fg=typer.colors.GREEN)
     for name in p["startdateien_angelegt"]:
         typer.echo(f"  config/{name} angelegt -- Startwerte, bitte anpassen")
+    for zeile in p["nachgefuehrt"]:
+        typer.secho(f"  Nachgefuehrt: {zeile}", fg=typer.colors.YELLOW)
     if p["accounts_config_missing"]:
         typer.secho("  Noch kein Konto. Anlegen auf /einrichtung "
                     "oder in config/accounts.yaml.", fg=typer.colors.YELLOW)
@@ -93,6 +99,9 @@ def init(
     from finctl import vorgaben as _vorgaben
 
     angelegt = _vorgaben.sicherstellen(CONFIG_DIR)
+    # Ein bestehender Datenordner kennt Merkmale nicht, die der Code seither
+    # eingefuehrt hat; die Kategorien laedt `init` unten.
+    nachgefuehrt = _nachfuehren.taxonomie(CONFIG_DIR)
     # Eine neue Einrichtung beginnt mit der Basis; die Module schaltet man
     # in der Einrichtung dazu. Eine bestehende behaelt alles (finctl/module.py).
     from finctl import module as _module
@@ -287,6 +296,7 @@ def init(
         "properties_loaded": properties_loaded,
         "loans_loaded": loans_loaded,
         "startdateien_angelegt": angelegt,
+        "nachgefuehrt": nachgefuehrt,
     }
 
     _emit(payload, json, _init_bericht)

@@ -1039,6 +1039,84 @@ Schreibweisen zusammengehören, entscheidet der Haushalt auf `/reihen`, im Allta
 
 **Fertig wenn:** gleich.
 
+**Umgesetzt am 06.10.2026.** Der Punkt zu `docs/Neufassung_plan.md` ist nicht Teil dieser
+Sitzung (Opus). Das Nachführen steht in `finctl/nachfuehren.py`, drei Teile:
+
+- **Die Spalte** legt `ledger.db.connect` an, die einzige Tür zum Hauptbuch (vier Aufrufer):
+  Es ruft `_add_missing_columns`, bisher nur `init`. Ein zweiter Prozess, der die Spalte
+  zwischen Nachsehen und `ALTER` anlegt, ist kein Fehler (`duplicate column name` wird
+  geschluckt, alles andere nicht). Gemessen: 0,08 ms je Verbindung mehr.
+- **Das Merkmal** setzt `nachfuehren.taxonomie` in `taxonomy.yaml`: Nennt kein Knoten der
+  Verwaltungskategorien `einmalig` (am Ast oder am Kind, ein Wort im Kommentar zählt nicht,
+  `einmalig: false` ist eine Nennung und bleibt), bekommt `immobilie/kaufnebenkosten` es.
+  Als Text eingefügt, nicht neu geschrieben: Die Datei trägt ihre Begründungen in Kommentaren.
+  Die Stelle kommt aus dem Knotenbaum (`yaml.compose`), der Text wird vor dem Schreiben noch
+  einmal gelesen und muss die Kategorie mit dem Merkmal ergeben. Gekonnt sind
+  `{name: X, ...}` und der nackte Name; jede andere Form bleibt unverändert und wird
+  gemeldet („bitte von Hand eintragen“).
+- **Das Neuladen** macht `nachfuehren.daten`: Nennt die Taxonomie das Merkmal als wahr und hat
+  die Datenbank keine Zeile damit, lädt es die Kategorien (`load_into_db`, wie `update`).
+  Ohne das stünde der Block `einmalig` bis zum nächsten Update leer da, und Hochrechnung,
+  Ziele und Treffer-Check zählten die Kaufnebenkosten wieder mit.
+
+Aufgerufen wird es dort, wo ein Datenordner zum ersten Mal mit neuem Code zusammentrifft:
+`finctl init` (`taxonomie`, im Bericht und in der JSON-Ausgabe als `nachgefuehrt`), jeder
+Befehl, der das Hauptbuch braucht (`_require_db`, auf stderr), und der Start der App
+(`lifespan` in `web/server.py`, nicht beim Import: ein Import schreibt keine Datei). Das
+Modul steht in `module.APP` (`tests/test_module.py` verlangt einen Platz für jede Datei).
+`tests/test_nachfuehren.py` hält fest: jede Form der Zeile, Kommentar, Entscheidung und
+zweiter Lauf; die Spalte, auch im Wettlauf; Hauptbuch und Taxonomie zusammen bis zum Block
+`einmalig`; Neuladen nur, wo nötig; `init`, ein Befehl und der Start der App.
+
+**Bewiesen an einer Kopie** der Entwicklungskopie im Scratchpad, der `einmalig` in
+`taxonomy.yaml` und die Spalte genommen waren (der echte Datenordner wurde nicht gelesen und
+nicht geschrieben):
+- Vorher scheiterten `abgleich`, `treffer`, `jahre` und `reihen` an „no such column:
+  m.einmalig“.
+- `pruefen` gegen diese Kopie ist **gleich** (der Neuaufbau geht durch `init`, das das Merkmal
+  nachträgt). Gegenprobe: derselbe Lauf mit dem Code von vor 4.6 (`git worktree` auf `47746a9`)
+  zeigt 13 Unterschiede: Block `einmalig` leer, die Kaufnebenkosten stehen im Block `objekt`,
+  dazu Abgleich, Prognosebasis, Treffer-Check, `mgmt_categories` und vier Seiten.
+- Der Weg in die vorhandene Datenbank: nach einem Befehl auf der Kopie ist die Zeile in
+  `taxonomy.yaml` byte-gleich der der Entwicklungskopie (`diff -r` über `config/` ohne
+  Unterschied), die Spalte steht da, und `abgleich`, `treffer`, `jahre`, `reihen` und
+  `status` (alle `--json`) sind byte-gleich denen der Entwicklungskopie. Eine zweite Kopie, die
+  nur die App startet (`TestClient` mit `with`): `/hochrechnung`, `/ziele`, `/monatsabschluss`,
+  `/konten`, `/annahmen` und `/reihen` sind Byte für Byte die Seiten der Entwicklungskopie.
+
+**Die Einträge aus Schritt 2** (`docs/schritt2_fortschreibung.md`, jeder mit „Erledigt in“
+oder Grund): `Fortgeschrieben` trägt den Takt (erledigt in 4.4, nur vermerkt); das Gehalt als
+Reihe (entschieden in Schritt 4, Entscheidung 11: bleibt beim Median);
+`szenarien.messung`, `szenarien.vorschlaege`, `jahre._vertragsenden` und `jahre.verkaeufe`
+**bleiben bei ihren Abfragen**: Sie wählen nach Identität (Kennungen, Kategorie und Konto,
+Objekt), `messung.teile` kennt nur das Ausschließen von Kennungen; es zu nehmen hieße drei
+Parameter dazuzugeben und vier Aufrufer zu ändern, ohne dass sich eine Zahl bewegt.
+`verkaeufe` rechnet Miete und Kosten jetzt über `verfahren.summe_aufs_jahr` (dieselbe
+Formel), ebenso die Anzeige des Rests in `jahre._gemessen_text`.
+
+**`ZU_VERZWEIGT`** steht schon auf den gemessenen Werten: `ruff --select C901` findet dieselben
+19 Funktionen mit denselben Werten, keine ist unter die Schwelle gefallen, keine neu dazugekommen
+(`cli.init` bleibt bei 16: das Nachführen sind zwei Zeilen ohne Verzweigung). Nichts zu ändern.
+
+**„Gefundene Abweichungen“:** Alle 42 Einträge haben jetzt „Warum“ und „Schritt“. Von den 37
+vorhandenen fehlte bei 22 das Warum und bei 3 der Schritt; acht, die auf einen Teilschritt zeigten, der inzwischen kam, tragen jetzt
+„Erledigt in“ (4.2c, 4.3, 4.5, 4.5b, 4.6), und fünf Einträge sind neu aus 4.6. Wo ein Eintrag
+auf einen späteren Schritt der Neufassung zeigt, steht er da: Schritt 6 (die Größe von
+`/reihen`, der Server baut das HTML; `/kategorien` nach dem Glossar), Schritt 8 (die
+Schalterdatei der Module), die Umstellung des echten Datenordners nach Schritt 5; kein Schritt
+der Neufassung ist für den Importer vorgesehen (Zerfall der Gegenpartei).
+
+**Gemessen und verglichen (Entwicklungskopie).** Suite 1: 1799 bestanden, 46 übersprungen (darunter
+`test_referenz`, das ist `pruefen`: gleich). Suite 2 (Musterhaushalt): 1741 bestanden, 60
+übersprungen. Browsertests: 39 bestanden, 4 übersprungen (wie vorher). `pruefen` gegen die
+Entwicklungskopie: **gleich**, ebenso gegen die Kopie ohne Merkmal und Spalte. Die Referenz ist nicht
+angefasst. Seitenzeiten, zweiter Aufruf, vorher (4.5) und nachher: `/ziele` 0,07 s und 0,07 s,
+`/hochrechnung` 0,12 s und 0,13 s, `/konten` 0,19 s und 0,19 s, `/monatsabschluss` 0,34 s und 0,33 s,
+`/annahmen` 0,50 s und 0,49 s. Der erste Gesamtlauf der Suite zeigte 19 rote Tests; zwei Ursachen,
+beide behoben: Das neue Modul stand in keinem Modul (`test_module`), und mein `init`-Test schaltete über
+`module.erststart` die Module der Testkopie aus (siehe „Gefundene Abweichungen“), was 17 Tests auf
+demselben Arbeitsprozess rot machte.
+
 ## Wo ein stärkeres Modell sich lohnt
 
 - **Nach 4.2:** die Ausgabe von `finctl reihen` gegen die Entwicklungskopie
@@ -1078,13 +1156,17 @@ Schritt es anfassen muss.
   Dateien über Aufrufe hinweg und sieht eine Änderung von Hand am nächsten
   Aufruf (die Dateizeit ändert sich). Eine Datei, die ein Programm ändert und
   dabei Größe und Dateizeit erhält, bliebe unbemerkt; das tut kein Editor.
-  **Schritt:** keiner.
+  **Warum:** Der Speicher ist der Preis dafür, dass `/konten` und `/monatsabschluss` jede
+  Datei einmal statt hundertfach lesen (Entscheidung 14); ein Speicher, der bei jedem Aufruf
+  die Datei prüfte, wäre keiner. **Schritt:** keiner.
 - **4.1, offene Lesestellen:** `safe_load(pfad.read_text())` steht noch in
   `ingest/`, `rules/`, `tax/taxonomy.py`, `cli.py`, `web/auth.py` und
   `web/routen/einrichtung.py`. Sie laufen nicht je Konto oder je Kategorie und
   tauchten im Profil von `/konten` und `/monatsabschluss` nicht auf (die Regeln
   und die Taxonomie liest der Importer einmal je Lauf). Ändert keine Zahl.
-  **Schritt:** keiner; wer sie umstellt, ändert eine Zeile je Stelle.
+  **Warum:** Entscheidung 14 stellt nur um, was auf den beiden Seiten mehrfach liest; die
+  übrigen Stellen kosten nichts, das sich messen ließe. **Schritt:** keiner; wer sie umstellt,
+  ändert eine Zeile je Stelle.
 - **4.2, Entscheidung 4: Termine vor einer dauerhaften Änderung des Betrags sind
   „Ausreißer“.** Ändert sich der Betrag je Termin um mehr als 25 %, weichen
   alle Termine davor von dem neuen Betrag ab und kämen in 4.4 in den Rest ihrer
@@ -1094,6 +1176,8 @@ Schritt es anfassen muss.
   Das ändert Zahlen, sobald 4.4 rechnet. **Vorschlag für 4.4:** Ausreißer sind
   nur abweichende Termine nach dem ersten Termin der Höhe, die gilt; was davor
   liegt, ist der Verlauf der Reihe, gehört weder zum Takt noch zum Rest.
+  **Warum:** Entscheidung 4 ging von einer Höhe aus, die über 24 Monate gleich bleibt; ein
+  Dauerauftrag mit neuem Betrag ist dort „Rauschen“.
   **Schritt:** Entscheidung vor 4.4. **Erledigt in 4.2b.**
 - **4.2, Entscheidung 3: ein Jahrestermin darf beliebig viele Buchungen
   schlucken.** Bei t = 12 genügen zwei Termine, und ein Termin legt alles
@@ -1104,6 +1188,8 @@ Schritt es anfassen muss.
   Buchungen Nebeneinkommen). Auch ein Gehalt, von dem das
   Hauptbuch nur das vierte Quartal je Jahr kennt. **Vorschlag:** höchstens drei
   Buchungen je Termin bei t = 12 (Raten einer Prämie), sonst kein Jahrestermin.
+  **Warum:** Wortlaut von Entscheidung 3: Ein Termin legt alles zusammen, was weniger als
+  einen halben Takt nach seiner ersten Buchung liegt, und bei t = 12 sind das sechs Monate.
   **Schritt:** vor 4.4. **Erledigt in 4.2b** (drei Buchungstage, ab Takt 2).
 - **4.2, Entscheidung 3: der Betragstest gilt über 24 Monate.** Eine Preis- oder
   Tarifänderung vor mehr als einem Jahr drückt den Anteil gleicher Beträge unter
@@ -1112,14 +1198,15 @@ Schritt es anfassen muss.
   Zusatzbuchungen beim selben Anbieter). Ändert keine Zahl gegenüber heute (der
   Rest rechnet wie bisher), nimmt aber der Reihe die Vorteile aus Entscheidung 5.
   **Vorschlag:** Beträge nur über die letzten zwölf Monate prüfen.
-  **Schritt:** vor 4.4. **Erledigt in 4.2b** (statt zwölf Monaten: ab der
-  geltenden Höhe).
+  **Warum:** Wortlaut von Entscheidung 3 („drei Viertel aller Termine der 24 Monate“).
+  **Schritt:** vor 4.4. **Erledigt in 4.2b** (statt zwölf Monaten: ab der geltenden Höhe).
 - **4.2, Entscheidung 1: zwei verschiedene Beträge je Monat unter einer Reihe.**
   Ein Abschlag und eine Gebühr beim selben Empfänger in derselben Kategorie
   (52 Buchungen, zwei je Monat am selben Tag): bei t = 1 scheitern Abstände und
   Beträge, ab t = 2 legt das Zusammenlegen die Monate ungleichmäßig zu Paaren
   zusammen. Die Reihe bleibt unregelmäßig und rechnet im Rest wie heute.
-  **Schritt:** keiner, oder 4.3 als Handentscheidung; ein Zusammenlegen
+  **Warum:** Entscheidung 3 legte Buchungen erst ab t = 2 zusammen, bei t = 1 war jede
+  Buchung ein Termin. **Schritt:** keiner, oder 4.3 als Handentscheidung; ein Zusammenlegen
   gleichzeitiger Buchungen schon bei t = 1 wäre eine Änderung von Entscheidung 3.
   **Erledigt in 4.2b** (Entscheidung 3 geändert: Buchungen am selben Tag sind
   ein Termin).
@@ -1129,22 +1216,29 @@ Schritt es anfassen muss.
   eine Reihe, deren Buchungen abwechselnd am Monatsersten und am Monatsletzten
   liegen (Abstände 1 und 60 Tage), wird „alle 2 Monate“ mit richtigem
   Jahreswert, aber falschem Namen; ein von Hand auf 2 gesetzter Takt für
-  monatliche Buchungen bildet acht statt sechs Termine. **Schritt:** keiner;
-  4.3 zeigt den Namen.
+  monatliche Buchungen bildet acht statt sechs Termine. **Warum:** Der halbe Takt ist bei
+  t = 2 ein Monat, und ein Monat ist kein fester Abstand in Tagen. **Schritt:** keiner; 4.3
+  zeigt den Namen (erledigt: `/reihen` nennt den Takt je Reihe), die Zahl stimmt.
 - **4.2, Entscheidung 1: die Gegenpartei zerfällt.** `counterparty_norm` trägt
   bei manchen Zahlern Referenznummern oder ein Stichwort aus dem Verwendungszweck.
   Auf der Entwicklungskopie stehen sechs Buchungen am selben Tag mit gleichem
   Betrag in einer Fixkosten-Kategorie unter sechs Gegenparteien: sechs „jährliche“
   Reihen statt einer monatlichen. Dieselbe Hausverwaltung unter zwei Schreibweisen
   gibt eine beendete und eine laufende Reihe, im Betrag richtig. Das ist die
-  Definition der Reihe, nicht der Takt. **Schritt:** keiner in Schritt 4; wer es
-  ändert, ändert `counterparty_norm` im Importer.
+  Definition der Reihe, nicht der Takt. **Warum:** Der Importer schreibt die Gegenpartei so,
+  wie die Bank sie liefert; ein Umbau schöbe Regeln und Handentscheidungen, die an
+  `counterparty_norm` hängen. **Schritt:** keiner in Schritt 4, und kein Schritt der
+  Neufassung ist dafür vorgesehen; wer es ändert, ändert `counterparty_norm` im Importer.
+  **Gemildert in 4.5b:** Der Haushalt führt Schreibweisen für die Vorschauen auf `/reihen`
+  zusammen.
 - **4.2, Entscheidung 3: die Ausnahme für Fixkosten macht eine Anschaffung zur
   Jahreszahlung.** Ein Gerät in einer Abo-Kategorie ist eine Reihe mit einem
   Termin und zählt als jährlich, wie der Jahresposten der Kontoprognose heute. In
   der Hochrechnung zählt es heute einmal in der Summe des Fensters, später als
-  Jahreswert; gleich, solange es im Fenster liegt. **Schritt:** 4.3 (Einmalig
-  setzen), nicht Erkennung.
+  Jahreswert; gleich, solange es im Fenster liegt. **Warum:** Aus einem Termin lässt sich eine
+  Anschaffung nicht von einer Jahreszahlung unterscheiden; nur der Haushalt weiß es.
+  **Schritt:** 4.3 (Einmalig setzen), nicht Erkennung. **Erledigt in 4.3:** Der Haushalt setzt
+  die Buchung auf `/reihen` einmalig.
 - **4.2b, Entscheidung 3 und 4: eine Erhöhung vor zwei Terminen macht die Reihe für
   zwei Monate unregelmäßig.** Ab der geltenden Höhe verlangt die Erkennung drei
   Termine (zwei bei t = 12); nach einer Erhöhung um mehr als 25 % hat die neue
@@ -1156,6 +1250,7 @@ Schritt es anfassen muss.
   Entscheidung 3 („genug Termine“ ab der geltenden Höhe). **Schritt:** vor 4.4
   entscheiden: bei t ≤ 2 zwei Termine ab der Höhe genügen lassen, wenn der Rest
   der Reihe davor mindestens drei Termine hatte, oder es bei der Wartezeit lassen.
+  **Erledigt in 4.2c** (`MIN_TERMINE_HOEHE = 2`: zwei Termine ab der Höhe genügen).
 - **4.2b, Entscheidung 3: eine Prämie in drei Raten an aufeinanderfolgenden
   Monaten ist „monatlich“,** nicht „jährlich“: Bei zwei Jahren (sechs Buchungen)
   passen vier von fünf Abständen zum Monat. Nach dem letzten Termin des Jahres gilt
@@ -1163,7 +1258,10 @@ Schritt es anfassen muss.
   war vor 4.2b so und ändert 4.2b nicht; Raten im Abstand von zwei Wochen werden
   „jährlich“. **Schritt:** vor 4.4: ein Abstand-Test, der Lücken im Jahr
   berücksichtigt (ein Abstand über 4 Monate bricht die Regelmäßigkeit), oder 4.3
-  als Handentscheidung.
+  als Handentscheidung. **Warum:** Der Abstandstest prüft Abstände, nicht, wie viel des
+  Zeitraums fehlt: Drei Raten in Folge sind zwei gute Abstände, der Rest des Jahres ist
+  keiner. **Erledigt in 4.2c** (Bedingung „ohne Lücke“; Raten, die nur einmal beobachtet sind,
+  bleiben „monatlich, beendet“, siehe die Abnahme von 4.2b).
 - **4.2b, Entscheidung 4: schwankende Beträge verlieren ihren Verlauf.** Eine
   Reihe, die jeden Monat kommt, aber um mehr als 25 % schwankt (Gutschriften,
   Zinsen), bekommt als geltende Höhe nur das Ende, der Rest ist „Verlauf“ und
@@ -1190,6 +1288,8 @@ Schritt es anfassen muss.
   mit der Summe ihres Fensters. **Warum:** Wortlaut von 4.2c. **Schritt:** vor 4.4
   entscheiden: bei t = 12 weiter zwei Termine ab der Höhe verlangen, außer in einer
   Kategorie mit Fixkosten-Merkmal; oder den Abstand bei t = 12 enger fassen.
+  **Erledigt in der Abnahme von 4.2c** (erste Variante, „geändert nach 4.2c“ in
+  Entscheidung 3).
 - **4.2c, Entscheidung 4: „näher als einen halben Takt“ kennt nur vorhandene
   Termine.** Eine Erstattung mit anderem Vorzeichen, die drei Wochen nach der
   Monatsrate und eine Woche vor der nächsten kommt, ist weder nah an einem
@@ -1200,7 +1300,8 @@ Schritt es anfassen muss.
   Monatsersten auf den 23. verschoben. **Warum:** Entscheidung 4 misst nur an
   passenden Terminen. **Schritt:** vor 4.4: ein Termin mit anderem Vorzeichen ist
   immer ein Ausreißer, oder die Nähe misst auch an der erwarteten Stelle (letzter
-  passender Termin plus Takt).
+  passender Termin plus Takt). **Erledigt in der Abnahme von 4.2c** (erste Variante,
+  „geändert nach 4.2c“ in Entscheidung 4).
 - **4.3, bestehende Datenordner kennen `einmalig` nicht:** Die Startvorlage
   `vorgaben/taxonomy.yaml` wird nur kopiert, wo `config/taxonomy.yaml` fehlt
   (`vorgaben.sicherstellen`). Ein Datenordner, der schon eine hat, bekommt das Merkmal
@@ -1213,17 +1314,29 @@ Schritt es anfassen muss.
   vor dem ersten Alltagsstart mit diesem Code: den echten Datenordner nachziehen, oder
   eine Migration, die einer `taxonomy.yaml` ohne ein einziges `einmalig` das Merkmal an
   Kaufnebenkosten gibt (Schritt 5 fasst den Datenordner ohnehin an).
+  **Erledigt in 4.6** (`finctl/nachfuehren.py`, siehe dort). Der Umstieg des echten
+  Datenordners (Neufassung, „Umstieg“) braucht dafür keinen eigenen Schritt: Das Nachführen
+  läuft beim ersten Befehl und beim Start der App von selbst.
 - **4.3, Umbenennen auf /kategorien verliert die Merkmale einer Kategorie:**
   `taxonomy.save_custom` schreibt ein umbenanntes Kind als nackten Namen, und
   `load_spec` ersetzt damit den ganzen Eintrag aus `taxonomy.yaml`: `fix: true` und
   seit 4.3 `einmalig: true` sind danach weg. Gesehen mit einer erfundenen Vorlage; die
   Seite hat es nicht gezeigt. Ändert Zahlen, sobald jemand eine Kategorie mit Merkmal
   umbenennt (Fixkosten fallen in „Konsum“, Kaufraten in „Immobilienkosten“).
-  **Schritt:** keiner der Schritte 4; ein eigener Gleich-Schritt, `save_custom` schreibt
-  `{name: …}` und lässt die Merkmale stehen, mit einem Test je Merkmal.
+  **Warum:** `load_spec` legt die Einträge aus `taxonomy_custom.yaml` mit `children.update`
+  über die der `taxonomy.yaml`, und `save_custom` schreibt ein umbenanntes Kind als nackten
+  Namen: Der ganze Eintrag samt Merkmalen wird ersetzt. **Schritt:** keiner der Schritte 4, in
+  4.6 nicht angefasst (kein Teil des Aufräumens; eine Änderung an der Seite brächte
+  Browsertests mit). Ein eigener Gleich-Schritt vor dem Umstieg des echten Datenordners
+  (Neufassung, nach Schritt 5), am besten vor Schritt 6, der `/kategorien` ohnehin nach dem
+  Glossar umschreibt: `save_custom` schreibt `{name: …}` und lässt die Merkmale stehen, mit
+  einem Test je Merkmal. Bis dahin: eine Kategorie mit Merkmal auf `/kategorien` nicht
+  umbenennen.
 - **4.3, `/reihen` ist groß:** Jede Zeile trägt ihr Panel mit den Terminen: 0,6 MB in der
   Vorgabe, 1,0 MB mit „Alle“, auf der Entwicklungskopie. Es lädt in 0,06 s und rendert
-  flott; mit mehr Reihen wächst es linear. **Schritt:** 6 („Der Server baut das HTML“) kann
+  flott; mit mehr Reihen wächst es linear. **Warum:** Das Panel einer Reihe (Termine, Auswahl)
+  steht im HTML jeder Zeile, damit „Öffnen“ kein Skript braucht, das rechnet (Regel 5).
+  **Schritt:** 6 („Der Server baut das HTML“) kann
   das Panel beim Öffnen nachladen.
 - **4.3, `pruefen --nur-zahlen` blieb bei diesem Schritt rot, ohne dass sich eine Zahl
   ändert:** Die Referenz hält mehr fest als den Text der Seiten. Gegen die Referenz vom
@@ -1244,7 +1357,7 @@ Schritt es anfassen muss.
   der Tabelle und jeden Blockschlüssel; ein neues Merkmal und ein umbenannter Block
   bleiben dort nicht unsichtbar. Dass der Block „an erster Stelle“ steht (Entscheidung
   9), ordnet zugleich die Anzeige um, weil Abgleich und Rechenweg dieselbe Liste
-  (`abgleich.bloecke`) lesen. **Entschieden (Opus, 05.10.2026): (b).** `_case_expression`
+  (`abgleich.bloecke`) lesen. **Schritt:** keiner; **entschieden (Opus, 05.10.2026): (b).** `_case_expression`
   wertet `einmalig` zuerst aus (`Block.zuerst`), `bloecke()` zeigt es an der alten Stelle
   der Sondereffekte, nach „Gehalt“; ein Test hält beides fest. Damit zeigt `pruefen
   --nur-zahlen` genau die fünf Dateien und die neue Seite. Die Referenz schreibt Opus neu.
@@ -1264,7 +1377,9 @@ Schritt es anfassen muss.
   alle sechs Stichtage einmal lesen.
 - **4.4, `abgleich` und die Kontoprognose bleiben:** `ableitung/abgleich.json`, `/konten` und der
   Konten-Teil des Treffer-Checks ändern sich nicht; sie messen Gebuchtes oder rechnen noch nach
-  dem alten Weg (4.5).
+  dem alten Weg (4.5). **Warum:** Der Abgleich fragt, was gebucht wurde, und dafür gibt es
+  keinen Takt; die Kontoprognose war der Gegenstand von 4.5. **Schritt:** **Erledigt in 4.5**
+  für die Kontoprognose; der Abgleich bleibt, wie er ist.
 - **4.4, eine einzelne Gutschrift in einer Fixkosten-Kategorie zählt jährlich:** Die Ausnahme
   aus 4.2 („genau ein Termin in einer Fixkosten-Kategorie ist jährlich“) schreibt jetzt auch
   eine einmalige Einnahme (der Verkauf eines Geräts in einer Abo-Kategorie) als Jahreswert
@@ -1282,6 +1397,9 @@ Schritt es anfassen muss.
 - **4.4, Block `kredit` in der Basis:** Die Basis führt auch Blöcke, die `rechnen` nicht liest
   (`kredit`, `gehalt`, `objekt`). Reihen gelten dort wie überall; ein beendeter Kredit
   (Rückzahlung) steht mit null. Keine Zahl der Rechnung ändert das, die Anzeige schon.
+  **Warum:** `abgleich.bloecke` ist eine Liste für Anzeige und Basis zugleich, und der Takt
+  gilt für jede Kategorie, nicht je Block. **Schritt:** keiner; ein Kredit rechnet weiter
+  nach seinem Tilgungsplan (Entscheidung 11).
 - **4.5, brutto statt netto: eine Kosten- und eine Einnahmenreihe derselben Kategorie.** Die Miete
   und der Anteil eines Mitzahlers standen im Median der Kategorie als ein Posten mit dem Saldo,
   am 1. Jetzt sind es zwei Reihen: die Kosten am 1., die Einnahme am 28. (Entscheidung 6: „der Tag
@@ -1300,7 +1418,9 @@ Schritt es anfassen muss.
   Monatsgehaelter im Herbst, die unter dem Namen ohne Monatskuerzel stehen: eine jaehrliche Reihe
   mit der Summe von drei Monaten. Sie waere im Oktober zweimal das Gehalt gewesen und steht auf
   `/konten` wegen der Ausnahme fuer den Gehaltsfloor nicht als Posten da; `/reihen` zeigt sie
-  weiter. **Warum:** Die Gegenpartei zerfaellt (4.2, 4.4). **Schritt:** 4.5b.
+  weiter. **Warum:** Die Gegenpartei zerfaellt (4.2, 4.4). **Schritt:** 4.5b. **Erledigt in 4.5b**
+  als Handentscheidung: Welche Schreibweisen zusammengehoeren, sagt der Haushalt auf
+  `/reihen` (Vorschlaege dort); eingetragen ist noch keine, bis er es tut.
 - **4.5, eine einzelne Gutschrift in einer Fixkosten-Kategorie ist eine Jahreseinnahme.** Der
   Verkauf eines Geraets in der Kategorie der Mobilfunkvertraege kommt im November als Einnahme
   (am 28., nach den Kosten) zurueck, solange er im Fenster von 24 Monaten liegt. Fuer eine
@@ -1310,13 +1430,17 @@ Schritt es anfassen muss.
 - **4.5, der Termin einer Praemie in Raten ist jetzt die erste Rate.** Der Jahresposten ankerte am
   Monat der letzten Rate, die Reihe am Tag der ersten Buchung des Termins: Eine Praemie in zwei
   Raten (Januar und Februar) steht im Folgejahr im Januar statt im Februar. Fuer die Senke der
-  harmlosere Fehler. **Schritt:** keiner.
+  harmlosere Fehler. **Warum:** Entscheidung 3 legt Raten zu einem Termin zusammen, der mit
+  der ersten Buchung beginnt; einen Anker an der letzten Rate gibt es dort nicht mehr.
+  **Schritt:** keiner.
 - **4.5, Teile ohne Gegenpartei und Einnahmen im Rest.** Fixkosten rechneten als Median oder als
   Jahresposten, wie viele Buchungen auch dahinter standen. Teile ohne Gegenpartei gehoeren zu keiner
   Reihe (Entscheidung 1) und zaehlen jetzt im Rest nach dem Vorzeichen: Kosten im Schnitt, Einnahmen
   im Median mit Mindestzahl. Eine Einnahme, die nur einmal oder von mehreren Absendern je einmal
   kam, faellt damit heraus (eine seltene Gutschrift ist kein Einkommen, auf das eine Warnung bauen
-  darf); vorher stand sie als Jahresposten da. **Schritt:** keiner.
+  darf); vorher stand sie als Jahresposten da. **Warum:** Mit Entscheidung 6 hat die Kontoprognose
+  nur noch den Rest und die Reihen; der Jahresposten, der solche Einzelfaelle auffing,
+  entfaellt. **Schritt:** keiner.
 - **4.5, eine beendete Reihe nimmt ihre Ausreisser mit.** Ein einzelner Betrag, der neben den
   Terminen einer beendeten Reihe liegt (etwa eine Jahresgebuehr beim selben Anbieter, dessen
   Monatsabo gekuendigt ist), zaehlt weder im Takt noch im Rest, auch nicht als Jahresposten wie
@@ -1326,34 +1450,77 @@ Schritt es anfassen muss.
 - **4.5, `/monatsabschluss`, `start` und `bestaende` aendern zwei Zeilen**, die der Plan nicht
   nannte: „Prognose Ø“ und den Tiefpunkt-Hinweis zu einem Konto. Beide kommen aus der
   Kontoprognose (`household_accounts`), nicht aus dem Treffer-Check. Die Seite stand ohnehin in
-  der Liste. **Schritt:** keiner.
+  der Liste. **Warum:** Der Plan nannte den Treffer-Check als Teil von `/monatsabschluss`, die
+  Seite zeigt aber auch die Kontoprognose selbst. **Schritt:** keiner.
 - **4.5, `test_klammer_an_und_aus` schlug in einem Lauf fehl** (`KeyError: 'szenarien'`: der Test
   las `szenarien.yaml`, waehrend die Seite sie schrieb) und lief danach dreimal einzeln und im
   zweiten Gesamtlauf. Mit der Kontoprognose hat er nichts zu tun. **Schritt:** keiner; wer ihn
   haerten will, laesst den Test nach dem Schreiben warten, bis die Datei den Schluessel hat.
+  **Warum:** Test und Seite teilen sich `szenarien.yaml`, und der Test liest, waehrend die
+  Seite schreibt; eine Datei ohne den Schluessel ist ein Zwischenstand, kein Fehler der Seite.
 - **4.5b, ein Vertrag kennt die Zusammenführung nicht.** Ein erklärter Vertrag nimmt über
   `ledger/reihe.hashes` die Buchungen derselben `counterparty_norm` aus der Messung. Steht die neue
   Schreibweise darunter nicht, bleibt sie als eigene Reihe stehen und kommt neben dem Posten des
   Vertrags in die Kontoprognose (Entwicklungskopie: ein Mobilfunkvertrag, dessen neue Schreibweise
   als Jahresposten daneben steht, obwohl der Vertrag den Betrag monatlich bucht). Die
-  Zusammenführung ändert das nicht, denn der Plan nimmt Verträge aus. **Warum:** Wortlaut von 4.5b.
-  **Schritt:** keiner in Schritt 4; der Haushalt ordnet die Buchung auf `/vertraege` dem Vertrag
+  Zusammenführung ändert das nicht, denn der Plan nimmt Verträge aus. **Warum:** Wortlaut von 4.5b
+  (nicht fuer Regeln, Vertraege oder `ledger/reihe.py`): Deren Zuordnung haengt an
+  `counterparty_norm`. **Schritt:** keiner in Schritt 4; der Haushalt ordnet die Buchung auf `/vertraege` dem Vertrag
   zu, dann nimmt `reihe.hashes` alle ihre Buchungen.
 - **4.5b, eine Teil-Zusammenführung kann eine Reihe unregelmäßig machen.** Fehlen den Auszügen
   Monate (zwei Konten, einzelne Auszüge), ergeben erst alle Schreibweisen zusammen genug
   regelmäßige Termine: Zwei von dreien sind auf der Entwicklungskopie unregelmäßig, alle drei
-  monatlich. Kein Fehler, die Seite zeigt es unter „Alle“. **Schritt:** keiner.
+  monatlich. Kein Fehler, die Seite zeigt es unter „Alle“. **Warum:** Die Erkennung braucht Termine
+  (Entscheidung 3), und wo Auszüge fehlen, hat eine einzelne Schreibweise zu wenige.
+  **Schritt:** keiner.
 - **4.5b, der Vorschlag trifft bei Jahreszahlungen auch Zufall.** Zwei Reihen in einer
   Fixkosten-Kategorie mit je einer Buchung, ein Jahr (± ein Vierteljahr) auseinander und mit etwa
   gleichem Betrag, sind vorgeschlagen, auch wenn es zwei Anbieter sind (Entwicklungskopie: zwei
   Vereine, ein Vermieter und eine Nebenkostenabrechnung). Von 11 Vorschlägen sehen nach den Namen 9 nach demselben Zahler aus, 2 nach
-  Zufall. Es steht nichts fest, bis der Haushalt klickt. **Schritt:** keiner; strenger hieße, echte
+  Zufall. Es steht nichts fest, bis der Haushalt klickt. **Warum:** Ein Jahresbeitrag hat je
+  Schreibweise einen Termin; mehr Anhaltspunkte als Kategorie, Betrag und Abstand gibt es
+  nicht. **Schritt:** keiner; strenger hieße, echte
   Jahreszahlungen zu übersehen.
 - **4.5b, `/reihen` wächst mit der Auswahl je Reihe:** Jede Zeile trägt in ihrem Panel die
   Reihen ihrer Kategorie, in der Vorgabe 0,9 MB, mit „Alle“ 2,1 MB. Es lädt in unter 0,1 s.
-  **Schritt:** 6 („Der Server baut das HTML“) kann Panel und Auswahl beim Öffnen nachladen
+  **Warum:** Wie beim Panel (4.3): Die Auswahl steht im HTML, damit „Öffnen“ ohne Rechnen im
+  Skript geht. **Schritt:** 6 („Der Server baut das HTML“) kann Panel und Auswahl beim Öffnen nachladen
   (siehe der Eintrag zu 4.3).
 - **4.5b, die Zusammenführung einer Gegenpartei gilt in jeder ihrer Kategorien.** Wer
   zwei Schreibweisen in einer Kategorie für dieselbe Zahlung hält, sagt es damit auch dort, wo
-  beide sonst noch stehen. Gewollt (der Zahler ist derselbe), aber auf der Seite nicht zu sehen,
+  beide sonst noch stehen. **Warum:** Gewollt (der Zahler ist derselbe), aber auf der Seite nicht zu sehen,
   bis man die andere Kategorie öffnet. **Schritt:** keiner.
+- **4.6, `module.erststart(config_dir)` prüft den Ordner, den es bekommt, und schreibt in einen
+  anderen.** Es sieht nach `config_dir / module_custom.yaml` und `accounts.yaml`, schreibt aber über
+  `overlays.schreiben` nach `overlays.CONFIG_DIR`. Ein Test, der `init` gegen einen Wegwerfordner
+  ruft, schaltete so in der Testkopie jedes Arbeitsprozesses alle Module außer der Basis aus; 17 Tests
+  (`/reihen`, `/ziele`, die Planung) fielen danach rot, nicht der, der es verursacht hatte. Mein Test
+  setzt jetzt auch `overlays.CONFIG_DIR` und prüft, dass die Datei im Wegwerfordner liegt. Ändert
+  keine Zahl. **Warum:** Die Funktion nimmt einen Ordner als Parameter und liest zugleich einen Wert
+  aus dem Modul. **Schritt:** keiner in Schritt 4; Schritt 8 („Einrichtung ohne Texteditor“) fasst die
+  Module an und kann die beiden gleichsetzen.
+- **4.6, das Nachführen ändert beim ersten Lauf eine Datei und die Datenbank des echten
+  Datenordners.** Es trägt eine Zeile in `taxonomy.yaml` ein und lädt die Kategorien neu, sobald dieser
+  Code zum ersten Mal einen Befehl oder die App für den Ordner startet (stderr und Konsole nennen es).
+  Beides ist klein, aber eine Änderung am Datenordner. **Warum:** Das Ziel von 4.6 ist, dass keine
+  Zahl sich ohne Hinweis bewegt, und dafür muss der Code die Änderung selbst vornehmen, nicht ein
+  Handgriff, den man vergisst. **Schritt:** Der Umstieg des echten Datenordners (Neufassung, „Umstieg“,
+  nach Schritt 5) hat die Sicherung vorher schon; er sollte sagen, dass das Nachführen beim ersten
+  Start von selbst läuft und nichts von Hand zu tun ist. Das ergänzt Opus in `docs/Neufassung_plan.md`.
+- **4.6, `nachfuehren` kennt nur das Merkmal `einmalig`.** Neue Spalten legt `_ADDED_COLUMNS` von
+  selbst an; was dazu in `taxonomy.yaml` gehört und in die Datenbank geladen werden muss, schreibt
+  jedes künftige Merkmal selbst in `nachfuehren`. **Warum:** Welche Kategorie ein Merkmal bekommt, ist
+  eine Entscheidung je Merkmal, kein Muster, das sich verallgemeinern ließe. **Schritt:** keiner;
+  wer ein Merkmal einführt, ergänzt `nachfuehren` und seinen Test. Schritt 5 (der Datenordner wird
+  ohnehin angefasst) ist der nächste, bei dem es nötig werden kann.
+- **4.6, eine Zeile in einer fremden Form wird gemeldet und nicht geändert.** Steht
+  `kaufnebenkosten:` als Blockeintrag (`name:` in der nächsten Zeile) oder mit Anführungszeichen in
+  `taxonomy.yaml`, schreibt `nachfuehren` nichts und sagt, es sei von Hand zu tun; bis dahin bleibt
+  der Block `einmalig` leer. **Warum:** Ein Textänderer, der zwei Formen kann, ist ehrlicher als
+  einer, der jede zu können vorgibt und eine Datei zerschießt; die Startvorlage und die Entwicklungskopie
+  haben die erste. **Schritt:** keiner.
+- **4.6, `ledger.connect` ändert ein altes Hauptbuch und scheitert an einer schreibgeschützten
+  Datei, der die Spalte fehlt.** `ops.restore` und `ziel_pruefen` öffnen mit `sqlite3.connect` und
+  sind nicht betroffen. **Warum:** `connect` ist die Tür, durch die jede Abfrage geht, die die Spalte
+  nennt; die Spalte dort anzulegen ist der einzige Ort, an dem „no such column“ ausgeschlossen ist.
+  **Schritt:** keiner.

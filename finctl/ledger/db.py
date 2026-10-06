@@ -32,6 +32,10 @@ def connect(db_path: Path | str = DEFAULT_DB) -> sqlite3.Connection:
     conn.execute("PRAGMA foreign_keys = ON")
     # WAL keeps the dashboard readable while an import is writing.
     conn.execute("PRAGMA journal_mode = WAL")
+    # Jede Tuer zu einem bestehenden Hauptbuch: Eine Abfrage, die eine Spalte
+    # nennt, die dieses Hauptbuch noch nicht hat, scheitert sonst an "no such
+    # column", bis jemand `finctl init` ruft (4.3 fuehrte `einmalig` ein).
+    _add_missing_columns(conn)
     return conn
 
 
@@ -59,10 +63,17 @@ _ADDED_COLUMNS: tuple[tuple[str, str, str], ...] = (
 
 
 def _add_missing_columns(conn: sqlite3.Connection) -> None:
+    present: dict[str, set[str]] = {}
     for table, column, ddl in _ADDED_COLUMNS:
-        present = {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}
-        if present and column not in present:
-            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
+        if table not in present:
+            present[table] = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
+        if present[table] and column not in present[table]:
+            try:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
+            except sqlite3.OperationalError as fehler:
+                # Ein zweiter Prozess (das Dashboard, ein Import) war schneller.
+                if "duplicate column name" not in str(fehler):
+                    raise
 
 
 def init_db(db_path: Path | str = DEFAULT_DB) -> Path:

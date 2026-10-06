@@ -546,6 +546,13 @@ die Eingabe für diese beiden gewollten Schritte.
   überstimmen. **Schritt:** 4; sobald jede Reihe einen Takt hat, ist das Gehalt
   eine Reihe mit Takt „monatlich“, und zu prüfen ist, ob der Median dann ein
   Verfahren der Fortschreibung wird.
+  **Entschieden in Schritt 4 (Entscheidung 11), nichts offen:** Das Gehalt bleibt
+  beim Median. Es ist eine Reihe mit Takt monatlich, aber sein Block hat eine
+  eigene Quelle (Median über 24 Gehaltsmonate, Untergrenze des Haushalts), und ein
+  Gehaltswechsel oder eine Sonderzahlung ist dort schon behandelt; als Reihe zählte
+  eine Sonderzahlung einmal je Jahr als eigene Reihe daneben. In der Kontoprognose
+  hat 4.5 es abgesichert: Kategorien mit fester Zahl (`overrides`, der Gehaltsfloor)
+  bekommen keine Posten aus Reihen.
 - **2.1, `szenarien.messung`, `szenarien.vorschlaege`, `jahre._vertragsenden`,
   `jahre.verkaeufe`:** Sie lesen Buchungen einer Reihe oder eines Objekts, keine
   Monatssummen, und bleiben deshalb bei ihren eigenen Abfragen. **Warum:** Sie
@@ -554,6 +561,19 @@ die Eingabe für diese beiden gewollten Schritte.
   `messung.monatssummen` verwirft das beim Summieren. **Schritt:** 4; mit dem
   Takt je Reihe wird die Reihe ein Wert, und dann lässt sich entscheiden, ob
   ihre Abfrage zur Messung gehört.
+  **Entschieden in 4.6, sie bleiben bei ihren Abfragen.** Seit 4.2 gibt es
+  `messung.teile` (je Teil Konto, Kategorie, Tag, Cent, Gegenpartei, Kennung), und
+  4.4 hat die Reihe zu einem Wert gemacht (`takt.Reihen`, `takt.beitrag_in_basis`);
+  `szenarien.messung` und `jahre._vertragsenden` rechnen damit. Ihre Abfragen
+  wählen aber nach Identität, nicht nach Fenster: eine Liste von Kennungen
+  (`messung`, `_vertragsenden`), eine Kategorie samt Konto und Start
+  (`vorschlaege`), ein Objekt (`verkaeufe`: `s.property_id`). `messung.teile` kennt
+  nur das Ausschließen von Kennungen (`Ausschluss.hashes`), keine Auswahl. Sie zu
+  nehmen hieße drei Parameter dazuzugeben (nur diese Kennungen, eine Kategorie, ein
+  Objekt), und die vier Aufrufer änderten sich, ohne dass eine Zahl oder ein Text
+  sich bewegt: Aufwand und Risiko ohne Gewinn. Was an ihnen Zahl war (der Beitrag
+  einer Reihe), steht seit 4.4 an einer Stelle (Entscheidung 10 in Schritt 4).
+  **Schritt:** keiner.
 - **2.1, `total_excluding_transfers`:** Der Plan nennt „wie oben“ (mit Block).
   Umgesetzt ohne Block (`je_block=False`): die Gesamtsumme hängt nicht an der
   Zuordnung, und der Summentest in `abgleich.build` soll sie gerade daran
@@ -569,6 +589,13 @@ die Eingabe für diese beiden gewollten Schritte.
   eines Objekts oder Vertrags, nicht die Monatsreihe einer Kategorie, die
   `summe_aufs_jahr` im Verfahren bekommt. **Schritt:** 4, zusammen mit dem
   Eintrag davor.
+  **Erledigt in 4.6 für `verkaeufe`:** Miete und Kosten eines Objekts rechnen über
+  `verfahren.summe_aufs_jahr`, ebenso die Anzeige des Rests in
+  `jahre._gemessen_text`; dieselbe Formel, also keine Zahl anders. Für
+  `_vertragsenden` ist es seit 4.4 anders gelöst: Es rechnet mit
+  `takt.BeitragInBasis.im_jahr`, das den Beitrag der Reihen und den Rest zusammen
+  rundet; das hier zu ersetzen ändert die Rundung um höchstens einen Cent und
+  bleibt.
 - **2.3, Ausgabe der Kontoprognose:** Intern trägt jeder Posten (`RecurringItem`,
   `OneOff`, `verfahren.Ergebnis`) ein `herkunft.Posten`. Die Ansicht
   (`account_forecast["herkunft"]`) bleibt ein Dict je Etikett, gebildet mit
@@ -601,6 +628,8 @@ die Eingabe für diese beiden gewollten Schritte.
   **Warum:** Der Schlüssel (Konto, Kategorie, Block) und Takt und Beginn
   gehören zum Ergebnis, nicht zum Rechenweg. **Schritt:** 4; der Takt je Reihe
   ist ein Feld von `Fortgeschrieben`, nicht von `herkunft.Posten`.
+  **Erledigt in 4.4:** `Fortgeschrieben` trägt `reihe`, `takt`, `beitrag` und
+  `monate`; `herkunft.Posten` blieb, wie es war.
 - **2.7, ungerufene Bausteine:** `engine.planned_amount_cents`,
   `engine.funding_legs`, `jahre.SPECIAL` und `jahre.IGNORED` hat im Code niemand
   im Aufruf, nur Tests; gelöscht wurden sie nicht. **Warum:** Die beiden

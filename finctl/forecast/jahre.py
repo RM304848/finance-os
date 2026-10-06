@@ -737,8 +737,8 @@ def verkaeufe(conn: sqlite3.Connection, base_year: int,
             (v.property_id, f.von.isoformat() if f else "",
              f.bis.isoformat() if f else "")).fetchone()
         monate = f.monate if f else 12
-        v.miete_jahr_cents = round((gemessen["miete"] or 0) / monate * 12)
-        v.kosten_jahr_cents = round((gemessen["kosten"] or 0) / monate * 12)
+        v.miete_jahr_cents = _vf.summe_aufs_jahr(gemessen["miete"] or 0, monate)
+        v.kosten_jahr_cents = _vf.summe_aufs_jahr(gemessen["kosten"] or 0, monate)
     return sorted(out.values(), key=lambda v: v.ab)
 
 
@@ -832,7 +832,7 @@ def _gemessen_text(m: dict, *, mit_fenster: bool = False) -> str:
     teile = list(m["takt_reihen"])
     if m["rest_cents"]:
         teile.append(f"Rest {eur(m['rest_cents'])} gemessen über {n} Monate")
-    jahr = m["takt_jahr"] + (round(m["rest_cents"] / n * 12) if n else 0)
+    jahr = m["takt_jahr"] + (_vf.summe_aufs_jahr(m["rest_cents"], n) if n else 0)
     return f"{eur(jahr)} im Jahr: " + "; ".join(teile)
 
 
