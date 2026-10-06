@@ -840,6 +840,61 @@ Entscheidungen 5 und 6.
 `/monatsabschluss`, `/annahmen` (Prognosebasis, Spalte `/konten`) und
 `ableitung/` der Kontoprognose. Keine in der Hochrechnung.
 
+**Umgesetzt am 06.10.2026.** `Reihen.fuer_konto` rechnet die Reihen des Haushalts aus den
+Teilen eines Kontos (`Reihe.auf_konto`: Termine, Betrag je Termin und ob sie laeuft je Konto,
+der Takt bleibt der der ganzen Reihe, Entscheidung 5); `Vorschau.reihen` gilt jetzt auch fuer
+`reihe="konto"`. Ein Posten je laufender Reihe (`fortschreibung._termin_posten`): Etikett die
+Kategorie, `every_months = t`, `starts` = letzter Termin plus t, frühestens der erste offene
+Monat. Eine beendete Reihe bucht nichts, und ihre Teile im Fenster zaehlen nirgends. Der Rest
+rechnet nach der Tabelle der Kontoprognose im kurzen Fenster; ihre Zeile fuer Fixkosten
+entfaellt, `verfahren.wahl` nimmt fuer Fixkosten die Regel nach dem Vorzeichen. Entfallen sind
+`langes_fenster`, `verrutschter_buchungstag`, `jahresposten`, `_bloecke`, `_takt`,
+`Regel.selten`, `Einstellung.since_fixkosten`, `Vorschau.since_fixkosten` und `fenster="lang"`
+samt Tests; `window_months_fixkosten` wird nicht mehr gelesen (auf `/annahmen` gab es dazu keine
+Einstellung; im Musterhaushalt ist die Zeile entfernt, ein Datenordner darf sie behalten).
+Einmaliges fehlt in der Messung: gesetzte Buchungen in den Hashes, Kategorien mit dem Merkmal in
+`ausser`. Die Gruende auf `/annahmen` sprechen von Reihen und Rest. Auslegungen, wo der Plan
+offen liess:
+
+- **Was eine feste Zahl ersetzt, hat seine eigene Quelle.** Kategorien in `overrides` (der
+  Gehaltsfloor) bekommen keine Posten aus Reihen; ihre Teile zaehlen im Rest, wo der Floor sie
+  ersetzt. Der Floor haengt am Etikett und ersetzte sonst auch den Posten einer Reihe derselben
+  Kategorie: Eine jaehrliche Reihe im Gehalt (drei Monate, die unter einem zerfallenen Namen
+  stehen, siehe unten) stand im Oktober als zweiter Posten neben dem Monatsgehalt, und der Floor
+  zaehlte beide: zweimal das Gehalt im Oktober. Das ist Entscheidung 11 fuer die Kontoprognose;
+  `test_the_gehalt_is_measured_once_and_the_floor_replaces_it_once` haelt es fest.
+- **Mehrere Posten unter einem Etikett.** Die Kategorie ist das Etikett von Reihen und Rest
+  zugleich: `engine.project` summiert sie im Monatsdetail, `_herkunft_konto` fuegt ihre Texte zu
+  einem Posten zusammen (`_zusammen`, durch `|` getrennt). Die uebrigen Stellen, die nach dem
+  Etikett suchen, sind geprueft: der Floor (`engine.project`, `wegfall_posten`, `treffer.konten`)
+  ist mit dem Satz oben abgedeckt; `_korrektur_tage` und `prognosebasis` gehen nach der
+  Kategorie und summieren; `ohne_objekt.zaehlt` liest die Quelle der Herkunft, die bei Reihen und
+  Rest `gemessen` ist.
+- **Die Reihen werden einmal je Stichtag gebaut** (`konten.reihen_vor`) und an jedes Konto
+  gereicht (`household_accounts`, `treffer.konten` je Monat, `prognosebasis`). Ein Wegfall nimmt
+  die Buchungen seiner Reihe mit `Reihen.ohne_buchungen` heraus: erkannt wird nur neu, was sie
+  trug, ohne das Hauptbuch noch einmal zu lesen (`Quelle` haelt, womit erkannt wurde).
+- **`derive_recurring(reihen=...)` nimmt die Reihen eines Kontos**; ohne sie rechnet alles im
+  Rest. Eine Vorschau prueft, dass Haushalts- und Kontoreihen zur richtigen Vorschau gehoeren.
+- **Der Termin einer Jahrespraemie in Raten ist die erste Rate**, nicht die letzte wie im Block
+  des Jahrespostens: derselbe Posten steht einen Monat frueher (siehe unten).
+
+**Gemessen und verglichen (Entwicklungskopie).** Beide Laeufe der Suite gruen bis auf zwei
+Tests auf den echten Daten: `test_referenz` (das ist `pruefen`) und
+`test_the_ceiling_leaves_room_for_a_median_month` (siehe „Gefundene Abweichungen“). Browsertests
+gruen. `pruefen` zeigt 17 Unterschiede: in `ableitung/` die Kontoprognose auf zwoelf und
+sechzig Monate, die Posten je Konto, die Prognosebasis und den Treffer-Check, und auf den Seiten
+`/konten`, `/annahmen` samt `/prognosebasis` und `/monatsabschluss` samt den Umleitungen
+`start` und `bestaende` (dort nur zwei Zeilen: „Prognose Ø“ und der Tiefpunkt-Hinweis des
+Kontos, nicht der Treffer-Check). Hauptbuch, Hochrechnung, `/ziele`, `/planung`, Abgleich und
+Jahresrechnung bleiben gleich. 27 Kombinationen aus Konto und Kategorie aendern ihren Jahreswert
+(auf sechs Konten); die Gruende: Reihe neu, Betrag je Termin statt Schnitt oder Median, Reihe
+beendet, Ausreisser im Rest, und was in keinen davon passt (siehe unten). Der Bericht der Sitzung
+legt je Seite die zehn groessten Unterschiede mit Grund bei. Seitenzeiten, zweiter Aufruf, vorher
+(4.4) und nachher: `/ziele` 0,07 s und 0,07 s, `/hochrechnung` 0,12 s und 0,12 s, `/konten`
+0,14 s und 0,19 s, `/monatsabschluss` 0,28 s und 0,34 s, `/annahmen` 0,30 s und 0,50 s (sechs
+Reihenstaende fuer den Treffer-Check).
+
 ### 4.5b Gegenparteien zusammenführen (gewollt, wo der Haushalt es sagt)
 
 Der Importer normalisiert die Gegenpartei aus dem Text der Bank, und manche
@@ -1127,3 +1182,52 @@ Schritt es anfassen muss.
 - **4.4, Block `kredit` in der Basis:** Die Basis führt auch Blöcke, die `rechnen` nicht liest
   (`kredit`, `gehalt`, `objekt`). Reihen gelten dort wie überall; ein beendeter Kredit
   (Rückzahlung) steht mit null. Keine Zahl der Rechnung ändert das, die Anzeige schon.
+- **4.5, brutto statt netto: eine Kosten- und eine Einnahmenreihe derselben Kategorie.** Die Miete
+  und der Anteil eines Mitzahlers standen im Median der Kategorie als ein Posten mit dem Saldo,
+  am 1. Jetzt sind es zwei Reihen: die Kosten am 1., die Einnahme am 28. (Entscheidung 6: „der Tag
+  im Monat bleibt“). Der Tiefpunkt sinkt damit in jedem Monat um den Einnahmenanteil, auf dem
+  Betriebskonto der Entwicklungskopie um rund ein Tausender, und eine Unterschreitung der Grenze
+  erscheint, wo keine war. Die Summe ueber den Monat aendert das nicht. Auf den echten Daten
+  faellt deshalb `test_the_ceiling_leaves_room_for_a_median_month` (Deckel gegen den Median der
+  Monatskosten: die Kosten sind jetzt brutto). **Warum:** Wortlaut von Entscheidung 6.
+  **Schritt:** Entscheidung vor dem Neuschreiben der Referenz: der Buchungstag je Reihe
+  (Entscheidung 6 nennt ihn einen eigenen Schritt) oder Reihen mit anderem Vorzeichen in derselben
+  Kategorie am selben Tag verrechnen.
+- **4.5, zerfallene Gegenparteien zaehlen doppelt oder gar falsch.** Dieselbe Zahlung unter zwei
+  Schreibweisen ist zwei Reihen: Die Kfz-Steuer steht im ersten offenen Monat (die alte Schreibweise
+  laeuft noch, ihr Termin ist ueberfaellig) und ein zweites Mal zu ihrem Termin; der
+  Rundfunkbeitrag quartalsweise und zusaetzlich einmal jaehrlich. Im Gehalt sind es drei
+  Monatsgehaelter im Herbst, die unter dem Namen ohne Monatskuerzel stehen: eine jaehrliche Reihe
+  mit der Summe von drei Monaten. Sie waere im Oktober zweimal das Gehalt gewesen und steht auf
+  `/konten` wegen der Ausnahme fuer den Gehaltsfloor nicht als Posten da; `/reihen` zeigt sie
+  weiter. **Warum:** Die Gegenpartei zerfaellt (4.2, 4.4). **Schritt:** 4.5b.
+- **4.5, eine einzelne Gutschrift in einer Fixkosten-Kategorie ist eine Jahreseinnahme.** Der
+  Verkauf eines Geraets in der Kategorie der Mobilfunkvertraege kommt im November als Einnahme
+  (am 28., nach den Kosten) zurueck, solange er im Fenster von 24 Monaten liegt. Fuer eine
+  Dispo-Warnung ist das die falsche Richtung. **Warum:** Wortlaut der Ausnahme in Entscheidung 3
+  (4.4 hat denselben Fall fuer die Hochrechnung gefunden). **Schritt:** keiner; der Haushalt setzt
+  die Buchung auf `/reihen` einmalig.
+- **4.5, der Termin einer Praemie in Raten ist jetzt die erste Rate.** Der Jahresposten ankerte am
+  Monat der letzten Rate, die Reihe am Tag der ersten Buchung des Termins: Eine Praemie in zwei
+  Raten (Januar und Februar) steht im Folgejahr im Januar statt im Februar. Fuer die Senke der
+  harmlosere Fehler. **Schritt:** keiner.
+- **4.5, Teile ohne Gegenpartei und Einnahmen im Rest.** Fixkosten rechneten als Median oder als
+  Jahresposten, wie viele Buchungen auch dahinter standen. Teile ohne Gegenpartei gehoeren zu keiner
+  Reihe (Entscheidung 1) und zaehlen jetzt im Rest nach dem Vorzeichen: Kosten im Schnitt, Einnahmen
+  im Median mit Mindestzahl. Eine Einnahme, die nur einmal oder von mehreren Absendern je einmal
+  kam, faellt damit heraus (eine seltene Gutschrift ist kein Einkommen, auf das eine Warnung bauen
+  darf); vorher stand sie als Jahresposten da. **Schritt:** keiner.
+- **4.5, eine beendete Reihe nimmt ihre Ausreisser mit.** Ein einzelner Betrag, der neben den
+  Terminen einer beendeten Reihe liegt (etwa eine Jahresgebuehr beim selben Anbieter, dessen
+  Monatsabo gekuendigt ist), zaehlt weder im Takt noch im Rest, auch nicht als Jahresposten wie
+  vorher. **Warum:** Eine beendete Reihe wird nicht fortgeschrieben, auch nicht im Rest (4.4,
+  derselbe Satz). **Schritt:** keiner; was wiederkommen soll, legt der Haushalt auf `/reihen`
+  fest.
+- **4.5, `/monatsabschluss`, `start` und `bestaende` aendern zwei Zeilen**, die der Plan nicht
+  nannte: „Prognose Ø“ und den Tiefpunkt-Hinweis zu einem Konto. Beide kommen aus der
+  Kontoprognose (`household_accounts`), nicht aus dem Treffer-Check. Die Seite stand ohnehin in
+  der Liste. **Schritt:** keiner.
+- **4.5, `test_klammer_an_und_aus` schlug in einem Lauf fehl** (`KeyError: 'szenarien'`: der Test
+  las `szenarien.yaml`, waehrend die Seite sie schrieb) und lief danach dreimal einzeln und im
+  zweiten Gesamtlauf. Mit der Kontoprognose hat er nichts zu tun. **Schritt:** keiner; wer ihn
+  haerten will, laesst den Test nach dem Schreiben warten, bis die Datei den Schluessel hat.

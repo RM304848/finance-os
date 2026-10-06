@@ -87,8 +87,9 @@ def _monate(conn: sqlite3.Connection, f) -> dict[str, dict[str, int]]:
 def _konten_je_kategorie(conn: sqlite3.Connection) -> tuple[dict[str, int], dict]:
     """Was /konten je Kategorie im Monat fortschreibt, ueber alle Konten.
 
-    Aus DENSELBEN abgeleiteten Posten wie die Kontoprognose. Jahresposten
-    zaehlen mit ihrem Monatsanteil, damit sie neben einem Median stehen koennen.
+    Aus DENSELBEN abgeleiteten Posten wie die Kontoprognose. Eine Reihe mit
+    festem Takt zaehlt mit ihrem Monatsanteil (Betrag je Termin durch den Takt),
+    damit sie neben dem Rest ihrer Kategorie stehen kann.
     """
 
     from finctl import abos as _ab
@@ -99,8 +100,10 @@ def _konten_je_kategorie(conn: sqlite3.Connection) -> tuple[dict[str, int], dict
     konten = [r["id"] for r in conn.execute(
         "SELECT id FROM accounts WHERE ingest_mode='parsed' AND active=1")]
     summe: dict[str, float] = {}
+    reihen = ops.reihen_vor(conn, ops._erster_offener_monat(conn), abos)
     for konto in konten:
-        for item in ops.abgeleitete_posten(conn, konto, fcfg, abos, abwahl=False):
+        for item in ops.abgeleitete_posten(conn, konto, fcfg, abos, abwahl=False,
+                                           reihen=reihen):
             if not item.category:
                 continue
             summe[item.category] = (summe.get(item.category, 0.0)
@@ -186,7 +189,7 @@ def vergleich(conn: sqlite3.Connection) -> dict:
             "delta": ((jahr_wirksam or 0) - (konto_wirksam or 0)),
             "grund": GERECHNET_GRUND if kategorie in jm.GERECHNET else _grund(
                 kategorie, block, konto, jahr, abgewaehlt, ausgeschlossen_konten,
-                min_vorkommen, fixkosten, kontext, fcfg.get("window_months"),
+                min_vorkommen, kontext, fcfg.get("window_months"),
                 str(fcfg.get("variable_kosten") or "") == "schnitt"),
             "unregelmaessig": unregelmaessig, "abgewaehlt": abgewaehlt,
             "abwaehlbar": block in jm.FROM_BASE,
@@ -229,9 +232,13 @@ def _grund_vertrag(konto, ohne_zuordnung: bool) -> str:
             "Kategorie liegt, bleibt gemessen")
 
 
+#: Beide Rechnungen schreiben eine Reihe mit festem Takt mit ihrem Betrag je Termin
+#: fort; sie unterscheiden sich nur in dem, was in keiner Reihe steht.
+_REIHEN_GRUND = "Reihen mit festem Takt: in beiden Betrag je Termin. Der Rest: "
+
+
 def _grund(kategorie, block, konto, jahr, abgewaehlt, ausgeschlossen_konten,
-           min_vorkommen, fixkosten, kontext, fenster_konten,
-           schnitt: bool = False) -> str:
+           min_vorkommen, kontext, fenster_konten, schnitt: bool = False) -> str:
     if abgewaehlt:
         return "abgewählt: in keiner Prognose fortgeschrieben"
     if block == "kredit":
@@ -254,10 +261,11 @@ def _grund(kategorie, block, konto, jahr, abgewaehlt, ausgeschlossen_konten,
                 f"{fenster} gebucht, deshalb nicht fortgeschrieben")
     if jahr is None:
         return ""
-    if schnitt and kategorie not in fixkosten and (konto or 0) < 0:
-        return (f"/konten: Schnitt je Konto über {fenster_konten or 'alle'} Monate; "
-                "Jahresrechnung: Zwölfmonatsschnitt")
-    return "/konten: Median je Konto über kürzeres Fenster; Jahresrechnung: Zwölfmonatsschnitt"
+    if schnitt and (konto or 0) < 0:
+        return (_REIHEN_GRUND + f"/konten Schnitt je Konto über "
+                f"{fenster_konten or 'alle'} Monate, Jahresrechnung Summe von zwölf Monaten")
+    return (_REIHEN_GRUND + "/konten Median je Konto über kürzeres Fenster, "
+            "Jahresrechnung Summe von zwölf Monaten")
 
 
 def monat_text(d: date) -> str:

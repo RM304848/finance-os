@@ -224,9 +224,12 @@ def konten(conn: sqlite3.Connection, monate: list[date]) -> list[KontoMonat]:
     for m in monate:
         naechster = ag._plus_monate(m, 1)
         ist_je_konto = _ist_je_konto(conn, m, konten_ids)
+        # Die Reihen, wie sie am Ende des Vormonats standen: einmal je Monat.
+        reihen = ops.reihen_vor(conn, m, abos)
         for konto in konten_ids:
             soll = 0
-            for item in ops.abgeleitete_posten(conn, konto, fcfg, abos, stichtag=m):
+            for item in ops.abgeleitete_posten(conn, konto, fcfg, abos, stichtag=m,
+                                               reihen=reihen):
                 if not item.due_in(m):
                     continue
                 soll += overrides.get(item.label, item.amount_cents)

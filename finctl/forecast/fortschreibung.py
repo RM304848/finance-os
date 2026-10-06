@@ -14,7 +14,8 @@ einmal auf der Haushaltssumme, nicht je Konto.
 
 Hat eine Vorschau `reihen`, teilt jeder Schluessel sich in die Reihen mit festem
 Takt (`takt.py`) und den Rest: Eine Reihe zaehlt mit ihrem Betrag je Termin mal
-Termine je Jahr, nicht mit der Summe ihrer Monate; was in keiner Reihe mit Takt
+Termine je Jahr (die Hochrechnung) oder als Posten mit ihrem Termin (die
+Kontoprognose), nicht mit der Summe ihrer Monate; was in keiner Reihe mit Takt
 steht, rechnet das Verfahren wie bisher. Die Reihen kommen als Wert herein.
 
 Wer eine `Vorschau` baut, steht bei seiner Vorschau (`konten.kontoprognose`,
@@ -46,12 +47,10 @@ class Vorschau:
     ausschluss: messung.Ausschluss
     #: Hochrechnung: ja, die Kategorie steht je Block fuer sich. Kontoprognose: nein.
     je_block: bool
-    #: Beginn des kurzen Fensters, einschliesslich.
+    #: Beginn des Fensters, einschliesslich.
     since: str
     #: Ende des Fensters, einschliesslich. None: kein Ende.
     until: str | None = None
-    #: Eigenes, laengeres Fenster fuer Kategorien mit Fixkosten-Merkmal.
-    since_fixkosten: str | None = None
     min_occurrences: int = 5
     #: Jaehrliche Steigerung. Die Kontoprognose bucht damit (`escalation_pa`
     #: jedes Postens); im Verfahren erscheint sie nur im Text des Rechenwegs.
@@ -67,15 +66,19 @@ class Vorschau:
     #: nimmt `regeln`. Nur mit `je_block=True`: ohne Block gibt es keinen Schluessel.
     regeln_je_block: Mapping[str, verfahren.Regeln] = field(default_factory=dict)
     #: Die Reihen mit ihrem Takt (`takt.reihen`, ein Stichtag, einmal gelesen).
-    #: Gesetzt: Reihen mit festem Takt zaehlen mit ihrem Jahreswert, der Rest
-    #: rechnet nach `regeln`. Nur mit `reihe="haushalt"` und `je_block=True`.
+    #: Gesetzt: Reihen mit festem Takt zaehlen mit ihrem Jahreswert (Haushalt, je
+    #: Block) oder als Posten mit Termin (Konto, `Reihen.fuer_konto`), der Rest
+    #: rechnet nach `regeln`.
     reihen: takt.Reihen | None = None
 
     def __post_init__(self) -> None:
         if self.regeln_je_block and not self.je_block:
             raise ValueError("regeln_je_block braucht je_block=True")
-        if self.reihen is not None and (self.reihe != "haushalt" or not self.je_block):
-            raise ValueError("Reihen mit Takt gelten für den Haushalt und je Block")
+        if self.reihen is not None and self.reihe == "haushalt" and not self.je_block:
+            raise ValueError("Reihen mit Takt gelten für den Haushalt je Block")
+        if self.reihen is not None and (self.reihe == "konto") != bool(self.reihen.konto):
+            raise ValueError("die Reihen eines Kontos gehören zur Kontoprognose, "
+                             "die des Haushalts zur Hochrechnung")
 
 
 @dataclass(frozen=True, slots=True)
@@ -95,7 +98,9 @@ class Fortgeschrieben:
     gemessen_bis: date | None
     #: Nur mit `Vorschau.reihen`: bei einer Reihe mit festem Takt ihre Gegenpartei,
     #: ihr Takt und was sie beitraegt, beim Rest einer Kategorie `reihe=""` und
-    #: seine Monate (`monate`), damit die Wirkung sie nennen kann.
+    #: seine Monate (`monate`), damit die Wirkung sie nennen kann. `ergebnis.cents`
+    #: ist bei der Hochrechnung der Jahreswert der Reihe, bei der Kontoprognose
+    #: ihr Betrag je Termin.
     reihe: str = ""
     takt: int | None = None
     beitrag: takt.Beitrag | None = None
@@ -146,7 +151,7 @@ class Gemessen:
 
 
 def _messt(v: Vorschau) -> tuple:
-    return (v.reihe, v.ausschluss, v.je_block, v.since, v.since_fixkosten, v.until)
+    return (v.reihe, v.ausschluss, v.je_block, v.since, v.until)
 
 
 def messen(conn: sqlite3.Connection, vorschau: Vorschau, *,
@@ -157,10 +162,9 @@ def messen(conn: sqlite3.Connection, vorschau: Vorschau, *,
     # und welches Fenster fuer sie gilt.
     is_fixed = {r[0] for r in conn.execute(
         "SELECT id FROM mgmt_categories WHERE fixkosten = 1")}
-    zeilen = _im_fenster(messung.monatssummen(
-        conn, von=min(vorschau.since, vorschau.since_fixkosten or vorschau.since),
-        bis=vorschau.until, konten=konten, ausschluss=vorschau.ausschluss,
-        je_block=vorschau.je_block), is_fixed, vorschau.since)
+    zeilen = messung.monatssummen(
+        conn, von=vorschau.since, bis=vorschau.until, konten=konten,
+        ausschluss=vorschau.ausschluss, je_block=vorschau.je_block)
 
     konto_von = _konto_von(vorschau)
     summen = messung.summiere(zeilen, lambda z: (konto_von(z), z.kategorie, z.block, z.monat))
@@ -245,6 +249,7 @@ def _rest(vorschau: Vorschau, teile: tuple[Teil, ...],
     Rest. Ein einmaliger Teil gehoert zu keiner Reihe.
     """
     assert vorschau.reihen is not None
+    konto_von = _konto_von(vorschau)
     summen: dict[tuple[str, str, str | None, str], int] = {}
     kennungen: dict[tuple[str, str, str | None, str], set[str]] = {}
     gesehen: set[tuple[str, str]] = set()
@@ -254,7 +259,7 @@ def _rest(vorschau: Vorschau, teile: tuple[Teil, ...],
             gesehen.add((reihe.gegenpartei, reihe.kategorie))
             if reihe.einordnen(teil.tag) != takt.IM_REST:
                 continue
-        k = ("", teil.kategorie, teil.block, teil.monat)
+        k = (konto_von(teil), teil.kategorie, teil.block, teil.monat)
         summen[k] = summen.get(k, 0) + teil.cents
         kennungen.setdefault(k, set()).add(teil.dedup_hash)
     monate: dict[tuple[str, str, str | None], list[Monatsbetrag]] = {}
@@ -266,44 +271,64 @@ def _rest(vorschau: Vorschau, teile: tuple[Teil, ...],
 
 def _reihen_posten(vorschau: Vorschau, im_fenster: set[tuple[str, str]],
                    letzter: Mapping[str, date]) -> list[Fortgeschrieben]:
-    """Je Reihe mit festem Takt ein Posten: ihr Jahreswert, bei einer beendeten
-    null. Eine beendete steht nur da, wenn ein Teil von ihr im Fenster liegt; eine
-    laufende immer, auch wenn ihr letzter Termin vor dem Fenster liegt."""
+    """Je Reihe mit festem Takt ein Posten.
+
+    Hochrechnung: ihr Jahreswert, bei einer beendeten null. Eine beendete steht nur
+    da, wenn ein Teil von ihr im Fenster liegt; eine laufende immer, auch wenn ihr
+    letzter Termin vor dem Fenster liegt.
+
+    Kontoprognose: ihr Betrag je Termin, gebucht an ihrem Termin (`every_months`
+    und `starts`). Eine beendete Reihe bucht nichts und steht nicht da."""
     assert vorschau.reihen is not None
+    konto = vorschau.reihen.konto
     aus = []
     for r in vorschau.reihen.reihen:
         b = r.beitrag
-        if (b is None or not r.fest or r.kategorie in vorschau.ausser or r.block is None
-                or not (b.laeuft or (r.gegenpartei, r.kategorie) in im_fenster)):
+        if b is None or not r.fest or r.kategorie in vorschau.ausser:
             continue
-        text = f"{r.gegenpartei}: {b.text}" + ("" if b.laeuft else ", 0,00 € im Jahr")
-        aus.append(Fortgeschrieben(
-            "", r.kategorie, r.block,
-            verfahren.Ergebnis(b.jahreswert, Posten(
+        if konto:
+            if not b.laeuft:
+                continue
+            ergebnis = _termin_posten(r, b, vorschau.reihen.stichtag)
+        else:
+            if r.block is None or not (b.laeuft or (r.gegenpartei, r.kategorie) in im_fenster):
+                continue
+            text = f"{r.gegenpartei}: {b.text}" + ("" if b.laeuft else ", 0,00 € im Jahr")
+            ergebnis = verfahren.Ergebnis(b.jahreswert, Posten(
                 label=r.kategorie, cents=b.jahreswert, quelle="gemessen",
-                herleitung=text, verweis=r.kategorie)),
-            vorschau.enden.get(r.kategorie), letzter.get(""),
+                herleitung=text, verweis=r.kategorie))
+        aus.append(Fortgeschrieben(
+            konto, r.kategorie, None if konto else r.block, ergebnis,
+            vorschau.enden.get(r.kategorie), letzter.get(konto),
             reihe=r.gegenpartei, takt=int(r.takt), beitrag=b))
     return aus
 
 
-def _konto_von(vorschau: Vorschau) -> Callable[[Monatssumme], str]:
-    """Zu welcher Reihe eine Zeile gehoert: ihrem Konto, oder dem Haushalt ('')."""
+def _termin_posten(r: takt.Reihe, b: takt.Beitrag, stichtag: date) -> verfahren.Ergebnis:
+    """Die Reihe eines Kontos als Posten mit Termin: ihr Betrag je Termin, der naechste
+    Termin nach dem letzten. Ein ueberfaelliger, aber laufender Termin kommt im ersten
+    offenen Monat, nicht in der Vergangenheit."""
+    erster_offener = add_months(stichtag.replace(day=1), 1)
+    naechster = max(add_months(b.letzter_termin.replace(day=1), int(r.takt)), erster_offener)
+    text = (f"{r.gegenpartei}: {b.text}; nächster Termin "
+            f"{naechster.month:02d}/{naechster.year}")
+    return verfahren.Ergebnis(
+        b.betrag_je_termin,
+        Posten(label=r.kategorie, cents=b.betrag_je_termin, quelle="gemessen",
+               herleitung=text, verweis=r.kategorie),
+        every_months=int(r.takt), starts=naechster)
+
+
+def _konto_von(vorschau: Vorschau) -> Callable[[Monatssumme | Teil], str]:
+    """Zu welcher Reihe eine Zeile oder ein Teil gehoert: ihrem Konto, oder dem
+    Haushalt ('')."""
     if vorschau.reihe == "konto":
         return lambda z: z.konto
     return lambda z: ""
 
 
-def _im_fenster(zeilen: list[Monatssumme], is_fixed: set[str],
-                since: str) -> list[Monatssumme]:
-    """Das lange Fenster gilt nur fuer Fixkosten: variable Kategorien vor
-    `since` fallen weg und zaehlen auch nicht fuer den letzten gemessenen
-    Monat."""
-    return [z for z in zeilen if z.kategorie in is_fixed or z.monat >= since[:7]]
-
-
 def _letzte_monate(zeilen: list[Monatssumme],
-                   konto_von: Callable[[Monatssumme], str]) -> dict[str, date]:
+                   konto_von: Callable[[Monatssumme | Teil], str]) -> dict[str, date]:
     """Der letzte gemessene Monat je Konto (bei der Haushaltsreihe: je '')."""
     letzter: dict[str, date] = {}
     for z in zeilen:
@@ -323,7 +348,6 @@ def _einstellung(conn: sqlite3.Connection, v: Vorschau, konto: str,
         raise ValueError("eine Haushaltsreihe braucht fenster_monate")
     return verfahren.Einstellung(
         rate=v.steigerung, min_occurrences=v.min_occurrences, since=v.since,
-        since_fixkosten=v.since_fixkosten,
         ende_monat=(v.until[:7] if v.until else
                     (f"{letzter.year}-{letzter.month:02d}" if letzter else "")),
         fenster_monate=monate, is_fixed=is_fixed)

@@ -19,6 +19,7 @@ from finctl.forecast.fortschreibung import Vorschau
 from finctl.forecast.herkunft import Posten
 from finctl.forecast.stichtag import saldo_zum as _saldo_zum
 from finctl.forecast.stichtag import stichtag as _stichtag
+from finctl.forecast.takt import Reihen
 from finctl.forecast.verfahren import add_months
 from finctl.pfade import CONFIG_DIR
 
@@ -428,6 +429,18 @@ def _auf_konto(conn, account: str, hashes: set[str]) -> bool:
         (account, *sorted(hashes))).fetchone() is not None
 
 
+def _zusammen(bisher: Posten | None, neu: Posten) -> Posten:
+    """Zwei Posten unter einem Etikett: Eine Kategorie hat ihre Reihen mit festem
+    Takt und ihren Rest, und die Seite zeigt sie unter einer Zeile. Der Text nennt
+    beide; die Zahl der Zeile steht daneben in der Tabelle (`Posten.cents` ist hier
+    die Beschreibung einer Reihe, keine Summe)."""
+    if bisher is None:
+        return neu
+    return Posten(label=neu.label, cents=bisher.cents, quelle=bisher.quelle,
+                  herleitung=f"{bisher.herleitung} | {neu.herleitung}",
+                  verweis=bisher.verweis, kategorie=bisher.kategorie)
+
+
 def _herkunft_konto(conn, fcfg: dict, recurring, one_offs, schedules,
                     rows) -> dict[str, dict]:
     """Je Etikett der Monatsdetails die Herkunft.
@@ -441,7 +454,7 @@ def _herkunft_konto(conn, fcfg: dict, recurring, one_offs, schedules,
     out: dict[str, Posten] = {}
     for item in recurring:
         if item.herkunft:
-            out[item.label] = item.herkunft
+            out[item.label] = _zusammen(out.get(item.label), item.herkunft)
     for event in one_offs:
         if getattr(event, "herkunft", None):
             out.setdefault(event.label, event.herkunft)
@@ -509,16 +522,17 @@ def hashes_aus(ohne: Iterable[Mapping] | None) -> frozenset[str]:
                      for h in regel.get("dedup_hashes") or ())
 
 
-def vorschau_konto(*, since: str, until: str | None, since_fixkosten: str | None,
-                   min_occurrences: int, exclude: set[str] | None,
-                   include_transfers: bool, durchlaufend: set[str] | None,
-                   escalation_pa: float | None, ends: Mapping[str, date] | None,
-                   ohne: Iterable[Mapping] | None,
-                   variabel_als_schnitt: bool) -> Vorschau:
+def vorschau_konto(*, since: str, until: str | None, min_occurrences: int,
+                   exclude: set[str] | None, include_transfers: bool,
+                   durchlaufend: set[str] | None, escalation_pa: float | None,
+                   ends: Mapping[str, date] | None, ohne: Iterable[Mapping] | None,
+                   variabel_als_schnitt: bool, reihen: Reihen | None = None) -> Vorschau:
     """Die Vorschau der Kontoprognose.
 
     Teile ohne Kategorie fallen heraus, Umbuchungen nach ihrer Art (ausser auf
     einem durchlaufenden Konto), und was `ohne` nennt, ersetzt der Vertrag.
+    `reihen` sind die Reihen dieses Kontos: Was in einer Reihe mit festem Takt steht,
+    ist ein eigener Posten, der Rest rechnet nach der Tabelle.
     """
     return Vorschau(
         reihe="konto",
@@ -528,14 +542,43 @@ def vorschau_konto(*, since: str, until: str | None, since_fixkosten: str | None
             durchlaufend=frozenset(durchlaufend or ()),
             ohne_kategorie=False, hashes=hashes_aus(ohne)),
         je_block=False, since=since, until=until or None,
-        since_fixkosten=since_fixkosten, min_occurrences=min_occurrences,
-        steigerung=steigerung(escalation_pa),
-        ausser=frozenset(exclude or ()), enden=dict(ends or {}))
+        min_occurrences=min_occurrences, steigerung=steigerung(escalation_pa),
+        ausser=frozenset(exclude or ()), enden=dict(ends or {}), reihen=reihen)
+
+
+def _ausschluss_hashes(conn: sqlite3.Connection, erklaerte_abos: list,
+                       ohne_reihen: frozenset[str]) -> frozenset[str]:
+    """Die Buchungen, die die Kontoprognose nicht misst und die auch keinen Termin
+    einer Reihe bilden: was ein Vertrag mit Termin erklaert, was ein Wegfall
+    herausnimmt, und was der Haushalt einmalig gesetzt hat."""
+    from finctl import abos as _ab
+    from finctl import reihen as _reihen
+
+    return (hashes_aus(_ab.ausschluesse(conn, erklaerte_abos)) | ohne_reihen
+            | _reihen.einmalige_hashes())
+
+
+def reihen_vor(conn: sqlite3.Connection, heute: date, erklaerte_abos: list | None = None,
+               *, ohne_reihen: frozenset[str] = frozenset()) -> Reihen:
+    """Die Reihen des Haushalts, wie sie am Tag vor `heute` standen (der Stichtag).
+
+    Einmal je Stichtag zu bauen und an jedes Konto zu reichen (`Reihen.fuer_konto`):
+    Sie lesen die Teile der 24 Monate aller Konten. Mit denselben Buchungen draussen
+    wie die Messung der Kontoprognose, sonst stuende ein erklaerter Vertrag als
+    Reihe daneben.
+    """
+    from finctl import abos as _ab
+    from finctl import reihen as _reihen
+
+    if erklaerte_abos is None:
+        erklaerte_abos = _ab.alle_vertraege()
+    return _reihen.laden(conn, heute - timedelta(days=1), ausschluss=messung.Ausschluss(
+        hashes=_ausschluss_hashes(conn, erklaerte_abos, ohne_reihen)))
 
 
 def kontoprognose(conn: sqlite3.Connection, account: str, fcfg: dict,
                   erklaerte_abos: list | None, *, abwahl: bool, heute: date,
-                  ohne_reihen: frozenset[str]) -> Vorschau:
+                  ohne_reihen: frozenset[str], reihen: Reihen | None = None) -> Vorschau:
     """Die Vorschau eines Kontos aus `forecast.yaml`.
 
     Rolling window, not a fixed start. A pattern that stopped -- an account
@@ -547,16 +590,20 @@ def kontoprognose(conn: sqlite3.Connection, account: str, fcfg: dict,
     Monat im Fenster: ein September mit Miete, aber noch ohne Gehalt, ging als
     eigener Monat in den Median ein. `heute` ist deshalb der erste Monat nach
     dem Stichtag, und das Fenster endet am Tag davor.
+
+    `reihen` sind die Reihen des Haushalts zu diesem Stichtag (`reihen_vor`);
+    fehlen sie, werden sie hier gebaut. Zahlungen mit festem Takt rechnen als Reihe
+    mit ihrem Betrag je Termin, im ganzen Fenster von 24 Monaten -- eine
+    Jahrespraemie aus dem Januar steht im September noch da. Was in keiner Reihe
+    steht, rechnet im kurzen Fenster.
     """
     from finctl import abos as _ab
+    from finctl import reihen as _reihen
+    from finctl.forecast import abgleich as _ag
     from finctl.forecast import prognosebasis as _pb
 
     window = int(fcfg.get("window_months", 0) or 0)
     since = add_months(heute, -window).isoformat() if window else "2026-01-01"
-    # Fixkosten ueber ein eigenes, laengeres Fenster: eine Jahrespraemie aus dem
-    # Januar muss im September noch sichtbar sein.
-    fenster_fix = int(fcfg.get("window_months_fixkosten", 0) or 0)
-    since_fix = add_months(heute, -fenster_fix).isoformat() if fenster_fix else None
     if erklaerte_abos is None:
         erklaerte_abos = _ab.alle_vertraege()
 
@@ -576,29 +623,42 @@ def kontoprognose(conn: sqlite3.Connection, account: str, fcfg: dict,
         "SELECT id FROM mgmt_categories WHERE parent_id = 'kredit'")}
     # Unter Prognosebasis abgewaehlt: gilt fuer BEIDE Rechnungen.
     abgewaehlt = _pb.nicht_fortschreiben() if abwahl else set()
+    # Einmaliges kommt nicht wieder: Kategorien mit dem Merkmal fallen heraus, gesetzte
+    # Buchungen stehen in den Hashes der Messung (`_ausschluss_hashes`).
+    einmalig = _ag.einmalige_kategorien(conn)
 
+    # Gebaut, wo sie fehlen; sonst ohne die Buchungen eines Wegfalls (`ohne_buchungen`).
+    reihen = (reihen_vor(conn, heute, erklaerte_abos, ohne_reihen=ohne_reihen)
+              if reihen is None else reihen.ohne_buchungen(ohne_reihen))
+    # Was eine feste Zahl ersetzt (der Gehaltsfloor), hat seine eigene Quelle: Seine
+    # Reihen zaehlen im Rest, wo der Floor sie ersetzt. Als Reihe daneben stuende
+    # derselbe Betrag zweimal da, und der Floor stuende auch auf ihrem Termin.
+    eigene_quelle = frozenset(_income_overrides(fcfg))
     return vorschau_konto(
         since=since, until=(heute - timedelta(days=1)).isoformat(),
-        since_fixkosten=since_fix,
         min_occurrences=int(fcfg.get("min_occurrences", 5)),
-        exclude=set(fcfg.get("exclude_from_recurring", []) or []) | kredite | abgewaehlt,
+        exclude=(set(fcfg.get("exclude_from_recurring", []) or [])
+                 | kredite | abgewaehlt | set(einmalig)),
         include_transfers=account in durchlaufend, durchlaufend=durchlaufend,
         escalation_pa=None,
         # Bekannte Enden, wo eines belegt ist. Ueber zwoelf Monate entbehrlich,
         # ueber sechzig nicht.
         ends={cat: _as_month(when) for cat, when in (fcfg.get("enden") or {}).items()},
         # Was in `abos.yaml` mit Termin erklaert ist, wird nicht zusaetzlich
-        # gemessen -- sonst stuende derselbe Betrag zweimal da.
+        # gemessen -- sonst stuende derselbe Betrag zweimal da. Ebenso, was der
+        # Haushalt einmalig gesetzt hat.
         ohne=[*_ab.ausschluesse(conn, erklaerte_abos),
-              *([{"dedup_hashes": sorted(ohne_reihen)}] if ohne_reihen else [])],
+              {"dedup_hashes": sorted(frozenset(ohne_reihen) | _reihen.einmalige_hashes())}],
         # Variable Kosten als Schnitt ueber das Fenster, siehe `verfahren`.
-        variabel_als_schnitt=str(fcfg.get("variable_kosten") or "") == "schnitt")
+        variabel_als_schnitt=str(fcfg.get("variable_kosten") or "") == "schnitt",
+        reihen=reihen.fuer_konto(account).ohne(eigene_quelle))
 
 
 def abgeleitete_posten(conn, account: str, fcfg: dict,
                        erklaerte_abos: list | None = None, *,
                        abwahl: bool = True, stichtag=None,
-                       ohne_reihen: frozenset[str] = frozenset()) -> list:
+                       ohne_reihen: frozenset[str] = frozenset(),
+                       reihen: Reihen | None = None) -> list:
     """Die aus dem Ledger abgeleiteten Posten eines Kontos.
 
     Eigene Funktion, weil die Prognosebasis auf /annahmen dieselben Posten zeigt, die die
@@ -609,13 +669,17 @@ def abgeleitete_posten(conn, account: str, fcfg: dict,
 
     `ohne_reihen` laesst diese Buchungen aus der Messung -- so rechnet
     `wegfall_posten`, was eine Reihe in der Prognose ausmacht.
+
+    `reihen` sind die Reihen des Haushalts zum selben Stichtag (`reihen_vor`), wer
+    viele Konten rechnet, baut sie einmal; `ohne_reihen` nimmt `kontoprognose` dann aus
+    ihnen heraus.
     """
     from finctl.forecast import engine as fc
 
     vorschau = kontoprognose(
         conn, account, fcfg, erklaerte_abos, abwahl=abwahl,
         heute=stichtag or _erster_offener_monat(conn, account),
-        ohne_reihen=ohne_reihen)
+        ohne_reihen=ohne_reihen, reihen=reihen)
     return fc.recurring_items(conn, account, vorschau)
 
 
@@ -635,13 +699,16 @@ def forecast_config() -> dict:
 
 def account_forecast(conn, account: str, *, months: int = HORIZON_DEFAULT,
                      extra_one_offs: list | None = None,
-                     allow_sweep: bool = True) -> dict:
+                     allow_sweep: bool = True, reihen: Reihen | None = None) -> dict:
     """Per-account projection with the intra-month trough.
 
     Lived inside the Typer command, so the only way to see whether the Giro
     dips below its floor was to open a terminal -- which is the same reason
     the monthly import never got run. Same treatment as ingest: the work
     moves here and both callers stay thin.
+
+    `reihen` sind die Reihen des Haushalts zum Stichtag (`reihen_vor`); wer mehrere
+    Konten rechnet, baut sie einmal, sonst liest jedes Konto die Teile der 24 Monate.
     """
     from datetime import date as _date
 
@@ -675,7 +742,8 @@ def account_forecast(conn, account: str, *, months: int = HORIZON_DEFAULT,
     from finctl import abos as _ab
 
     erklaerte_abos = _ab.alle_vertraege()
-    recurring = abgeleitete_posten(conn, account, fcfg, erklaerte_abos)
+    reihen = reihen or reihen_vor(conn, stichtag + timedelta(days=1), erklaerte_abos)
+    recurring = abgeleitete_posten(conn, account, fcfg, erklaerte_abos, reihen=reihen)
     abgeleitet = list(recurring)       # ohne die Budgets, fuer wegfall_posten
 
     # Budgets, declared rather than derived. This is the model the spreadsheet
@@ -751,7 +819,7 @@ def account_forecast(conn, account: str, *, months: int = HORIZON_DEFAULT,
     one_offs.extend(wegfall_posten(
         conn, account, _klammern(), abgeleitet,
         lambda ohne: abgeleitete_posten(conn, account, fcfg, erklaerte_abos,
-                                        ohne_reihen=ohne),
+                                        ohne_reihen=ohne, reihen=reihen),
         start=fc.add_months(_date.fromisoformat(as_of).replace(day=1), 1),
         months=months, overrides=_income_overrides(fcfg)))
 
@@ -893,9 +961,13 @@ def household_accounts(conn, *, months: int = HORIZON_DEFAULT) -> list[dict]:
     accounts = [a for a in accounts if a["id"] not in durchlaufend]
     acct_cache = {a["id"]: a for a in accounts}
 
+    # Die Reihen des Haushalts einmal, nicht je Konto und je Durchlauf.
+    reihen = reihen_vor(conn, _stichtag(conn) + timedelta(days=1))
+
     def run(account_id, extra=None, allow_sweep=True):
         return account_forecast(conn, account_id, months=months,
-                                extra_one_offs=extra, allow_sweep=allow_sweep)
+                                extra_one_offs=extra, allow_sweep=allow_sweep,
+                                reihen=reihen)
 
     base, errors = {}, {}
     for a in accounts:

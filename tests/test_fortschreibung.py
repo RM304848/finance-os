@@ -116,20 +116,9 @@ def test_the_last_measured_month_is_the_last_one_with_a_booking(conn):
     assert posten[0].gemessen_bis == date(2026, 5, 1)
 
 
-def test_only_fixkosten_see_the_long_window(conn):
-    """Das lange Fenster gilt nur fuer Fixkosten: eine variable Kategorie vor
-    `since` faellt weg und zaehlt auch nicht fuer den letzten Monat."""
-    _buche(conn, "2025-11-05", "a", "konsum/essen", -50)
-    _buche(conn, "2025-11-06", "a", "versicherung/haftpflicht", -70)
-    _buche(conn, "2026-03-05", "a", "konsum/kleidung", -30)
-    posten = fortschreibung(conn, _haushalt(since_fixkosten="2025-10-01"))
-    assert [p.kategorie for p in posten] == ["konsum/kleidung", "versicherung/haftpflicht"]
-    assert {p.gemessen_bis for p in posten} == {date(2026, 3, 1)}
-
-
 def test_the_kontoprognose_preset_drops_uncategorised_parts_and_names_its_table():
     v = vorschau_konto(
-        since="2026-04-01", until="2026-09-30", since_fixkosten=None,
+        since="2026-04-01", until="2026-09-30",
         min_occurrences=5, exclude={"kredit/zinsen"}, include_transfers=False,
         durchlaufend={"pp"}, escalation_pa=0.0, ends=None,
         ohne=[{"dedup_hashes": ["x", "y"]}, {"dedup_hashes": ["y", "z"]}],

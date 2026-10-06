@@ -140,9 +140,11 @@ def test_one_ticked_booking_takes_the_whole_contract_out_of_the_median():
                buchungen=["beitrag6"])
     items = derive_recurring(conn, "a", since="2026-01-01", escalation_pa=0.0,
                              ohne=abos.ausschluesse(conn, [pkv]))
-    # Kein Beitrag mehr im Median -- der Vertrag bucht ihn ja mit Termin.
-    # Die Erstattung steht noch da, und das ist richtig.
-    assert [i.amount_cents for i in items] == [104500]
+    # Kein Beitrag mehr im Median -- der Vertrag bucht ihn ja mit Termin. Die
+    # Erstattung bleibt gemessen, aber eine einzelne Gutschrift erreicht als Einnahme
+    # die Mindestzahl nicht: Sie kommt nicht wieder, und eine Dispo-Warnung darf nicht
+    # auf ihr bauen. Als Posten stuende sie nur, wenn sie eine Reihe mit Takt waere.
+    assert items == []
 
 
 def test_a_transfer_to_a_pass_through_account_is_spending():

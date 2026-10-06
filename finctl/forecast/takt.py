@@ -380,6 +380,16 @@ class Reihe:
     def fest(self) -> bool:
         return isinstance(self.takt, int)
 
+    def auf_konto(self, teile: tuple[messung.Teil, ...], stichtag: date) -> Reihe:
+        """Dieselbe Reihe, wie sie auf einem Konto aussieht: Den Takt hat die ganze
+        Reihe, Termine, Betrag je Termin und ob sie laeuft folgen den Teilen dieses
+        Kontos (Entscheidung 5). Ein Dauerauftrag, der das Konto gewechselt hat, ist
+        auf dem alten beendet und laeuft auf dem neuen."""
+        assert isinstance(self.takt, int) and teile
+        termine = termine_bilden([(t.tag, t.cents) for t in teile], self.takt)
+        return Reihe(self.gegenpartei, self.kategorie, self.takt, self.festgelegt, termine,
+                     teile, fortschreiben(termine, self.takt, stichtag=stichtag))
+
     def einordnen(self, tag: date) -> str:
         """Wo ein Teil dieser Reihe am Buchungstag `tag` in der Hochrechnung zaehlt:
         `IM_TAKT`, `IM_REST` oder `NIRGENDS`. Eine Reihe ohne festen Takt hat
@@ -411,6 +421,15 @@ def _einordnen(termine: tuple[Termin, ...], beitrag: Beitrag | None) -> dict[dat
 
 
 @dataclass(frozen=True, slots=True)
+class Quelle:
+    """Womit die Reihen erkannt wurden: was `ohne_buchungen` braucht, um die Reihen
+    zu ersetzen, deren Buchungen herausfallen, ohne das Hauptbuch noch einmal zu lesen."""
+
+    fixkosten: frozenset[str]
+    festgelegt: Mapping[tuple[str, str], Takt]
+
+
+@dataclass(frozen=True, slots=True)
 class Reihen:
     """Die Reihen der 24 Monate bis zum Stichtag, sortiert nach Kategorie und
     Gegenpartei."""
@@ -418,14 +437,67 @@ class Reihen:
     stichtag: date
     von: date
     reihen: tuple[Reihe, ...]
+    #: Leer: die Reihen des Haushalts, ueber alle Konten. Sonst die Reihen mit festem
+    #: Takt, wie sie auf diesem Konto aussehen (`fuer_konto`).
+    konto: str = ""
+    quelle: Quelle | None = field(default=None, repr=False, compare=False)
     _index: dict[tuple[str, str], Reihe] = field(init=False, repr=False, compare=False)
     _je_teil: dict[tuple[str, str], Reihe] = field(init=False, repr=False, compare=False)
+    _konten: dict[str, Reihen] = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "_index",
                            {(r.gegenpartei, r.kategorie): r for r in self.reihen})
         object.__setattr__(self, "_je_teil", {(t.dedup_hash, t.kategorie): r
                                               for r in self.reihen for t in r.teile})
+        object.__setattr__(self, "_konten", {})
+
+    def fuer_konto(self, konto: str) -> Reihen:
+        """Die Reihen mit festem Takt, aus den Teilen eines Kontos gerechnet.
+
+        Eine Reihe ohne Teil auf dem Konto fehlt; eine ohne festen Takt auch: Ihre
+        Teile zaehlen dort im Rest, wie ohne Reihe. Einmal je Konto gerechnet.
+        """
+        if konto not in self._konten:
+            aus = []
+            for r in self.reihen:
+                teile = tuple(t for t in r.teile if t.konto == konto)
+                if r.fest and teile:
+                    aus.append(r.auf_konto(teile, self.stichtag))
+            self._konten[konto] = Reihen(self.stichtag, self.von, tuple(aus), konto)
+        return self._konten[konto]
+
+    def ohne(self, kategorien: Iterable[str]) -> Reihen:
+        """Dieselben Reihen ohne die der genannten Kategorien: Ihre Teile zaehlen im Rest."""
+        weg = frozenset(kategorien)
+        if not weg:
+            return self
+        return Reihen(self.stichtag, self.von,
+                      tuple(r for r in self.reihen if r.kategorie not in weg), self.konto,
+                      self.quelle)
+
+    def ohne_buchungen(self, hashes: Iterable[str]) -> Reihen:
+        """Die Reihen des Haushalts, als haetten die Buchungen nie dagestanden.
+
+        Nur die Reihen, die eine der Buchungen trugen, werden neu erkannt; ihr
+        Takt kann sich aendern, und eine Reihe ohne Teil faellt weg. So rechnet ein
+        Wegfall, was die Prognose fuer seine Reihe bucht, ohne das Hauptbuch noch
+        einmal zu lesen. Nur fuer die Reihen des Haushalts (`fuer_konto` danach)."""
+        weg = frozenset(hashes)
+        if not weg or self.quelle is None or self.konto:
+            return self
+        aus = []
+        for r in self.reihen:
+            teile = [t for t in r.teile if t.dedup_hash not in weg]
+            if len(teile) == len(r.teile):
+                aus.append(r)
+            elif teile:
+                aus.append(_reihe(r.gegenpartei, r.kategorie, teile,
+                                  fixkosten=r.kategorie in self.quelle.fixkosten,
+                                  festgelegt=self.quelle.festgelegt.get(
+                                      (r.gegenpartei, r.kategorie)),
+                                  stichtag=self.stichtag))
+        return Reihen(self.stichtag, self.von, tuple(aus), "", self.quelle)
 
     def nach_schluessel(self, gegenpartei: str, kategorie: str) -> Reihe | None:
         return self._index.get((gegenpartei, kategorie))
@@ -498,7 +570,8 @@ def reihen(conn: sqlite3.Connection, *, bis: date,
     return Reihen(bis, von, tuple(
         _reihe(g, k, teile, fixkosten=k in fixkosten,
                festgelegt=festgelegt.get((g, k)), stichtag=bis)
-        for (g, k), teile in sorted(gruppen.items(), key=lambda e: (e[0][1], e[0][0]))))
+        for (g, k), teile in sorted(gruppen.items(), key=lambda e: (e[0][1], e[0][0]))),
+        quelle=Quelle(frozenset(fixkosten), dict(festgelegt)))
 
 
 # ------------------------------------------------- Was eine Reihe beitraegt

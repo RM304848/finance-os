@@ -27,6 +27,7 @@ from datetime import date
 
 from finctl.forecast import fortschreibung
 from finctl.forecast.herkunft import Posten
+from finctl.forecast.takt import Reihen
 from finctl.forecast.verfahren import add_months
 from finctl.realestate.loan import Schedule
 
@@ -231,7 +232,7 @@ def derive_recurring(
     ohne: list[dict] | None = None,
     until: str | None = None,
     variabel_als_schnitt: bool = False,
-    since_fixkosten: str | None = None,
+    reihen: Reihen | None = None,
 ) -> list[RecurringItem]:
     """Build a recurring baseline from what actually happened.
 
@@ -258,22 +259,21 @@ def derive_recurring(
     -- a fixed allocation in, observed spending out -- and it only works if the
     allocation is allowed to count.
 
-    `variabel_als_schnitt` rechnet Kosten OHNE fixkosten-Flag als Schnitt
-    ueber alle Monate des Fensters, Monate ohne Buchung als null -- auch wenn
-    sie seltener als `min_occurrences` vorkamen. Der Median aus den Monaten
-    MIT Buchung liess Kleidung, Geschenke und Events ganz fallen und nahm bei
-    gerader Anzahl den kleineren Wert; der Treffer-Check zeigte die
-    Konsumprognose dadurch Monat fuer Monat um rund 1.000 zu niedrig. Fixkosten
-    bleiben beim Median bzw. Jahresposten, Einnahmen brauchen weiter die
+    `variabel_als_schnitt` rechnet Kosten als Schnitt ueber alle Monate des
+    Fensters, Monate ohne Buchung als null -- auch wenn sie seltener als
+    `min_occurrences` vorkamen. Der Median aus den Monaten MIT Buchung liess
+    Kleidung, Geschenke und Events ganz fallen und nahm bei gerader Anzahl den
+    kleineren Wert; der Treffer-Check zeigte die Konsumprognose dadurch Monat
+    fuer Monat um rund 1.000 zu niedrig. Einnahmen brauchen weiter die
     Mindestzahl -- eine seltene Gutschrift ist kein Einkommen, auf das eine
     Dispo-Warnung bauen darf.
 
-    `since_fixkosten` gibt Kategorien MIT fixkosten-Flag ein eigenes, laengeres
-    Fenster. Mit einem Fenster fuer alles sah die Jahrespostenregel nur sechs
-    Monate: KFZ-Versicherung und Haftpflicht, gebucht im Januar, lagen im
-    September ausserhalb und fehlten Anfang 2027 in der Prognose -- rund 860
-    im Jahr. Variable Kosten und Einnahmen bleiben beim kurzen Fenster, damit
-    ein beendetes Muster schnell herausfaellt.
+    `reihen` sind die Reihen DIESES Kontos (`Reihen.fuer_konto`): Eine Reihe mit
+    festem Takt wird ein eigener Posten mit ihrem Betrag je Termin und ihrem
+    Termin, und ihre Buchungen zaehlen nicht im Rest ihrer Kategorie. Das ersetzt
+    das lange Fenster der Fixkosten: Eine Jahrespraemie aus dem Januar ist eine
+    Reihe, die im naechsten Januar wiederkommt, auch wenn sie im September
+    ausserhalb des kurzen Fensters liegt. Ohne `reihen` rechnet alles im Rest.
 
     `until` schneidet das Fenster hinten ab (einschliesslich). Der
     Treffer-Check rechnet damit eine Prognose nach, wie sie am Monatsende
@@ -297,11 +297,10 @@ def derive_recurring(
     from finctl.forecast.konten import vorschau_konto
 
     vorschau = vorschau_konto(
-        since=since, until=until, since_fixkosten=since_fixkosten,
-        min_occurrences=min_occurrences, exclude=exclude,
+        since=since, until=until, min_occurrences=min_occurrences, exclude=exclude,
         include_transfers=include_transfers, durchlaufend=durchlaufend,
         escalation_pa=escalation_pa, ends=ends, ohne=ohne,
-        variabel_als_schnitt=variabel_als_schnitt)
+        variabel_als_schnitt=variabel_als_schnitt, reihen=reihen)
     return recurring_items(conn, account_id, vorschau)
 
 

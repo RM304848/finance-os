@@ -1,10 +1,10 @@
 """Ein Wegfall nimmt in der Kontoprognose genau heraus, was sie fortschreibt.
 
 Die Kontoprognose leitet ihre Posten anders her als die Jahresrechnung --
-variable Kosten als Schnitt ueber sechs Monate, Jahresposten an ihrem Termin.
-Ein Wegfall, der dort den Zwoelfmonatsschnitt der Jahresrechnung abzog, hob
-den fortgeschriebenen Posten nur zum Teil auf, und ein Konto, das nichts mehr
-ausgibt, zeigte trotzdem Kosten.
+variable Kosten als Schnitt ueber sechs Monate, Reihen mit festem Takt an ihrem
+Termin. Ein Wegfall, der dort den Zwoelfmonatsschnitt der Jahresrechnung abzog,
+hob den fortgeschriebenen Posten nur zum Teil auf, und ein Konto, das nichts
+mehr ausgibt, zeigte trotzdem Kosten.
 
 Alles hier ist erfunden: zwei Konten, eine Tankstelle, ein Jahresabo.
 """
@@ -18,7 +18,7 @@ import pytest
 
 from finctl.forecast import engine as fc
 from finctl.forecast import szenarien as sz
-from finctl.forecast.konten import wegfall_posten
+from finctl.forecast.konten import reihen_vor, wegfall_posten
 
 START = date(2026, 10, 1)
 
@@ -43,7 +43,7 @@ def db():
                   "VALUES (?, ?, ?, 'expense', ?)", (kat, eltern, kat, fix))
     buchungen = [
         # Auf der Karte: einmal getankt, einmal das Jahresabo.
-        ("k1", "karte", "2026-06-15", -7000, "tankstelle", "mobilitaet/kraftstoff"),
+        ("k1", "karte", "2026-09-12", -7000, "tankstelle", "mobilitaet/kraftstoff"),
         ("w1", "karte", "2025-12-12", -1200, "wolke", "abo/cloud"),
         # Auf dem Giro tankt derselbe Haushalt weiter, bei derselben Tankstelle.
         *[(f"g{m}", "giro", f"2026-0{m}-10", -10000, "tankstelle", "mobilitaet/kraftstoff")
@@ -61,10 +61,11 @@ def db():
 
 
 def _ableiten(db, konto, ohne=frozenset()):
+    reihen = reihen_vor(db, START, [], ohne_reihen=frozenset(ohne))
     return fc.derive_recurring(
-        db, konto, since="2026-04-01", since_fixkosten="2025-10-01",
-        until="2026-09-30", variabel_als_schnitt=True,
-        ohne=[{"dedup_hashes": sorted(ohne)}] if ohne else None)
+        db, konto, since="2026-04-01", until="2026-09-30", variabel_als_schnitt=True,
+        ohne=[{"dedup_hashes": sorted(ohne)}] if ohne else None,
+        reihen=reihen.fuer_konto(konto))
 
 
 def _klammer(*zeilen):
@@ -93,10 +94,11 @@ def _monatssummen(db, konto, klammern, months=12, nur=None):
 
 
 def test_a_wegfall_cancels_exactly_what_the_account_forecast_projects(db):
-    """Ein Tankstopp im Sechsmonatsfenster ist ein Schnitt von 70/6 im Monat --
-    und genau den nimmt der Wegfall wieder heraus, nicht ein Zwoelftel."""
+    """Auf der Karte ist der Tankstopp von vor drei Wochen eine laufende Reihe mit
+    ihrem Betrag je Termin, nicht das Zwoelftel der Jahresrechnung -- und genau den
+    nimmt der Wegfall wieder heraus."""
     [posten] = [p for p in _ableiten(db, "karte") if p.label == "mobilitaet/kraftstoff"]
-    assert posten.amount_cents == round(-7000 / 6)
+    assert (posten.amount_cents, posten.every_months) == (-7000, 1)
     klammern = _klammer(_wegfall(["k1"], account_id="karte"),
                         _wegfall(["w1"], kategorie="abo/cloud", account_id="karte"))
     assert _monatssummen(db, "karte", klammern) == [0] * 12

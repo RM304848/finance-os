@@ -249,10 +249,16 @@ mehrfach wählbar. `— ohne Steuerposition —` findet genau die Lücken aus Sc
 
 Reiter **Prognose**.
 
-Fortgeschrieben wird jede Kategorie mit dem **Median ihrer beobachteten Monate, flach**
-— heutige Preise, keine Indexierung. Jahresbeiträge (KFZ-Steuer, Hausrat, PHV) werden
-als Jahressumme im Fälligkeitsmonat geführt, nicht auf Zwölftel geglättet, damit die
-Dispo-Warnung die richtige Talsohle sieht.
+Fortgeschrieben wird in zwei Teilen. Eine Zahlung mit festem Takt ([/reihen](#reihen)) —
+Miete, ein Abo, eine Jahresprämie, die Grundsteuer im Quartal — steht als eigener Posten
+mit ihrem **Betrag je Termin** an ihrem Termin, nicht auf Zwölftel geglättet, damit die
+Dispo-Warnung die richtige Talsohle sieht. Eine Reihe, deren nächster Termin lange
+überfällig ist, ist beendet und kommt nicht mehr vor; ein Dauerauftrag, der das Konto
+gewechselt hat, ist auf dem alten beendet und läuft auf dem neuen. Alles, was in keiner Reihe steht
+(ein Wocheneinkauf, eine Nachzahlung neben dem Abschlag), wird als **Median oder Schnitt
+der letzten Monate** im Fenster aus `forecast.yaml` fortgeschrieben, flach — heutige
+Preise, keine Indexierung. Das Gehalt hat seine eigene Quelle, die
+Untergrenze aus den Annahmen.
 
 Nicht fortgeschrieben: Kredite (die kommen aus dem Tilgungsplan in `loans.yaml` und
 steigen deshalb korrekt bei Ablauf der Zinsbindung), Projektausgaben und
@@ -601,10 +607,10 @@ Rechnungen.
   `config/zinssaetze_custom.yaml`.
 - Was ein Objekt abwirft, steht am Objekt ([/immobilie](#immobilie), Prognose).
 - **Prognosebasis** (unten, aufklappbar) zeigt je Kategorie, worin sich die beiden
-  Rechnungen unterscheiden: **Konten** fragt, ob ein Konto ins Minus rutscht — Median der
-  letzten Monate, nur was oft genug vorkam, Gehalt mit Untergrenze; die
-  **Jahresrechnung** fragt, was sich anhäuft — Reihen mit festem Takt mit ihrem Betrag je
-  Termin mal Termine je Jahr, der Rest im Zwölfmonatsschnitt, Gehalt mit Median.
+  Rechnungen unterscheiden: **Konten** fragt, ob ein Konto ins Minus rutscht — Reihen an
+  ihrem Termin, der Rest als Median oder Schnitt der letzten Monate, Gehalt mit
+  Untergrenze; die **Jahresrechnung** fragt, was sich anhäuft — Reihen mit Betrag je Termin
+  mal Termine je Jahr, der Rest als Summe von zwölf Monaten, Gehalt mit Median.
   *unregelmäßig* heißt: in weniger als der Hälfte der Monate gebucht und trotzdem
   fortgeschrieben. Abgewählt gilt für **beide** Rechnungen.
 
@@ -709,7 +715,8 @@ oder unregelmäßig, wenn kein fester Takt passt.
 - Die Tabelle zeigt je Reihe den **Betrag je Termin** (der Median der letzten Termine,
   nicht die Summe der Monate), den letzten Termin, ob sie noch **läuft**, und den
   Jahreswert. Beendet ist eine Reihe, wenn ihr nächster Termin um mehr als einen halben
-  Takt überfällig ist.
+  Takt überfällig ist. Beide Prognosen rechnen mit Reihen; auf [/konten](#konten)
+  gilt „läuft“ je Konto.
 - **Festlegen** gilt für die ganze Reihe und nur für das Wie oft; ob sie weiterläuft,
   folgt weiter den Buchungen. Die Notiz sagt, warum. Zurücknehmen stellt die Erkennung
   wieder her.

@@ -459,21 +459,61 @@ def test_annual_premiums_reach_the_account_forecast():
 
     if not Path("data/finance.db").exists():
         pytest.skip("no ledger present")
-    from finctl.forecast.engine import derive_recurring
+    from finctl.forecast import konten as ops
     from finctl.ledger.db import connect
 
     conn = connect()
     try:
-        items = derive_recurring(conn, _konto_mit_rolle("operating"))
-        fix = {r[0] for r in conn.execute(
-            "SELECT id FROM mgmt_categories WHERE fixkosten = 1")}
+        konto = _konto_mit_rolle("operating")
+        items = ops.abgeleitete_posten(conn, konto, ops.forecast_config())
     finally:
         conn.close()
-    jaehrlich = {i.label for i in items if i.every_months == 12}
+    jaehrlich = [i for i in items if i.every_months == 12]
     # Welche Praemien das sind, steht in den Auszuegen, nicht hier. Geprueft
-    # wird, dass es sie gibt -- und dass nur Vertraege jaehrlich wiederkehren.
+    # wird, dass es sie gibt -- und dass jede als Reihe mit Takt Jahr gefuehrt
+    # ist, mit Termin und Betrag je Termin: nicht auf Zwoelftel geglaettet.
     assert jaehrlich, "keine Jahrespraemie in der Kontoprognose"
-    assert jaehrlich <= fix, jaehrlich - fix
+    for item in jaehrlich:
+        assert item.starts and "jährlich, je Termin" in item.herkunft.herleitung, item.label
+
+
+def _reihen_db(buchungen: list[tuple[str, int]], kategorie: str, *, fix: bool = True):
+    """Ein Konto `a` mit Buchungen `(Tag, Cent)` bei einer Gegenpartei in einer Kategorie.
+
+    Ein Hauptbuch im Speicher mit dem Mindestmass an Spalten, das die Reihen lesen."""
+    import sqlite3
+
+    conn = sqlite3.connect(":memory:")
+    conn.row_factory = sqlite3.Row
+    conn.executescript("""
+        CREATE TABLE mgmt_categories (id TEXT PRIMARY KEY, kind TEXT,
+                                      fixkosten INTEGER DEFAULT 0, einmalig INTEGER DEFAULT 0);
+        CREATE TABLE transactions (id INTEGER PRIMARY KEY, account_id TEXT,
+                                   booking_date TEXT, dedup_hash TEXT NOT NULL,
+                                   counterparty_norm TEXT);
+        CREATE TABLE splits (transaction_id INTEGER, mgmt_category_id TEXT,
+                             amount_cents INTEGER, transfer_account_id TEXT,
+                             property_id TEXT);
+    """)
+    conn.execute("INSERT INTO mgmt_categories (id, kind, fixkosten) VALUES (?, 'expense', ?)",
+                 (kategorie, int(fix)))
+    for n, (tag, cents) in enumerate(buchungen, start=1):
+        conn.execute("INSERT INTO transactions VALUES (?, 'a', ?, ?, 'anbieter')",
+                     (n, tag, f"h{n}"))
+        conn.execute("INSERT INTO splits VALUES (?, ?, ?, NULL, NULL)", (n, kategorie, cents))
+    return conn
+
+
+def _posten_mit_reihen(conn, **anders):
+    """Die abgeleiteten Posten des Kontos `a` zum Stichtag 31.08.2026, mit Reihen."""
+    from datetime import date
+
+    from finctl.forecast.engine import derive_recurring
+    from finctl.forecast.konten import reihen_vor
+
+    reihen = reihen_vor(conn, date(2026, 9, 1), [])
+    return derive_recurring(conn, "a", since="2026-01-01", until="2026-08-31",
+                            escalation_pa=0.0, reihen=reihen.fuer_konto("a"), **anders)
 
 
 def test_an_annual_item_is_summed_not_medianed():
@@ -481,27 +521,11 @@ def test_an_annual_item_is_summed_not_medianed():
 
     Ihr Median ist keine von beiden und die Jahreskosten von gar nichts --
     Eine Hausratpraemie von 600,00 in zwei Raten meldete der Median als 100,00.
+    Als Reihe sind beide Raten ein Termin, und der Betrag je Termin ihre Summe.
     """
-    import sqlite3
-
-    from finctl.forecast.engine import derive_recurring
-
-    conn = sqlite3.connect(":memory:")
-    conn.row_factory = sqlite3.Row
-    conn.executescript("""
-        CREATE TABLE mgmt_categories (id TEXT PRIMARY KEY, kind TEXT,
-                                      fixkosten INTEGER DEFAULT 0);
-        CREATE TABLE transactions (id INTEGER PRIMARY KEY, account_id TEXT,
-                                   booking_date TEXT);
-        CREATE TABLE splits (transaction_id INTEGER, mgmt_category_id TEXT,
-                             amount_cents INTEGER);
-        INSERT INTO mgmt_categories VALUES ('versicherung/hausrat', NULL, 1);
-        INSERT INTO transactions VALUES (1,'a','2026-03-01'),(2,'a','2026-04-01');
-        INSERT INTO splits VALUES (1,'versicherung/hausrat',-50000),
-                                  (2,'versicherung/hausrat',-10000);
-    """)
-    items = derive_recurring(conn, "a", since="2026-01-01", escalation_pa=0.0)
-    hausrat = next(i for i in items if i.label == "versicherung/hausrat")
+    conn = _reihen_db([("2026-03-01", -50000), ("2026-04-01", -10000)],
+                      "versicherung/hausrat")
+    hausrat = next(i for i in _posten_mit_reihen(conn) if i.label == "versicherung/hausrat")
     assert hausrat.amount_cents == -60000
     assert hausrat.every_months == 12
 
@@ -513,29 +537,11 @@ def test_a_quarterly_levy_is_not_flattened_into_one_annual_lump():
     leer stehen und den vierten um das Dreifache zu hoch -- und die Senke ist
     genau das, was die Dispowarnung liest.
     """
-    import sqlite3
     from datetime import date
 
-    from finctl.forecast.engine import derive_recurring
-
-    conn = sqlite3.connect(":memory:")
-    conn.row_factory = sqlite3.Row
-    conn.executescript("""
-        CREATE TABLE mgmt_categories (id TEXT PRIMARY KEY, kind TEXT,
-                                      fixkosten INTEGER DEFAULT 0);
-        CREATE TABLE transactions (id INTEGER PRIMARY KEY, account_id TEXT,
-                                   booking_date TEXT);
-        CREATE TABLE splits (transaction_id INTEGER, mgmt_category_id TEXT,
-                             amount_cents INTEGER);
-        INSERT INTO mgmt_categories VALUES ('immobilie/grundsteuer', NULL, 1);
-        INSERT INTO transactions VALUES (1,'a','2026-02-16'),(2,'a','2026-05-15'),
-                                        (3,'a','2026-08-17');
-        INSERT INTO splits VALUES (1,'immobilie/grundsteuer',-15000),
-                                  (2,'immobilie/grundsteuer',-15000),
-                                  (3,'immobilie/grundsteuer',-15000);
-    """)
-    items = derive_recurring(conn, "a", since="2026-01-01", escalation_pa=0.0)
-    steuer = next(i for i in items if i.label == "immobilie/grundsteuer")
+    conn = _reihen_db([("2026-02-16", -15000), ("2026-05-15", -15000),
+                       ("2026-08-17", -15000)], "immobilie/grundsteuer")
+    steuer = next(i for i in _posten_mit_reihen(conn) if i.label == "immobilie/grundsteuer")
     assert steuer.amount_cents == -15000
     assert steuer.every_months == 3
     # Das nächste Quartal, nicht das nächste Jahr.
@@ -548,26 +554,9 @@ def test_two_instalments_on_one_premium_are_not_a_half_yearly_contract():
     Die KFZ-Versicherung kam im Januar und im Februar. Das ist eine
     Jahresprämie; als halbjährlich gelesen wäre sie doppelt so teuer.
     """
-    import sqlite3
-
-    from finctl.forecast.engine import derive_recurring
-
-    conn = sqlite3.connect(":memory:")
-    conn.row_factory = sqlite3.Row
-    conn.executescript("""
-        CREATE TABLE mgmt_categories (id TEXT PRIMARY KEY, kind TEXT,
-                                      fixkosten INTEGER DEFAULT 0);
-        CREATE TABLE transactions (id INTEGER PRIMARY KEY, account_id TEXT,
-                                   booking_date TEXT);
-        CREATE TABLE splits (transaction_id INTEGER, mgmt_category_id TEXT,
-                             amount_cents INTEGER);
-        INSERT INTO mgmt_categories VALUES ('mobilitaet/kfz-versicherung', NULL, 1);
-        INSERT INTO transactions VALUES (1,'a','2026-01-08'),(2,'a','2026-02-05');
-        INSERT INTO splits VALUES (1,'mobilitaet/kfz-versicherung',-52000),
-                                  (2,'mobilitaet/kfz-versicherung',-8000);
-    """)
-    items = derive_recurring(conn, "a", since="2026-01-01", escalation_pa=0.0)
-    kfz = next(i for i in items if i.label == "mobilitaet/kfz-versicherung")
+    conn = _reihen_db([("2026-01-08", -52000), ("2026-02-05", -8000)],
+                      "mobilitaet/kfz-versicherung")
+    kfz = next(i for i in _posten_mit_reihen(conn) if i.label == "mobilitaet/kfz-versicherung")
     assert kfz.amount_cents == -60000
     assert kfz.every_months == 12
 
@@ -1114,8 +1103,9 @@ def fixfenster(tmp_path):
     for n, (tag, cents, kat) in enumerate(buchungen):
         tid = c.execute(
             "INSERT INTO transactions (account_id, statement_id, booking_date, "
-            "amount_cents, raw_text, seq_in_statement, dedup_hash, created_at) "
-            "VALUES ('a',?,?,?,'x',?,?,'now')", (sid, tag, cents, n, f"h{n}")).lastrowid
+            "amount_cents, counterparty_norm, raw_text, seq_in_statement, dedup_hash, "
+            "created_at) VALUES ('a',?,?,?,?,'x',?,?,'now')",
+            (sid, tag, cents, kat.split("/")[1], n, f"h{n}")).lastrowid
         c.execute("INSERT INTO splits (transaction_id, amount_cents, mgmt_category_id, "
                   "source, created_at, updated_at) VALUES (?,?,?,'rule','now','now')",
                   (tid, cents, kat))
@@ -1124,22 +1114,26 @@ def fixfenster(tmp_path):
     c.close()
 
 
-def test_fixed_costs_get_a_twelve_month_window(fixfenster):
-    """Sechs Monate fuer variable Kosten, zwoelf fuer Fixkosten.
+def test_fixed_costs_with_a_takt_are_series_over_two_years(fixfenster):
+    """Sechs Monate fuer den Rest, die Reihen ueber das ganze Fenster der Erkennung.
 
-    Mit einem Fenster fuer alles fehlten KFZ-Versicherung und Haftpflicht aus
-    dem Januar im September ganz -- und ein zweites langes Fenster fuer alles
-    brachte beendete Abos als Monatskosten zurueck.
+    Mit einem kurzen Fenster fuer alles fehlten KFZ-Versicherung und Haftpflicht
+    aus dem Januar im September ganz -- und ein zweites langes Fenster fuer alles
+    brachte beendete Abos als Monatskosten zurueck. Eine Reihe mit festem Takt ist
+    beides: Sie sieht die Praemie vom Januar, und sie endet, wenn ihr Termin
+    ueberfaellig ist.
     """
     from finctl.forecast.engine import derive_recurring
+    from finctl.forecast.konten import reihen_vor
 
     kurz = {i.label: i for i in derive_recurring(
         fixfenster, "a", since="2026-03-01", until="2026-08-31", escalation_pa=0.0)}
     assert "fix/praemie" not in kurz
 
+    reihen = reihen_vor(fixfenster, date(2026, 9, 1), []).fuer_konto("a")
     lang = {i.label: i for i in derive_recurring(
         fixfenster, "a", since="2026-03-01", until="2026-08-31", escalation_pa=0.0,
-        since_fixkosten="2025-09-01")}
+        reihen=reihen)}
     # Die Jahrespraemie kommt im naechsten Januar wieder.
     assert (lang["fix/praemie"].amount_cents, lang["fix/praemie"].every_months) == (-60000, 12)
     assert lang["fix/praemie"].starts == date(2027, 1, 1)
