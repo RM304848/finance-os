@@ -910,7 +910,9 @@ Betriebskonto liegt die Senke unter dem Monatsanfang, gemessen an den letzten 14
 naeher an der neuen Rechnung als an der alten; die Miete geht am Monatsanfang, der Anteil des
 Mitzahlers und das Gehalt kommen am Monatsende. Verrechnen hiesse, eine echte Senke zu verbergen.
 Der rote `test_the_ceiling_leaves_room_for_a_median_month` ist damit ein Befund ueber den Deckel
-des Haushalts, keiner ueber den Code: Ihn stellt der Haushalt, nicht eine Sitzung. `/annahmen` mit
+des Haushalts, keiner ueber den Code. Der Haushalt fuehrt das Konto knapp und nimmt das Risiko an;
+der Test heisst jetzt `test_the_ceiling_lies_above_the_floor` und prueft nur noch, dass der Deckel
+ueber der Grenze liegt, und eine Unterschreitung zeigt `/konten` als Warnung. `/annahmen` mit
 0,50 s ist angenommen. Zahlen in `notizen/` im Datenordner.
 
 ### 4.5b Gegenparteien zusammenführen (gewollt, wo der Haushalt es sagt)

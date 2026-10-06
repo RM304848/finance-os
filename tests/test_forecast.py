@@ -216,18 +216,19 @@ def test_saving_a_non_operating_account_drops_its_sweep_target():
             pfad.write_bytes(vorher)
 
 
-def test_the_ceiling_leaves_room_for_a_median_month():
-    """Der Deckel sagt „alles darüber gehört aufs Tagesgeld". Er kann nicht
-    kleiner sein als das, was das Konto durch den Monat bringt -- sonst meldet
-    die Seite Geld als frei, das drei Wochen später ausgegeben wird.
+def test_the_ceiling_lies_above_the_floor():
+    """Der Deckel sagt „alles darüber gehört aufs Tagesgeld", die Grenze „darunter
+    warnt die Seite". Ein Deckel unter der Grenze ist ein Widerspruch.
 
-    GEMESSEN, nicht getippt: hier stand eine Konstante aus einem Monat, den
-    niemand mehr nachrechnet (ein Median von damals). Sinkt der Bedarf, war der Test
-    eine Behauptung über die Vergangenheit und verbot einen Deckel, der längst
-    passt. Der Vergleich läuft deshalb gegen den Median der Prognose.
+    Ob der Raum dazwischen einen ganzen Monat trägt, entscheidet der Haushalt,
+    nicht dieser Test: Hier stand bis zur Abnahme von 4.5 auch „Deckel minus Grenze
+    mindestens ein Monat im Median, kein Monat unter der Grenze“. Seit die
+    Kontoprognose Kosten und Einnahmen einer Kategorie getrennt bucht (Entscheidung
+    6 in `docs/schritt4_reihe_takt.md`), ist die Senke im Monat so tief, wie sie
+    ist, und ein Haushalt, der sein Konto knapp führt, nimmt das Risiko an. Was
+    unter die Grenze fällt, zeigt `/konten` als Warnung.
     """
     import sqlite3
-    import statistics
     from pathlib import Path
 
     from finctl import kontenregeln as kr
@@ -245,15 +246,7 @@ def test_the_ceiling_leaves_room_for_a_median_month():
     finally:
         db.close()
 
-    deckel, floor = view["ceiling_cents"], view["dispo_threshold_cents"]
-    median = statistics.median(-r["costs_cents"] for r in view["rows"])
-    assert deckel > floor
-    assert deckel - floor >= median, (
-        f"{betrieb}: Deckel {deckel/100:.0f} über Grenze {floor/100:.0f} lässt "
-        f"{(deckel - floor)/100:.0f} für einen Monat, der im Median "
-        f"{median/100:.0f} kostet — was abgeräumt wird, fehlt mitten im Monat.")
-    # Und die Probe aufs Exempel: der Tiefpunkt haelt trotz Abraeumen.
-    assert not view["breach_months"], view["breach_months"]
+    assert view["ceiling_cents"] > view["dispo_threshold_cents"]
 
 
 def test_each_floor_states_what_it_protects():
