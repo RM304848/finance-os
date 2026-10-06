@@ -48,9 +48,12 @@ FENSTER_MONATE = 24
 ABSTAND_TOLERANZ = 0.25
 #: Wie viele der Abstaende (und, getrennt, der Betraege) passen muessen.
 ANTEIL_REGELMAESSIG = 0.75
-#: Eine Reihe ist beendet, wenn ihr letzter Termin mehr als so viele Takte
-#: vor dem Ende des Stichtagsmonats liegt.
-UEBERFAELLIG_TAKTE = 1.5
+#: Eine Reihe ist beendet, wenn ihr naechster Termin um mehr als einen halben
+#: Takt ueberfaellig ist, mindestens aber um einen ganzen Monat: Ein einzelner
+#: fehlender Monatstermin (eine Lastschrift, die erst nach dem Stichtag kommt)
+#: beendet keinen Vertrag; zwei tun es. Ab Takt 2 ist der halbe Takt groesser.
+UEBERFAELLIG_TAKTE = 0.5
+UEBERFAELLIG_MIN_MONATE = 1
 #: Aus wie vielen der letzten Termine der Betrag je Termin der Median ist.
 LETZTE_TERMINE = 3
 #: Ueber wie viele Monate zurueck Termine fuer den Betrag zaehlen.
@@ -316,13 +319,14 @@ def fortschreiben(termine: tuple[Termin, ...], takt: int, *, stichtag: date) -> 
     Ausreisser: Er kommt zusaetzlich. Ein abweichender Termin allein auf seinem
     Platz ist ein Termin des Takts; sein Monat steckt im Betrag je Termin mal
     12/t. Der Preis: Eine Schlussabrechnung, die mehr als einen halben Takt nach
-    dem letzten Abschlag kommt, haelt eine gekuendigte Reihe 1,5 Takte laenger am
-    Laufen.
+    dem letzten Abschlag kommt, haelt eine gekuendigte Reihe laenger am Laufen.
 
     Eine Reihe laeuft, bis ihr naechster Termin um mehr als einen halben Takt
-    ueberfaellig ist: Liegt ihr letzter Termin des Takts (ohne Verlauf und
-    Ausreisser) mehr als 1,5 Takte vor dem Ende des Stichtagsmonats, ist sie
-    beendet und hat den Jahreswert null.
+    ueberfaellig ist, mindestens aber um einen ganzen Monat
+    (`UEBERFAELLIG_MIN_MONATE`): Liegt ihr letzter Termin des Takts (ohne
+    Verlauf und Ausreisser) weiter vor dem Ende des Stichtagsmonats, ist sie
+    beendet und hat den Jahreswert null. Monatlich heisst das: Ein fehlender
+    Termin beendet sie nicht, zwei schon.
     """
     if takt not in FESTE_TAKTE or not termine:
         raise ValueError(f"kein fester Takt oder keine Termine: {takt!r}")
@@ -333,7 +337,7 @@ def fortschreiben(termine: tuple[Termin, ...], takt: int, *, stichtag: date) -> 
     im_takt = [t for t in geltend if t not in ausreisser] or list(geltend)
     letzter = im_takt[-1].tag
     laeuft = (_monatsende(stichtag) - letzter).days <= (
-        UEBERFAELLIG_TAKTE * takt * TAGE_JE_MONAT)
+        (takt + max(UEBERFAELLIG_TAKTE * takt, UEBERFAELLIG_MIN_MONATE)) * TAGE_JE_MONAT)
     if not laeuft:
         return Beitrag(takt, betrag, False, letzter, ausreisser, verlauf, 0,
                        f"{takt_name(takt)}, beendet, zuletzt {_mm(letzter)}")

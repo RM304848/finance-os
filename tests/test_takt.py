@@ -134,15 +134,27 @@ def test_a_new_series_with_three_terms_runs_at_full_value():
     assert beitrag.laeuft and beitrag.jahreswert == -34_800
 
 
-def test_a_series_stays_running_until_it_is_half_a_term_overdue():
-    """Monatlich: der letzte Termin darf bis 1,5 Monate vor dem Monatsende
-    liegen. Der 20. August ist 41 Tage vor dem 30. September, der 10. August 51."""
-    spaet = _monatlich(date(2025, 11, 20), 10, -1_000, tag=20)      # bis 20.08.2026
-    assert spaet[-1][0] == date(2026, 8, 20)
-    assert fortschreiben(erkennen(spaet, fixkosten=False).termine, 1,
+def test_one_missing_monthly_term_does_not_end_a_series_two_do():
+    """Monatlich: der letzte Termin darf bis zwei Monate vor dem Monatsende
+    liegen, ein fehlender Termin beendet nichts. Der 10. August ist 51 Tage vor
+    dem 30. September (der Septembertermin fehlt), der 25. Juli 67 (zwei fehlen)."""
+    einer_fehlt = _monatlich(date(2025, 11, 10), 10, -1_000, tag=10)  # bis 10.08.2026
+    assert einer_fehlt[-1][0] == date(2026, 8, 10)
+    assert fortschreiben(erkennen(einer_fehlt, fixkosten=False).termine, 1,
                          stichtag=STICHTAG).laeuft
-    zu_spaet = [(d.replace(day=10), c) for d, c in spaet]
-    assert not fortschreiben(erkennen(zu_spaet, fixkosten=False).termine, 1,
+    zwei_fehlen = _monatlich(date(2025, 10, 25), 10, -1_000, tag=25)  # bis 25.07.2026
+    assert zwei_fehlen[-1][0] == date(2026, 7, 25)
+    assert not fortschreiben(erkennen(zwei_fehlen, fixkosten=False).termine, 1,
+                             stichtag=STICHTAG).laeuft
+
+
+def test_from_two_months_on_half_a_term_overdue_ends_a_series():
+    """Ab Takt 2 ist der halbe Takt mindestens ein Monat: vierteljaehrlich
+    beendet, was mehr als viereinhalb Monate vor dem Monatsende zuletzt kam."""
+    quartal = [(date(2025, 1, 15) + timedelta(days=round(91.3 * i)), -6_000)
+               for i in range(6)]                                    # bis Mitte April 2026
+    assert date(2026, 4, 1) <= quartal[-1][0] <= date(2026, 4, 30)
+    assert not fortschreiben(erkennen(quartal, fixkosten=False).termine, 3,
                              stichtag=STICHTAG).laeuft
 
 

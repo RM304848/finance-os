@@ -129,10 +129,15 @@ hört auf und berichtet, statt ihn anders umzusetzen.
    ist (geändert nach 4.2c).
 
 5. **Eine Reihe mit festem Takt läuft, bis ihr nächster Termin um mehr als
-   einen halben Takt überfällig ist.** Liegt ihr letzter Termin mehr als
-   1,5 Takte vor dem Ende des Stichtagsmonats, ist sie beendet und wird nicht
+   einen halben Takt überfällig ist, mindestens aber um einen ganzen
+   Monat.** Liegt ihr letzter Termin mehr als Takt plus diesen Spielraum vor
+   dem Ende des Stichtagsmonats, ist sie beendet und wird nicht
    fortgeschrieben, auch nicht im Rest. Gewollt: Ein gekündigter Vertrag
-   fällt sofort heraus, statt zwölf Monate lang auszulaufen. Ob eine Reihe
+   fällt heraus, statt zwölf Monate lang auszulaufen. Monatlich heißt das: Ein
+   fehlender Termin beendet nichts, zwei schon (geändert nach 4.4: Ein
+   Vertrag, dessen Septemberrate ein Guthaben deckte, galt sonst als beendet,
+   und seine Kategorie wurde zur Einnahme, weil der Anteil eines Mitzahlers
+   weiterlief). Ob eine Reihe
    läuft und welchen Betrag je Termin sie hat, gilt je Schlüssel der Vorschau
    (Konto bei `/konten`, Haushalt und Block in der Hochrechnung) aus dessen
    Teilen; den Takt hat die ganze Reihe. Ein Dauerauftrag, der das Konto
@@ -782,6 +787,34 @@ Unterschiede mit Grund bei. Seitenzeiten, zweiter Aufruf, vorher gleich nachher:
 0,04 s gleich 0,07 s, `/hochrechnung` 0,09 s gleich 0,12 s, `/monatsabschluss` 0,23 s gleich
 0,28 s, `/konten` 0,13 s gleich 0,14 s, `/annahmen` 0,12 s gleich 0,30 s.
 
+**Abgenommen am 06.10.2026** (`49daeb3`), mit einer Änderung von mir,
+danach Referenz neu geschrieben. Die Unterschiede lagen auf den genannten
+Seiten; die Abweichungen der Sitzung vom Plan (`Eingaben.base_reihen`, eine
+laufende Reihe zählt auch mit einem Termin vor dem Fenster) gelten.
+
+- **Ein fehlender Monatstermin beendete eine Reihe.** Der Internetvertrag
+  hatte im September keine Abbuchung (ein Guthaben aus der Verlängerung deckte
+  sie), galt als beendet, und die Kategorie wurde mit dem weiterlaufenden
+  Anteil eines Mitzahlers zur Einnahme (+351 € im Jahr statt rund −300 €).
+  Entscheidung 5 gibt jetzt mindestens einen ganzen Monat Spielraum
+  (`UEBERFAELLIG_MIN_MONATE`); ab Takt 2 ändert sich nichts. Damit läuft auch
+  die Gutschrift aus 4.2b wieder. Ein Test je Seite der Regel, der Fall in
+  `test_wirkung` endet jetzt zwei Monate vor dem Stichtag.
+- **Ein kleinerer Termin auf seinem Platz** (eine Rate, die ein Restguthaben
+  mindert) ist kein Ausreißer und ändert den Betrag je Termin erst, wenn er
+  der Median der letzten drei ist. So gewollt.
+- **Zerfallene Gegenparteien wiegen jetzt mehr als in 4.2:** Ein Anbieter, der
+  seine Schreibweise ändert, beendet nach zwei Monaten seine alte Reihe, und
+  die neue braucht drei Termine; dazwischen zählt er im Rest. Die
+  Kfz-Steuer unter zwei Schreibweisen zählt doppelt. Der Mobilfunk der
+  Entwicklungskopie hat fünf Anbieter unter acht Schreibweisen. Das wird 4.5b.
+- **Ein Erlös in einer Fixkosten-Kategorie** (ein verkauftes Gerät) ist nach
+  der Ausnahme aus Entscheidung 3 eine Jahreszahlung, zählt also bis 18 Monate
+  danach, statt nach 12 aus dem Fenster zu fallen. Der Haushalt setzt ihn auf
+  `/reihen` einmalig.
+- **`/annahmen` braucht 0,30 s statt 0,12 s** (sechs Stichtage für den
+  Treffer-Check). Hingenommen.
+
 ### 4.5 Die Kontoprognose mit Takt (gewollt)
 
 Entscheidungen 5 und 6.
@@ -806,6 +839,31 @@ Entscheidungen 5 und 6.
 **Seiten mit Unterschieden:** `/konten`, der Treffer-Check der Konten auf
 `/monatsabschluss`, `/annahmen` (Prognosebasis, Spalte `/konten`) und
 `ableitung/` der Kontoprognose. Keine in der Hochrechnung.
+
+### 4.5b Gegenparteien zusammenführen (gewollt, wo der Haushalt es sagt)
+
+Der Importer normalisiert die Gegenpartei aus dem Text der Bank, und manche
+Banken tragen Referenznummern, Kontonummern oder ein Stichwort aus dem
+Verwendungszweck hinein. Dieselbe Zahlung erscheint dann unter mehreren
+Schreibweisen und ist mehrere Reihen (Abnahmen von 4.2 und 4.4). Den Importer
+zu ändern, verschöbe Regeln und Handentscheidungen, die an
+`counterparty_norm` hängen; das ist kein Teil von Schritt 4.
+
+- **Handentscheidung „gehört zu“** in `config/reihen_custom.yaml`: Eine
+  Gegenpartei zeigt auf eine andere (`zusammen: {<schreibweise>: <gegenpartei>}`),
+  und `takt.reihen` gruppiert nach der Zielgegenpartei. Die Reihe heißt nach ihr.
+  Nur für die Reihen der Vorschau, nicht für Regeln, Verträge oder
+  `ledger/reihe.py`.
+- **`/reihen`** bietet an einer Reihe „gehört zu …“ mit einer Auswahl der
+  Reihen derselben Kategorie; ein Vorschlag, wo zwei Reihen derselben Kategorie
+  denselben Betrag je Termin haben und die eine endet, wo die andere beginnt.
+  Zusammenführen geschieht nur auf Klick.
+- Ein Test: zwei Schreibweisen mit je sechs Monaten hintereinander sind nach
+  dem Zusammenführen eine monatliche Reihe mit zwölf Terminen.
+
+**Fertig wenn:** gleich ohne Einträge (`pruefen` grün, solange die Datei keine
+Zusammenführung trägt), Browsertests grün. Auf der Entwicklungskopie probiert
+der Bericht es an Mobilfunk und Kfz-Steuer und nennt, was sich dann ändert.
 
 ### 4.6 Aufräumen (gleich)
 

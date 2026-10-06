@@ -545,7 +545,9 @@ def test_a_category_splits_into_the_series_that_moved_and_the_rest(tmp_path):
     gegenpartei = {"wohnen/miete": "vermieter", "konsum/abo_a": "kino", "konsum/abo_b": "neu"}
     monate = _monate("2025-01", "2026-01", RUHIG)
     for m, buchungen in monate.items():
-        if m <= "2025-12":
+        # Endet im November: Ende Januar fehlen zwei Termine, das beendet sie;
+        # Ende Dezember fehlt einer, und sie laeuft noch.
+        if m <= "2025-11":
             buchungen["konsum/abo_a"] = -15_00
         if m >= "2025-11":
             buchungen["konsum/abo_b"] = -10_00
