@@ -163,6 +163,12 @@ hört auf und berichtet, statt ihn anders umzusetzen.
      das Fixkosten-Merkmal ordnet weiter den Block zu, entscheidet aber kein
      Verfahren mehr. Der Tag im Monat bleibt, wie er ist (Kosten am 1.,
      Einnahmen am 28.); ein Buchungstag je Reihe ist ein eigener Schritt.
+     Kosten und Einnahmen derselben Kategorie stehen damit getrennt, als
+     eigene Reihen, und werden nicht verrechnet (geändert nach 4.5: Vorher
+     stand eine geteilte Miete als Saldo am 1. da, obwohl der Anteil des
+     Mitzahlers erst am Monatsende kommt. Die Senke im Monat war damit zu
+     flach; gemessen an den echten Monaten der Entwicklungskopie trifft die
+     getrennte Rechnung sie besser).
 
 7. **Jüngst bleibt im Konsum und zählt dort nur den Rest.** Reihen mit festem
    Takt rechnen in beiden Tempi gleich, mit Betrag je Termin. Jüngst auf alle
@@ -895,6 +901,18 @@ legt je Seite die zehn groessten Unterschiede mit Grund bei. Seitenzeiten, zweit
 0,14 s und 0,19 s, `/monatsabschluss` 0,28 s und 0,34 s, `/annahmen` 0,30 s und 0,50 s (sechs
 Reihenstaende fuer den Treffer-Check).
 
+**Abgenommen am 06.10.2026 (Opus).** `pruefen` nachgerechnet: 17 Unterschiede in elf Dateien,
+alle aus der Kontoprognose (fuenf Ableitungen, `/konten`, `/annahmen`, `/prognosebasis`,
+`/monatsabschluss`, `start`, `bestaende`); Hauptbuch, Hochrechnung und Abgleich gleich. Die
+Auslegung zum Gehaltsfloor gilt (Entscheidung 11). Die zwei Zeilen auf `/monatsabschluss` gehoeren
+zur Seite, die der Plan nennt. **Brutto bleibt** (Entscheidung 6, geaendert nach 4.5): Auf dem
+Betriebskonto liegt die Senke unter dem Monatsanfang, gemessen an den letzten 14 echten Monaten,
+naeher an der neuen Rechnung als an der alten; die Miete geht am Monatsanfang, der Anteil des
+Mitzahlers und das Gehalt kommen am Monatsende. Verrechnen hiesse, eine echte Senke zu verbergen.
+Der rote `test_the_ceiling_leaves_room_for_a_median_month` ist damit ein Befund ueber den Deckel
+des Haushalts, keiner ueber den Code: Ihn stellt der Haushalt, nicht eine Sitzung. `/annahmen` mit
+0,50 s ist angenommen. Zahlen in `notizen/` im Datenordner.
+
 ### 4.5b Gegenparteien zusammenführen (gewollt, wo der Haushalt es sagt)
 
 Der Importer normalisiert die Gegenpartei aus dem Text der Bank, und manche
@@ -1190,9 +1208,9 @@ Schritt es anfassen muss.
   erscheint, wo keine war. Die Summe ueber den Monat aendert das nicht. Auf den echten Daten
   faellt deshalb `test_the_ceiling_leaves_room_for_a_median_month` (Deckel gegen den Median der
   Monatskosten: die Kosten sind jetzt brutto). **Warum:** Wortlaut von Entscheidung 6.
-  **Schritt:** Entscheidung vor dem Neuschreiben der Referenz: der Buchungstag je Reihe
-  (Entscheidung 6 nennt ihn einen eigenen Schritt) oder Reihen mit anderem Vorzeichen in derselben
-  Kategorie am selben Tag verrechnen.
+  **Schritt:** keiner, entschieden bei der Abnahme von 4.5: Brutto bleibt, denn die Senke ist echt
+  (Kosten am Monatsanfang, Anteil und Gehalt am Monatsende). Verrechnen verbirgt sie, und ein
+  Buchungstag je Reihe aenderte hier nichts an der Reihenfolge. Den Deckel stellt der Haushalt.
 - **4.5, zerfallene Gegenparteien zaehlen doppelt oder gar falsch.** Dieselbe Zahlung unter zwei
   Schreibweisen ist zwei Reihen: Die Kfz-Steuer steht im ersten offenen Monat (die alte Schreibweise
   laeuft noch, ihr Termin ist ueberfaellig) und ein zweites Mal zu ihrem Termin; der
