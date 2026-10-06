@@ -769,6 +769,93 @@ def test_the_bookings_a_measurement_does_not_see_form_no_term(conn):
     assert kennung not in {t.dedup_hash for t in ohne.teile}
 
 
+# ------------------------------------------------- Schreibweisen zusammenfuehren
+
+
+def _in_zwei_schreibweisen(conn) -> None:
+    """Zwoelf Mieten, die ersten sechs unter einer Schreibweise, die uebrigen unter einer
+    anderen."""
+    for i, (tag, cents) in enumerate(_bis_stichtag(12, -90_000, tag=3)):
+        name = "verwaltung alt" if i < 6 else "verwaltung neu"
+        _buche(conn, tag, "a", "wohnen/miete", cents, name)
+
+
+def test_a_chain_of_spellings_points_at_the_last_and_a_circle_is_refused():
+    assert tk.zusammen_aufloesen({"a": "b", "b": "c", "x": "y"}) == {
+        "a": "c", "b": "c", "x": "y"}
+    assert tk.zusammen_aufloesen({}) == {}
+    with pytest.raises(ValueError, match="Kreis"):
+        tk.zusammen_aufloesen({"a": "b", "b": "a"})
+    with pytest.raises(ValueError, match="Kreis"):
+        tk.zusammen_aufloesen({"a": "b", "b": "c", "c": "a"})
+
+
+def test_two_spellings_of_six_months_each_are_one_monthly_series_of_twelve_terms(conn):
+    """Derselbe Zahler, im Hauptbuch unter zwei Schreibweisen, je ein halbes Jahr
+    hintereinander: Ohne Zusammenfuehren ist die alte Reihe beendet und die neue
+    sechs Termine kurz; danach ist es eine laufende Reihe mit zwoelf Terminen, die nach
+    der Gegenpartei heisst, auf die sie zeigt."""
+    _in_zwei_schreibweisen(conn)
+    getrennt = tk.reihen(conn, bis=STICHTAG)
+    alt = getrennt.nach_schluessel("verwaltung alt", "wohnen/miete")
+    assert (len(alt.teile), alt.beitrag.laeuft) == (6, False)
+    neu = getrennt.nach_schluessel("verwaltung neu", "wohnen/miete")
+    assert neu.beitrag.jahreswert == -1_080_000
+
+    r = tk.reihen(conn, bis=STICHTAG, zusammen={"verwaltung alt": "verwaltung neu"})
+    [miete] = r.reihen
+    assert (miete.gegenpartei, miete.takt, len(miete.termine), len(miete.teile)) == (
+        "verwaltung neu", 1, 12, 12)
+    assert miete.beitrag.laeuft and miete.beitrag.jahreswert == -1_080_000
+    assert miete.schreibweisen == ("verwaltung alt",)
+    assert neu.schreibweisen == ()
+
+
+def test_a_payment_in_two_spellings_a_year_apart_counts_once_not_twice(conn):
+    """Zwei Jahreszahlungen unter zwei Schreibweisen laufen beide anderthalb Jahre und
+    zaehlten doppelt; als eine Reihe sind es zwei Termine im Abstand eines Jahres."""
+    _buche(conn, date(2025, 7, 24), "a", "versicherung/auto", -7_200, "steuer alt")
+    _buche(conn, date(2026, 7, 24), "a", "versicherung/auto", -7_200, "steuer neu")
+    getrennt = tk.reihen(conn, bis=STICHTAG)
+    assert sum(r.beitrag.jahreswert for r in getrennt.reihen) == -14_400
+    zusammen = tk.reihen(conn, bis=STICHTAG, zusammen={"steuer alt": "steuer neu"})
+    [steuer] = zusammen.reihen
+    assert (steuer.takt, len(steuer.termine), steuer.beitrag.jahreswert) == (12, 2, -7_200)
+
+
+def test_a_part_finds_its_series_under_the_spelling_its_booking_carries(conn):
+    """Die Hochrechnung fragt mit der Gegenpartei des Teils; eine zusammengefuehrte
+    Schreibweise darf dabei nicht ins Leere laufen, sonst zaehlte der Teil im Rest."""
+    from finctl.forecast import messung
+
+    _in_zwei_schreibweisen(conn)
+    r = tk.reihen(conn, bis=STICHTAG, zusammen={"verwaltung alt": "verwaltung neu"})
+    assert r.nach_schluessel("verwaltung alt", "wohnen/miete") is r.reihen[0]
+    teile = messung.teile(conn, von=r.von, bis=STICHTAG, je_block=True)
+    assert {tk.reihe_des_teils(r, t) for t in teile} == {r.reihen[0]}
+    assert all(r.reihen[0].einordnen(t.tag) == tk.IM_TAKT for t in teile)
+
+
+def test_the_series_a_merge_leaves_out_of_a_booking_is_recognised_anew_with_its_spellings(conn):
+    """Ein Wegfall nimmt Buchungen heraus: Was die Reihe danach noch traegt, bleibt unter
+    ihrem Namen, mit den Schreibweisen, die ihr geblieben sind."""
+    _in_zwei_schreibweisen(conn)
+    kennungen = [f"h{i + 1}" for i in range(12)]
+    r = tk.reihen(conn, bis=STICHTAG, zusammen={"verwaltung alt": "verwaltung neu"})
+    ohne = r.ohne_buchungen(kennungen[6:])
+    [miete] = ohne.reihen
+    assert (miete.gegenpartei, len(miete.teile), miete.schreibweisen) == (
+        "verwaltung neu", 6, ("verwaltung alt",))
+
+
+def test_merging_changes_nothing_without_an_entry(conn):
+    for tag, cents in _bis_stichtag(12, -90_000, tag=3):
+        _buche(conn, tag, "a", "wohnen/miete", cents, "verwaltung")
+    assert tk.reihen(conn, bis=STICHTAG, zusammen={}) == tk.reihen(conn, bis=STICHTAG)
+    assert tk.reihen(conn, bis=STICHTAG, zusammen={"unbekannt": "verwaltung"}) == tk.reihen(
+        conn, bis=STICHTAG)
+
+
 def test_takt_names():
     assert [tk.takt_name(t) for t in (1, 2, 3, 6, 12, EINMALIG, UNREGELMAESSIG)] == [
         "monatlich", "alle 2 Monate", "alle 3 Monate", "alle 6 Monate", "jährlich",

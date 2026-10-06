@@ -380,6 +380,12 @@ class Reihe:
     def fest(self) -> bool:
         return isinstance(self.takt, int)
 
+    @property
+    def schreibweisen(self) -> tuple[str, ...]:
+        """Die Gegenparteien, die der Haushalt in diese Reihe zusammengefuehrt hat
+        (`zusammen`): die Schreibweisen ihrer Teile ausser dem Namen der Reihe."""
+        return tuple(sorted({t.gegenpartei for t in self.teile} - {self.gegenpartei}))
+
     def auf_konto(self, teile: tuple[messung.Teil, ...], stichtag: date) -> Reihe:
         """Dieselbe Reihe, wie sie auf einem Konto aussieht: Den Takt hat die ganze
         Reihe, Termine, Betrag je Termin und ob sie laeuft folgen den Teilen dieses
@@ -446,8 +452,11 @@ class Reihen:
     _konten: dict[str, Reihen] = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "_index",
-                           {(r.gegenpartei, r.kategorie): r for r in self.reihen})
+        # Auch unter den zusammengefuehrten Schreibweisen: ein Teil sucht seine Reihe
+        # mit der Gegenpartei, die die Buchung traegt.
+        index = {(t.gegenpartei, t.kategorie): r for r in self.reihen for t in r.teile}
+        index.update({(r.gegenpartei, r.kategorie): r for r in self.reihen})
+        object.__setattr__(self, "_index", index)
         object.__setattr__(self, "_je_teil", {(t.dedup_hash, t.kategorie): r
                                               for r in self.reihen for t in r.teile})
         object.__setattr__(self, "_konten", {})
@@ -500,6 +509,8 @@ class Reihen:
         return Reihen(self.stichtag, self.von, tuple(aus), "", self.quelle)
 
     def nach_schluessel(self, gegenpartei: str, kategorie: str) -> Reihe | None:
+        """Die Reihe zu einer Gegenpartei und Kategorie; die Gegenpartei darf eine
+        zusammengefuehrte Schreibweise sein."""
         return self._index.get((gegenpartei, kategorie))
 
     def nach_teil(self, dedup_hash: str, kategorie: str) -> Reihe | None:
@@ -514,6 +525,22 @@ def _pruefe_festgelegt(festgelegt: Mapping[tuple[str, str], Takt]) -> None:
             raise ValueError(
                 f"{schluessel}: {takt!r} gilt nicht fuer eine ganze Reihe "
                 f"(einmalig gilt fuer Buchungen)")
+
+
+def zusammen_aufloesen(zusammen: Mapping[str, str]) -> dict[str, str]:
+    """Je Schreibweise die Gegenpartei, unter der ihre Reihe steht: Zeigt ein Ziel selbst
+    auf ein anderes, gilt das letzte der Kette. Ein Kreis (a auf b, b auf a) ist ein Fehler."""
+    aus: dict[str, str] = {}
+    for schreibweise in zusammen:
+        gesehen = [schreibweise]
+        ziel = zusammen[schreibweise]
+        while ziel in zusammen:
+            if ziel in gesehen:
+                raise ValueError("zusammen: " + " -> ".join([*gesehen, ziel]) + " ist ein Kreis")
+            gesehen.append(ziel)
+            ziel = zusammen[ziel]
+        aus[schreibweise] = ziel
+    return aus
 
 
 def _reihe(gegenpartei: str, kategorie: str, teile: list[messung.Teil], *,
@@ -545,6 +572,7 @@ def reihe_des_teils(reihen: Reihen, teil: messung.Teil) -> Reihe | None:
 
 def reihen(conn: sqlite3.Connection, *, bis: date,
            festgelegt: Mapping[tuple[str, str], Takt] | None = None,
+           zusammen: Mapping[str, str] | None = None,
            ausschluss: messung.Ausschluss = messung.KEIN_AUSSCHLUSS) -> Reihen:
     """Die Reihen mit ihrem Takt, aus den Teilen der 24 Monate bis `bis`.
 
@@ -554,19 +582,27 @@ def reihen(conn: sqlite3.Connection, *, bis: date,
     die der Haushalt einmalig gesetzt hat, oder einer Kategorie mit dem Merkmal --
     ist nie Teil einer Reihe: Es kommt nicht wieder, und ein Termin daraus
     schriebe es fort. `festgelegt` sind die Handentscheidungen je (Gegenpartei,
-    Kategorie): Sie schlagen die Erkennung. `ausschluss` nennt Buchungen, die die
-    Messung der Vorschau nicht sieht (einmalige Planzeilen): Sie bilden auch keinen
-    Termin.
+    Kategorie): Sie schlagen die Erkennung. `zusammen` fuehrt Schreibweisen derselben
+    Gegenpartei zu einer Reihe zusammen (`{schreibweise: gegenpartei}`): Der
+    Importer schreibt manchen Zahler mal so, mal so, und jede Schreibweise waere
+    sonst eine Reihe fuer sich. Die Reihe heisst nach der Gegenpartei, auf die sie
+    zeigen; nur die Vorschauen sehen das, nicht Regeln oder Vertraege.
+    `ausschluss` nennt Buchungen, die die Messung der Vorschau nicht sieht
+    (einmalige Planzeilen): Sie bilden auch keinen Termin.
     """
     festgelegt = festgelegt or {}
     _pruefe_festgelegt(festgelegt)
+    ziel = zusammen_aufloesen(zusammen or {})
     von = add_months(bis.replace(day=1), -(FENSTER_MONATE - 1))
     fixkosten = {r[0] for r in conn.execute(
         "SELECT id FROM mgmt_categories WHERE fixkosten = 1")}
     gruppen: dict[tuple[str, str], list[messung.Teil]] = defaultdict(list)
     for teil in messung.teile(conn, von=von, bis=bis, ausschluss=ausschluss, je_block=True):
         if _kann_reihe_sein(teil):
-            gruppen[(teil.gegenpartei, teil.kategorie)].append(teil)
+            gruppen[(ziel.get(teil.gegenpartei, teil.gegenpartei), teil.kategorie)].append(teil)
+    for teile in gruppen.values():
+        if len({t.gegenpartei for t in teile}) > 1:
+            teile.sort(key=lambda t: (t.tag, t.dedup_hash))
     return Reihen(bis, von, tuple(
         _reihe(g, k, teile, fixkosten=k in fixkosten,
                festgelegt=festgelegt.get((g, k)), stichtag=bis)

@@ -124,7 +124,7 @@ Was der Haushalt selbst festlegt und keine Regel überschreibt: die Kategorie ei
 _Avoid_: Override, manuelle Korrektur
 
 **Reihe**:
-Alle Buchungen derselben Gegenpartei in derselben Kategorie über die Zeit; gemeint ist sie, wenn eine Handentscheidung auf eine einzelne Buchung zeigt. Eine Reihe hat einen Takt.
+Alle Buchungen derselben Gegenpartei in derselben Kategorie über die Zeit; gemeint ist sie, wenn eine Handentscheidung auf eine einzelne Buchung zeigt. Eine Reihe hat einen Takt. Steht dieselbe Zahlung unter mehreren Schreibweisen der Gegenpartei, führt der Haushalt sie für die Vorschauen zu einer Reihe zusammen, die nach der einen heißt.
 
 **Vorgang**:
 Wozu Ausgaben gehörten, über Kategorien hinweg und mit Zeitfenster, etwa ein Auto von Kauf bis Verkauf.

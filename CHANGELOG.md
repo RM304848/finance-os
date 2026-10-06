@@ -12,8 +12,24 @@ macht daraus beim Veröffentlichen die neue Version.
   den Jahreswert. Eine Reihe ist derselbe Empfänger in derselben Kategorie, über alle
   Konten. Aufklappen zeigt die Termine; was zusätzlich kommt, etwa eine Nachzahlung, ist
   als Ausreißer markiert. Den Takt legst du je Reihe fest, mit Notiz, oder nimmst die
-  Festlegung zurück; er steht in `reihen_custom.yaml`. Kontoprognose und Hochrechnung
-  rechnen noch nicht mit den Reihen, ihre Zahlen ändern sich dadurch nicht.
+  Festlegung zurück; er steht in `reihen_custom.yaml`.
+- **Hochrechnung und Konten rechnen mit dem Takt der Reihen:** Eine Zahlung mit festem
+  Takt zählt mit ihrem Betrag je Termin, so oft sie im Jahr kommt, statt mit dem, was
+  zufällig in den letzten Monaten lag. Eine Erhöhung zählt sofort, ein gekündigter
+  Vertrag fällt heraus, sobald zwei Termine fehlen (bei längeren Takten ein halber Takt),
+  und eine Jahreszahlung steht auf **Konten** in ihrem Monat. Kosten und Einnahmen
+  derselben Kategorie stehen dort getrennt, jede an ihrem Tag: Wer eine geteilte Miete am
+  Monatsanfang zahlt und den Anteil am Monatsende bekommt, sieht den Tiefpunkt im Monat
+  jetzt so tief, wie er ist. Ziele, Konten und Annahmen zeigen dadurch andere Zahlen.
+- **Reihen, Schreibweisen zusammenführen:** Schreibt die Bank einen Zahler mal so, mal so,
+  zählte jede Schreibweise als eigene Reihe: Die alte war nach zwei Monaten beendet, die
+  neue brauchte drei Termine, und dieselbe Zahlung kam in der Vorschau doppelt vor oder
+  gar nicht. Auf **Reihen** wählst du an einer Reihe „Gehört zu“ und führst zwei
+  Schreibweisen zu einer Reihe zusammen; sie heißt nach der, zu der sie gehört, und
+  Kontoprognose und Hochrechnung zählen sie einmal. Wo eine Reihe endet und eine gleich
+  teure derselben Kategorie einen Takt später beginnt, steht oben ein Vorschlag;
+  zusammengeführt wird erst auf den Klick, und Trennen nimmt es zurück. Regeln und
+  Verträge sehen weiter jede Schreibweise einzeln. Es steht in `reihen_custom.yaml`.
 - **Einmalig statt Sondereffekte:** Der Bereich „Sondereffekte“ heißt überall „Einmalig“.
   Auf **Reihen** setzt du einzelne Buchungen einmalig, bei den Terminen einer Reihe; sie
   zählen dann in keiner Fortschreibung und gehören in keine Reihe. Kategorien tragen dafür

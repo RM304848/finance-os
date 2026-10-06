@@ -655,3 +655,60 @@ def test_reihen_einmalig_setzen_und_zuruecknehmen(seite, config, adresse):
     expect(knopf).to_have_count(1)
     _speichern_und_warten(seite, knopf)
     assert _reihen_eintraege() == []
+
+
+def _zusammen() -> dict:
+    return _yaml("reihen_custom.yaml").get("zusammen", {})
+
+
+def test_reihen_schreibweisen_zusammenfuehren_und_trennen(seite, config, adresse):
+    """Eine Reihe waehlt eine andere ihrer Kategorie als Ziel: Die Seite schreibt die
+    Zuordnung, laedt neu und zeigt die Reihe als zusammengefuehrt. Trennen nimmt sie
+    zurueck; die Datei bleibt ohne Zuordnung."""
+    seite.goto_("/reihen?zeige=alle")
+    wahl = seite.locator('select[id^="z-"]')
+    if wahl.count() == 0:
+        pytest.skip("/reihen: keine Reihe, zu der eine andere derselben Kategorie gehoeren koennte")
+    kennung = wahl.first.get_attribute("id")[2:]
+    seite.locator(f"#{kennung}").click()
+    panel = seite.locator(f"#p-{kennung}")
+    expect(panel).to_be_visible()
+
+    # Ohne Auswahl sendet der Knopf nichts, und die Seite sagt es.
+    panel.get_by_role("button", name="Zusammenführen").click()
+    knopf = seite.locator("button", has_text="Zusammenführen")
+    zeile = panel.locator("p.zeilen-knoepfe", has=knopf)
+    expect(zeile.locator(".meldung")).to_contain_text("wählen")
+    assert _zusammen() == {}
+
+    ziel = wahl.first.locator("option").nth(1).get_attribute("value")
+    wahl.first.select_option(ziel)
+    schreibweise = panel.get_by_role("button", name="Zusammenführen").get_attribute(
+        "data-schreibweise")
+    _speichern_und_warten(seite, panel.get_by_role("button", name="Zusammenführen"))
+    assert _zusammen() == {schreibweise: ziel}
+
+    # Dieselbe Reihe heisst nun nach dem Ziel und traegt die alte Schreibweise.
+    zusammengefuehrt = seite.locator("table.reihen tr.klappbar", has=seite.locator(
+        ".pill.eigen", has_text="zusammengeführt"))
+    expect(zusammengefuehrt.first).to_be_visible()
+    zusammengefuehrt.first.click()
+    trennen = seite.locator(f'button[data-schreibweise="{schreibweise}"]', has_text="Trennen")
+    expect(trennen).to_be_visible()
+    gesehen = (Path("config") / "reihen_custom.yaml").read_bytes()
+    _speichern_und_warten(seite, trennen)
+    assert _zusammen() == {}
+    assert (Path("config") / "reihen_custom.yaml").read_bytes() != gesehen
+
+
+def test_reihen_vorschlag_fuehrt_erst_auf_den_klick_zusammen(seite, config, adresse):
+    seite.goto_("/reihen")
+    knoepfe = seite.locator("table.vorschlaege").get_by_role("button", name="Zusammenführen")
+    if knoepfe.count() == 0:
+        pytest.skip("/reihen: kein Vorschlag auf diesen Daten")
+    assert _zusammen() == {}
+    alt, neu = (knoepfe.first.get_attribute("data-schreibweise"),
+                knoepfe.first.get_attribute("data-ziel"))
+    _speichern_und_warten(seite, knoepfe.first)
+    assert _zusammen() == {alt: neu}
+

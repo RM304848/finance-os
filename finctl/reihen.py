@@ -13,6 +13,16 @@ Reihe der genannten Buchung (`ledger/reihe.paare`), bei `einmalig` nur fuer die
 genannten Buchungen: derselbe Haendler kommt in derselben Kategorie wieder.
 Hat eine Reihe zwei Eintraege, gilt der spaetere in der Datei.
 
+Dazu `zusammen`: Der Importer schreibt manchen Zahler mal so, mal so, und jede
+Schreibweise waere eine Reihe fuer sich. Der Haushalt sagt, welche Schreibweise zu
+welcher Gegenpartei gehoert, und die Vorschauen fuehren sie zu einer Reihe zusammen:
+
+    zusammen:
+      <schreibweise>: <gegenpartei>
+
+Das gilt nur fuer die Reihen der Vorschauen, nicht fuer Regeln, Vertraege oder
+`ledger/reihe.py`: Die haengen an `counterparty_norm`, wie der Importer sie schreibt.
+
 Der Haushalt sagt, WIE OFT eine Reihe zahlt, nicht, dass sie weitergeht: auch
 ein festgelegter Takt bildet seine Termine nach `forecast/takt.py` und kann
 beendet sein. Dafuer gibt es Planzeilen.
@@ -40,6 +50,7 @@ from finctl.pfade import CONFIG_DIR
 
 DATEI = "reihen_custom.yaml"
 SCHLUESSEL = "reihen"
+ZUSAMMEN = "zusammen"
 
 KOPF = """# Was im Dashboard ueber Reihen festgelegt wurde -- geschrieben von /reihen.
 #
@@ -47,6 +58,9 @@ KOPF = """# Was im Dashboard ueber Reihen festgelegt wurde -- geschrieben von /r
 # genuegt). `takt` ist 1, 2, 3, 4, 6 oder 12 Monate, `unregelmaessig` oder
 # `einmalig`. Ein fester Takt und `unregelmaessig` gelten fuer die ganze
 # Reihe der Buchung, `einmalig` nur fuer die genannten Buchungen.
+#
+# `zusammen` fuehrt eine Schreibweise der Gegenpartei mit einer anderen zu einer
+# Reihe zusammen (`<schreibweise>: <gegenpartei>`).
 
 """
 
@@ -110,16 +124,45 @@ def _eintrag(roh: object, nr: int) -> Eintrag:
         raise ValueError(f"{DATEI}: Eintrag {nr}: {fehler}") from None
 
 
-def lesen() -> list[Eintrag]:
-    """Die Eintraege der Datei in ihrer Reihenfolge; ohne Datei keine."""
+def _spec() -> dict:
     pfad = CONFIG_DIR / DATEI
     if not pfad.exists():
-        return []
+        return {}
     spec = yaml_lesen(pfad) or {}
-    roh = spec.get(SCHLUESSEL) or []
+    if not isinstance(spec, dict):
+        raise ValueError(f"{DATEI}: keine Zuordnung")
+    return spec
+
+
+def lesen() -> list[Eintrag]:
+    """Die Eintraege der Datei in ihrer Reihenfolge; ohne Datei keine."""
+    roh = _spec().get(SCHLUESSEL) or []
     if not isinstance(roh, list):
         raise ValueError(f"{DATEI}: `{SCHLUESSEL}` ist keine Liste")
     return [_eintrag(e, i) for i, e in enumerate(roh, start=1)]
+
+
+def zusammen() -> dict[str, str]:
+    """Die zusammengefuehrten Schreibweisen, `{schreibweise: gegenpartei}`, wie in der
+    Datei; ohne Datei keine. Ein Kreis oder ein Eintrag, der auf sich selbst zeigt, ist
+    ein Fehler, der die Datei nennt."""
+    roh = _spec().get(ZUSAMMEN) or {}
+    if not isinstance(roh, dict):
+        raise ValueError(f"{DATEI}: `{ZUSAMMEN}` ist keine Zuordnung")
+    aus: dict[str, str] = {}
+    for schreibweise, ziel in roh.items():
+        if not isinstance(schreibweise, str) or not isinstance(ziel, str) \
+                or not schreibweise or not ziel:
+            raise ValueError(f"{DATEI}: {ZUSAMMEN}: {schreibweise!r}: {ziel!r} ist keine "
+                             f"Gegenpartei")
+        if schreibweise == ziel:
+            raise ValueError(f"{DATEI}: {ZUSAMMEN}: {schreibweise} zeigt auf sich selbst")
+        aus[schreibweise] = ziel
+    try:
+        _takt.zusammen_aufloesen(aus)
+    except ValueError as fehler:
+        raise ValueError(f"{DATEI}: {fehler}") from None
+    return aus
 
 
 def einmalige_hashes() -> frozenset[str]:
@@ -130,13 +173,16 @@ def einmalige_hashes() -> frozenset[str]:
 def _schluessel(conn: sqlite3.Connection, buchungen) -> dict[str, Schluessel]:
     """Je Buchungskennung ihre Reihe; was das Hauptbuch nicht kennt, fehlt.
 
-    Eine Buchung ohne Gegenpartei hat keine Reihe (`ledger/reihe.paare`).
+    Eine Buchung ohne Gegenpartei hat keine Reihe (`ledger/reihe.paare`). Eine
+    zusammengefuehrte Schreibweise steht unter der Gegenpartei, auf die sie zeigt: So
+    gilt eine Handentscheidung fuer die Reihe, wie die Vorschauen sie bilden.
     """
+    ziel = _takt.zusammen_aufloesen(zusammen())
     aus: dict[str, Schluessel] = {}
     for h in buchungen:
         paare = _reihe.paare(conn, [h])
         if paare:
-            aus[h] = (paare[0][0], paare[0][1] or "")
+            aus[h] = (ziel.get(paare[0][0], paare[0][0]), paare[0][1] or "")
     return aus
 
 
@@ -172,18 +218,25 @@ def laden(conn: sqlite3.Connection, bis: date, *,
 
     `ausschluss` nennt Buchungen, die eine Messung nicht sieht; sie bilden auch
     keinen Termin (`takt.reihen`)."""
-    return _takt.reihen(conn, bis=bis, festgelegt=festgelegt(conn), ausschluss=ausschluss)
+    return _takt.reihen(conn, bis=bis, festgelegt=festgelegt(conn), zusammen=zusammen(),
+                        ausschluss=ausschluss)
 
 
 # ------------------------------------------------------------- Schreiben
 
 
-def _schreiben(eintraege: list[Eintrag]) -> bool:
+def _schreiben(eintraege: list[Eintrag], zusammengefuehrt: dict[str, str] | None = None) -> bool:
+    """Die Datei schreiben; `zusammengefuehrt=None` laesst die zusammengefuehrten
+    Schreibweisen, wie sie sind."""
     pfad = CONFIG_DIR / DATEI
-    if not eintraege and not pfad.exists():
+    if zusammengefuehrt is None:
+        zusammengefuehrt = zusammen()
+    if not eintraege and not zusammengefuehrt and not pfad.exists():
         return False
-    text = KOPF + yaml.safe_dump({SCHLUESSEL: [e.als_dict() for e in eintraege]},
-                                 allow_unicode=True, sort_keys=False)
+    spec: dict = {SCHLUESSEL: [e.als_dict() for e in eintraege]}
+    if zusammengefuehrt:
+        spec[ZUSAMMEN] = dict(sorted(zusammengefuehrt.items()))
+    text = KOPF + yaml.safe_dump(spec, allow_unicode=True, sort_keys=False)
     return schreiben_wenn_geaendert(pfad, text)
 
 
@@ -286,6 +339,41 @@ def einmalig_setzen(conn: sqlite3.Connection, buchung: str, einmalig: bool) -> b
     if len(neu) == len(alt) and neu == alt:
         return False
     return _schreiben(neu)
+
+
+def _kategorien(conn: sqlite3.Connection, gegenpartei: str) -> set[str]:
+    return {r[0] for r in conn.execute(
+        "SELECT DISTINCT COALESCE(s.mgmt_category_id, '') FROM transactions t "
+        "JOIN splits s ON s.transaction_id = t.id WHERE t.counterparty_norm = ?",
+        (gegenpartei,))}
+
+
+def zusammenfuehren(conn: sqlite3.Connection, schreibweise: str, ziel: str | None) -> bool:
+    """Eine Schreibweise der Gegenpartei einer anderen zuordnen (`ziel=None`: die
+    Zuordnung zurueck).
+
+    Beide muessen im Hauptbuch stehen und eine Kategorie teilen: Eine Reihe ist
+    Gegenpartei und Kategorie, und zwei Zahler ohne gemeinsame Kategorie haetten nichts
+    zusammenzufuehren. Sie gilt fuer jede Kategorie, in der die Schreibweise steht, denn
+    sie sagt etwas ueber den Zahler. `True`, wenn die Datei geschrieben wurde: Dieselbe
+    Zuordnung noch einmal aendert nichts.
+    """
+    alt = zusammen()
+    if ziel is None:
+        if schreibweise not in alt:
+            return False
+        return _schreiben(lesen(), {k: v for k, v in alt.items() if k != schreibweise})
+    if not schreibweise or not ziel or schreibweise == ziel:
+        raise ValueError("Eine Gegenpartei gehoert nicht zu sich selbst.")
+    gemeinsam = _kategorien(conn, schreibweise) & _kategorien(conn, ziel)
+    if not gemeinsam:
+        raise ValueError("Beide Gegenparteien muessen im Hauptbuch stehen und eine "
+                         "Kategorie teilen.")
+    neu = {**alt, schreibweise: ziel}
+    if neu == alt:
+        return False
+    _takt.zusammen_aufloesen(neu)
+    return _schreiben(lesen(), neu)
 
 
 def einmalige_buchungen(conn: sqlite3.Connection) -> list[dict]:

@@ -125,7 +125,7 @@ Texteditor; nach jeder Änderung `finctl categorize` (bzw. `finctl init` bei Sta
 | `taxonomy_custom.yaml` | Im Dashboard angelegte Kategorien | ja |
 | `taxonomy_migrations.yaml` | Umbenennungen und Zusammenlegungen | ja |
 | `overrides.yaml` | Deine Handkorrekturen (automatisch geschrieben) | ja |
-| `reihen_custom.yaml` | Takt einer Reihe, einmalig gesetzte Buchungen | ja (/reihen) |
+| `reihen_custom.yaml` | Takt einer Reihe, einmalig gesetzte Buchungen, zusammengeführte Schreibweisen | ja (/reihen) |
 | `accounts.yaml` | Konten, IBANs, Dispo-Grenzen | Dispo: ja |
 | `properties.yaml` | Objekte, AfA, Kaufdaten | teilweise |
 | `loans.yaml` | Darlehen und Zinsbindungssegmente | nein |
@@ -710,22 +710,22 @@ Welche Regel welche Buchung zuordnet.
 Wie oft jede Zahlung kommt. Eine **Reihe** ist derselbe Empfänger in derselben
 Kategorie, über alle Konten. Ihren **Takt** erkennt die App aus den Buchungen der
 letzten zwei Jahre: monatlich, alle zwei, drei, vier oder sechs Monate, jährlich —
-oder unregelmäßig, wenn kein fester Takt passt.
+oder unregelmäßig.
 
-- Die Tabelle zeigt je Reihe den **Betrag je Termin** (der Median der letzten Termine,
-  nicht die Summe der Monate), den letzten Termin, ob sie noch **läuft**, und den
-  Jahreswert. Beendet ist eine Reihe, wenn ihr nächster Termin um mehr als einen halben
-  Takt überfällig ist. Beide Prognosen rechnen mit Reihen; auf [/konten](#konten)
-  gilt „läuft“ je Konto.
-- **Festlegen** gilt für die ganze Reihe und nur für das Wie oft; ob sie weiterläuft,
-  folgt weiter den Buchungen. Die Notiz sagt, warum. Zurücknehmen stellt die Erkennung
-  wieder her.
-- **Aufgeklappt** stehen die Termine. Ein Betrag, der um mehr als ein Viertel abweicht
-  und neben einem passenden Termin liegt, ist ein *Ausreißer*; Termine vor dem heutigen
-  Betrag sind der *frühere Betrag*.
-- **Einmalig** nimmt einzelne Buchungen aus jeder Fortschreibung. Dasselbe gilt für jede
-  Buchung einer Kategorie mit dem Merkmal `einmalig` in `taxonomy.yaml`. Zurücknehmen
-  geht unter der Tabelle.
+- Die Tabelle zeigt je Reihe den **Betrag je Termin** (nicht die Summe der Monate),
+  den letzten Termin, ob sie **läuft**, und den Jahreswert. Beendet ist sie, wenn ihr
+  nächster Termin um mehr als einen halben Takt überfällig ist. Beide Prognosen
+  rechnen mit Reihen; auf [/konten](#konten) gilt „läuft“ je Konto.
+- **Festlegen** gilt für die ganze Reihe, nur für das Wie oft; zurücknehmen stellt die
+  Erkennung wieder her.
+- **Aufgeklappt** stehen die Termine. Ein *Ausreißer* kommt zusätzlich, der *frühere
+  Betrag* liegt vor dem heutigen.
+- **Gehört zu** führt zwei Schreibweisen derselben Zahlung zu einer Reihe zusammen,
+  damit beide Prognosen sie einmal zählen; Regeln und Verträge sehen weiter jede.
+  Vorgeschlagen wird es, wo eine Reihe endet und eine gleich teure einen Takt später
+  beginnt, geschrieben erst auf den Klick.
+- **Einmalig** nimmt einzelne Buchungen aus jeder Fortschreibung, ebenso Kategorien mit
+  dem Merkmal `einmalig`.
 
 Gespeichert wird in `reihen_custom.yaml`; Speichern ohne Änderung ändert keine Datei.
 

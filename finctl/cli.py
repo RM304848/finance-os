@@ -364,8 +364,9 @@ def reihen(
 
     Die Reihen der 24 Monate bis zum Stichtag, je Gegenpartei und Kategorie:
     Takt (erkannt, oder mit * vom Haushalt festgelegt in `reihen_custom.yaml`),
-    Betrag je Termin, letzter Termin, ob sie noch läuft. Für das Prüfen der
-    Erkennung; noch rechnet keine Vorschau damit.
+    Betrag je Termin, letzter Termin, ob sie noch läuft, und wie viele
+    Schreibweisen der Haushalt in sie zusammengeführt hat. Für das Prüfen der
+    Erkennung und der Zusammenführung.
     """
     from finctl import reihen as _reihen
     from finctl.forecast import stichtag as _stichtag
@@ -394,6 +395,7 @@ def reihen(
             "jahreswert_cents": b.jahreswert if b else None,
             "ausreisser": len(b.ausreisser) if b else 0,
             "verlauf": len(b.verlauf) if b else 0,
+            "schreibweisen": list(r.schreibweisen),
         }
 
     payload = {"stichtag": bis.isoformat(), "von": gefunden.von.isoformat(),
@@ -421,7 +423,9 @@ def reihen(
             typer.echo(f"{z['gegenpartei'][:25]:26}{z['kategorie'][:33]:34}"
                        f"{name:>14}{z['buchungen']:>6}{rest}"
                        + (f"  ({z['ausreisser']} abweichend)" if z["ausreisser"] else "")
-                       + (f"  ({z['verlauf']} im Verlauf)" if z["verlauf"] else ""))
+                       + (f"  ({z['verlauf']} im Verlauf)" if z["verlauf"] else "")
+                       + (f"  (+{len(z['schreibweisen'])} zusammengeführt)"
+                          if z["schreibweisen"] else ""))
 
     _emit(payload, json, render)
 

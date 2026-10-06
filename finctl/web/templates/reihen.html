@@ -13,6 +13,30 @@
   <p>Einmalig gilt für einzelne Buchungen und Kategorien mit diesem Merkmal.</p>
   <p>Beides fällt aus jeder Fortschreibung.</p>
 </details>
+<details class="hilfe">
+  <summary>Zusammengeführt</summary>
+  <p>Wechselt die Schreibweise eines Zahlers, zählt jede als eigene Reihe.</p>
+  <p>„Gehört zu“ führt sie für Takt und Fortschreibung zu einer Reihe zusammen.</p>
+  <p>Vorgeschlagen wird es, wo eine Reihe endet und eine gleich teure beginnt.</p>
+</details>
+
+{% if vorschlaege %}
+<h2 id="vorschlaege">Vorschläge</h2>
+<div class="wrap"><table class="vorschlaege">
+  <tr><th>Bisher</th><th>Neu</th><th>Kategorie</th><th class="num">je Termin</th><th>Bis</th><th>Ab</th><th></th></tr>
+  {% for v in vorschlaege %}
+  <tr>
+    <td>{{ v.alt }}</td><td>{{ v.neu }}</td>
+    <td class="muted">{{ v.kategorien|join(', ') }}</td>
+    <td class="num {{ v.betrag_cents|vz }}">{{ v.betrag_cents|euro }}</td>
+    <td class="nobr">{{ v.bis }}</td><td class="nobr">{{ v.ab }}</td>
+    <td class="aktionen"><button type="button" class="ghost" data-schreibweise="{{ v.alt }}"
+      data-ziel="{{ v.neu }}" onclick="zusammenfuehren(this)">Zusammenführen</button>
+      <span class="meldung fein"></span></td>
+  </tr>
+  {% endfor %}
+</table></div>
+{% endif %}
 
 {# Eine Zeile zeigt, der Bereich darunter bearbeitet (bearbeitungstabellen); offen ist
    immer nur einer. Takt, Betrag und Jahreswert kommen vom Server. data-sortable lässt
@@ -22,7 +46,8 @@
       <th>Letzter Termin</th><th>Stand</th><th class="num">Jahreswert</th><th></th></tr>
   {% for z in zeilen %}
   <tr id="{{ z.id }}" class="klappbar" onclick="oeffne('{{ z.id }}')">
-    <td>{{ z.gegenpartei }}</td>
+    <td>{{ z.gegenpartei }}
+      {%- if z.schreibweisen %} <span class="pill eigen" title="{{ z.schreibweisen|join(', ') }}">zusammengeführt</span>{% endif %}</td>
     <td class="muted">{{ z.kategorie_name }}</td>
     <td class="nobr">{{ z.takt_name }}
       {%- if z.festgelegt %} <span class="pill eigen">festgelegt</span>{% endif %}</td>
@@ -54,6 +79,26 @@
         data-buchung="{{ z.buchung }}" data-zurueck="1" onclick="festlegen(this)">Festlegung zurücknehmen</button>{% endif %}
       <span class="meldung fein"></span>
       {% if z.notiz_vom %}<span class="muted fein">Notiz vom {{ z.notiz_vom }}</span>{% endif %}</p>
+    {% if z.kandidaten %}
+    <div class="zeilen-form">
+      <label>Gehört zu<select id="z-{{ z.id }}" data-no-combo>
+        <option value="">—</option>
+        {% for k in z.kandidaten %}
+        <option value="{{ k.gegenpartei }}">{{ k.gegenpartei }} · zuletzt {{ k.zuletzt }}</option>
+        {% endfor %}
+      </select></label>
+    </div>
+    <p class="zeilen-knoepfe">
+      <button type="button" class="ghost" data-schreibweise="{{ z.gegenpartei }}"
+              data-wahl="z-{{ z.id }}" onclick="zusammenfuehren(this)">Zusammenführen</button>
+      <span class="meldung fein"></span></p>
+    {% endif %}
+    {% for name in z.schreibweisen %}
+    <p class="zeilen-knoepfe"><span class="nobr">{{ name }}</span>
+      <button type="button" class="ghost" data-schreibweise="{{ name }}"
+              onclick="zusammenfuehren(this)">Trennen</button>
+      <span class="meldung fein"></span></p>
+    {% endfor %}
     <div class="buchungen"><div class="wrap"><table class="detail">
       {% for t in z.termine %}
       <tr>
@@ -124,6 +169,18 @@ async function festlegen(knopf){
   if (!res.ok){ meldenNeben(knopf, out.error || 'fehlgeschlagen', true); return; }
   meldenNeben(knopf, out.geschrieben ? 'gespeichert — neu rechnen …' : 'unverändert', false);
   if (out.geschrieben) neuLaden(id);
+}
+// Ziel aus der Auswahl, aus dem Vorschlag, oder leer: die Zuordnung zurücknehmen.
+async function zusammenfuehren(knopf){
+  const wahl = knopf.dataset.wahl ? document.getElementById(knopf.dataset.wahl).value
+                                  : (knopf.dataset.ziel || '');
+  const trennen = !knopf.dataset.wahl && !knopf.dataset.ziel;
+  if (knopf.dataset.wahl && !wahl){ meldenNeben(knopf, 'Bitte eine Reihe wählen.', true); return; }
+  const [res, out] = await senden('/api/reihen/zusammen',
+    {schreibweise: knopf.dataset.schreibweise, ziel: trennen ? '' : wahl});
+  if (!res.ok){ meldenNeben(knopf, out.error || 'fehlgeschlagen', true); return; }
+  meldenNeben(knopf, out.geschrieben ? 'gespeichert — neu rechnen …' : 'unverändert', false);
+  if (out.geschrieben) neuLaden(offen);
 }
 async function einmalig(knopf, an){
   const [res, out] = await senden('/api/reihen/einmalig', {buchung: knopf.dataset.buchung, einmalig: an});

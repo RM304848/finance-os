@@ -170,6 +170,25 @@ def test_a_yearly_premium_is_found_in_september_though_it_was_booked_in_january(
     assert praemie.starts == date(2027, 1, 1)
 
 
+# ------------------------------------------------- Schreibweisen zusammengefuehrt
+
+
+def test_a_yearly_payment_in_two_spellings_is_one_item_once_the_household_merged_them(db):
+    """Die alte Schreibweise laeuft noch, ihr Termin ist ueberfaellig: Sie kommt im ersten
+    offenen Monat, und die neue noch einmal zu ihrem Termin. Zusammengefuehrt ist es ein
+    Posten im Jahr, ein Jahr nach dem letzten Termin."""
+    _buche(db, "a", "2025-07-24", -7_200, "wohnen/strom", "steuer alt")
+    _buche(db, "a", "2026-07-24", -7_200, "wohnen/strom", "steuer neu")
+    getrennt = sorted((i.amount_cents, i.starts) for i in _von(_posten(db), "wohnen/strom"))
+    assert getrennt == [(-7_200, date(2026, 9, 1)), (-7_200, date(2027, 7, 1))]
+
+    reihen.zusammenfuehren(db, "steuer alt", "steuer neu")
+    [steuer] = _von(_posten(db), "wohnen/strom")
+    assert (steuer.amount_cents, steuer.every_months, steuer.starts) == (
+        -7_200, 12, date(2027, 7, 1))
+    assert steuer.herkunft.herleitung.startswith("steuer neu: jährlich")
+
+
 # ------------------------------------------------------------------- Einmalig
 
 

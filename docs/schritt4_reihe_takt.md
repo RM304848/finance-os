@@ -315,6 +315,10 @@ gilt:
    sie.
 8. Was dir zwischen den Rechnungen auffällt und nicht in deinen Teilschritt
    gehört, kommt unten unter „Gefundene Abweichungen“, mit Warum und Schritt.
+9. Kein `git stash`, auch nicht kurz: In diesem Checkout arbeiten andere
+   Sitzungen, und ein Stash nimmt ihnen ihre Dateien weg. Einen alten Stand
+   holst du über `git worktree` oder `neu_bauen`. Committe nur deine Dateien
+   (geändert nach 4.5b: eine Sitzung hatte gestasht und zurückgeholt).
 
 ## Die Teilschritte
 
@@ -940,11 +944,87 @@ zu ändern, verschöbe Regeln und Handentscheidungen, die an
 Zusammenführung trägt), Browsertests grün. Auf der Entwicklungskopie probiert
 der Bericht es an Mobilfunk und Kfz-Steuer und nennt, was sich dann ändert.
 
+**Umgesetzt am 06.10.2026.** `zusammen` steht in `reihen_custom.yaml` neben `reihen` (`{schreibweise:
+gegenpartei}`); `reihen.zusammen()` liest und prüft (bei einer Kette gilt das letzte Ziel; ein
+Kreis oder ein Eintrag auf sich selbst ist ein Fehler, der die Datei nennt),
+`reihen.zusammenfuehren(conn, schreibweise, ziel | None)` schreibt über `dateien.py`.
+`takt.reihen(zusammen=...)` gruppiert nach der aufgelösten Gegenpartei, `Reihe.schreibweisen`
+nennt, was zusammengeführt ist. `forecast/zusammenfuehren.py` schlägt Paare vor; `/reihen`
+zeigt sie unter „Vorschläge“, bietet an jeder Reihe „Gehört zu“ und „Trennen“
+(`POST /api/reihen/zusammen`), und `finctl reihen` zählt „(+n zusammengeführt)“. Auslegungen,
+wo der Plan offen ließ:
+
+- **Die Zusammenführung gilt je Gegenpartei, nicht je Reihe,** also in jeder Kategorie, in der
+  die Schreibweise steht: Sie sagt etwas über den Zahler, und ein Zahler, der Miete, Strom und
+  Internet in einer Überweisung bucht, steht in mehreren Kategorien. Der Schlüssel in der Datei
+  hat darum keine Kategorie. Beim Schreiben verlangt der Server, dass beide im Hauptbuch stehen
+  und eine Kategorie teilen.
+- **Handentscheidungen folgen der Zusammenführung** (`reihen._schluessel` löst auf): Festlegen
+  und Notiz über eine Buchung der alten Schreibweise gelten für die zusammengeführte Reihe, und
+  Festlegen durch eine Buchung der einen oder der anderen Schreibweise ist dieselbe Festlegung.
+- **`Reihen.nach_schluessel` findet eine Reihe auch unter einer zusammengeführten
+  Schreibweise.** Sonst fände `reihe_des_teils` für die Teile der alten Schreibweise keine
+  Reihe, und sie zählten im Rest ihrer Kategorie.
+- **Ein Vorschlag ist eng.** Beide Reihen haben einen festen Takt und einen Betrag je Termin,
+  stehen in derselben Kategorie und zahlen denselben Betrag (gleiches Vorzeichen, von beiden
+  Seiten höchstens `reihe.TOLERANZ` entfernt); der erste Termin der neuen liegt einen Takt der
+  alten nach deren letztem Termin (±25 %, höchstens bis die alte als beendet gilt). Zwei Reihen,
+  die zugleich laufen, sind nie dieselbe Zahlung. Eine Reihe ist in höchstens einem Vorschlag
+  die alte und in höchstens einem die neue. Dasselbe Paar in mehreren Kategorien steht einmal
+  da. Das Ziel ist die neue Schreibweise.
+- **Das Gehalt mit Monatskürzeln wird nicht vorgeschlagen,** aus zwei Gründen: Jede Schreibweise
+  hat eine Buchung, also keinen festen Takt und keinen Betrag je Termin; und wo sie zwei haben
+  (eine Schreibweise je Monat, zwei Jahre), liegen ihre Zeiträume ineinander. Ein Test je Fall.
+- **„Gehört zu“ bietet jede Reihe derselben Kategorie,** auch eine mit einer Buchung, die keine
+  Zeile hat: Eine neue Schreibweise, die noch keine Zeile hat, wählt man von der sichtbaren
+  Reihe aus; die zusammengeführte Reihe heißt dann nach der neuen.
+- **Die Teile einer zusammengeführten Reihe stehen nach Tag und Kennung,** nicht nach
+  Schreibweise. Reihen ohne Zusammenführung bleiben, wie sie waren.
+- **Regeln, Verträge und `ledger/reihe.py` bleiben bei `counterparty_norm`** (Plan), siehe
+  „Gefundene Abweichungen“.
+
+**Gemessen und verglichen (Entwicklungskopie).** Suite 1: 1779 bestanden, einer durchgefallen:
+`test_referenz`, das ist `pruefen`. Suite 2 (Musterhaushalt) 1722 bestanden, Browsertests 39
+bestanden, 4 übersprungen (wie vorher). `pruefen` zeigt **eine** Datei: `seiten/reihen.txt`,
+einmal Zahlen und einmal Text. Hauptbuch, `ableitung/` und alle anderen Seiten sind gleich. Im
+Neuaufbau gegen die Referenz fällt in `/reihen` keine Zeile weg, 2115 kommen dazu: der Hilfetext
+„Zusammengeführt“, die Tabelle „Vorschläge“ und je Reihe die Auswahl „Gehört zu“ mit den Reihen
+ihrer Kategorie. Das ist die Seite, die den Teilschritt trägt; der Plan hat sie bei „gleich ohne
+Einträge“ nicht bedacht (wie in 4.3, wo `pruefen --nur-zahlen` die neue Seite zeigte). Die
+Referenz schreibt Opus in einem eigenen Schritt neu, die Sitzung hat sie nicht angefasst.
+`/reihen` hat in der Vorgabe 0,9 MB, mit „Alle“ 2,1 MB (vorher 0,6 und 1,0), lädt aber in
+0,06 und 0,08 s.
+
+Probiert auf einer Kopie des Datenordners im Scratchpad, mit Einträgen für Kfz-Steuer,
+Rundfunkbeitrag und Mobilfunk, Neuaufbau mit `neu_bauen` gegen die Kopie ohne und mit Einträgen:
+Seiten und Ableitungen ändern sich nur in der Kontoprognose, der Hochrechnung und dem, was aus
+ihnen folgt (`/konten`, `/annahmen`, Prognosebasis, Treffer-Check, `/ziele`, `/hochrechnung`,
+`/monatsabschluss`); Hauptbuch und Abgleich bleiben gleich. Je Fall: eine Jahreszahlung unter
+zwei Schreibweisen zählt in der Hochrechnung einmal statt zweimal, und die Kontoprognose bucht
+sie nicht mehr zusätzlich im ersten offenen Monat; ein Quartalsbeitrag unter zwei Schreibweisen
+ist eine Quartalsreihe statt Quartalsreihe plus Jahresposten, ihr Termin folgt der letzten
+Zahlung; ein Anbieter, dessen Schreibweisen der Reihe nach laufen, ist eine Reihe statt einer
+laufenden und einer beendeten; drei Schreibweisen eines Anbieters, deren Zeiträume ineinander
+liegen, wurden von Hand zusammengeführt und sind eine monatliche, inzwischen beendete Reihe statt
+einer jährlichen Reihe, einer beendeten und einer unregelmäßigen.
+
+**Abgenommen am 06.10.2026 (Opus).** `pruefen` nachgerechnet: nur `seiten/reihen.txt`, und dort
+kommen nur Zeilen dazu, keine fällt weg. Das ist die Seite des Teilschritts; „gleich ohne
+Einträge“ meinte die Zahlen der Vorschauen, und die sind gleich. Die Auslegungen gelten. Die
+Seitengröße ist angenommen, solange `/reihen` unter 0,1 s lädt. Die Sitzung hat nicht committet;
+committet und die Referenz neu geschrieben hat Opus. Eingetragen ist keine Zusammenführung: Welche
+Schreibweisen zusammengehören, entscheidet der Haushalt auf `/reihen`, im Alltag.
+
 ### 4.6 Aufräumen (gleich)
 
 - **Bestehende Datenordner nachführen:** Eine `taxonomy.yaml`, die nirgends `einmalig`
   trägt, bekommt das Merkmal an Kaufnebenkosten, bevor der echte Datenordner diesen Code
-  sieht (Fund aus 4.3, bestehende Datenordner kennen `einmalig` nicht).
+  sieht (Fund aus 4.3, bestehende Datenordner kennen `einmalig` nicht). Dazu die
+  Spalte `mgmt_categories.einmalig` in einer Datenbank, die sie nicht hat: Ein Lauf
+  dieses Checkouts ohne `FINCTL_DATEN` scheiterte zweimal an „no such column“.
+  Bewiesen wird es an einer Kopie der Entwicklungskopie im Scratchpad, der Merkmal
+  und Spalte genommen sind: Nach dem Nachführen ist `pruefen` gegen diese Kopie
+  gleich. Der echte Datenordner wird dafür weder gelesen noch geschrieben.
 - Die Einträge aus Schritt 2, die auf Schritt 4 zeigen
   (`docs/schritt2_fortschreibung.md`, „Gefundene Abweichungen“): ob
   `szenarien.messung`, `szenarien.vorschlaege`, `jahre._vertragsenden` und
@@ -1251,3 +1331,29 @@ Schritt es anfassen muss.
   las `szenarien.yaml`, waehrend die Seite sie schrieb) und lief danach dreimal einzeln und im
   zweiten Gesamtlauf. Mit der Kontoprognose hat er nichts zu tun. **Schritt:** keiner; wer ihn
   haerten will, laesst den Test nach dem Schreiben warten, bis die Datei den Schluessel hat.
+- **4.5b, ein Vertrag kennt die Zusammenführung nicht.** Ein erklärter Vertrag nimmt über
+  `ledger/reihe.hashes` die Buchungen derselben `counterparty_norm` aus der Messung. Steht die neue
+  Schreibweise darunter nicht, bleibt sie als eigene Reihe stehen und kommt neben dem Posten des
+  Vertrags in die Kontoprognose (Entwicklungskopie: ein Mobilfunkvertrag, dessen neue Schreibweise
+  als Jahresposten daneben steht, obwohl der Vertrag den Betrag monatlich bucht). Die
+  Zusammenführung ändert das nicht, denn der Plan nimmt Verträge aus. **Warum:** Wortlaut von 4.5b.
+  **Schritt:** keiner in Schritt 4; der Haushalt ordnet die Buchung auf `/vertraege` dem Vertrag
+  zu, dann nimmt `reihe.hashes` alle ihre Buchungen.
+- **4.5b, eine Teil-Zusammenführung kann eine Reihe unregelmäßig machen.** Fehlen den Auszügen
+  Monate (zwei Konten, einzelne Auszüge), ergeben erst alle Schreibweisen zusammen genug
+  regelmäßige Termine: Zwei von dreien sind auf der Entwicklungskopie unregelmäßig, alle drei
+  monatlich. Kein Fehler, die Seite zeigt es unter „Alle“. **Schritt:** keiner.
+- **4.5b, der Vorschlag trifft bei Jahreszahlungen auch Zufall.** Zwei Reihen in einer
+  Fixkosten-Kategorie mit je einer Buchung, ein Jahr (± ein Vierteljahr) auseinander und mit etwa
+  gleichem Betrag, sind vorgeschlagen, auch wenn es zwei Anbieter sind (Entwicklungskopie: zwei
+  Vereine, ein Vermieter und eine Nebenkostenabrechnung). Von 11 Vorschlägen sehen nach den Namen 9 nach demselben Zahler aus, 2 nach
+  Zufall. Es steht nichts fest, bis der Haushalt klickt. **Schritt:** keiner; strenger hieße, echte
+  Jahreszahlungen zu übersehen.
+- **4.5b, `/reihen` wächst mit der Auswahl je Reihe:** Jede Zeile trägt in ihrem Panel die
+  Reihen ihrer Kategorie, in der Vorgabe 0,9 MB, mit „Alle“ 2,1 MB. Es lädt in unter 0,1 s.
+  **Schritt:** 6 („Der Server baut das HTML“) kann Panel und Auswahl beim Öffnen nachladen
+  (siehe der Eintrag zu 4.3).
+- **4.5b, die Zusammenführung einer Gegenpartei gilt in jeder ihrer Kategorien.** Wer
+  zwei Schreibweisen in einer Kategorie für dieselbe Zahlung hält, sagt es damit auch dort, wo
+  beide sonst noch stehen. Gewollt (der Zahler ist derselbe), aber auf der Seite nicht zu sehen,
+  bis man die andere Kategorie öffnet. **Schritt:** keiner.

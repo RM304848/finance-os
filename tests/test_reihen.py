@@ -340,6 +340,121 @@ def test_the_series_is_found_again_in_the_ledger_as_the_decision_names_it(hausha
     assert reihe.festgelegt and reihe.takt == tk.UNREGELMAESSIG and reihe.beitrag is None
 
 
+# ------------------------------------------------ Schreibweisen zusammenfuehren
+
+
+def _schreibweisen(c, ab: int = 8) -> tuple[list[str], list[str]]:
+    """Dieselbe Miete unter zwei Schreibweisen, je ein halbes Jahr hintereinander."""
+    alt = [_buche(c, _monat(i).replace(day=3), -90_000, "wohnen/miete", "verwaltung alt")
+           for i in range(ab, ab + 6)]
+    neu = [_buche(c, _monat(i).replace(day=3), -90_000, "wohnen/miete", "verwaltung neu")
+           for i in range(ab + 6, ab + 12)]
+    return alt, neu
+
+
+def test_a_merge_is_written_read_back_and_makes_one_series_of_twelve_terms(haushalt, tmp_path):
+    _schreibweisen(haushalt)
+    assert reihen.zusammen() == {} and not (tmp_path / "config" / reihen.DATEI).exists()
+    assert reihen.zusammenfuehren(haushalt, "verwaltung alt", "verwaltung neu")
+    assert _datei(tmp_path) == {"reihen": [], "zusammen": {"verwaltung alt": "verwaltung neu"}}
+    assert reihen.zusammen() == {"verwaltung alt": "verwaltung neu"}
+
+    reihe = reihen.laden(haushalt, STICHTAG).nach_schluessel("verwaltung neu", "wohnen/miete")
+    assert (reihe.takt, len(reihe.termine), reihe.beitrag.laeuft) == (1, 12, True)
+    assert reihe.beitrag.jahreswert == -1_080_000 and reihe.schreibweisen == ("verwaltung alt",)
+    # Die Reihe heisst nach ihrem Ziel; die alte Schreibweise ist keine eigene mehr.
+    alle = reihen.laden(haushalt, STICHTAG).reihen
+    assert [r.gegenpartei for r in alle] == ["verwaltung neu"]
+
+
+def test_the_same_merge_again_changes_nothing_and_can_be_taken_back(haushalt, tmp_path):
+    _schreibweisen(haushalt)
+    reihen.zusammenfuehren(haushalt, "verwaltung alt", "verwaltung neu")
+    gesehen = (tmp_path / "config" / reihen.DATEI).read_bytes()
+    assert not reihen.zusammenfuehren(haushalt, "verwaltung alt", "verwaltung neu")
+    assert (tmp_path / "config" / reihen.DATEI).read_bytes() == gesehen
+
+    assert reihen.zusammenfuehren(haushalt, "verwaltung alt", None)
+    assert reihen.zusammen() == {}
+    assert not reihen.zusammenfuehren(haushalt, "verwaltung alt", None)
+    assert sorted(r.gegenpartei for r in reihen.laden(haushalt, STICHTAG).reihen) == [
+        "verwaltung alt", "verwaltung neu"]
+
+
+def test_without_a_merge_the_file_is_never_created(haushalt, tmp_path):
+    _schreibweisen(haushalt)
+    assert not reihen.zusammenfuehren(haushalt, "verwaltung alt", None)
+    assert not (tmp_path / "config" / reihen.DATEI).exists()
+
+
+def test_a_merge_that_makes_no_sense_is_refused_with_a_reason(haushalt, tmp_path):
+    _schreibweisen(haushalt)
+    _buche(haushalt, date(2026, 3, 9), -2_000, "konsum/essen", "markt")
+    for schreibweise, ziel, text in (
+            ("verwaltung alt", "verwaltung alt", "nicht zu sich selbst"),
+            ("", "verwaltung neu", "nicht zu sich selbst"),
+            ("verwaltung alt", "", "nicht zu sich selbst"),
+            ("verwaltung alt", "unbekannt", "Kategorie teilen"),
+            ("unbekannt", "verwaltung neu", "Kategorie teilen"),
+            ("verwaltung alt", "markt", "Kategorie teilen")):
+        with pytest.raises(ValueError, match=text):
+            reihen.zusammenfuehren(haushalt, schreibweise, ziel)
+    assert not (tmp_path / "config" / reihen.DATEI).exists()
+    reihen.zusammenfuehren(haushalt, "verwaltung alt", "verwaltung neu")
+    with pytest.raises(ValueError, match="Kreis"):
+        reihen.zusammenfuehren(haushalt, "verwaltung neu", "verwaltung alt")
+    assert reihen.zusammen() == {"verwaltung alt": "verwaltung neu"}
+
+
+def test_a_file_with_a_circle_or_a_broken_entry_names_the_file(haushalt, tmp_path):
+    for inhalt, text in (
+            ({"zusammen": {"a": "b", "b": "a"}}, "reihen_custom.yaml: .*Kreis"),
+            ({"zusammen": {"a": "a"}}, "zeigt auf sich selbst"),
+            ({"zusammen": {"a": 3}}, "keine Gegenpartei"),
+            ({"zusammen": ["a"]}, "keine Zuordnung")):
+        (tmp_path / "config" / reihen.DATEI).write_text(yaml.safe_dump(inhalt), encoding="utf-8")
+        with pytest.raises(ValueError, match=text):
+            reihen.zusammen()
+
+
+def test_a_decision_made_through_either_spelling_is_one_decision_for_the_merged_series(
+        haushalt, tmp_path):
+    alt, neu = _schreibweisen(haushalt)
+    reihen.zusammenfuehren(haushalt, "verwaltung alt", "verwaltung neu")
+    # Eine Buchung der alten Schreibweise spricht die Reihe an, wie sie die Vorschauen bilden.
+    assert reihen.festlegen(haushalt, alt[0], 2, "alle zwei Monate")
+    assert reihen.festgelegt(haushalt) == {("verwaltung neu", "wohnen/miete"): 2}
+    assert reihen.notizen(haushalt)[("verwaltung neu", "wohnen/miete")].notiz.startswith("alle")
+    # Dieselbe Festlegung ueber eine Buchung der neuen aendert nichts.
+    assert not reihen.festlegen(haushalt, neu[0], 2, "alle zwei Monate")
+    # Eine andere ersetzt sie; die Zusammenfuehrung bleibt in der Datei stehen.
+    assert reihen.festlegen(haushalt, neu[0], 1)
+    assert _datei(tmp_path)["zusammen"] == {"verwaltung alt": "verwaltung neu"}
+    assert [e["takt"] for e in _datei(tmp_path)["reihen"]] == [1]
+    assert reihen.festlegen(haushalt, alt[1], None)
+    assert _datei(tmp_path) == {"reihen": [], "zusammen": {"verwaltung alt": "verwaltung neu"}}
+
+
+def test_marking_a_booking_einmalig_keeps_the_merge(haushalt, tmp_path):
+    alt, _ = _schreibweisen(haushalt)
+    reihen.zusammenfuehren(haushalt, "verwaltung alt", "verwaltung neu")
+    assert reihen.einmalig_setzen(haushalt, alt[2], True)
+    assert _datei(tmp_path)["zusammen"] == {"verwaltung alt": "verwaltung neu"}
+    assert reihen.einmalig_setzen(haushalt, alt[2], False)
+    assert _datei(tmp_path) == {"reihen": [], "zusammen": {"verwaltung alt": "verwaltung neu"}}
+
+
+def test_a_merge_reaches_the_base_of_the_projection(haushalt):
+    """Eine Jahreszahlung unter zwei Schreibweisen, ein Jahr auseinander: Beide laufen
+    anderthalb Jahre und zaehlten doppelt. Als eine Reihe zaehlt sie einmal."""
+    _buche(haushalt, date(2025, 7, 24), -7_200, "wohnen/miete", "steuer alt")
+    _buche(haushalt, date(2026, 7, 24), -7_200, "wohnen/miete", "steuer neu")
+    f = ag.fenster(haushalt, bis=STICHTAG)
+    assert jm._base_kategorien(haushalt, f)["fixkosten"]["wohnen/miete"] == -14_400
+    reihen.zusammenfuehren(haushalt, "steuer alt", "steuer neu")
+    assert jm._base_kategorien(haushalt, f)["fixkosten"]["wohnen/miete"] == -7_200
+
+
 # ------------------------------------------------------ Die Seite /reihen
 
 DB = Path("data/finance.db")
@@ -426,6 +541,91 @@ def test_einmalig_through_the_page_lists_the_booking_and_takes_it_back(seite):
     assert seite.post("/api/reihen/einmalig",
                       json={"buchung": buchung, "einmalig": False}).json()["geschrieben"]
     assert reihen.einmalige_hashes() == frozenset()
+
+
+@pytest.fixture
+def haushalt_seite(haushalt, tmp_path, monkeypatch):
+    """Die Seite auf dem erfundenen Haushalt: Datenbank und Stichtag sind die der Tests.
+
+    Die Seite oeffnet je Aufruf eine eigene Verbindung (in einem anderen Thread)."""
+    pytest.importorskip("httpx")
+    from fastapi.testclient import TestClient
+
+    from finctl.web.routen import reihen as seite_reihen
+    from finctl.web.server import app
+
+    monkeypatch.setattr(seite_reihen, "conn", lambda: connect(tmp_path / "t.db"))
+    monkeypatch.setattr(seite_reihen._stichtag, "stichtag", lambda c: STICHTAG)
+    return TestClient(app)
+
+
+def test_the_page_proposes_two_spellings_and_merges_them_on_a_click(haushalt_seite, haushalt,
+                                                                   tmp_path):
+    _schreibweisen(haushalt)
+    html = haushalt_seite.get("/reihen").text
+    assert 'id="vorschlaege"' in html
+    assert re.search(r'data-schreibweise="verwaltung alt"\s+data-ziel="verwaltung neu"', html)
+    # Ein Vorschlag steht nur da; geschrieben wird erst auf den Klick.
+    assert not (tmp_path / "config" / reihen.DATEI).exists()
+
+    antwort = haushalt_seite.post("/api/reihen/zusammen", json={
+        "schreibweise": "verwaltung alt", "ziel": "verwaltung neu"})
+    assert antwort.status_code == 200 and antwort.json() == {"ok": True, "geschrieben": True}
+    assert reihen.zusammen() == {"verwaltung alt": "verwaltung neu"}
+
+    nach = haushalt_seite.get("/reihen").text
+    assert 'id="vorschlaege"' not in nach
+    assert "zusammengeführt" in nach
+    # Die Reihe heisst nach dem Ziel, und die alte Schreibweise steht mit Knopf zum Trennen da.
+    assert nach.count('class="klappbar"') == 1
+    assert re.search(
+        r'data-schreibweise="verwaltung alt"\s+onclick="zusammenfuehren\(this\)">Trennen', nach)
+
+    gesehen = (tmp_path / "config" / reihen.DATEI).read_bytes()
+    nochmal = haushalt_seite.post("/api/reihen/zusammen", json={
+        "schreibweise": "verwaltung alt", "ziel": "verwaltung neu"})
+    assert nochmal.json()["geschrieben"] is False
+    assert (tmp_path / "config" / reihen.DATEI).read_bytes() == gesehen
+
+    zurueck = haushalt_seite.post("/api/reihen/zusammen", json={
+        "schreibweise": "verwaltung alt", "ziel": ""})
+    assert zurueck.json()["geschrieben"] is True and reihen.zusammen() == {}
+
+
+def test_a_series_offers_the_other_series_of_its_category_to_belong_to(haushalt_seite,
+                                                                      haushalt):
+    _schreibweisen(haushalt)
+    _buche(haushalt, date(2026, 3, 9), -2_000, "konsum/essen", "markt")
+    html = haushalt_seite.get("/reihen?zeige=alle").text
+    # Je Reihe die Reihen derselben Kategorie, nicht die einer anderen und nicht sie selbst.
+    auswahl = re.findall(r'<select id="z-r[0-9a-f]+" data-no-combo>(.*?)</select>', html, re.S)
+    assert len(auswahl) == 2
+    for optionen in auswahl:
+        assert "markt" not in optionen
+    assert sorted("verwaltung alt" in o for o in auswahl) == [False, True]
+    assert "zuletzt 2026-08-03" in html
+
+
+def test_the_page_proposes_nothing_for_a_salary_with_the_month_in_its_name(haushalt_seite,
+                                                                          haushalt):
+    for jahr in (2025, 2026):
+        for monat in range(1, 9 if jahr == 2026 else 13):
+            _buche(haushalt, date(jahr, monat, 28), 450_000, "einkommen/gehalt",
+                   f"arbeitgeber gehalt {monat}{jahr}")
+    html = haushalt_seite.get("/reihen?zeige=alle").text
+    assert 'id="vorschlaege"' not in html
+
+
+def test_a_merge_the_server_cannot_accept_is_refused_and_writes_nothing(haushalt_seite, haushalt,
+                                                                       tmp_path):
+    _schreibweisen(haushalt)
+    for body in ({"schreibweise": "verwaltung alt", "ziel": "verwaltung alt"},
+                 {"schreibweise": "verwaltung alt", "ziel": "gibt es nicht"},
+                 {"schreibweise": "", "ziel": "verwaltung neu"},
+                 {"ziel": "verwaltung neu"}):
+        antwort = haushalt_seite.post("/api/reihen/zusammen", json=body)
+        assert antwort.status_code == 400 and antwort.json()["error"], body
+    assert not (tmp_path / "config" / reihen.DATEI).exists()
 
 
 @kein_hauptbuch
