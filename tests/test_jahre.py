@@ -337,10 +337,16 @@ def test_a_goal_extrapolates_the_pots_of_what_is_ticked():
     assert zm.toepfe_fuer_basis(None) is None
 
 
-def test_the_policies_grow_like_funds_without_the_advance_tax():
-    k = jm.kaskade(0, 0, 100_000_00, sparrate=0, grenze=0, **_SAETZE)
-    assert k["policen"] == 107_000_00
+def test_the_policies_grow_by_the_interest_they_are_given_without_the_advance_tax():
+    """Die Kaskade kennt keinen Satz der Policen: Zins und Beitraege kommen als Zahl,
+    und eine Vorabpauschale faellt auf sie nicht an."""
+    k = jm.kaskade(0, 0, 100_000_00, sparrate=0, grenze=0, zins_policen=6_000_00,
+                   einzahlung_policen=3_600_00, **_SAETZE)
+    assert k["policen"] == 109_600_00
+    assert k["rendite"] == 6_000_00
     assert k["steuer"] == 0
+    # Ohne Zins und Beitrag bleibt der Topf, wie er ist.
+    assert jm.kaskade(0, 0, 100_000_00, sparrate=0, grenze=0, **_SAETZE)["policen"] == 100_000_00
 
 
 def test_the_cascade_limit_is_the_tagesgeld_goal_typed_by_hand():

@@ -246,10 +246,10 @@ def _jahresrechnung(tempo: str = "schnitt"):
     namen = {b.id: b.label for b in _ag.bloecke()}
     namen.update(rendite="Rendite", kaskade="Tagesgeld-Ziel und Depot",
                  depotentnahme="Aus dem Depot entnommen", rente="Renten",
-                 policen="Policen ausgezahlt")
+                 policen="Policen ausgezahlt", policen_beitrag="Beiträge in die Policen")
     blockfolge = [b.id for b in _ag.bloecke()]
     reihenfolge = [*blockfolge[:1], "rente", *blockfolge[1:],
-                   "depotentnahme", "policen", "rendite", "kaskade"]
+                   "depotentnahme", "policen_beitrag", "policen", "rendite", "kaskade"]
     tabelle = []
     for r in lauf.years:
         gruppen = [{"id": g, "label": namen.get(g, g),
@@ -262,6 +262,7 @@ def _jahresrechnung(tempo: str = "schnitt"):
             "ins_depot": r.ins_depot_cents,
             "tagesgeld": r.tagesgeld_cents, "depot": r.depot_cents,
             "policen": r.policen_cents, "anfang": r.opening_cents,
+            "in_policen": r.in_policen_cents,
             "schluss": r.closing_cents, "gruppen": gruppen})
 
     return lauf, tabelle, namen, e.monat.fenster
@@ -327,7 +328,7 @@ def _ruhestand() -> dict:
 _EINZELN = {"plan": "Plan", "vertrag": "Vertrag"}
 #: Keine Einnahme und keine Ausgabe, sondern Verteilung auf die Toepfe: die
 #: Differenz steht als "gespart" bzw. "aus Rücklagen" im Bild.
-_VERTEILUNG = {"rendite", "kaskade", "depotentnahme", "policen"}
+_VERTEILUNG = {"rendite", "kaskade", "depotentnahme", "policen", "policen_beitrag"}
 
 
 def _fluss_verweis(p, block: str, fenster) -> str:

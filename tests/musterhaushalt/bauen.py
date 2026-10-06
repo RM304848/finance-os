@@ -239,6 +239,23 @@ def dateien(ziel: Path, heute: date) -> None:
     auszuege(ziel / "data" / "statements", heute)
 
 
+def _vertrag_zuordnen(conn, ziel: Path) -> None:
+    """Der Vertrag der Police bekommt die Buchungen seiner Reihe, wie der Haushalt sie
+    auf /versicherungen anhakt. Ohne sie wuesste die Hochrechnung nicht, dass ihr
+    Beitrag die Ausgabe ist, die in die Police fliesst (Hashes gibt es erst nach
+    dem Einlesen)."""
+    kennungen = [h for (h,) in conn.execute(
+        "SELECT t.dedup_hash FROM transactions t JOIN splits s ON s.transaction_id = t.id "
+        "WHERE t.counterparty_norm = 'fondspoliceleben' "
+        "AND s.mgmt_category_id = 'versicherung/rente' ORDER BY t.booking_date")]
+    pfad = ziel / "config" / "versicherungen_custom.yaml"
+    zeilen = pfad.read_text(encoding="utf-8").splitlines(keepends=True)
+    start = next(i for i, z in enumerate(zeilen) if z.startswith("  vers-police-a:"))
+    ende = next(i for i in range(start + 1, len(zeilen)) if zeilen[i].startswith("    faellig:"))
+    zeilen[ende + 1:ende + 1] = ["    buchungen:\n", *(f"    - {h}\n" for h in kennungen)]
+    pfad.write_text("".join(zeilen), encoding="utf-8")
+
+
 def bauen(ziel: Path, heute: date | None = None) -> dict:
     """Datenordner samt Hauptbuch. Im eigenen Prozess: die Pfade werden beim
     ersten `import finctl` gelesen, und FINCTL_DATEN muss dann schon stehen."""
@@ -260,6 +277,7 @@ def bauen(ziel: Path, heute: date | None = None) -> dict:
     try:
         bericht = ops.update(conn)
         conn.commit()
+        _vertrag_zuordnen(conn, ziel)
     finally:
         conn.close()
     return bericht

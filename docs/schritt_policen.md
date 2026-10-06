@@ -196,6 +196,36 @@ aus ihnen folgt), `/annahmen` (Rentenlücke, Prognosebasis), die
 Auswertung, die aus der Hochrechnung liest, und `ableitung/` der
 Hochrechnung. Keine im Hauptbuch, auf `/konten` oder in der Kontoprognose.
 
+**Umgesetzt am 06.10.2026.** Neu: `finctl/forecast/policen.py` (rein: `Police`,
+`Beitrag`, `fortschreiben`, `vergleichen`); `jahre._policen_lesen` baut je Rentenquelle
+mit `konto` eine Police (`Eingaben.policen`), samt Beitrag vom Vertrag und den Pausen aus
+eingeschalteten Wegfall-Zeilen, die Buchungen mit dem Vertrag teilen. `kaskade` nimmt
+`zins_policen` und `einzahlung_policen` als Zahl (der Satz `satz_depot` wirkt nicht mehr
+auf die Policen); den Rest des Topfs ohne Police verzinst `rechnen` wie bisher mit dem
+Depotsatz. `_anteile_fortschreiben` entfällt. `_vertragsenden` kennt die Auszahlung als
+Ende des Vertrags (kleinerer von Auszahlung und `gekuendigt_zum`). Auslegungen, wo der
+Plan offen ließ:
+- **Monatssatz effektiv**, `(1 + Satz)^(1/12) − 1`: zwölf Monate ergeben den Jahressatz,
+  und nur so treffen alle Spalten einer Mitteilung (nominal `Satz / 12` trifft sie nicht).
+  Volle Jahre ohne Kosten und Beitrag sind deshalb genau das heutige; im Basisjahr
+  (Restmonate) wächst der Stand zusammengesetzt statt linear.
+- **Auszahlung im Monat der Auszahlung:** Eine Police rechnet im Jahr der Auszahlung bis
+  zum Monat davor weiter, samt Beiträgen; ihr Stand dann geht ins Depot. Vorher war es der
+  Stand vom Jahresanfang. Ihr Zins bis dahin steht in der Rendite des Jahres.
+- **Beitrag als Umschichtung:** `Year.in_policen_cents`; `closing_cents` zählt ihn dazu
+  (Endkapital = Anfang + Rendite + Saldo + Beiträge in die Policen). Neue Gruppe
+  `policen_beitrag` im Rechenweg (Verteilung, kein Knoten im Fluss).
+- **Prüfwert:** Das Modell rechnet vom Stand zum Rechenbeginn zum Datum des Prüfwerts, den
+  Beitrag bis dahin, auch über die Auszahlung hinaus. Endet er vorher (Kündigung, Wegfall),
+  sagt die Herleitung „Prüfwert nicht vergleichbar, Beitrag endet MM/JJJJ“.
+- Der Beitrag fließt nur mit einem Vertrag, der `beitrag` der Quelle ist, und seine
+  Ausgabe endet mit der Auszahlung nur, wenn der Vertrag `buchungen` hat.
+- Musterhaushalt: `police-a` mit Beitrag und Kosten, `police-b` mit anderen Kosten;
+  `tests/musterhaushalt/bauen.py` hängt dem Vertrag nach dem Einlesen die Buchungen seiner
+  Reihe an. Tests: `tests/test_policen.py`, darin der Test gegen Doppelzählung (mit und
+  ohne Wegfall-Zeile gleiches Vermögen bei Satz null, Inflation null, Abzug null; mit
+  Rendite höchstens ein Tausendstel Unterschied) auch auf den Daten des Haushalts.
+
 ### P.3 Notfallwert und Prüfwert zeigen (gleich in den Zahlen)
 
 Entscheidungen 6 und 7. Vorher `docs/design_conventions.yaml` lesen.
@@ -232,3 +262,34 @@ neuen Zusätze, und der Bericht legt sie bei.
 ## Gefundene Abweichungen
 
 (Hier trägt jede Sitzung ein, was nicht in den Plan passt.)
+
+- **P.2, Entscheidung 4, Beitrag nominal: Nein, die Ausgabe wächst mit der Inflation.**
+  `_jahresposten_gemessen` schreibt jede Kategorie der Basis mit `ann.grow` fort, auch die
+  Reihen mit Takt; Schritt 4 hat den Betrag je Termin eingeführt, nicht seine Inflation
+  abgeschaltet. In die Police fließt nominal der Betrag am Vertrag, die Ausgabe wächst
+  darüber hinaus: Der Unterschied (Inflationsanteil) geht als Ausgabe ohne Gegenwert weg,
+  und beim Ende des Vertrags fällt die Ausgabe mit demselben Faktor weg (kein Rest).
+  Ändert Zahlen; **Schritt:** Entscheidung, ob Reihen mit Takt nominal fest bleiben.
+- **P.2, Wegfall nimmt nominal, die Basis wächst:** `szenarien.jahreswirkung` zieht den
+  gemessenen Betrag ohne Inflation ab (bestand vor P.2). Eine Wegfall-Zeile über den
+  Beitrag lässt deshalb einen wachsenden Rest der Ausgabe stehen, und `_vertragsenden`
+  nimmt die Reihe in dem Fall aus (`schon`), sodass er auch nach der Auszahlung bleibt.
+  Der Test gegen Doppelzählung rechnet deshalb ohne Inflation. **Schritt:** wie oben.
+- **P.2, der pauschale Abzug trifft die größere Auszahlung aus dem Tagesgeld:** Er wird
+  im Block `rente` aus dem Tagesgeld bezahlt (Entscheidung 5). Zahlt eine Police vor dem
+  Rentenbeginn aus, kann das Tagesgeld im Jahr der Auszahlung ins Minus fallen
+  (`reicht_bis` rutscht davor). Auf der Entwicklungskopie trifft das die größere Police.
+  Der Abzug trifft auch die eingezahlten Beiträge (ein Test hält es fest).
+  **Schritt:** Entscheidung (Abzug aus dem Depot nach der Umschichtung, oder netto).
+- **P.2, das Alter des Stands fließt nicht ein:** Die Hochrechnung rechnet den getippten
+  Stand ab dem Rechenbeginn, auch wenn er älter ist; der Prüfwert-Vergleich erbt das. Eine
+  Police mit einem Stand von vor einem halben Jahr liegt deshalb darunter. Wer den Stand zu
+  seinem Datum (`as_of`) nähme, bräuchte es in den Eingaben. **Schritt:** P.3, der `as_of`
+  an der Position ohnehin liest.
+- **P.2, der Beitrag kommt vom Vertrag, nicht aus der Messung:** Hört eine Reihe auf zu
+  buchen, ohne dass `gekuendigt_zum` steht, fehlt ihre Ausgabe in der Basis, die Police
+  bekommt aber weiter den Beitrag. **Schritt:** keiner; wer kündigt, trägt es ein.
+- **P.2, Werte des Haushalts:** `kosten_pa`, `beitrag` und `pruefwert` beider Policen
+  stehen nur in `renten_custom.yaml` der Entwicklungskopie und gehören beim Umstieg in den
+  echten Datenordner. `cents` und `herleitung` in `renten.yaml` sind überholt; die Seiten
+  zeigen sie weiter als „laut Schreiben“.

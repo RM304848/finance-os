@@ -51,11 +51,12 @@ from finctl.dateien import yaml_lesen
 from finctl.forecast import abgleich as ag
 from finctl.forecast import fortschreibung as _fs
 from finctl.forecast import messung as _ms
+from finctl.forecast import policen as _pol
 from finctl.forecast import szenarien as _sz
 from finctl.forecast import takt as _tk
 from finctl.forecast import verfahren as _vf
 from finctl.forecast import zinsen as _zn
-from finctl.forecast.herkunft import Posten, eur, faktor, monat, prozent, summe
+from finctl.forecast.herkunft import Posten, eur, eur_genau, faktor, monat, prozent, summe
 from finctl.pfade import CONFIG_DIR
 
 #: Bloecke, deren Jahreswert aus dem gemessenen Basisjahr kommt und dann mit
@@ -139,6 +140,9 @@ class Year:
     ins_depot_cents: int = 0
     #: Die Vorabpauschale dieses Jahres.
     steuer_cents: int = 0
+    #: Was als Beitrag in die Policen floss. Eine Umschichtung: die Ausgabe
+    #: steht in ihrem Block und in der Sparrate, hier kommt sie im Vermoegen an.
+    in_policen_cents: int = 0
     #: Der Rechenweg: je Block die Posten, aus denen er summiert ist, dazu
     #: `rendite` (ergibt return_cents) und `kaskade` (ergibt ins_depot_cents).
     posten: dict[str, list[Posten]] = field(default_factory=dict)
@@ -150,7 +154,8 @@ class Year:
 
     @property
     def closing_cents(self) -> int:
-        return self.opening_cents + self.return_cents + self.saving_cents
+        return (self.opening_cents + self.return_cents + self.saving_cents
+                + self.in_policen_cents)
 
     def cashflow(self) -> dict[str, int]:
         """Rein und raus in Summe, laufend und einmalig getrennt.
@@ -290,7 +295,8 @@ def kaskade(tagesgeld: int, depot: int, policen: int, *, sparrate: int,
             anteil: float = 1.0,
             abfluss_gewichtet: int = 0,
             depot_abfluss: int = 0, entnahme: bool = False,
-            einstand: int | None = None) -> dict[str, int]:
+            einstand: int | None = None,
+            zins_policen: int = 0, einzahlung_policen: int = 0) -> dict[str, int]:
     """Ein Jahr der Kapitalkaskade. Rein, damit sie ohne Ledger pruefbar ist.
 
     Rendite auf den Anfangsbestand. Bewusst nicht auf den Zufluss des Jahres:
@@ -334,9 +340,13 @@ def kaskade(tagesgeld: int, depot: int, policen: int, *, sparrate: int,
     nur die der Restmonate. `satz_tagesgeld` ist der Satz dieses Jahres, vom
     Aufrufer aus den Konten gemischt (`zinsen.mischung`).
 
-    Die Policen sind fondsgebunden und wachsen mit dem Depotsatz -- aber ohne
-    Vorabpauschale, der Versicherungsmantel schuetzt sie davor. Aus der
-    Sparrate gespeist werden sie nicht.
+    Die Policen sind fondsgebunden, aber ohne Vorabpauschale: der
+    Versicherungsmantel schuetzt sie davor. Ihr Zins kommt als Zahl herein
+    (`zins_policen`), je Police mit ihrem Satz nach Kosten gerechnet
+    (`policen.fortschreiben`); die Kaskade kennt ihre Saetze nicht.
+    `einzahlung_policen` sind die Beitraege des Jahres: Geld, das als Ausgabe
+    schon in der Sparrate steht und hier in der Police ankommt -- eine
+    Umschichtung, kein neues Geld. Aus der Sparrate gespeist werden sie nicht.
 
     `anteil` ist der Teil des Jahres, der noch projiziert wird. Im Basisjahr
     liefen nur die Restmonate, verzinst wurde aber der Anfangsbestand ein
@@ -351,7 +361,6 @@ def kaskade(tagesgeld: int, depot: int, policen: int, *, sparrate: int,
     """
     basis_tagesgeld = max(round(max(tagesgeld, 0) * anteil) - abfluss_gewichtet, 0)
     zins_tagesgeld = round(basis_tagesgeld * satz_tagesgeld)
-    zins_policen = round(policen * satz_depot * anteil)
     gewinn = round(depot * satz_depot * anteil)
     vorab = (round(depot * min(vorab_satz, max(satz_depot, 0.0)) * anteil)
              if depot > 0 else 0)
@@ -374,7 +383,8 @@ def kaskade(tagesgeld: int, depot: int, policen: int, *, sparrate: int,
         ins_depot, steuer_quote, frei)
     verkaufsteuer = min(verkaufsteuer, max(dp + ins_depot, 0))
     return {"tagesgeld": tg - ins_depot, "depot": dp + ins_depot - verkaufsteuer,
-            "policen": policen + zins_policen,
+            "policen": policen + zins_policen + einzahlung_policen,
+            "einzahlung_policen": einzahlung_policen,
             "rendite": (zins_tagesgeld + zins_policen + gewinn - zinssteuer - steuer
                         - verkaufsteuer),
             "steuer": steuer, "zinssteuer": zinssteuer, "ins_depot": ins_depot,
@@ -837,7 +847,8 @@ def _gemessen_text(m: dict, *, mit_fenster: bool = False) -> str:
 
 
 def _vertragsenden(conn: sqlite3.Connection, f, geladen: list,
-                   base: dict, reihen: _tk.Reihen | None = None) -> list[dict]:
+                   base: dict, reihen: _tk.Reihen | None = None,
+                   auszahlungen: Mapping[str, _pol.Police] | None = None) -> list[dict]:
     """Gekuendigte Vertraege, gemessen -- ohne dass jemand eine Zeile schreibt.
 
     EIN SACHVERHALT, EINE ANTWORT. Das Ende eines Vertrags steht schon am
@@ -856,6 +867,11 @@ def _vertragsenden(conn: sqlite3.Connection, f, geladen: list,
     Wer beides angelegt hat -- Kuendigung am Vertrag UND Wegfall-Zeile --,
     bekommt den Abzug einmal: was eine eingeschaltete Zeile schon zaehlt,
     bleibt hier draussen.
+
+    Der Vertrag, der eine Police speist (`auszahlungen`, je Konto die Police),
+    endet mit ihrer Auszahlung -- ohne dass jemand `gekuendigt_zum` schreibt: Eine
+    Police ist kein gekuendigter Vertrag, sie laeuft aus. Eine frueher
+    eingetragene Kuendigung gilt weiter.
     """
     from finctl import abos as _ab
     from finctl.ledger import reihe as _reihe
@@ -874,11 +890,14 @@ def _vertragsenden(conn: sqlite3.Connection, f, geladen: list,
                      if (r := reihen.nach_teil(b["dedup_hash"], b["kategorie"] or ""))
                      for k in [(r.gegenpartei, r.kategorie)]})
     block_je_kategorie = {k: block for block, kats in base.items() for k in kats}
+    police_je_vertrag = {p.beitrag.vertrag: p for p in (auszahlungen or {}).values()
+                         if p.beitrag is not None and p.letzter_beitragsmonat()}
 
     out = []
     for a in _ab.alle_vertraege():
         block = block_je_kategorie.get(a.get("kategorie"))
-        if not a.get("gekuendigt_zum") or not a["buchungen"] or block not in FROM_BASE:
+        ende, police = _ende_des_vertrags(a, police_je_vertrag.get(a["id"]))
+        if not ende or not a["buchungen"] or block not in FROM_BASE:
             continue
         treffer = [h for h in _reihe.hashes(conn, a["buchungen"], a["betrag_cents"])
                    if h not in schon]
@@ -907,13 +926,26 @@ def _vertragsenden(conn: sqlite3.Connection, f, geladen: list,
             f"WHERE dedup_hash IN ({','.join('?' * len(treffer))}) "
             f"  AND booking_date <= ?", (*treffer, f.bis.isoformat())).fetchone()[0]
         out.append({"id": a["id"], "name": a["name"], "block": block,
-                    "ende": a["gekuendigt_zum"], "cents": cents,
+                    "ende": ende, "cents": cents,
+                    "police": police.name if police else None,
+                    "auszahlung": police.beginn if police else None,
                     "jahr": laut_vertrag if gedeckelt else gemessen,
                     "gedeckelt": gedeckelt, "monate": f.monate,
                     "buchungen": bekannt, "rest": beitrag.rest_cents,
                     "takt": [f"{r.gegenpartei}: {r.beitrag.text}"
                              for r in beitrag.reihen if r.beitrag]})
     return out
+
+
+def _ende_des_vertrags(a: dict, police: _pol.Police | None,
+                       ) -> tuple[date | None, _pol.Police | None]:
+    """Der letzte Monat des Vertrags und, wenn es die Auszahlung seiner Police ist,
+    diese Police. Was frueher endet -- eine Kuendigung am Vertrag --, gilt."""
+    ende = a.get("gekuendigt_zum")
+    letzter = police.letzter_beitragsmonat() if police else None
+    if letzter is not None and (ende is None or letzter < ende):
+        return letzter, police
+    return ende, None
 
 
 def _vertrag_gemessen(conn: sqlite3.Connection, f, treffer: list[str], kategorien: set,
@@ -972,11 +1004,16 @@ def _vertragsende_posten(enden: list[dict], year: int, after_month: int,
         woher = (f"auf die Vertragsrate begrenzt; gemessen waren {eur(e['cents'])} "
                  f"in {e['monate']} Monaten, darin steckt Einmaliges"
                  if e["gedeckelt"] else _gemessen_vertrag_text(e))
+        if e.get("police"):
+            label = f"{e['name']} endet mit der Auszahlung"
+            grund = (f"letzter Beitrag {monat(e['ende'])}, {e['police']} zahlt "
+                     f"{monat(e['auszahlung'])} aus")
+        else:
+            label, grund = f"{e['name']} gekündigt", f"gekündigt zum {monat(e['ende'])}"
         out.setdefault(e["block"], []).append(Posten(
-            label=f"{e['name']} gekündigt", cents=cents, quelle="vertrag",
+            label=label, cents=cents, quelle="vertrag",
             verweis=f"abo:{e['id']}",
-            herleitung=(f"gekündigt zum {monat(e['ende'])}: {woher} "
-                        f"× {len(aktiv)}/12 Monate ohne Vertrag")))
+            herleitung=f"{grund}: {woher} × {len(aktiv)}/12 Monate ohne Vertrag"))
     return out
 
 
@@ -1104,13 +1141,136 @@ def _gehaltsposten(year: int, base_year: int, nach: int, share: float,
                    herleitung=text, verweis="einkommen/gehalt")]
 
 
-def _anteile_fortschreiben(anteile: dict[str, int], vorher: int,
-                           nachher: int) -> dict[str, int]:
-    """Jede Police waechst mit dem Topf, damit ihre Auszahlung ihren Anteil
-    nimmt und nicht den Durchschnitt."""
-    if not vorher:
-        return anteile
-    return {kn: round(v * nachher / vorher) for kn, v in anteile.items()}
+@dataclass(frozen=True, slots=True)
+class _Policenjahr:
+    """Was die Policen in einem Jahr tun, damit `rechnen` es nur einsetzt."""
+
+    #: Die Anteile am Jahresende; eine auszahlende Police steht auf null.
+    anteile: dict[str, int]
+    #: Zu Jahresbeginn: der Stand der Policen, die auszahlen. Er verlaesst den Topf.
+    abgang: int
+    #: Der Zins der Policen, die im Topf bleiben, samt dem Rest des Topfs.
+    zins: int
+    #: Der Zins der Policen, die in diesem Jahr auszahlen, bis zur Auszahlung.
+    zins_aus: int
+    #: Beitraege der Policen, die bleiben, und derer, die auszahlen.
+    einzahlung: int
+    einzahlung_aus: int
+    verrentet: list[Posten]
+    umgeschichtet: list[Posten]
+    zum_depot: int
+    zum_tagesgeld: int
+    rendite: list[Posten]
+    beitraege: list[Posten]
+
+
+def _takt_text(takt: int) -> str:
+    return {1: "im Monat", 12: "im Jahr"}.get(takt, f"alle {takt} Monate")
+
+
+def _satz_text(p: _pol.Police, depotsatz: float) -> str:
+    if not p.kosten_bekannt:
+        return f"{prozent(depotsatz)} (Kosten nicht bekannt, 0 angesetzt)"
+    return (f"{prozent(p.satz(depotsatz))} nach Kosten "
+            f"(Depot {prozent(depotsatz)} − Kosten {prozent(p.kosten_pa)})")
+
+
+def _vergleichstext(v: _pol.Vergleich, pw) -> str:
+    if v.modell_cents is None:
+        return ("Prüfwert nicht vergleichbar"
+                + (f", Beitrag endet {monat(v.endet)}" if v.endet else ""))
+    abweichung = f"{abs(v.abweichung) * 100:.1f}".replace(".", ",")
+    return (f"Prüfwert der Mitteilung {eur_genau(pw.cents)} zum {monat(pw.zum)} bei "
+            f"{prozent(pw.satz)}; Modell bei {prozent(v.satz)} zum selben Datum "
+            f"{eur_genau(v.modell_cents)}, {'+' if v.abweichung >= 0 else '−'}"
+            f"{abweichung} % gegen den Prüfwert")
+
+
+def _auszahlungstext(q, p: _pol.Police, stand: int, start: date, depotsatz: float) -> str:
+    """Woraus die Auszahlung einer Police besteht: Stand, Beitrag, Satz nach Kosten
+    -- und der Pruefwert der Mitteilung daneben, oder ohne ihn ihr Betrag."""
+    beitrag = "ohne Beitrag"
+    if p.beitrag is not None:
+        endet = p.beitrag.unterbrechung(start, p.beginn)
+        beitrag = (f"+ Beitrag {eur_genau(p.beitrag.cents)} {_takt_text(p.beitrag.takt)} "
+                   f"({p.beitrag.name}, nominal fest) bis "
+                   f"{monat(endet or p.letzter_beitragsmonat())}"
+                   + (", danach ohne" if endet else ""))
+    text = (f"Policenwert {eur_genau(stand)} {beitrag}, Rendite {_satz_text(p, depotsatz)}, "
+            f"monatlich fortgeschrieben bis {monat(p.beginn)}")
+    if p.pruefwert is not None:
+        return f"{text}; " + _vergleichstext(
+            _pol.vergleichen(stand, p, p.pruefwert, start), p.pruefwert)
+    return (f"{text}; laut Schreiben {eur(q.cents)}"
+            + (" in heutiger Kaufkraft" if q.kaufkraft == "heute" else ""))
+
+
+def _policenrendite(e: Eingaben, fort: _pol.Fortschritt, anteile: dict[str, int],
+                    rest: int, zins_rest: int, anteil_text: str) -> list[Posten]:
+    """Der Zins je Police mit ihrem Satz nach Kosten, dazu der Rest des Topfs mit
+    dem Depotsatz. Ihre Summe ist der Zins der Policen."""
+    a = e.annahmen
+    out = []
+    for konto, zins in fort.zins.items():
+        p = e.policen[konto]
+        dazu = (f", Beiträge {eur_genau(fort.beitrag[konto])} dazu"
+                if fort.beitrag[konto] else "")
+        out.append(Posten(
+            label=p.name, cents=zins, quelle="rendite", verweis="policen",
+            herleitung=(f"{eur_genau(anteile[konto])}{anteil_text} zu "
+                        f"{_satz_text(p, a.rendite_depot)}, monatlich{dazu}")))
+    out.append(Posten(label="Policen", cents=zins_rest, quelle="rendite", verweis="policen",
+                      herleitung=f"{eur(rest)} × {prozent(a.rendite_depot)}{anteil_text}"))
+    return [p for p in out if p.cents]
+
+
+def _policenbeitraege(e: Eingaben, fort: _pol.Fortschritt, anteil_text: str) -> list[Posten]:
+    out = []
+    for konto, cents in fort.beitrag.items():
+        p = e.policen[konto]
+        if cents:
+            n = cents // p.beitrag.cents
+            out.append(Posten(
+                label=f"Beitrag in {p.name}", cents=cents, quelle="regel",
+                verweis=f"rente:{p.quelle}",
+                herleitung=(f"{n} × {eur_genau(p.beitrag.cents)} laut Vertrag "
+                            f"{p.beitrag.name}, nominal fest{anteil_text}: die Ausgabe "
+                            "steht in ihrem Block, hier kommt sie in der Police an "
+                            "(Umschichtung, kein neues Geld)")))
+    return out
+
+
+def _policenjahr(e: Eingaben, year: int, nach: int, share: float, anteile: dict[str, int],
+                 po: int, start: date, beginn_von, anteil_text: str) -> _Policenjahr:
+    """Die Policen durch dieses Jahr: wachsen mit Beitrag und Kosten, zahlen aus.
+
+    Eine auszahlende Police rechnet bis zum Monat vor ihrer Auszahlung; ihr Stand
+    dann geht ins Depot (oder wird verrentet). `po` ist der Topf zu Jahresbeginn.
+    """
+    a = e.annahmen
+    fort = _pol.fortschreiben(anteile, e.policen, a.rendite_depot, year, nach)
+    nachher = {**anteile, **fort.ende}
+    texte = {q.konto: _auszahlungstext(q, e.policen[q.konto], e.monat.policen_je_konto[q.konto],
+                                       start, a.rendite_depot)
+             for q in e.rentenquellen
+             if q.konto in e.policen and e.monat.policen_je_konto.get(q.konto)
+             and (b := beginn_von(q)) is not None and b.year == year}
+    verrentet, umgeschichtet, zum_depot, zum_tagesgeld = _policenwechsel(
+        e.rentenquellen, year, nachher, a.rentenabzug, beginn_von, texte)
+    aus = {k for k, v in fort.ende.items() if v and not nachher[k]}
+    # Was kein Eintrag in den Renten fuehrt, verzinst der Depotsatz wie bisher.
+    rest = max(po - sum(anteile[k] for k in fort.ende), 0)
+    zins_rest = round(rest * a.rendite_depot * share)
+    return _Policenjahr(
+        anteile=nachher, abgang=sum(anteile[k] for k in aus),
+        zins=sum(z for k, z in fort.zins.items() if k not in aus) + zins_rest,
+        zins_aus=sum(fort.zins[k] for k in aus),
+        einzahlung=sum(b for k, b in fort.beitrag.items() if k not in aus),
+        einzahlung_aus=sum(fort.beitrag[k] for k in aus),
+        verrentet=verrentet, umgeschichtet=umgeschichtet, zum_depot=zum_depot,
+        zum_tagesgeld=zum_tagesgeld,
+        rendite=_policenrendite(e, fort, anteile, rest, zins_rest, anteil_text),
+        beitraege=_policenbeitraege(e, fort, anteil_text))
 
 
 def _im_ruhestand(rente_ab: date | None, year: int) -> bool:
@@ -1167,13 +1327,15 @@ def _rentenposten(quellen: list, year: int, after_month: int, inflation: float,
 
 def _policenwechsel(quellen: list, year: int, anteile: dict[str, int],
                     abzug: float = 0.0, beginn_von=_renten.beginn,
+                    texte: Mapping[str, str] | None = None,
                     ) -> tuple[list[Posten], list[Posten], int, int]:
     """Policen, die dieses Jahr auszahlen: ihr Anteil verlaesst den Topf.
 
     Als Kapital geht er ins Depot -- eine Umschichtung, kein Geldfluss. Als
     Rente wird er verrentet: er verlaesst das Vermoegen, und die Rente kommt
-    dafuer als Einnahme. Die Police waechst bis dahin mit dem Depotsatz; der
-    Betrag des Schreibens steht zum Vergleich daneben.
+    dafuer als Einnahme. Der Anteil ist der Stand zur Auszahlung
+    (`policen.fortschreiben`); `texte` sagt je Konto, wie er entstand. Ohne Text
+    steht der Betrag des Schreibens daneben.
 
     Auf ein ausgezahltes Kapital geht derselbe Abzug wie auf eine Rente --
     bewusst vorsichtig, ohne die Schichten und Altvertraege zu unterscheiden.
@@ -1200,16 +1362,18 @@ def _policenwechsel(quellen: list, year: int, anteile: dict[str, int],
             umgeschichtet.append(Posten(
                 label=f"{q.name} ausgezahlt ins Depot", cents=wert, quelle="regel",
                 verweis=f"rente:{q.id}",
-                herleitung=(f"Policenwert fortgeschrieben mit dem Depotsatz, "
-                            f"{monat(beginn)}; laut Schreiben {eur(q.cents)}"
-                            + (" in heutiger Kaufkraft" if q.kaufkraft == "heute" else ""))))
+                herleitung=(texte or {}).get(q.konto) or (
+                    f"Policenwert fortgeschrieben mit dem Depotsatz, "
+                    f"{monat(beginn)}; laut Schreiben {eur(q.cents)}"
+                    + (" in heutiger Kaufkraft" if q.kaufkraft == "heute" else ""))))
         else:
             aufs_tagesgeld += wert
             verrentet.append(Posten(
                 label=f"{q.name}: Guthaben verrentet", cents=-wert, quelle="regel",
                 verweis=f"rente:{q.id}", einmalig=True,
-                herleitung=f"Policenwert zum Rentenbeginn {monat(beginn)}; "
-                           "dafuer kommt die Monatsrente"))
+                herleitung=((texte or {}).get(q.konto) or
+                            f"Policenwert zum Rentenbeginn {monat(beginn)}")
+                           + "; dafuer kommt die Monatsrente"))
     return verrentet, umgeschichtet, ins_depot, aufs_tagesgeld
 
 
@@ -1409,6 +1573,10 @@ class Eingaben:
     #: und der Rest. Gehoert zu `base` und wird mit ihr getauscht: Die Reihen sind
     #: Teil der Messung, keine eigene Ursache.
     base_reihen: Mapping[str, Mapping[str, _fs.Zerlegung]] = field(default_factory=dict)
+    #: Je Position (Kennung des Kontos) die Police aus den Rentenquellen: ihre
+    #: Kosten, ihr Beitrag vom Vertrag, ihre Auszahlung. Eine Position ohne
+    #: Quelle fehlt hier; ihr Teil des Topfs waechst mit dem Depotsatz.
+    policen: Mapping[str, _pol.Police] = field(default_factory=dict)
 
 
 def eingaben(conn: sqlite3.Connection, *, base_year: int | None = None,
@@ -1519,6 +1687,8 @@ def _eingaben(conn: sqlite3.Connection, tempi: tuple[Tempo, ...], *,
     # kommen aus denselben Angaben.
     person = _person.angaben()
     rentenbeginn = _person.rentenbeginn_aus(person)
+    rentenbeginne = {q.id: _renten.beginn(q, rentenbeginn) for q in quellen}
+    policen = _policen_lesen(conn, quellen, rentenbeginne, geladen)
     vorab_satz, steuer_quote = ann.vorabpauschale(assumptions)
     erste, erste_monate, erste_reihen = basen[tempi[0]]
     e = Eingaben(
@@ -1536,7 +1706,7 @@ def _eingaben(conn: sqlite3.Connection, tempi: tuple[Tempo, ...], *,
             messungen=messungen,
             # Aus der Basis nimmt es nur, in welchem Block eine Kategorie steht,
             # und das ist in jedem Tempo gleich.
-            enden=tuple(_vertragsenden(conn, f, geladen, erste, reihen)),
+            enden=tuple(_vertragsenden(conn, f, geladen, erste, reihen, policen)),
             verkaeufe=tuple(verkaeufe(conn, base_year, szenarien, bis=bis))),
         annahmen=Annahmen(
             inflation=inflation,
@@ -1559,15 +1729,55 @@ def _eingaben(conn: sqlite3.Connection, tempi: tuple[Tempo, ...], *,
         # Schalter die ganze Entscheidung statt dreier Stellen in zwei Dateien.
         tilgungsplaene=tuple(_tilgungsplaene(_sz.aktive_ids(szenarien))),
         rentenquellen=quellen,
-        rentenbeginne={q.id: _renten.beginn(q, rentenbeginn) for q in quellen},
+        rentenbeginne=rentenbeginne,
         rentenbeginn=rentenbeginn,
         geburtsdatum=person["geburtsdatum"],
         # Ein Szenario ist eine andere Annahmedatei; was es je Objekt anders
         # annimmt, steht dort unter immobilien.objekte.
         objektprognosen=tuple(_objekte.prognosen(
             None if str(assumptions) == str(ann.PATH) else assumptions)))
-    return {t: replace(e, base=basis, base_monate=letzte, base_reihen=zerlegt)
+    return {t: replace(e, base=basis, base_monate=letzte, base_reihen=zerlegt,
+                       policen=policen)
             for t, (basis, letzte, zerlegt) in basen.items()}
+
+
+def _policen_lesen(conn: sqlite3.Connection, quellen: tuple, beginne: Mapping[str, date | None],
+                   geladen: list) -> dict[str, _pol.Police]:
+    """Je Rentenquelle mit Position eine Police -- samt dem Beitrag ihres Vertrags.
+
+    Betrag, Takt, Termin und Kuendigung stehen am Vertrag (`beitrag` der Quelle)
+    und werden nicht ein zweites Mal getippt. Zahlt der Haushalt ihn nicht mehr,
+    weil eine eingeschaltete Wegfall-Zeile ihn abzieht (Beitragsfreistellung),
+    fliesst er auch nicht mehr in die Police: Zeile und Vertrag teilen Buchungen.
+    """
+    from finctl import abos as _ab
+    from finctl.ledger import reihe as _reihe
+
+    vertraege = ({a["id"]: a for a in _ab.alle_vertraege()}
+                 if any(q.beitrag for q in quellen) else {})
+    wegfaelle = [(line, set(_reihe.hashes(conn, line.buchungen)))
+                 for s in _sz.active(geladen) for line in s.lines
+                 if vertraege and line.kind == "wegfall" and line.start
+                 and line.frequency != "einmalig" and not line.nur_kontoprognose
+                 and gilt_in_hochrechnung(line)]
+    out = {}
+    for q in quellen:
+        if not q.konto:
+            continue
+        a = vertraege.get(q.beitrag or "")
+        beitrag = None
+        if a is not None:
+            treffer = set(_reihe.hashes(conn, a["buchungen"], a["betrag_cents"]))
+            pausen = tuple((line.start, line.end) for line, hashes in wegfaelle
+                           if hashes & treffer)
+            beitrag = _pol.Beitrag(
+                vertrag=a["id"], name=a["name"], cents=-a["betrag_cents"], takt=a["takt"],
+                termin=a["faellig"], ende=a["gekuendigt_zum"], pausen=pausen)
+        out[q.konto] = _pol.Police(
+            konto=q.konto, quelle=q.id, name=q.name, kosten_pa=q.kosten_pa or 0.0,
+            kosten_bekannt=q.kosten_pa is not None, beginn=beginne.get(q.id),
+            beitrag=beitrag, pruefwert=q.pruefwert if q.art == "kapital" else None)
+    return out
 
 
 def _jahresposten_gemessen(e: Eingaben, year: int, share: float, anteil_text: str,
@@ -1647,13 +1857,16 @@ def _mischung_text(mix: _zn.Mischung) -> str:
 
 
 def _renditeposten(k: dict, stand: tuple[int, int, int], a: Annahmen,
-                   mix: _zn.Mischung, anteil_text: str, abfluss: int) -> list[Posten]:
+                   mix: _zn.Mischung, anteil_text: str, abfluss: int,
+                   policen: list[Posten]) -> list[Posten]:
     """Die Rendite des Jahres je Topf und die Steuern darauf, samt Rechenweg.
 
-    Ihre Summe ist `k["rendite"]`. Eine Steuer, die der Sparerpauschbetrag ganz
-    deckt, bleibt als Zeile mit null stehen: sonst saehe man ihn nicht wirken.
+    Ihre Summe ist die Rendite des Jahres: `k["rendite"]` und, was die Policen
+    bis zu ihrer Auszahlung verdienten (`policen`, je Police ein Posten). Eine
+    Steuer, die der Sparerpauschbetrag ganz deckt, bleibt als Zeile mit null
+    stehen: sonst saehe man ihn nicht wirken.
     """
-    tg, dp, po = stand
+    tg, dp, _po = stand
     frei = k["pauschbetrag"]
     anteilig = " (anteilig, Restmonate)" if anteil_text else ""
 
@@ -1672,9 +1885,6 @@ def _renditeposten(k: dict, stand: tuple[int, int, int], a: Annahmen,
         Posten(label="Depot", cents=k["gewinn_depot"], quelle="rendite",
                verweis="depot",
                herleitung=f"{eur(dp)} × {prozent(a.rendite_depot)}{anteil_text}"),
-        Posten(label="Policen", cents=k["zins_policen"], quelle="rendite",
-               verweis="policen",
-               herleitung=f"{eur(po)} × {prozent(a.rendite_depot)}{anteil_text}"),
     ]
     steuern = [
         Posten(label="Kapitalertragsteuer auf Zinsen", cents=-k["zinssteuer"],
@@ -1695,7 +1905,7 @@ def _renditeposten(k: dict, stand: tuple[int, int, int], a: Annahmen,
     ]
     steuern = [p for p, was in zip(steuern, ("zinsen", "vorab", "verkauf"), strict=True)
                if p.cents or frei[was]]
-    return [p for p in zeilen if p.cents] + steuern
+    return [p for p in zeilen if p.cents] + policen + steuern
 
 
 def _kaskadeposten(k: dict, grenze: int | None) -> list[Posten]:
@@ -1731,6 +1941,7 @@ def rechnen(e: Eingaben, *, end_year: int = 2045,
         return e.rentenbeginne[q.id]
 
     anteile = dict(m.policen_je_konto)
+    start = _vf.add_months(date(base_year, 1, 1), elapsed)
     fenster_text = (f"{monat(f.von)}–{monat(f.bis)}" if f else "ohne Messung")
 
     def seit_messung(year: int) -> float:
@@ -1758,10 +1969,10 @@ def rechnen(e: Eingaben, *, end_year: int = 2045,
             rente_ab) + _teilzeitposten(
                 e.teilzeit, year, nach, _salary(year, base_year, a, e.gehalt_median),
                 rente_ab)
-        verrentet, posten["policen"], zum_depot, zum_tagesgeld = _policenwechsel(
-            e.rentenquellen, year, anteile, a.rentenabzug, beginn_von)
+        pj = _policenjahr(e, year, nach, share, anteile, po, start, beginn_von, anteil_text)
+        posten["policen"], posten["policen_beitrag"] = pj.umgeschichtet, pj.beitraege
         posten[RENTE] = _rentenposten(e.rentenquellen, year, nach, a.inflation,
-                                      a.rentenabzug, beginn_von) + verrentet
+                                      a.rentenabzug, beginn_von) + pj.verrentet
 
         # Kredite und datierte Posten tragen ihr eigenes Datum, sie brauchen
         # keinen Anteil -- aber im Basisjahr zaehlen nur die Monate, die noch
@@ -1813,12 +2024,13 @@ def rechnen(e: Eingaben, *, end_year: int = 2045,
         blocks = {b: summe(posten[b]) for b in
                   (*FROM_BASE, "gehalt", "kredit", ag.EINMALIG, ag.OBJEKT, RENTE)}
 
-        # Auszahlende Policen verlassen den Topf, bevor verzinst wird.
+        # Auszahlende Policen verlassen den Topf, bevor verzinst wird: mit ihrem Stand
+        # zur Auszahlung, ihr Zins bis dahin steht in der Rendite des Jahres.
         anfang = tg + dp + po
-        po -= zum_depot + zum_tagesgeld
-        dp += zum_depot
-        einstand += zum_depot
-        tg += zum_tagesgeld
+        po -= pj.abgang
+        dp += pj.zum_depot
+        einstand += pj.zum_depot
+        tg += pj.zum_tagesgeld
         mix = _zn.mischung(m.tagesgeld_je_konto, e.zinssaetze,
                            _zinsmonate(year, nach), a.rendite_tagesgeld)
         k = kaskade(tg, dp, po, sparrate=sum(blocks.values()),
@@ -1828,17 +2040,20 @@ def rechnen(e: Eingaben, *, end_year: int = 2045,
                     vorab_satz=a.vorab_satz, steuer_quote=a.steuer_quote,
                     pauschbetrag=a.pauschbetrag, anteil=share,
                     abfluss_gewichtet=abfluss,
-                    entnahme=_im_ruhestand(rente_ab, year), einstand=einstand)
-        posten["rendite"] = _renditeposten(k, (tg, dp, po), a, mix, anteil_text, abfluss)
+                    entnahme=_im_ruhestand(rente_ab, year), einstand=einstand,
+                    zins_policen=pj.zins, einzahlung_policen=pj.einzahlung)
+        posten["rendite"] = _renditeposten(k, (tg, dp, po), a, mix, anteil_text, abfluss,
+                                           pj.rendite)
         posten["kaskade"] = _kaskadeposten(k, grenze)
 
         out.years.append(Year(
             year=year, blocks=blocks, opening_cents=anfang,
-            return_cents=k["rendite"], tagesgeld_cents=k["tagesgeld"],
+            return_cents=k["rendite"] + pj.zins_aus, tagesgeld_cents=k["tagesgeld"],
             depot_cents=k["depot"], policen_cents=k["policen"],
             puffer_grenze_cents=grenze or 0, ins_depot_cents=k["ins_depot"],
-            steuer_cents=k["steuer"], posten=posten))
-        anteile = _anteile_fortschreiben(anteile, po, k["policen"])
+            steuer_cents=k["steuer"], in_policen_cents=pj.einzahlung + pj.einzahlung_aus,
+            posten=posten))
+        anteile = pj.anteile
         tg, dp, po, einstand = k["tagesgeld"], k["depot"], k["policen"], k["einstand"]
     return out
 

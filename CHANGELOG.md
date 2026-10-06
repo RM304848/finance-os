@@ -6,6 +6,22 @@ macht daraus beim Veröffentlichen die neue Version.
 
 ## Unveröffentlicht
 
+- **Hochrechnung, Policen wachsen mit Beitrag und Kosten:** Eine Police wächst jetzt so,
+  wie ihre Mitteilung es rechnet: Monat für Monat mit der Rendite des Depots abzüglich
+  ihrer **Effektivkosten** (auf **Renten**), und ihr Monatsbeitrag kommt dazu. Bisher
+  wuchs sie nur mit dem Depotsatz auf den getippten Stand, der Beitrag kam nie in ihr an
+  und ihre Kosten zählten nicht: Die Auszahlungen waren viel zu niedrig. Der Beitrag
+  bleibt eine Ausgabe, und die Sparrate ändert sich nicht; sein Geld kommt in der Police
+  an (auf **Hochrechnung** im Rechenweg als „Beiträge in die Policen“, ohne neues Geld zu
+  schaffen). Er endet mit der Auszahlung, mit einer Kündigung des Vertrags und in einem
+  Szenario, das ihn mit einer Wegfall-Zeile beitragsfrei stellt; die Police wächst dann
+  ohne ihn weiter. Nach der Auszahlung steigt die Sparrate um ihn. Im Rechenweg der
+  Auszahlung stehen Stand, Beitrag und Satz nach Kosten, daneben eine Spalte aus der
+  Mitteilung als Prüfwert mit der Abweichung des Modells in Prozent. Damit der Beitrag
+  ankommt, trägst du bei der Rentenquelle `beitrag:` ein (die Kennung des Vertrags unter
+  **Versicherungen**; Betrag und Takt stehen dort) und optional `pruefwert:`. Hochrechnung,
+  Ziele und Annahmen zeigen dadurch andere Zahlen; der Abzug auf eine Auszahlung bleibt
+  pauschal und trifft jetzt eine größere.
 - **Reihen, neue Seite unter Stammdaten:** Sie zeigt zu jeder Zahlung, die regelmäßig
   kommt, wie oft sie kommt (monatlich, alle zwei, drei, vier oder sechs Monate, jährlich
   oder unregelmäßig), den Betrag je Termin, den letzten Termin, ob sie noch läuft, und
