@@ -35,8 +35,12 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
 
+from finctl import notizen as _notizen
 from finctl.dateien import yaml_lesen
 from finctl.pfade import CONFIG_DIR
+
+#: Wie die Notiz einer Position bisher hiess; `notiz` gilt vor ihm (`finctl/notizen.py`).
+NOTIZ_ALT = ("note",)
 
 #: Was eine Rentenversicherung zusaetzlich zu ihrem Stand aus der Mitteilung hat.
 #: `rueckkauf_policenwert_cents` ist ihr Policenwert laut derselben Mitteilung: ohne
@@ -213,9 +217,9 @@ def overlay(pfad: Path | None = None) -> dict:
     quelle = pfad or CONFIG_DIR / "balances_custom.yaml"
     spec = (yaml_lesen(quelle) or {}) \
         if quelle.exists() else {}
-    return {"overrides": spec.get("overrides") or {},
-            "verpflichtungen": spec.get("verpflichtungen") or {},
-            "verlauf": spec.get("verlauf") or {}}
+    return {"overrides": _notizen.ohne(spec.get("overrides")),
+            "verpflichtungen": _notizen.ohne(spec.get("verpflichtungen")),
+            "verlauf": _notizen.ohne(spec.get("verlauf"))}
 
 
 def basisdatei() -> dict:
@@ -226,6 +230,18 @@ def basisdatei() -> dict:
         if quelle.exists() else {}
 
 
+def basis_position(basis: dict, schluessel_: str) -> dict:
+    """Der Eintrag einer Position in balances.yaml, oder ein leerer."""
+    return next((e for e in basis.get("balances") or []
+                 if schluessel(e) == schluessel_), {})
+
+
+def basis_verpflichtung(basis: dict, kennung_: str) -> dict:
+    """Der Eintrag einer Verpflichtung in balances.yaml, oder ein leerer."""
+    return next((e for e in basis.get("obligations") or []
+                 if kennung(e.get("name") or "") == kennung_), {})
+
+
 def verpflichtungen(basis: dict, eigene: dict | None = None) -> list[dict]:
     """Die Verbindlichkeiten aus balances.yaml, mit den eigenen Aenderungen.
 
@@ -234,7 +250,7 @@ def verpflichtungen(basis: dict, eigene: dict | None = None) -> list[dict]:
     sie aus der Basisdatei zu nehmen -- eine getilgte Schuld verschwindet,
     ihre Begruendung bleibt.
     """
-    eigene = {kennung(k): v for k, v in (eigene or {}).items()}
+    eigene = {kennung(k): v for k, v in _notizen.ohne(eigene).items()}
     out, gesehen = [], set()
     for eintrag in basis.get("obligations") or []:
         k = kennung(eintrag.get("name") or "")
@@ -242,15 +258,17 @@ def verpflichtungen(basis: dict, eigene: dict | None = None) -> list[dict]:
         eigen = eigene.get(k) or {}
         if eigen.get("geloescht"):
             continue
-        out.append({**eintrag, **{f: eigen[f] for f in ("cents", "note", "name")
-                                  if f in eigen},
-                    "kennung": k, "eigen": bool(eigen)})
+        zeile = {**eintrag, **{f: eigen[f] for f in ("cents", "name") if f in eigen},
+                 "kennung": k, "eigen": bool(eigen)}
+        out.append(_notizen.in_zeile(
+            zeile, _notizen.lesen(eigen, eintrag, alt=NOTIZ_ALT), NOTIZ_ALT))
     for k, eigen in eigene.items():
         if k in gesehen or not eigen or eigen.get("geloescht"):
             continue
-        out.append({"name": eigen.get("name") or k, "cents": eigen.get("cents"),
-                    "note": eigen.get("note", ""), "kennung": k, "eigen": True,
-                    "neu": True})
+        out.append(_notizen.in_zeile(
+            {"name": eigen.get("name") or k, "cents": eigen.get("cents"), "note": "",
+             "kennung": k, "eigen": True, "neu": True},
+            _notizen.lesen(eigen, alt=NOTIZ_ALT), NOTIZ_ALT))
     return out
 
 
@@ -294,8 +312,7 @@ def zusammenfuehren(conn: sqlite3.Connection, basis: dict,
         # Notiz ist eine Aussage des Eigentuemers -- "davon gehoert ein Teil
         # jemand anderem" steht in keinem Auszug und muss trotzdem aenderbar
         # sein, sonst lebt sie fuer immer in einer Datei.
-        if "note" in over:
-            row["note"] = over["note"]
+        _notizen.in_zeile(row, _notizen.lesen(over, row, alt=NOTIZ_ALT), NOTIZ_ALT)
         rueckkauf(row)              # ein falsches Feld faellt hier auf, nicht in der Anzeige
         out.append(row)
     return {**basis, "balances": out,

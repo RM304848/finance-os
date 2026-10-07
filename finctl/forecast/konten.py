@@ -13,6 +13,7 @@ import sqlite3
 from collections.abc import Iterable, Mapping
 from datetime import date, timedelta
 
+from finctl import notizen as _notizen
 from finctl.dateien import yaml_lesen
 from finctl.forecast import messung, verfahren
 from finctl.forecast.fortschreibung import Vorschau
@@ -54,7 +55,7 @@ def _income_overrides(fcfg: dict) -> dict[str, int]:
     """
     from finctl import assumptions as _ann
 
-    out = {k: int(v) for k, v in (fcfg.get("overrides") or {}).items()}
+    out = {k: int(v) for k, v in _notizen.ohne(fcfg.get("overrides")).items()}
     out.setdefault("einkommen/gehalt", _ann.salary_floor_cents())
     return out
 
@@ -65,6 +66,11 @@ def _as_month(value):
         return value.replace(day=1)
     text = str(value)
     return date.fromisoformat(text + "-01" if len(text) == 7 else text).replace(day=1)
+
+
+def _enden(fcfg: dict) -> dict:
+    """Je Kategorie der Monat, in dem sie endet (`enden` in forecast.yaml)."""
+    return {cat: _as_month(when) for cat, when in _notizen.ohne(fcfg.get("enden")).items()}
 
 
 def _operating_account(fcfg: dict) -> str | None:
@@ -467,7 +473,7 @@ def _herkunft_konto(conn, fcfg: dict, recurring, one_offs, schedules,
             herleitung="Rate laut Tilgungsplan in loans.yaml, im Monat der "
                        "Fälligkeit, nicht gesteigert")
 
-    overrides = {k: int(v) for k, v in (fcfg.get("overrides") or {}).items()}
+    overrides = {k: int(v) for k, v in _notizen.ohne(fcfg.get("overrides")).items()}
     for label, cents in _income_overrides(fcfg).items():
         if label in overrides:
             out[label] = Posten(
@@ -643,7 +649,7 @@ def kontoprognose(conn: sqlite3.Connection, account: str, fcfg: dict,
         escalation_pa=None,
         # Bekannte Enden, wo eines belegt ist. Ueber zwoelf Monate entbehrlich,
         # ueber sechzig nicht.
-        ends={cat: _as_month(when) for cat, when in (fcfg.get("enden") or {}).items()},
+        ends=_enden(fcfg),
         # Was in `abos.yaml` mit Termin erklaert ist, wird nicht zusaetzlich
         # gemessen -- sonst stuende derselbe Betrag zweimal da. Ebenso, was der
         # Haushalt einmalig gesetzt hat.
@@ -751,7 +757,7 @@ def account_forecast(conn, account: str, *, months: int = HORIZON_DEFAULT,
     # because history cannot see a decision -- an allocation cut from 100 to 50
     # last month, and no median over the preceding months knows that.
     betrieb = _operating_account(fcfg)
-    for account_id, cents in (fcfg.get("account_budgets") or {}).items():
+    for account_id, cents in _notizen.ohne(fcfg.get("account_budgets")).items():
         # DIE GEGENSEITE. Die Zuweisung kommt per Dauerauftrag vom
         # Betriebskonto, und dort ist sie ein Abgang. Ohne diese Zeile zaehlte
         # die Prognose das Geld auf dem Zielkonto als Zufluss und liess es auf

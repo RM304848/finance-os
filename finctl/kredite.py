@@ -26,6 +26,7 @@ from pathlib import Path
 
 import yaml
 
+from finctl import notizen as _notizen
 from finctl.dateien import schreiben_wenn_geaendert, yaml_lesen
 from finctl.pfade import CONFIG_DIR
 
@@ -96,7 +97,9 @@ def _stammdaten_fehler(kredit: dict, vergeben: set[str]) -> list[str]:
     """Wer, wie er heisst und von welchem Konto die Rate abgeht."""
     fehler = []
     kennung = str(kredit.get("id") or "").strip()
-    if not _ID.match(kennung):
+    if kennung in _notizen.RESERVIERT:
+        fehler.append(f"Kennung „{kennung}“ ist für Notizen reserviert")
+    elif not _ID.match(kennung):
         fehler.append("Kennung: klein, Ziffern und Bindestriche, "
                       "höchstens 41 Zeichen")
     elif kennung in vergeben:

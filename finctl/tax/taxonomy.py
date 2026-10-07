@@ -16,6 +16,7 @@ from pathlib import Path
 
 import yaml
 
+from finctl import notizen as _notizen
 from finctl.pfade import CONFIG_DIR
 
 TAXONOMY_PATH = CONFIG_DIR / "taxonomy.yaml"
@@ -39,7 +40,7 @@ def apply_migrations(conn: sqlite3.Connection,
     spec = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     moved: dict[str, int] = {}
 
-    remap = spec.get("remap") or {}
+    remap = _notizen.ohne(spec.get("remap"))
     for old, new in remap.items():
         cur = conn.execute(
             "UPDATE splits SET mgmt_category_id = ? WHERE mgmt_category_id = ?",
@@ -111,10 +112,19 @@ def deactivate_missing(conn: sqlite3.Connection, path: Path = TAXONOMY_PATH) -> 
     return n
 
 
+def _ohne_notizen(spec: dict) -> dict:
+    """Die Blaetter sind die Kategorien: ein Schluessel `notiz` waere eine."""
+    for achse in ("management", "tax"):
+        for node in (spec.get(achse) or {}).values():
+            if isinstance(node, dict) and isinstance(node.get("children"), dict):
+                node["children"] = _notizen.ohne(node["children"])
+    return spec
+
+
 def load_spec(path: Path = TAXONOMY_PATH) -> dict:
     spec = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     if not CUSTOM_PATH.exists():
-        return spec
+        return _ohne_notizen(spec)
     custom = yaml.safe_load(CUSTOM_PATH.read_text(encoding="utf-8")) or {}
 
     for axis in ("management", "tax"):
@@ -125,12 +135,14 @@ def load_spec(path: Path = TAXONOMY_PATH) -> dict:
             if node.get("name"):
                 base["name"] = node["name"]
             base.setdefault("children", {}).update(node.get("children") or {})
-    return spec
+    return _ohne_notizen(spec)
 
 
 def save_custom(axis: str, parent: str, leaf: str, label, *,
                 remove: bool = False, path: Path = CUSTOM_PATH) -> None:
     """Record a dashboard category change alongside the declared taxonomy."""
+    for name in (parent, leaf):
+        _notizen.kennung_pruefen(name, "Kategorie")
     spec = {}
     if path.exists():
         spec = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
@@ -138,7 +150,8 @@ def save_custom(axis: str, parent: str, leaf: str, label, *,
     children = node.setdefault("children", {})
     if remove:
         children.pop(leaf, None)
-        if not children:
+        # Ein Oberbegriff mit Notiz bleibt, auch ohne Blatt.
+        if not children and _notizen.NOTIZ not in node:
             spec[axis].pop(parent, None)
     else:
         children[leaf] = label

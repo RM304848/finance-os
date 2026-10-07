@@ -8,7 +8,8 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
 from finctl import konten as _kn
-from finctl.bestaende import RUECKKAUF_FELDER
+from finctl import notizen as _notizen
+from finctl.bestaende import NOTIZ_ALT, RUECKKAUF_FELDER
 from finctl.dateien import schreiben_wenn_geaendert, yaml_lesen
 from finctl.ledger import db as ledger
 from finctl.web import diagramm as _dg
@@ -477,8 +478,8 @@ def bestaende_daten() -> dict:
             "note": (item.get("note") or "").strip(),
             # Steht die Notiz im Overlay, gilt sie statt der aus der
             # Basisdatei -- und die Zeile sagt das, wie sie es beim Betrag tut.
-            "note_eigen": "note" in (overrides.get(key) or {}),
-            "base_note": ((basis.get(key) or {}).get("note") or "").strip(),
+            "note_eigen": bool(_notizen.lesen(overrides.get(key), alt=NOTIZ_ALT)),
+            "base_note": _notizen.lesen(basis.get(key), alt=NOTIZ_ALT).text,
         })
 
     groups = []
@@ -540,15 +541,17 @@ def _leer_heisst_weg(entry: dict, feld: str, wert) -> None:
         entry[feld] = wert
 
 
-def _bestand_eintrag(entry: dict, body: dict) -> dict | None:
+def _bestand_eintrag(entry: dict, body: dict, basis: dict | None = None) -> dict | None:
     """Der Overlay-Eintrag einer Position nach dem Speichern -- None, wenn der Betrag fehlt.
 
     Eine leere Notiz loescht die Notiz, statt die Begruendung aus balances.yaml
     unsichtbar zu machen. Ein leerer Gewinn heisst "nicht bekannt": dann gilt
-    der Wert als Einstand.
+    der Wert als Einstand. `basis` ist der Eintrag der Position in balances.yaml: Die
+    Notiz, die dort schon steht, ist keine Aenderung.
     """
     if "note" in body:
-        _leer_heisst_weg(entry, "note", str(body.get("note") or "").strip()[:BESTAND_NOTIZ_MAX])
+        _notizen.setzen(entry, str(body.get("note") or "").strip()[:BESTAND_NOTIZ_MAX],
+                        basis=basis, alt=NOTIZ_ALT)
     if "cents" in body:
         if body.get("cents") in (None, ""):
             return None
@@ -628,7 +631,8 @@ async def api_bestand(request: Request):
                                           "Kontoauszug"}, status_code=400)
         eintrag = None
         if not body.get("remove"):
-            eintrag = _bestand_eintrag(dict(overrides.get(key) or {}), body)
+            eintrag = _bestand_eintrag(dict(overrides.get(key) or {}), body,
+                                       _best.basis_position(basis, key))
             if eintrag is None:
                 return JSONResponse({"error": "amount required"}, status_code=400)
         vorher = _best.zusammenfuehren(c, basis, overrides)
@@ -672,6 +676,9 @@ async def api_verpflichtung(request: Request):
     kennung = _best.kennung(body.get("kennung") or name)
     if not kennung:
         return JSONResponse({"error": "Name fehlt"}, status_code=400)
+    if kennung in _notizen.RESERVIERT:
+        return JSONResponse({"error": f"„{kennung}“ ist für Notizen reserviert"},
+                            status_code=400)
 
     path = CONFIG_DIR / "balances_custom.yaml"
     spec = (yaml_lesen(path) or {}) if path.exists() else {}
@@ -689,11 +696,9 @@ async def api_verpflichtung(request: Request):
                 return JSONResponse({"error": "Betrag fehlt"}, status_code=400)
             eintrag["cents"] = int(body["cents"])
         if "note" in body:
-            notiz = str(body.get("note") or "").strip()[:NOTIZ_MAX]
-            if notiz:
-                eintrag["note"] = notiz
-            else:
-                eintrag.pop("note", None)
+            _notizen.setzen(eintrag, str(body.get("note") or "").strip()[:NOTIZ_MAX],
+                            basis=_best.basis_verpflichtung(_basis_lesen(), kennung),
+                            alt=NOTIZ_ALT)
     eigene[kennung] = eintrag
     spec["verpflichtungen"] = eigene
     _overlay_schreiben(path, spec)

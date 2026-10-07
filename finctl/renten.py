@@ -24,12 +24,15 @@ from typing import Any
 
 import yaml
 
+from finctl import notizen as _notizen
 from finctl.dateien import schreiben_wenn_geaendert, yaml_lesen
 from finctl.pfade import CONFIG_DIR
 
 BASIS = "renten.yaml"
 EIGEN = "renten_custom.yaml"
 ARTEN = {"rente": "Monatsrente", "kapital": "Kapital"}
+#: Wie die Notiz einer Quelle bisher hiess; `notiz` gilt vor ihm (`finctl/notizen.py`).
+NOTIZ_ALT = ("herleitung",)
 KAUFKRAFT = ("heute", "nominal")
 
 KOPF = """# Im Monatsabschluss eingetragen: Betrag und Stand je Rentenquelle.
@@ -69,8 +72,13 @@ class Quelle:
     basis_ab: date | None = None
     konto: str | None = None
     stand: date | None = None     # Datum des Schreibens
+    #: Was die Basisdatei dazu sagt: ihre `notiz`, sonst ihre `herleitung`. Die Belege auf
+    #: /annahmen zeigen es neben dem Betrag -- ohne die Notiz, die der Monatsabschluss traegt.
     herleitung: str = ""
+    #: Die Notiz, die gilt: `notiz` aus renten_custom.yaml, sonst aus renten.yaml, sonst
+    #: die Herleitung dort. Das Datum gehoert zu dem Text, der gilt.
     notiz: str = ""
+    notiz_vom: str = ""
     eigen: bool = False           # im Monatsabschluss geaendert
     basis_cents: int | None = None
     #: Effektivkosten der Police je Jahr, 0,013 fuer 1,3 % -- aus
@@ -135,6 +143,7 @@ def quellen(config_dir: Path | None = None) -> list[Quelle]:
         if not kennung:
             continue
         ueber = eigen.get(kennung) or {}
+        notiz = _notizen.lesen(ueber, roh, alt=NOTIZ_ALT)
         art = str(roh.get("art") or "rente")
         kaufkraft = str(roh.get("kaufkraft") or "heute")
         if art not in ARTEN or kaufkraft not in KAUFKRAFT:
@@ -146,8 +155,8 @@ def quellen(config_dir: Path | None = None) -> list[Quelle]:
             kaufkraft=kaufkraft, ab=_datum(ueber.get("ab", roh.get("ab"))),
             konto=roh.get("konto") or None,
             stand=_datum(ueber.get("stand", roh.get("stand"))),
-            herleitung=str(roh.get("herleitung") or ""),
-            notiz=str(ueber.get("notiz") or ""),
+            herleitung=_notizen.lesen(roh, alt=NOTIZ_ALT).text,
+            notiz=notiz.text, notiz_vom=notiz.vom,
             eigen=bool(ueber) and not neu, basis_cents=roh.get("cents"),
             basis_ab=_datum(roh.get("ab")),
             kosten_pa=_zahl(ueber.get("kosten_pa", roh.get("kosten_pa"))),
@@ -392,9 +401,9 @@ def _kosten(wert, q: Quelle):
 
 
 #: Je Feld: wie es geprueft wird. None heisst "wie die Basisdatei" und nimmt
-#: das Feld aus dem Overlay (nur-abweichungen-speichern).
-_FELDER = {"cents": _betrag, "ab": _bezug_ab, "stand": _stand, "notiz": _notiz,
-           "kosten_pa": _kosten}
+#: das Feld aus dem Overlay (nur-abweichungen-speichern). Die Notiz folgt der
+#: Datumsregel und steht deshalb nicht hier (`setzen`).
+_FELDER = {"cents": _betrag, "ab": _bezug_ab, "stand": _stand, "kosten_pa": _kosten}
 
 
 def setzen(kennung: str, felder: dict, config_dir: Path | None = None) -> None:
@@ -418,6 +427,12 @@ def setzen(kennung: str, felder: dict, config_dir: Path | None = None) -> None:
             eintrag.pop(feld, None)
         else:
             eintrag[feld] = wert
+    if "notiz" in felder:
+        roh_quellen = [*(_yaml(config_dir / BASIS).get("renten") or []),
+                       *(roh.get("neu") or [])]
+        grund = next((e for e in roh_quellen if str(e.get("id")) == kennung), {})
+        _notizen.setzen(eintrag, _notiz(felder["notiz"], basis[kennung]) or "",
+                        basis=grund, alt=NOTIZ_ALT)
     if eintrag:
         eigen[kennung] = eintrag
     else:

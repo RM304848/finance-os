@@ -37,6 +37,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date
 
+from finctl import notizen as _notizen
 from finctl.forecast import zinsen
 from finctl.forecast.herkunft import eur, eur_genau, prozent
 from finctl.forecast.policen import Police, monatssatz
@@ -572,13 +573,15 @@ def merge_edits(goals: dict, edits: dict) -> dict:
     out = dict(goals)
     if edits.get("reihenfolge"):
         out["reihenfolge"] = [str(x) for x in edits["reihenfolge"]]
-    offen = dict(edits.get("ziele") or {})
+    offen = dict(_notizen.ohne(edits.get("ziele")))
     merged = []
     for goal in goals.get("ziele") or []:
         edit = offen.pop(goal.get("id"), None)
         if edit and edit.get("entfernt"):
             continue          # im Dashboard geloescht; goals.yaml bleibt, wie es ist
-        merged.append({**goal, **edit} if edit else goal)
+        # Die Notiz gilt als Paar: Text und Datum aus derselben Datei, `ziele_custom` zuerst.
+        merged.append(_notizen.in_zeile({**goal, **edit}, _notizen.lesen(edit, goal))
+                      if edit else goal)
     # Was es nur hier gibt, wurde im Dashboard angelegt. Betrag und Herleitung
     # sind eingetragen, nicht berechnet -- wie bei jedem anderen Ziel.
     for gid, edit in offen.items():

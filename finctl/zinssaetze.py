@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from datetime import date
 
+from finctl import notizen as _notizen
 from finctl import overlays
 from finctl.forecast.zinsen import Zinssatz
 
@@ -55,7 +56,7 @@ def _satz(konto: str, roh) -> Zinssatz:
 
 def lesen() -> dict[str, tuple[Zinssatz, ...]]:
     """Je Konto die Saetze, nach `ab` sortiert."""
-    roh = overlays.lesen(DATEI, SCHLUESSEL)
+    roh = _notizen.ohne(overlays.lesen(DATEI, SCHLUESSEL))
     return {str(konto): tuple(sorted((_satz(str(konto), z) for z in zeilen or ()),
                                      key=lambda z: z.ab))
             for konto, zeilen in roh.items() if zeilen}

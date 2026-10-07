@@ -59,7 +59,7 @@ class Modul:
 
 #: Immer da, gehoert keinem Modul. Darf nur sich selbst importieren.
 KERN = ("finctl/__init__.py", "finctl/pfade.py", "finctl/overlays.py", "finctl/dateien.py",
-        "finctl/kalender.py", "finctl/module.py", "finctl/ledger/",
+        "finctl/notizen.py", "finctl/kalender.py", "finctl/module.py", "finctl/ledger/",
         "finctl/vorgaben/", "finctl/migrate/", "finctl/recurring/")
 
 #: Die Oberflaeche und die Ablaeufe darueber. Darf alles importieren.

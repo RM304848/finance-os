@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 
+from finctl import notizen as _notizen
 from finctl.dateien import yaml_lesen
 from finctl.pfade import CONFIG_DIR
 
@@ -133,7 +134,7 @@ def lade_kredite(config_dir: Path | str = CONFIG_DIR) -> list[dict]:
     # Was auf /kredite angelegt oder entfernt wurde. `entfernt: true` blendet
     # einen Kredit der Basisdatei aus, ohne deren Begruendung zu loeschen --
     # und ohne die zu loeschen, die ein anderer Nutzer nie haben wollte.
-    eigene = dict(roh.get("kredite") or {})
+    eigene = dict(_notizen.ohne(roh.get("kredite")))
     out = []
     for loan in spec.get("loans") or []:
         kennung = str(loan.get("id"))
@@ -141,7 +142,8 @@ def lade_kredite(config_dir: Path | str = CONFIG_DIR) -> list[dict]:
         if (felder or {}).get("entfernt"):
             continue
         if felder:
-            loan = {**loan, **felder}
+            # Die Notiz gilt als Paar: Text und Datum aus derselben Datei.
+            loan = _notizen.in_zeile({**loan, **felder}, _notizen.lesen(felder, loan))
         if an_szenario_gebunden(loan):
             loan = mit_vorlage(loan, vorlagen.get(kennung) or {})
         out.append(loan)

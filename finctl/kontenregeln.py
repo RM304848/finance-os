@@ -20,6 +20,7 @@ neu schreibt, loescht das beim ersten Klick.
 
 from __future__ import annotations
 
+from finctl import notizen as _notizen
 from finctl.dateien import yaml_lesen
 from finctl.pfade import CONFIG_DIR
 
@@ -37,6 +38,9 @@ FELDER: dict[str, str] = {
     "floor_from_loan": "schalter",
 }
 
+
+#: Wie die Notiz einer Regel bisher hiess; `notiz` gilt vor ihm (`finctl/notizen.py`).
+NOTIZ_ALT = ("note",)
 
 #: Was gilt, wenn die Basisdatei zu einem Schalter nichts sagt. Ohne diese
 #: Standards zaehlte "auffuellen: true" als Abweichung von "steht da nicht"
@@ -69,8 +73,8 @@ def _lesen(name: str) -> dict:
 def overlay() -> dict:
     """Was von der Kontenseite aus gesetzt wurde."""
     spec = _lesen(EIGEN)
-    return {"account_roles": spec.get("account_roles") or {},
-            "account_budgets": spec.get("account_budgets") or {}}
+    return {"account_roles": _notizen.ohne(spec.get("account_roles")),
+            "account_budgets": _notizen.ohne(spec.get("account_budgets"))}
 
 
 def zusammenfuehren(basis: dict, eigen: dict | None = None) -> dict:
@@ -83,12 +87,17 @@ def zusammenfuehren(basis: dict, eigen: dict | None = None) -> dict:
     """
     if eigen is None:
         eigen = overlay()
-    rollen = {k: dict(v or {}) for k, v in (basis.get("account_roles") or {}).items()}
-    for konto, felder in (eigen.get("account_roles") or {}).items():
-        rollen.setdefault(konto, {}).update(
-            {k: v for k, v in (felder or {}).items() if k in FELDER})
-    budgets = dict(basis.get("account_budgets") or {})
-    for konto, cents in (eigen.get("account_budgets") or {}).items():
+    rollen = {k: dict(v or {}) for k, v in _notizen.ohne(basis.get("account_roles")).items()}
+    for rolle in rollen.values():
+        _notizen.in_zeile(rolle, _notizen.lesen(rolle, alt=NOTIZ_ALT), NOTIZ_ALT)
+    for konto, felder in _notizen.ohne(eigen.get("account_roles")).items():
+        rolle = rollen.setdefault(konto, {})
+        notiz = _notizen.lesen(felder, rolle, alt=NOTIZ_ALT)
+        rolle.update({k: v for k, v in (felder or {}).items() if k in FELDER})
+        # Die Notiz gilt als Paar: Text und Datum aus derselben Datei.
+        _notizen.in_zeile(rolle, notiz, NOTIZ_ALT)
+    budgets = dict(_notizen.ohne(basis.get("account_budgets")))
+    for konto, cents in _notizen.ohne(eigen.get("account_budgets")).items():
         if cents in (None, ""):
             budgets.pop(konto, None)
         else:
@@ -105,6 +114,7 @@ def basiswerte(konto: str) -> dict:
     """Was ohne Overlay gaelte -- fuer die Anzeige „ueberschrieben, Basis …"."""
     spec = _lesen(BASIS)
     rolle = dict((spec.get("account_roles") or {}).get(konto) or {})
+    _notizen.in_zeile(rolle, _notizen.lesen(rolle, alt=NOTIZ_ALT), NOTIZ_ALT)
     rolle["budget_cents"] = (spec.get("account_budgets") or {}).get(konto)
     return rolle
 
@@ -132,6 +142,9 @@ def setzen(konto: str, felder: dict) -> dict:
                 budgets[konto] = int(wert)
             continue
         if feld not in FELDER:
+            continue
+        if feld == "note":
+            _notizen.setzen(eintrag, str(wert or ""), basis=basis_rolle, alt=NOTIZ_ALT)
             continue
         # Gleich der Basis heisst: keine Abweichung, also kein Eintrag. Sonst
         # steht der alte Wert doppelt da und eine Korrektur in forecast.yaml

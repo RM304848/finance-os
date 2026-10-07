@@ -5,6 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
+from finctl import notizen as _notizen
 from finctl.web.basis import (
     TEMPLATES,
     conn,
@@ -37,6 +38,20 @@ def kategorien(request: Request):
                                       {"rows": rows, "parents": parents})
 
 
+def _blattkennung(name: str) -> tuple[str, str | None]:
+    """Die Kennung eines neuen Blatts aus seinem Namen, und was dagegen spricht."""
+    import re
+
+    leaf = re.sub(r"[^a-z0-9]+", "-",
+                  name.lower().replace("ä", "ae").replace("ö", "oe")
+                              .replace("ü", "ue").replace("ß", "ss")).strip("-")
+    if not leaf:
+        return leaf, "name yields an empty id"
+    if leaf in _notizen.RESERVIERT:
+        return leaf, f"the id {leaf} is reserved for notes"
+    return leaf, None
+
+
 @router.post("/api/category")
 async def api_category(request: Request):
     """Add, rename or retire a category.
@@ -46,8 +61,6 @@ async def api_category(request: Request):
     us with Konsum/Haustier -- the splits migrated and the next categorize put
     them straight back.
     """
-    import re as _re
-
     from finctl.tax import taxonomy as tx
 
     def apply_now(c):
@@ -70,11 +83,9 @@ async def api_category(request: Request):
             parent, label = body.get("parent"), (body.get("name") or "").strip()
             if not parent or not label:
                 return JSONResponse({"error": "parent and name required"}, status_code=400)
-            leaf = _re.sub(r"[^a-z0-9]+", "-",
-                           label.lower().replace("ä", "ae").replace("ö", "oe")
-                                .replace("ü", "ue").replace("ß", "ss")).strip("-")
-            if not leaf:
-                return JSONResponse({"error": "name yields an empty id"}, status_code=400)
+            leaf, fehler = _blattkennung(label)
+            if fehler:
+                return JSONResponse({"error": fehler}, status_code=400)
             full = f"{parent}/{leaf}"
             if c.execute("SELECT 1 FROM mgmt_categories WHERE id=?", (full,)).fetchone():
                 return JSONResponse({"error": f"{full} already exists"}, status_code=400)

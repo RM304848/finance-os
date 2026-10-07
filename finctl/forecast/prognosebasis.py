@@ -21,6 +21,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
+from finctl import notizen as _notizen
 from finctl import overlays
 from finctl.dateien import yaml_lesen
 from finctl.forecast import abgleich as _ag
@@ -65,12 +66,11 @@ def setzen(kategorie: str, fortschreiben: bool) -> set[str]:
     else:
         aus.add(kategorie)
     pfad = overlays.CONFIG_DIR / DATEI
-    if not aus:
+    spec = _notizen.mit_bereichen({SCHLUESSEL: sorted(aus)} if aus else {}, pfad)
+    if not spec:
         pfad.unlink(missing_ok=True)
         return aus
-    pfad.write_text(KOPF + yaml.safe_dump({SCHLUESSEL: sorted(aus)},
-                                          allow_unicode=True),
-                    encoding="utf-8")
+    pfad.write_text(KOPF + yaml.safe_dump(spec, allow_unicode=True), encoding="utf-8")
     return aus
 
 

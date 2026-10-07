@@ -19,6 +19,7 @@ from typing import Any
 
 import yaml
 
+from finctl import notizen as _notizen
 from finctl.rules import engine
 
 MATCH_FELDER = ("text", "text_all", "counterparty", "account", "sign",
@@ -56,12 +57,13 @@ def custom_lesen(pfad: Path) -> dict[str, dict]:
     if not pfad.exists():
         return {}
     roh = (yaml.safe_load(pfad.read_text(encoding="utf-8")) or {}).get("regeln") or {}
-    return {str(k): dict(v or {}) for k, v in roh.items()}
+    return {str(k): dict(v or {}) for k, v in _notizen.ohne(roh).items()}
 
 
 def custom_schreiben(pfad: Path, alle: dict[str, dict]) -> None:
-    pfad.write_text(KOPF + yaml.safe_dump({"regeln": alle}, allow_unicode=True,
-                                          sort_keys=False), encoding="utf-8")
+    pfad.write_text(KOPF + yaml.safe_dump(_notizen.mit_bereichen({"regeln": alle}, pfad),
+                                          allow_unicode=True, sort_keys=False),
+                    encoding="utf-8")
 
 
 # ------------------------------------------------------------------ pruefen
@@ -201,6 +203,12 @@ def speichern(e: dict, basis: Path | None = None, custom: Path | None = None) ->
 
     vorher = custom.read_text(encoding="utf-8") if custom.exists() else None
     alle = custom_lesen(custom)
+    # Die Notiz bleibt, wie sie ist, solange der Text derselbe ist (Datumsregel); gleich
+    # der Basis ist keine Abweichung. Die Seite aendert sie nicht, sie reicht sie durch.
+    eigene_notiz = {n: alle[rid][n] for n in (_notizen.NOTIZ, _notizen.VOM)
+                    if n in alle.get(rid, {})}
+    _notizen.setzen(eigene_notiz, str(e.get(_notizen.NOTIZ) or ""), basis=grund.get(rid))
+    eintrag.update(eigene_notiz)
     if eintrag:
         alle[rid] = eintrag
     else:

@@ -15,6 +15,7 @@ from pathlib import Path
 
 import yaml
 
+from finctl import notizen as _notizen
 from finctl import strom as _strom
 from finctl.dateien import gleicher_inhalt, yaml_lesen
 from finctl.energie import profil as _profil
@@ -147,7 +148,8 @@ def schreiben(bestand: Bestand, geaendert: str, pfad: Path | None = None) -> Non
     daten = {"zaehler": {k: zaehler_als_roh(z) for k, z in bestand.zaehler.items()
                          if k != "strom"},
              "vorraete": {k: _vorrat.als_roh(v) for k, v in bestand.vorraete.items()}}
-    text = KOPF + yaml.safe_dump(daten, allow_unicode=True, sort_keys=False)
+    text = KOPF + yaml.safe_dump(_notizen.mit_bereichen(daten, pfad), allow_unicode=True,
+                                 sort_keys=False)
     if gleicher_inhalt(pfad, text):
         return
     neu = pfad.with_suffix(pfad.suffix + ".neu")

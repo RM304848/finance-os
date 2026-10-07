@@ -716,10 +716,10 @@ def test_a_note_can_be_changed_and_an_empty_field_restores_the_base():
     vorher = Path("config/balances.yaml").read_bytes()
     try:
         assert client.post("/api/bestand", json={"key": key, "note": "eigene Notiz"}).json()["ok"]
-        assert best.overlay()["overrides"][key]["note"] == "eigene Notiz"
+        assert best.overlay()["overrides"][key]["notiz"] == "eigene Notiz"
         assert "eigene Notiz" in client.get("/monatsabschluss").text
         client.post("/api/bestand", json={"key": key, "note": "  "})
-        assert "note" not in (best.overlay()["overrides"].get(key) or {})
+        assert "notiz" not in (best.overlay()["overrides"].get(key) or {})
         assert mit_notiz["note"].strip()[:40] in client.get("/monatsabschluss").text
     finally:
         client.post("/api/bestand", json={"key": key, "remove": True})

@@ -28,6 +28,7 @@ from pathlib import Path
 
 import yaml
 
+from finctl import notizen as _notizen
 from finctl.dateien import yaml_lesen
 from finctl.pfade import CONFIG_DIR
 
@@ -57,6 +58,8 @@ class Projekt:
     personen: list[str] = field(default_factory=list)
     #: je Person: {"am": "JJJJ-MM-TT", "cents": Stand beim Abhaken}
     ausgeglichen: dict[str, dict] = field(default_factory=dict)
+    #: Warum das Projekt so ist (`finctl/notizen.py`); die Seiten zeigen sie noch nicht.
+    notiz: _notizen.Notiz = field(default_factory=_notizen.Notiz)
 
 
 @dataclass(slots=True)
@@ -98,7 +101,8 @@ def laden(pfad: Path | None = None) -> Daten:
         d.projekte[str(p["id"])] = Projekt(
             str(p["id"]), str(p.get("name") or p["id"]),
             [str(x) for x in p.get("personen") or []],
-            {str(k): dict(v) for k, v in (p.get("ausgeglichen") or {}).items()})
+            {str(k): dict(v) for k, v in (p.get("ausgeglichen") or {}).items()},
+            _notizen.lesen(p))
     for b in roh.get("buchungen") or []:
         z = Zuordnung(str(b["buchung"]), int(b.get("teil") or 0), str(b["projekt"]),
                       b.get("teilung") or None)
@@ -112,7 +116,8 @@ def schreiben(d: Daten, pfad: Path | None = None) -> None:
         "personen": [{"id": k, "name": v} for k, v in d.personen.items()],
         "projekte": [
             {"id": p.id, "name": p.name, "personen": p.personen,
-             **({"ausgeglichen": p.ausgeglichen} if p.ausgeglichen else {})}
+             **({"ausgeglichen": p.ausgeglichen} if p.ausgeglichen else {}),
+             **p.notiz.als_dict()}
             for p in d.projekte.values()],
         "buchungen": [
             {"buchung": z.buchung, **({"teil": z.teil} if z.teil else {}),
@@ -122,7 +127,8 @@ def schreiben(d: Daten, pfad: Path | None = None) -> None:
     # Erst in eine Nachbardatei, dann umbenennen: bricht das Schreiben ab,
     # bleibt die alte Datei ganz und nicht halb.
     neu = pfad.with_suffix(pfad.suffix + ".neu")
-    neu.write_text(KOPF + yaml.safe_dump(roh, allow_unicode=True, sort_keys=False),
+    neu.write_text(KOPF + yaml.safe_dump(_notizen.mit_bereichen(roh, pfad),
+                                         allow_unicode=True, sort_keys=False),
                    encoding="utf-8")
     os.replace(neu, pfad)
 

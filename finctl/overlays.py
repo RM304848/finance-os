@@ -21,6 +21,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from finctl import notizen as _notizen
 from finctl.dateien import schreiben_wenn_geaendert, yaml_lesen
 from finctl.pfade import CONFIG_DIR
 
@@ -43,9 +44,10 @@ def schreiben(datei: str, schluessel: str, daten: dict[str, Any],
     import yaml
 
     sauber = {k: v for k, v in daten.items() if v not in (None, {}, "")}
+    pfad = CONFIG_DIR / datei
     schreiben_wenn_geaendert(
-        CONFIG_DIR / datei,
-        kopf + yaml.safe_dump({schluessel: sauber}, allow_unicode=True, sort_keys=True))
+        pfad, kopf + yaml.safe_dump(_notizen.mit_bereichen({schluessel: sauber}, pfad),
+                                    allow_unicode=True, sort_keys=True))
 
 
 EINSTELLUNGEN_KOPF = """# Im Dashboard gesetzte Stellschrauben.
@@ -76,7 +78,8 @@ OBJEKTE_KOPF = """# Im Dashboard erfasste Objektdaten.
 
 
 def einstellungen() -> dict[str, Any]:
-    return lesen("settings_custom.yaml", "einstellungen")
+    # Die Schluessel sind die Einstellungen selbst: eine Notiz gehoert nicht hierher.
+    return _notizen.ohne(lesen("settings_custom.yaml", "einstellungen"))
 
 
 def einstellung_setzen(key: str, value: Any) -> None:

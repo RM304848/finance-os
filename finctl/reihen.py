@@ -41,6 +41,7 @@ from datetime import date
 
 import yaml
 
+from finctl import notizen as _notizen
 from finctl.dateien import schreiben_wenn_geaendert, yaml_lesen
 from finctl.forecast import takt as _takt
 from finctl.forecast.messung import KEIN_AUSSCHLUSS, Ausschluss
@@ -81,12 +82,8 @@ class Eintrag:
     notiz_vom: str = ""
 
     def als_dict(self) -> dict:
-        aus: dict = {"buchungen": list(self.buchungen), "takt": self.takt}
-        if self.notiz:
-            aus["notiz"] = self.notiz
-            if self.notiz_vom:
-                aus["notiz_vom"] = self.notiz_vom
-        return aus
+        return {"buchungen": list(self.buchungen), "takt": self.takt,
+                **_notizen.Notiz(self.notiz, self.notiz_vom).als_dict()}
 
 
 def takt_lesen(wert: object) -> Takt:
@@ -117,9 +114,9 @@ def _eintrag(roh: object, nr: int) -> Eintrag:
         buchungen = roh.get("buchungen")
         if not isinstance(buchungen, list) or not buchungen:
             raise ValueError("`buchungen` fehlt")
+        notiz = _notizen.lesen(roh)
         return Eintrag(tuple(hash_pruefen(h) for h in buchungen),
-                       takt_lesen(roh.get("takt")),
-                       str(roh.get("notiz") or ""), str(roh.get("notiz_vom") or ""))
+                       takt_lesen(roh.get("takt")), notiz.text, notiz.vom)
     except ValueError as fehler:
         raise ValueError(f"{DATEI}: Eintrag {nr}: {fehler}") from None
 
@@ -150,7 +147,7 @@ def zusammen() -> dict[str, str]:
     if not isinstance(roh, dict):
         raise ValueError(f"{DATEI}: `{ZUSAMMEN}` ist keine Zuordnung")
     aus: dict[str, str] = {}
-    for schreibweise, ziel in roh.items():
+    for schreibweise, ziel in _notizen.ohne(roh).items():
         if not isinstance(schreibweise, str) or not isinstance(ziel, str) \
                 or not schreibweise or not ziel:
             raise ValueError(f"{DATEI}: {ZUSAMMEN}: {schreibweise!r}: {ziel!r} ist keine "
@@ -236,6 +233,7 @@ def _schreiben(eintraege: list[Eintrag], zusammengefuehrt: dict[str, str] | None
     spec: dict = {SCHLUESSEL: [e.als_dict() for e in eintraege]}
     if zusammengefuehrt:
         spec[ZUSAMMEN] = dict(sorted(zusammengefuehrt.items()))
+    spec = _notizen.mit_bereichen(spec, pfad)
     text = KOPF + yaml.safe_dump(spec, allow_unicode=True, sort_keys=False)
     return schreiben_wenn_geaendert(pfad, text)
 
@@ -257,13 +255,10 @@ def _festlegung(conn: sqlite3.Connection, alt: list[Eintrag],
 
 
 def _notiz(bisher: Eintrag | None, notiz: str | None) -> tuple[str, str]:
-    """Text und Datum der Notiz: Das Datum bleibt, solange der Text derselbe ist."""
-    text = bisher.notiz if (notiz is None and bisher) else (notiz or "").strip()
-    if not text:
-        return "", ""
-    if bisher and text == bisher.notiz and bisher.notiz_vom:
-        return text, bisher.notiz_vom
-    return text, date.today().isoformat()
+    """Text und Datum der Notiz nach der Datumsregel (`notizen.fortschreiben`)."""
+    alt = _notizen.Notiz(bisher.notiz, bisher.notiz_vom) if bisher else _notizen.Notiz()
+    neu = _notizen.fortschreiben(alt, notiz)
+    return neu.text, neu.vom
 
 
 def _ersetzt(conn: sqlite3.Connection, alt: list[Eintrag], ziel: Schluessel,

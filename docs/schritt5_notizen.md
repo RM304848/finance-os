@@ -550,6 +550,48 @@ Commit je Bereich:
 
 **Fertig wenn:** `pruefen` meldet „Gleich“ auf der Entwicklungskopie selbst.
 
+**Umgesetzt am 07.10.2026 (Sonnet).** `pruefen` meldet auf der Entwicklungskopie „Gleich“ (Text und Zahlen, Stichtag 2026-10-02); `config/` ist danach noch gleich `sicherung_vor_schritt5/config/`. Beide Läufe der Suite sind grün (2043 und 1986 bestanden, ohne Browsertests), die Browsertests auch (40 bestanden, 4 übersprungen, weil dort kein Speichern-Knopf steht).
+
+**Die Form.** `finctl/notizen.py` (Kern, jedes Modul darf es importieren) kennt sie allein:
+
+- Am Eintrag: `notiz` (Text) und `notiz_vom` (JJJJ-MM-TT, fehlt bei einer Notiz aus der Zeit vor den Notizen). `Notiz(text, vom)` ist der Wert dazu.
+- Unter `notizen:` oben in der Datei: je Ort ein Block derselben Form, `notizen: {<ort>: {notiz, notiz_vom}}`. Ort ist der Pfad der Einstellung oder `bereich`. Eine andere Form (ein bloßer Text, eine Liste) ist ein Fehler, der die Datei nennt.
+- `lesen(*schichten, alt=…)`: die oberste Schicht mit einer Notiz gewinnt, mit ihrem eigenen Datum. In einer Schicht gilt `notiz` vor den alten Namen. Ein leerer Text blendet die Schicht darunter aus; `notiz:` ohne Wert sagt nichts.
+- `fortschreiben(bisher, text)` ist die Datumsregel: `None` oder derselbe Text (ohne Rand verglichen) lässt die Notiz mit ihrem Datum, auch einem fehlenden; ein anderer Text bekommt das heutige Datum; leer löscht samt Datum. `setzen` wendet sie an einem Eintrag an, `bereich_setzen` unter `notizen:`.
+- `ohne(zuordnung)` lässt die Schlüssel einer Notiz weg, `mit_bereichen(neu, pfad)` hält den Block `notizen:` über ein Neuschreiben der Datei, `in_zeile` legt die geltende Notiz in eine Zeile für eine Seite.
+
+`reihen.py` nutzt `Notiz`, `lesen` und `fortschreiben`. Verhalten bei den Reihen: gleich, bis auf eine Stelle (Abweichung 5).
+
+**Je Eintragsart.** Alle Tests liegen in `tests/test_notizen_eintraege.py` (E) und `tests/test_notizen_seiten.py` (S); die Form selbst prüft `tests/test_notizen.py`. Jeder prüft: Notiz und Datum überstehen das Schreiben, der Block `notizen:` auch, Speichern ohne Änderung lässt die Datei Byte für Byte, eine Notiz ohne Datum bleibt ohne Datum, ein neuer Text steht unter `notiz` mit dem heutigen Datum und ohne den alten Namen.
+
+| Eintragsart | liest (alter Name) | schreibt | Test |
+|---|---|---|---|
+| Reihe | `reihen.lesen` | `reihen.festlegen`, `/api/reihen/takt` | E `test_a_series_note…`, `test_reihen.py` |
+| Rente | `renten.quellen` (`herleitung`), beide Dateien | `renten.setzen`, `/api/rente` | E vier `…pension…`, S `…pension page…` |
+| Bestand | `bestaende.zusammenfuehren` (`note`) | `/api/bestand` | S `…position…` (drei) |
+| Verpflichtung | `bestaende.verpflichtungen` (`note`) | `/api/verpflichtung` | S `…liability…` (zwei) |
+| Konto-Regel | `kontenregeln.zusammenfuehren`, `basiswerte` (`note`) | `kontenregeln.setzen`, `/api/konto/{id}` | E drei `…account rule…` |
+| Abo, Versicherung | `abos.laden` (`warum`) | `abos.speichern` | E `…contract…` (drei), `…insurance…` |
+| Ziel | `ziele.merge_edits` | `/api/ziel` | E `…goals machine…`, S `…goal…` (drei) |
+| Konto | `konten.laden` | `konten.anlegen` | E `…account keeps…` |
+| Kredit | `lade_kredite` | `kredite.anlegen`, `entfernen`, `/api/kredit-anschluss`, `/api/kredit-vorlage` | E `…loan…` (zwei), S `…follow-up…` |
+| Objekt | `objekte.vorhandene` | `objekte.anlegen`, `prognose_setzen`, `overlays.objekt_setzen` | E `…property…` |
+| Regel | `engine.rohe_regeln` | `regelwerk.speichern` | E `…rule keeps…` |
+| Kategorie | `taxonomy.load_spec` | `taxonomy.save_custom` | E `…category…` (zwei) |
+| Klammer | `szenarien.load` | `/api/szenario` | S `…bracket…` |
+| Projekt (geteilt) | `geteilt.laden` | `geteilt.schreiben` | E `…shared project…` |
+| Einstellung, Bereich | `overlays.einstellungen` | `overlays.schreiben` und alle, die eine Datei neu aufbauen | E `…setting…`, `…files without entries…` |
+
+**Leser, die ich geändert habe.** Keiner scheiterte an `notiz`, `notiz_vom` oder `notizen` an einem Eintrag oder am Dateikopf; das zeigt die Probe unten. Geändert sind die, die Felder aus zwei Dateien einzeln zusammenlegen (sonst trüge ein neuer Text das Datum des alten) und die, die die Notiz unter anderem Namen lesen: `renten.quellen`, `bestaende.zusammenfuehren` und `verpflichtungen`, `kontenregeln.zusammenfuehren`, `abos.laden`, `forecast.ziele.merge_edits`, `konten.laden`, `realestate.loan.lade_kredite`, `objekte.vorhandene`, `rules.engine._mit_aenderung`. Die Seiten lesen weiter `note` und `warum` aus ihren Zeilen: `in_zeile` legt die geltende Notiz auch unter dem alten Namen hinein, damit sich keine Beschriftung ändert (Schritt 6).
+
+**Zuordnungen, die ihre Schlüssel als Daten nehmen.** Die Leser der Tabelle „Leser“ rufen `notizen.ohne` auf: `forecast.konten` (`overrides` an zwei Stellen, `enden` in `_enden`, `account_budgets`), `kontenregeln` (`overlay`, `zusammenfuehren`), `tax.taxonomy.load_spec` (`children` beider Achsen) und `apply_migrations` (`remap`), `overlays.einstellungen`, `zinssaetze.lesen`, `reihen.zusammen`. Zusätzlich dieselbe Zeile an Zuordnungen, die der Befund nicht nennt und die beim Lesen alle Schlüssel durchlaufen: `balances_custom` (`overrides`, `verpflichtungen`, `verlauf`), `forecast_custom` (`account_roles`), `abos_custom`, `versicherungen_custom`, `ziele_custom` (`ziele`), `loans_custom` (`kredite`), `accounts_custom`, `rules_custom` (`regeln`). `tests/test_notizen_zuordnungen.py` setzt eine Notiz in jede der acht aus der Tabelle und prüft, dass dasselbe herauskommt wie ohne. Damit ein Schlüssel nicht selbst `notiz` heißt, verweigern es die Stellen, an denen ein Haushalt ihn benennen kann: Konto, Kredit, Abo, Ziel, Verpflichtung, Kategorie-Blatt (`notizen.RESERVIERT`).
+
+**Alte Namen.** `notiz` gilt zuerst, dann der alte Name, in dieser Reihenfolge je Datei: Renten (`herleitung`; `notiz` aus `renten.yaml` und `renten_custom.yaml`, die Seitendatei zuerst), Bestände und Verpflichtungen (`note`), Konto-Regeln (`note`), Abos und Versicherungen (`warum`). Beweis, dass die Seiten dasselbe zeigen: Eine Kopie der Entwicklungskopie im Scratchpad, in der alle 33 Felder `herleitung`, `note` und `warum` zu `notiz` umbenannt sind (nichts sonst, Datum keins), meldet bei `pruefen` „Gleich“, Text und Zahlen. Die Kopie mit einer Notiz an jedem der 245 Einträge und `notizen:` in jeder Datei mit Seite (Probe) unterscheidet sich nur dort, wo eine Seite eine Notiz zeigt: `/annahmen` und `/prognosebasis` (die Belege der Renten), `/bestaende`, `/konten`, `/monatsabschluss`, `/start`. Die Zahlenebene dieser Seiten ändert sich dort nur, soweit der Notiztext Ziffern trug.
+
+**Schreiber.** Jede Seite, die einen Eintrag schreibt, steht in der Tabelle. Neu: Ein neuer Text steht unter `notiz`, mit Datum, und der alte Name verschwindet aus dem Eintrag. Sonst läse der Leser (`notiz` zuerst) nach N.2 einen alten Text statt der Eingabe. Gleich der Basisdatei ist keine Abweichung (`setzen(…, basis=…)`); leer löscht die eigene Notiz, und die der Basisdatei gilt wieder, nur die Ziele blenden sie aus (`ausblenden=True`, wie bisher). Jeder Schreiber, der eine Datei aus seinen eigenen Daten neu aufbaut, hält den Block `notizen:` (`mit_bereichen`): `abos`, `konten`, `overlays` (Einstellungen, Zinssätze, Objekte, Module, Sicherung), `strom`, `energie/speicher`, `geteilt`, `forecast/prognosebasis`, `ingest/zuordnung`, `rules/regelwerk`, `reihen`, `r/ziele`. Die übrigen lesen die ganze Datei, ändern ihren Teil und schreiben sie zurück.
+
+**Nicht angefasst, wie vorgegeben:** `engine.repoint_rule`, `engine.grundschicht_setzen` und `nachfuehren.taxonomie` (N.2), `config/` der Entwicklungskopie, `sicherung_vor_schritt5/`.
+
 ### N.2 Kommentare werden Notizen (gleich in den Zahlen)
 
 - `finctl/umstellen.py` und `finctl umstellen` mit `--probe`, nach
@@ -652,3 +694,13 @@ Browsertests sind grün.
 11. **Musterhaushalt: Vorlagen sind kein YAML.** `abos.yaml`, `balances.yaml`, `renten.yaml` lassen sich ohne `datieren` nicht lesen, `abos_custom.yaml` liest sich falsch (`{M-10}` wird eine Zuordnung). Die Umwandlung nach Entscheidung 8 braucht einen Weg, die Platzhalter zu überstehen. → **N.2.**
 12. **`module.py` führt die Dateinamen** (`eintraege=`), an denen es erkennt, ob ein Modul Daten hat, dazu `erststart`. Nach N.3 müssen dort die Namen der zusammengelegten Dateien stehen, im selben Schritt wie der Leser. `overlays.anwenden` liest `settings_custom` und `properties_custom` und schreibt in die Tabellen `settings` und `properties`; auch das folgt den zusammengelegten Dateien (`pruefen` deckt es über `hauptbuch/settings.json`). → N.3.
 13. **Freitext, den keine Seite kennt:** `loans[].note`, `loans[].segments_observed[].note`, `properties[].open[]` und `ziele[].quelle` liest kein Modul. Ein Element von `properties[].open[]` ist wegen eines Doppelpunkts als Zuordnung gelesen worden (Datenbefund, nicht Teil von Schritt 5). → N.2 (Opus nimmt sie in die Zuordnung der Notizen unter anderem Namen auf).
+
+**N.1, 07.10.2026 (Sonnet).**
+
+1. **`/api/kredit-anschluss` schrieb `loans_custom.yaml` nur mit `anschluss`.** Die Kredite der Seite (`kredite`), die Vorlagen und alles andere in der Datei gingen bei jedem Speichern verloren (`r/kredite.py`, `{"anschluss": entries}`). Behoben, weil sonst auch die Notizen verloren gingen; Test `…follow-up terms…`. Im echten Datenordner kann das schon passiert sein. → Opus: ansehen, ob dort `kredite:` oder `vorlagen:` fehlen, die in der Sicherung stehen.
+2. **Ein Leser der alten Namen fehlte in N.0:** `annahmen._renten` (Belege auf `/annahmen` und `/prognosebasis`) las `q.herleitung` ohne den Umweg über `notiz`. `Quelle.herleitung` heißt jetzt „was die Basisdatei dazu sagt: `notiz`, sonst `herleitung`“. Nach N.2 zeigen diese beiden Seiten deshalb auch die aus Kommentaren übernommenen Notizen der Renten, nicht nur die bisherigen Herleitungen. Das ist ein Textunterschied auf einer Seite, die heute schon etwas an dieser Stelle zeigt. → N.2, Bericht der Textunterschiede.
+3. **Mehr Zuordnungen, die `notiz` als Eintrag läsen** als die Tabelle „Leser“: `verpflichtungen` in `balances_custom` stürzt bei einem Schlüssel `notiz` ab (`dict`-Zugriff auf einen Text), ebenso `account_roles`, `abos`, `ziele`, `kredite`, `accounts`, `regeln`, jeweils nach Kennung. Alle rufen jetzt `ohne`. `module_custom` (`module`) und `properties_custom` (`objekte`) nicht; dort schreibt der Umwandler keine Notiz in die Zuordnung.
+4. **Die Seiten schrieben die Notiz unter dem alten Namen** (`note`, `warum`). Sie schreiben jetzt `notiz` und `notiz_vom` und nehmen den alten Namen heraus. Das Format der Dateien ändert sich damit bei jedem Speichern einer Notiz; der Test `test_a_note_can_be_changed_and_an_empty_field_restores_the_base` in `tests/test_web.py` fragt jetzt `notiz`.
+5. **Reihen: eine Notiz ohne Datum bekam bisher beim Ändern des Takts das heutige Datum** (`reihen._notiz`: ein fehlendes Datum zählte als geändert). Nach Entscheidung 4 bleibt sie ohne. Kein Test zuvor, keiner rot.
+6. **Brücken, die mit N.3 entfallen:** `setzen(…, basis=…, ausblenden=…)`, `lesen(*schichten)` mit mehreren Schichten und das Paar-Lesen in `in_zeile` gibt es nur, solange Basis- und Seitendatei getrennt sind. N.3 vereinfacht sie je Bereich; N.4 prüft, dass nichts davon übrig ist.
+7. **`Projekt` in `geteilt` trägt jetzt eine Notiz** (`Projekt.notiz`), obwohl Entscheidung 1 die Projekte nicht nennt. Ein Projekt hat eine Kennung, und `geteilt.schreiben` baut die Datei aus den Daten neu auf; ohne das Feld ginge die Notiz bei jedem Speichern verloren. Die Seiten zeigen sie nicht.

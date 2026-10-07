@@ -713,7 +713,7 @@ def _rentenzeilen(posten: list) -> list[dict]:
         q = je[p.schluessel]
         zeilen.append({"p": p, "key": q.id, "kind": q.art, "cents": q.cents,
                        "as_of": q.stand.isoformat() if q.stand else "",
-                       "auszug": False, "notiz": True, "note": q.notiz or q.herleitung,
+                       "auszug": False, "notiz": True, "note": q.notiz,
                        "eigen": q.eigen, "api": "/api/rente",
                        "ab": q.ab.strftime("%Y-%m") if q.ab else "",
                        "ab_vorgabe": rentenbeginn.strftime("%Y-%m") if rentenbeginn else "",

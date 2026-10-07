@@ -33,6 +33,7 @@ from pathlib import Path
 
 import yaml
 
+from finctl import notizen as _notizen
 from finctl.dateien import yaml_lesen
 from finctl.pfade import CONFIG_DIR, STATEMENTS_DIR
 
@@ -109,12 +110,14 @@ def laden(config_dir: Path | None = None) -> list[dict]:
     grund: dict[str, dict] = {}
     for eintrag in _yaml(config_dir / BASIS).get("accounts") or []:
         grund[str(eintrag["id"])] = dict(eintrag)
-    for kennung, felder in (_yaml(config_dir / EIGEN).get("accounts") or {}).items():
+    for kennung, felder in _notizen.ohne(_yaml(config_dir / EIGEN).get("accounts")).items():
         if (felder or {}).get("entfernt"):
             grund.pop(str(kennung), None)
             continue
         vorher = grund.get(str(kennung)) or {"id": str(kennung)}
-        grund[str(kennung)] = {**vorher, **(felder or {}), "id": str(kennung)}
+        # Die Notiz gilt als Paar: Text und Datum aus derselben Datei.
+        grund[str(kennung)] = _notizen.in_zeile(
+            {**vorher, **(felder or {}), "id": str(kennung)}, _notizen.lesen(felder, vorher))
     return list(grund.values())
 
 
@@ -141,7 +144,9 @@ def pruefen(konto: dict, vergeben: set[str]) -> list[str]:
     """Was an diesem Konto nicht stimmt, in Worten. Leer heisst: in Ordnung."""
     fehler = []
     kennung = str(konto.get("id") or "").strip()
-    if not _ID.match(kennung):
+    if kennung in _notizen.RESERVIERT:
+        fehler.append(f"Kennung „{kennung}“ ist für Notizen reserviert")
+    elif not _ID.match(kennung):
         fehler.append("Kennung: klein, Ziffern und Bindestriche, "
                       "höchstens 41 Zeichen")
     elif kennung in vergeben:
@@ -236,8 +241,8 @@ def anlegen(conn: sqlite3.Connection, konto: dict,
     pfad = config_dir / EIGEN
     pfad.parent.mkdir(parents=True, exist_ok=True)
     pfad.write_text(
-        KOPF + yaml.safe_dump({"accounts": eigen}, allow_unicode=True,
-                              sort_keys=True), encoding="utf-8")
+        KOPF + yaml.safe_dump(_notizen.mit_bereichen({"accounts": eigen}, pfad),
+                              allow_unicode=True, sort_keys=True), encoding="utf-8")
 
     in_db(conn, schlank)
     conn.commit()

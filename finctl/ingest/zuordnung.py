@@ -20,6 +20,7 @@ from pathlib import Path
 
 import yaml
 
+from finctl import notizen as _notizen
 from finctl.ingest.csvbank import CsvBankParser, CsvProfil, _zellen, profil_aus
 from finctl.pfade import CONFIG_DIR
 
@@ -166,6 +167,7 @@ def speichern(kennung: str, zuordnung: dict, spalten: list[str], pfad: Path | No
     profile = daten.get("profile") or {}
     profile[kennung] = {**{k: v for k, v in zuordnung.items() if v not in (None, "", [])},
                         "erkennung": [s for s in spalten if s]}
-    pfad.write_text(KOPF + yaml.safe_dump({"profile": profile}, allow_unicode=True,
-                                          sort_keys=False), encoding="utf-8")
+    pfad.write_text(KOPF + yaml.safe_dump(_notizen.mit_bereichen({"profile": profile}, pfad),
+                                          allow_unicode=True, sort_keys=False),
+                    encoding="utf-8")
     return PRAEFIX + kennung

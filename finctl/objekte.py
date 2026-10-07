@@ -39,6 +39,7 @@ from pathlib import Path
 
 import yaml
 
+from finctl import notizen as _notizen
 from finctl.dateien import schreiben_wenn_geaendert, yaml_lesen
 from finctl.pfade import CONFIG_DIR
 
@@ -92,7 +93,8 @@ def vorhandene(config_dir: Path | None = None) -> dict[str, dict]:
             aus.pop(kennung, None)
             continue
         basis = aus.get(kennung, {"id": kennung})
-        aus[kennung] = {**basis, **eintrag}
+        # Die Notiz gilt als Paar: Text und Datum aus derselben Datei.
+        aus[kennung] = _notizen.in_zeile({**basis, **eintrag}, _notizen.lesen(eintrag, basis))
         # Die Prognose Feld fuer Feld: wer auf der Seite nur die Miete tippt,
         # soll das Ende der Laufzeit aus der Basisdatei behalten.
         if "prognose" in eintrag:

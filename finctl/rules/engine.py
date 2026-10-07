@@ -31,6 +31,7 @@ from typing import Any
 
 import yaml
 
+from finctl import notizen as _notizen
 from finctl.ledger.db import now_iso
 from finctl.pfade import CONFIG_DIR
 
@@ -159,7 +160,7 @@ def rohe_regeln(path: Path | None = None,
     eigen: dict[str, dict] = {}
     if custom_path is not None and custom_path.exists():
         roh = (yaml.safe_load(custom_path.read_text(encoding="utf-8")) or {}).get("regeln") or {}
-        eigen = {str(k): dict(v or {}) for k, v in roh.items()}
+        eigen = {str(k): dict(v or {}) for k, v in _notizen.ohne(roh).items()}
 
     schichten = [(spec.get("rules", []) or [], "basis")]
     if spec.get("allgemeine_regeln"):
@@ -196,7 +197,10 @@ def _mit_aenderung(entry: dict, aenderung: dict | None, herkunft: str) -> dict |
         return {**entry, "herkunft": herkunft}
     if aenderung.get("entfernt"):
         return None
-    return {**entry, **aenderung, "id": entry.get("id"), "herkunft": "geaendert"}
+    # Die Notiz gilt als Paar: Text und Datum aus derselben Datei.
+    return _notizen.in_zeile(
+        {**entry, **aenderung, "id": entry.get("id"), "herkunft": "geaendert"},
+        _notizen.lesen(aenderung, entry))
 
 
 def grundschicht() -> list[dict]:

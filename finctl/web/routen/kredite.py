@@ -443,7 +443,7 @@ async def api_kredit_anschluss(request: Request):
         "# LAUFZEIT ebenfalls -- sie ist ein Ergebnis dieser beiden Zahlen und\n"
         "# keine dritte Eingabe. Ein zusätzlich eingetipptes Enddatum könnte\n"
         "# der Rechnung nur widersprechen.\n\n"
-        + _y.safe_dump({"anschluss": entries}, allow_unicode=True, sort_keys=True))
+        + _y.safe_dump({**spec, "anschluss": entries}, allow_unicode=True, sort_keys=True))
     return {"ok": True}
 
 

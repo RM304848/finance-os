@@ -9,6 +9,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
 from finctl import bestaende
+from finctl import notizen as _notizen
 from finctl import person as _person
 from finctl.dateien import schreiben_wenn_geaendert, yaml_lesen
 from finctl.forecast import jahre as _jm
@@ -244,8 +245,9 @@ async def api_ziel(request: Request):
         if body.get("cents") in (None, ""):
             return JSONResponse({"error": "Betrag fehlt"}, status_code=400)
         gid = _slug(name)
-        if gid in basis_ids or gid in edits:
-            return JSONResponse({"error": f"Ein Ziel {gid} gibt es schon"}, status_code=400)
+        if gid in basis_ids or gid in edits or gid in _notizen.RESERVIERT:
+            return JSONResponse({"error": f"„{gid}“ ist schon vergeben oder für Notizen "
+                                          "reserviert"}, status_code=400)
     else:
         gid = (body.get("id") or "").strip()
         fehler = _ID_FEHLER.get(gid)
@@ -294,7 +296,11 @@ async def api_ziel(request: Request):
             else:
                 entry.pop("stichtag", None)
         if "notiz" in body:
-            entry["notiz"] = str(body.get("notiz") or "").strip()
+            # Leer blendet die Notiz in goals.yaml aus; dieselbe Notiz wie dort ist
+            # keine Aenderung, und eine unveraenderte behaelt ihr Datum.
+            grund = next((g for g in _lesen("goals.yaml").get("ziele") or []
+                          if g.get("id") == gid), {})
+            _notizen.setzen(entry, str(body.get("notiz") or ""), basis=grund, ausblenden=True)
         # Umbenennen aendert die Beschriftung, nicht die Kennung: an der
         # haengen das Overlay, die Reihenfolge und die Stellen, die ein Ziel
         # im Code suchen. Ein leeres Feld loescht den Namen nicht -- sonst
@@ -313,6 +319,7 @@ def _ziele_custom_schreiben(path, edits: dict, reihenfolge: list | None) -> None
     inhalt = {"ziele": edits}
     if reihenfolge:
         inhalt["reihenfolge"] = list(reihenfolge)
+    inhalt = _notizen.mit_bereichen(inhalt, path)
     schreiben_wenn_geaendert(path,
         "# Im Dashboard bearbeitete Ziele.\n"
         "#\n"

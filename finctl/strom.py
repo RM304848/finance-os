@@ -16,6 +16,7 @@ from pathlib import Path
 
 import yaml
 
+from finctl import notizen as _notizen
 from finctl.dateien import gleicher_inhalt, yaml_lesen
 from finctl.energie.zaehler import (  # noqa: F401 -- weitergereicht
     STROM,
@@ -64,7 +65,7 @@ def schreiben(zeitraeume: list[Zeitraum], ablesungen: list[Ablesung],
               pfad: Path = PFAD) -> None:
     # Erst in eine Nachbardatei, dann umbenennen: bricht das Schreiben ab,
     # bleibt die alte Datei ganz und nicht halb.
-    text = KOPF + yaml.safe_dump(als_roh(zeitraeume, ablesungen),
+    text = KOPF + yaml.safe_dump(_notizen.mit_bereichen(als_roh(zeitraeume, ablesungen), pfad),
                                  allow_unicode=True, sort_keys=False)
     if gleicher_inhalt(pfad, text):
         return

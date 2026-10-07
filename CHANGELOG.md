@@ -6,6 +6,13 @@ macht daraus beim Veröffentlichen die neue Version.
 
 ## Unveröffentlicht
 
+- **Anschlusskonditionen löschen keine anderen Kredite mehr:** Wer auf **Kredite** die
+  Anschlusskonditionen eines Vertrags speicherte, überschrieb dabei die Datei der Seite nur mit
+  diesem Anschluss: Selbst angelegte Kredite und die Konditionen der Vorlagen gingen verloren.
+  Jetzt bleibt alles andere stehen. Dazu: Ein Konto, ein Kredit, eine Kategorie, ein Abo, ein
+  Ziel oder eine Verpflichtung lässt sich nicht „notiz“, „notiz_vom“ oder „notizen“ nennen, denn
+  diese Wörter gehören den Notizen; und die Notiz einer Reihe auf **Reihen** bekommt kein
+  Datum, wenn nur der Takt geändert wird und sie keins hatte.
 - **Betriebliche Altersvorsorge, Satz und Teilzeit sichtbar:** Eine betriebliche
   Altersvorsorge, die nur der Arbeitgeber zahlt, steht auf **Renten** jetzt mit Stand, Beitrag
   des Arbeitgebers je Jahr und dem **Satz**, mit dem beides zum eingetragenen Betrag wächst.

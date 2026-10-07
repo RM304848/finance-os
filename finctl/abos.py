@@ -34,6 +34,7 @@ from pathlib import Path
 
 import yaml
 
+from finctl import notizen as _notizen
 from finctl.dateien import gleicher_inhalt, yaml_lesen
 from finctl.ingest.base import normalize_counterparty
 from finctl.kalender import plus_monate
@@ -54,6 +55,11 @@ ARTEN = {
 def dateien(art: str = "abo") -> tuple[Path, Path]:
     basis, custom, _ = ARTEN[art]
     return CONFIG_DIR / basis, CONFIG_DIR / custom
+
+
+#: Wie die Notiz eines Vertrags bisher hiess ("Warum" auf der Seite); `notiz` gilt vor
+#: ihm (`finctl/notizen.py`).
+NOTIZ_ALT = ("warum",)
 
 TAKTE = (1, 2, 3, 4, 6, 12)
 _ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,60}$")
@@ -85,6 +91,10 @@ def laden(basis: Path | None = None, custom: Path | None = None,
         roh = {**grund.get(abo_id, {}), **eigen.get(abo_id, {}), "id": abo_id}
         if roh.get("entfernt"):
             continue
+        # Die Notiz gilt als Paar: Text und Datum aus derselben Datei, die Seitendatei zuerst.
+        for name in (_notizen.NOTIZ, _notizen.VOM, *NOTIZ_ALT):
+            roh.pop(name, None)
+        roh.update(_notizen.lesen(eigen.get(abo_id), grund.get(abo_id), alt=NOTIZ_ALT).als_dict())
         a = normalisieren(roh)
         a["herkunft"] = ("eigen" if abo_id not in grund
                          else "geaendert" if abo_id in eigen else "basis")
@@ -118,7 +128,7 @@ def _roh_custom(pfad: Path, art: str = "abo") -> dict[str, dict]:
     if not pfad.exists():
         return {}
     spec = yaml_lesen(pfad) or {}
-    return {str(k): dict(v or {}) for k, v in (spec.get(ARTEN[art][2]) or {}).items()}
+    return {str(k): dict(v or {}) for k, v in _notizen.ohne(spec.get(ARTEN[art][2])).items()}
 
 
 def normalisieren(roh: dict) -> dict:
@@ -158,7 +168,7 @@ def normalisieren(roh: dict) -> dict:
         "gekuendigt_zum": (_datum(roh["gekuendigt_zum"])
                            if roh.get("gekuendigt_zum") else None),
         "weg": roh.get("weg") or "",
-        "warum": (roh.get("warum") or "").strip(),
+        "warum": _notizen.lesen(roh, alt=NOTIZ_ALT).text,
         "buchungen": [str(h) for h in roh.get("buchungen") or [] if h],
         "ignoriert": [str(h) for h in roh.get("ignoriert") or [] if h],
         "geteilt": {
@@ -268,8 +278,9 @@ def speichern(abo: dict, basis: Path | None = None, custom: Path | None = None,
     """
     basis, custom = basis or dateien(art)[0], custom or dateien(art)[1]
     abo_id = str(abo.get("id") or "").strip()
-    if not _ID.match(abo_id):
-        raise ValueError("Kennung nur aus Kleinbuchstaben, Ziffern und Bindestrich")
+    if not _ID.match(abo_id) or abo_id in _notizen.RESERVIERT:
+        raise ValueError("Kennung nur aus Kleinbuchstaben, Ziffern und Bindestrich, "
+                         "und nicht „notiz“, „notiz_vom“ oder „notizen“")
     eintrag = {
         "name": abo.get("name"), "kategorie": abo.get("kategorie"),
         "konto": abo.get("konto"), "betrag_cents": abo.get("betrag_cents"),
@@ -278,7 +289,6 @@ def speichern(abo: dict, basis: Path | None = None, custom: Path | None = None,
         "gekuendigt_zum": (str(abo["gekuendigt_zum"])
                            if abo.get("gekuendigt_zum") else None),
         "weg": abo.get("weg") or None,
-        "warum": abo.get("warum") or None,
         "buchungen": sorted({str(h) for h in abo.get("buchungen") or [] if h}) or None,
         "ignoriert": sorted({str(h) for h in abo.get("ignoriert") or [] if h}) or None,
         "geteilt": None,
@@ -315,6 +325,12 @@ def speichern(abo: dict, basis: Path | None = None, custom: Path | None = None,
         for feld in ("buchungen", "ignoriert"):
             if feld not in eintrag and set(neu[feld]) != set(alt[feld]):
                 eintrag[feld] = []
+    # Die Notiz bleibt, wie sie ist, solange der Text derselbe ist (Datumsregel); gleich
+    # der Basis ist keine Abweichung.
+    eigene_notiz = {n: alle[abo_id][n] for n in (_notizen.NOTIZ, _notizen.VOM, *NOTIZ_ALT)
+                    if n in alle.get(abo_id, {})}
+    _notizen.setzen(eigene_notiz, str(abo.get("warum") or ""), basis=grund, alt=NOTIZ_ALT)
+    eintrag.update(eigene_notiz)
     if eintrag:
         alle[abo_id] = eintrag
     else:
@@ -354,7 +370,8 @@ def _schreiben(pfad: Path, alle: dict, art: str = "abo") -> None:
     # Erst in eine Nachbardatei, dann umbenennen: bricht der Schreibvorgang ab,
     # bleibt die alte Datei ganz und nicht halb.
     kopf = CUSTOM_KOPF.format(seite=ARTEN[art][2], basis=ARTEN[art][0])
-    text = kopf + yaml.safe_dump({ARTEN[art][2]: alle}, allow_unicode=True, sort_keys=False)
+    text = kopf + yaml.safe_dump(_notizen.mit_bereichen({ARTEN[art][2]: alle}, pfad),
+                                 allow_unicode=True, sort_keys=False)
     if gleicher_inhalt(pfad, text):
         return
     neu = pfad.with_suffix(pfad.suffix + ".neu")
