@@ -90,7 +90,9 @@ Wie in `docs/schritt4_reihe_takt.md`. Vor jedem Befehl gilt:
 export FINCTL_DATEN="$HOME/Library/Application Support/Finance OS Entwicklung"
 ```
 
-**Vorher, als eigener Schritt mit neu geschriebener Referenz:** Die
+**Vorher, als eigener Schritt mit neu geschriebener Referenz** (Stand 07.10.2026:
+Klammer und Annahmen übertragen, die betriebliche Altersvorsorge wartet auf T.0, siehe
+Gefundene Abweichungen): Die
 Entwicklungskopie bekommt die betriebliche Altersvorsorge, die es im echten
 Datenordner schon gibt (`renten_custom.yaml`, `neu:`), dazu die Klammer
 „Teilzeit“ aus `szenarien.yaml` und `teilzeit_anteil`/`teilzeit_ab` aus
@@ -165,3 +167,24 @@ Textunterschiede bei.
 ## Gefundene Abweichungen
 
 (Hier trägt jede Sitzung ein, was nicht in den Plan passt.)
+
+- **Datenschritt, 07.10.2026 (Opus).** Die Entwicklungskopie hat jetzt die
+  Klammer „Teilzeit“ aus `szenarien.yaml` und `teilzeit_anteil`/`teilzeit_ab`.
+  Beide stammen wortgleich aus dem echten Datenordner, gelesen mit
+  ausdrücklichem OK des Haushalts. Danach ist die Referenz neu geschrieben.
+  Die Unterschiede zeigen sich nur in Einstellungen, Planung und Text, weil die
+  Klammer ausgeschaltet ist.
+- **Die betriebliche Altersvorsorge fehlt noch.** Ihr Eintrag unter `neu:`
+  trägt einen `pruefwert` ohne `satz`. Das ist Absicht: Die Mitteilung nennt
+  ihre Fondsrendite nicht, und der Satz der Quelle wird in T.1 aus Stand und
+  Beitrag gerechnet. Seit P.1 bricht `renten.quellen()` bei einem Prüfwert
+  ohne Satz mit einem Fehler ab. Mit dem Eintrag liest die Entwicklungskopie
+  keine Rentenquelle mehr. Dasselbe träfe den echten Datenordner beim
+  Umstieg, denn dort steht der Eintrag schon. Der Eintrag liegt deshalb im
+  Scratchpad, nicht in `config/`.
+  **Schritt:** T.0, vor T.1. Ein Prüfwert darf ohne `satz` stehen. Dann
+  vergleicht ihn niemand: Eine Police mit `konto` sagt in der Herleitung
+  „Prüfwert ohne Satz, nicht vergleichbar“. Ohne `konto` gibt es ohnehin
+  keinen Vergleich. Gleich auf den heutigen Daten. Danach überträgt Opus den
+  Eintrag und schreibt die Referenz neu: gewollt, denn die Hochrechnung
+  bekommt die Auszahlung der Quelle.

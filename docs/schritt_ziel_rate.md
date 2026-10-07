@@ -315,5 +315,6 @@ Damit ist der Schritt erledigt.
   Ziel selbst benennt die Auszahlung nicht (`gedeckt_durch` fehlt); trüge der
   Haushalt sie dort ein, senkte `covered_cents` beide Raten. Ob stattdessen
   die Hochrechnung die Auszahlung nur den Zielen zurechnen soll, deren Basis
-  Policen nennt, ist eine eigene Entscheidung. **Schritt:** keiner hier; nach
-  Abnahme von Z.3 mit dem Haushalt klären, nicht in Z korrigieren.
+  Policen nennt, ist eine eigene Entscheidung. **Schritt:** keiner. Entschieden
+  am 07.10.2026: Es bleibt so. Policen sind Reserve, die Karte ist dadurch
+  vorsichtig, und kein Ziel trägt die Auszahlung als zugesagt.

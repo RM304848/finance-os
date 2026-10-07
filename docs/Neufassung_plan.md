@@ -315,8 +315,8 @@ aus den Annahmen, je Bestandsart. Die Hochrechnung ändert sich nicht. Auf
 dazu.
 
 **Erledigt am 07.10.2026** (Z.1 bis Z.3). Die Referenz ist danach neu geschrieben.
-Offen beim Haushalt: Soll ein Ziel ohne Policen in der Basis eine Auszahlung vor
-seinem Stichtag mitzählen? Siehe den Arbeitsplan.
+Entschieden: Eine Auszahlung vor dem Stichtag bleibt, wie sie ist. Die Karte
+zählt sie nicht, und /ziele zählt sie im Depot mit.
 
 ### 4c. Teilzeit, betriebliche Altersvorsorge (gewollt → gleich)
 
