@@ -188,6 +188,249 @@ Opus die Reihenfolge der Bereiche für N.3 fest.
 **Fertig wenn:** die Tabelle steht, und der Bericht nennt jede Stelle, die
 nicht in die fünf Lagen passt.
 
+**Umgesetzt am 07.10.2026.** Nur gelesen: kein Code, keine Datei in `config/`, `sicherung_vor_schritt5/` unberührt (`config/` der Entwicklungskopie ist gleich `sicherung_vor_schritt5/config/`). Gelesen wurden `config/` der Entwicklungskopie (36 Dateien), `tests/musterhaushalt/config/` (32) und `finctl/vorgaben/` (8). Gezählt hat ein Skript im Scratchpad, nicht im Repository: Es findet Kommentare mit dem Scanner von PyYAML (alles, was kein Token ist und mit `#` beginnt) und ordnet jede Zeile über den Pfad aus dem Parser einer Lage zu. Der Musterhaushalt wird vorher datiert, denn `{J+1}` und Verwandte sind kein YAML. Proben liefen auf Kopien im Scratchpad. Einzelheiten mit Text und Orten: `notizen/N.0_bestand.md` der Entwicklungskopie.
+
+`pruefen` meldet auf einer unveränderten Kopie und auf einer Kopie, die jede Datei durch PyYAML neu geschrieben hat (ohne Kommentare), „Gleich“: Der Verlust der Kommentare allein ändert keine Zahl und keinen Text einer Seite.
+
+**Wie gezählt ist.** Eine Zeile ist eine Zeile mit einem Kommentar, ob ganz oder hinter einem Wert; ein einzelnes `#` zählt mit. Der Plan lässt Grenzen offen; so sind sie ausgelegt:
+
+- **K (Kopf):** alles vor dem ersten Inhalt der Datei.
+- **A (Abschnitt):** ein Block mit Leerzeile danach, der vor dem nächsten Eintrag steht. In Einstellungsdateien: ein Block mit Leerzeile danach.
+- **E (Eintrag):** ein Block direkt über einem Eintrag oder einem Feld darin, oder innerhalb eines Eintrags zwischen zwei Feldern (auch mit Leerzeile danach).
+- **F (Feld):** ein Kommentar hinter dem Wert in einer Datei mit Einträgen; Fortsetzungszeilen in derselben Spalte gehören dazu.
+- **S (Einstellung):** ein Kommentar hinter oder direkt über einem Schlüssel ohne Kennung: in `assumptions*.yaml`, `lebensplan.yaml`, `backup.yaml`, `settings_custom.yaml`, in `forecast.yaml` alles außer `account_roles` und `account_budgets`, in `balances.yaml` `as_of`.
+- **–:** passt in keine Lage (Orte unten).
+
+Summe der Entwicklungskopie: 1770 Zeilen. Die fünf Dateien ohne Seite aus Entscheidung 7 tragen davon 76, der Rest sind rund 1.700 wie im Befund. `backup.yaml` zählt zu den fünf, hat aber eine Seite (siehe Paare).
+
+**Tabelle A: Dateien der Entwicklungskopie.** `r/` steht für `web/routen/`. „liest“ nennt die Module, die den Dateinamen im Code tragen; `module.py` führt viele Namen, weil es an den Dateien erkennt, ob ein Modul Daten hat. Die Funktion, die ein Paar zusammenlegt, steht in der Paartabelle.
+
+| Datei | Eintragsart, erkannt an | liest | schreibt |
+|---|---|---|---|
+| `abos.yaml` | Abo: `abos[].id` | abos.py, module.py | Hand |
+| `abos_custom.yaml` | Abo: `abos.<id>` | abos.py, module.py | abos.py |
+| `accounts.example.yaml` | Konto: `accounts[].id` | kein Modul | Hand |
+| `accounts.yaml` | Konto: `accounts[].id` | konten.py, module.py, r/einrichtung.py | Hand |
+| `adjustments.yaml` | Korrektur: `corrections[]`, ohne Kennung (leer) | ingest/importer.py | Hand |
+| `assumptions.yaml` | Einstellung: Pfad (`kapital.rendite_depot_pa`) | assumptions.py, vorgaben/__init__.py, r/einrichtung.py | Hand |
+| `assumptions.optimistisch.yaml`, `assumptions.pessimistisch.yaml` | Einstellung: Pfad; dazu `immobilien.objekte.<id>.…` | assumptions.py (`finctl jahre --szenario`), objekte.py | Hand |
+| `backup.yaml` | Einstellung: `directory`, `keep` | ops.py | Hand |
+| `balances.yaml` | Bestand: `balances[].account_id`; Verpflichtung: `obligations[].name` (ein Name, keine Kennung); Einstellung: `as_of` | bestaende.py, cli.py, vorgaben/__init__.py, r/annahmen, auswertung, einrichtung, konten, planung, ziele | Hand |
+| `balances_custom.yaml` | Bestand: `overrides.<account_id oder name>`; Verpflichtung: `verpflichtungen.<name kleingeschrieben>`; Beleg: `verlauf.<Position>.<Periode>` | bestaende.py, cli.py, module.py, r/annahmen, auswertung, konten, planung, ziele | r/konten.py |
+| `forecast.yaml` | Konto-Regel: `account_roles.<konto>`; Budget: `account_budgets.<konto>` (nur eine Zahl); sonst Einstellung: Pfad | forecast/konten.py, kontenregeln.py, r/auswertung, konten, planung | Hand |
+| `forecast_custom.yaml` | `account_roles.<konto>`, `account_budgets.<konto>` | kontenregeln.py | kontenregeln.py |
+| `geteilt_custom.yaml` | Projekt: `projekte[].id`; `personen[]` und `buchungen[]` ohne Kennung | geteilt.py, module.py | geteilt.py |
+| `goals.yaml` | Ziel: `ziele[].id` | cli.py, module.py, monatsabschluss.py, vorgaben/__init__.py, r/annahmen, auswertung, einrichtung, planung, ziele | Hand |
+| `groups.yaml` | Gruppe: `gruppen[].id` | ledger/gruppen.py, vorgaben/__init__.py | Hand |
+| `lebensplan.yaml` | Einstellung: Pfad (`person.*`, `schwellen.*`, …) | person.py, vorgaben/__init__.py, r/einrichtung | Hand |
+| `loans.yaml` | Kredit: `loans[].id` | cli.py, forecast/konten.py, kredite.py, module.py, realestate/kpi.py, realestate/loan.py, r/einrichtung, r/kredite, web/verkauf.py | Hand |
+| `loans_custom.yaml` | Kredit: `kredite.<id>`, `anschluss.<id>`, `vorlagen.<id>` | fristen.py, kredite.py, module.py, realestate/loan.py, r/kredite | kredite.py, r/kredite.py (zwei Stellen) |
+| `overrides.yaml` | Handentscheidung: `overrides[]`, erkannt am `dedup_hash` | rules/categorize.py | rules/categorize.py, r/kategorien.py, tax/taxonomy.py (Umbenennung) |
+| `properties.yaml` | Objekt: `properties[].id` | module.py, objekte.py, r/einrichtung | Hand |
+| `properties_custom.yaml` | Objekt: `objekte.<id>` | module.py, objekte.py, overlays.py | objekte.py, overlays.py |
+| `renten.yaml` | Rente: `renten[].id` | renten.py, r/einrichtung | Hand |
+| `renten_custom.yaml` | Rente: `renten.<id>`, `neu[].id` | module.py, renten.py | renten.py |
+| `rules.yaml` | Regel: `rules[].id` | rules/engine.py, vorgaben/__init__.py, r/einrichtung | Hand; als Text: `engine.repoint_rule`, `engine.grundschicht_setzen` |
+| `server.yaml` | Einstellung: `host`, `port`, `passwort_hash`, `geheimnis` | web/auth.py | web/auth.py (`finctl passwort`) |
+| `settings_custom.yaml` | Einstellung: `einstellungen.<Schlüssel>`; bei `floor_cents:<konto>` steht die Kennung im Schlüssel | overlays.py | overlays.py |
+| `strom.yaml` | `zeitraeume[]`, `ablesungen[]`, ohne Kennung | module.py, strom.py | strom.py |
+| `szenarien.yaml` | Klammer: `szenarien[].id`; darin `zeilen[]` | forecast/jahre.py, forecast/konten.py, forecast/szenarien.py, module.py, monatsabschluss.py, r/annahmen, einrichtung, planung | r/planung.py |
+| `taxonomy.yaml` | Kategorie: `management.<ober>` und `….children.<blatt>`; ebenso `tax` | cli.py, nachfuehren.py, tax/taxonomy.py, vorgaben/__init__.py | Hand; als Text: `nachfuehren.taxonomie` |
+| `taxonomy_custom.yaml` | wie `taxonomy.yaml` | tax/taxonomy.py | tax/taxonomy.py (`save_custom`) |
+| `taxonomy_migrations.yaml` | `remap.<alt>` (Name auf Name), `retire[]` | tax/taxonomy.py | tax/taxonomy.py (`add_migration`) |
+| `verbotene_namen.yaml` | Liste von Namen | nur Tests | Hand |
+| `versicherungen.yaml` | Versicherung: `versicherungen[].id` (leer) | abos.py, module.py | Hand |
+| `versicherungen_custom.yaml` | Versicherung: `versicherungen.<id>` | abos.py, module.py | abos.py |
+| `ziele_custom.yaml` | Ziel: `ziele.<id>`, `reihenfolge[]` | cli.py, module.py, monatsabschluss.py, r/annahmen, auswertung, einrichtung, ziele | r/ziele.py |
+
+Im Musterhaushalt kommt `zinssaetze_custom.yaml` dazu (`zinssaetze.<konto>[]`, Zeilen ohne Kennung; liest zinssaetze.py und module.py, schreibt zinssaetze.py). In `finctl/vorgaben/` liegen dieselben Arten: `assumptions`, `balances`, `goals`, `groups`, `lebensplan`, `rules`, `taxonomy`, dazu `regeln_allgemein.yaml` (Regel: `rules[].id`, gelesen von rules/engine.py als Grundschicht).
+
+**Tabelle B: Kommentarzeilen je Datei und Lage.** Spalten: Zeilen der Datei; K, A, E, F, S, – wie oben; Σ = Kommentarzeilen; App-Kopf = Kopfzeilen, die wörtlich mit einer Konstante der App übereinstimmen; Euro (F) und Euro (S) = Kommentare, die nur den Wert des Feldes in Euro wiederholen, in der Lage Feld bzw. Einstellung.
+
+Entwicklungskopie:
+
+| Datei | Zeilen | K | A | E | F | S | – | Σ | App-Kopf | Euro (F) | Euro (S) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `abos.yaml` | 48 | 13 | 0 | 0 | 0 | 0 | 0 | 13 |  |  |  |
+| `abos_custom.yaml` | 235 | 8 | 0 | 0 | 0 | 0 | 0 | 8 | 8 |  |  |
+| `accounts.example.yaml` | 68 | 12 | 0 | 5 | 1 | 0 | 0 | 18 |  |  |  |
+| `accounts.yaml` | 108 | 13 | 0 | 18 | 5 | 0 | 0 | 36 |  |  |  |
+| `adjustments.yaml` | 18 | 16 | 0 | 0 | 0 | 0 | 0 | 16 |  |  |  |
+| `assumptions.optimistisch.yaml` | 49 | 15 | 0 | 0 | 0 | 6 | 0 | 21 |  |  | 2 |
+| `assumptions.pessimistisch.yaml` | 50 | 16 | 0 | 0 | 0 | 6 | 0 | 22 |  |  | 2 |
+| `assumptions.yaml` | 151 | 20 | 20 | 0 | 0 | 77 | 0 | 117 |  |  | 1 |
+| `backup.yaml` | 14 | 5 | 0 | 0 | 0 | 5 | 0 | 10 |  |  |  |
+| `balances.yaml` | 195 | 58 | 0 | 18 | 7 | 0 | 0 | 83 |  | 2 |  |
+| `balances_custom.yaml` | 57 | 13 | 0 | 0 | 0 | 0 | 0 | 13 | 13 |  |  |
+| `forecast.yaml` | 257 | 7 | 7 | 66 | 5 | 81 | 16 | 182 |  | 3 |  |
+| `forecast_custom.yaml` | 22 | 6 | 0 | 0 | 0 | 0 | 0 | 6 | 6 |  |  |
+| `geteilt_custom.yaml` | 13 | 6 | 0 | 0 | 0 | 0 | 0 | 6 | 6 |  |  |
+| `goals.yaml` | 56 | 41 | 0 | 0 | 0 | 0 | 4 | 45 |  |  |  |
+| `groups.yaml` | 51 | 25 | 0 | 11 | 0 | 0 | 0 | 36 |  |  |  |
+| `lebensplan.yaml` | 108 | 17 | 5 | 0 | 0 | 58 | 0 | 80 |  |  |  |
+| `loans.yaml` | 288 | 11 | 0 | 136 | 33 | 0 | 0 | 180 |  | 11 |  |
+| `loans_custom.yaml` | 19 | 11 | 0 | 0 | 0 | 0 | 0 | 11 | 11 |  |  |
+| `overrides.yaml` | 12335 | 9 | 0 | 0 | 0 | 0 | 0 | 9 | 9 |  |  |
+| `properties.yaml` | 290 | 7 | 0 | 179 | 15 | 0 | 0 | 201 |  | 4 |  |
+| `properties_custom.yaml` | 15 | 11 | 0 | 0 | 0 | 0 | 0 | 11 | 11 |  |  |
+| `renten.yaml` | 69 | 16 | 1 | 23 | 4 | 0 | 0 | 44 |  | 2 |  |
+| `renten_custom.yaml` | 38 | 4 | 0 | 2 | 6 | 0 | 0 | 12 |  |  |  |
+| `rules.yaml` | 1162 | 19 | 96 | 199 | 1 | 0 | 0 | 315 |  |  |  |
+| `server.yaml` | 12 | 9 | 0 | 0 | 0 | 0 | 0 | 9 | 9 |  |  |
+| `settings_custom.yaml` | 17 | 9 | 0 | 0 | 0 | 0 | 0 | 9 | 9 |  |  |
+| `strom.yaml` | 23 | 5 | 0 | 0 | 0 | 0 | 0 | 5 | 5 |  |  |
+| `szenarien.yaml` | 357 | 9 | 0 | 0 | 0 | 0 | 0 | 9 | 9 |  |  |
+| `taxonomy.yaml` | 433 | 27 | 17 | 127 | 0 | 0 | 0 | 171 |  |  |  |
+| `taxonomy_custom.yaml` | 15 | 5 | 0 | 0 | 0 | 0 | 0 | 5 | 5 |  |  |
+| `taxonomy_migrations.yaml` | 66 | 7 | 0 | 20 | 0 | 2 | 0 | 29 |  |  |  |
+| `verbotene_namen.yaml` | 30 | 10 | 0 | 0 | 0 | 0 | 0 | 10 |  |  |  |
+| `versicherungen.yaml` | 12 | 10 | 0 | 0 | 0 | 0 | 0 | 10 |  |  |  |
+| `versicherungen_custom.yaml` | 202 | 8 | 0 | 0 | 0 | 0 | 0 | 8 | 8 |  |  |
+| `ziele_custom.yaml` | 40 | 10 | 0 | 0 | 0 | 0 | 0 | 10 |  |  |  |
+| **Summe** | | 488 | 146 | 804 | 77 | 235 | 20 | 1770 | 109 | 22 | 5 |
+
+Musterhaushalt (nach dem Datieren):
+
+| Datei | Zeilen | K | A | E | F | S | – | Σ | App-Kopf | Euro (F) | Euro (S) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `abos.yaml` | 24 | 1 | 0 | 0 | 0 | 0 | 0 | 1 |  |  |  |
+| `abos_custom.yaml` | 17 | 1 | 0 | 0 | 0 | 0 | 0 | 1 |  |  |  |
+| `accounts.yaml` | 52 | 5 | 0 | 2 | 0 | 0 | 0 | 7 |  |  |  |
+| `adjustments.yaml` | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |  |  |  |
+| `assumptions.optimistisch.yaml` | 20 | 1 | 0 | 0 | 0 | 2 | 0 | 3 |  |  |  |
+| `assumptions.pessimistisch.yaml` | 24 | 1 | 0 | 0 | 0 | 2 | 0 | 3 |  |  |  |
+| `assumptions.yaml` | 20 | 1 | 0 | 0 | 0 | 2 | 0 | 3 |  |  |  |
+| `backup.yaml` | 4 | 2 | 0 | 0 | 0 | 0 | 0 | 2 |  |  |  |
+| `balances.yaml` | 56 | 1 | 0 | 0 | 9 | 0 | 0 | 10 |  | 4 |  |
+| `balances_custom.yaml` | 19 | 0 | 0 | 0 | 0 | 0 | 3 | 3 |  |  |  |
+| `forecast.yaml` | 42 | 1 | 0 | 0 | 4 | 0 | 0 | 5 |  | 1 |  |
+| `forecast_custom.yaml` | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |  |  |  |
+| `goals.yaml` | 10 | 1 | 0 | 0 | 0 | 0 | 0 | 1 |  |  |  |
+| `groups.yaml` | 15 | 1 | 0 | 0 | 0 | 0 | 0 | 1 |  |  |  |
+| `lebensplan.yaml` | 19 | 1 | 0 | 0 | 0 | 0 | 0 | 1 |  |  |  |
+| `loans.yaml` | 99 | 4 | 0 | 6 | 8 | 0 | 0 | 18 |  | 8 |  |
+| `loans_custom.yaml` | 7 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |  |  |  |
+| `overrides.yaml` | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |  |  |  |
+| `properties.yaml` | 60 | 4 | 0 | 0 | 5 | 0 | 0 | 9 |  | 5 |  |
+| `properties_custom.yaml` | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |  |  |  |
+| `renten.yaml` | 32 | 1 | 0 | 0 | 7 | 0 | 0 | 8 |  | 2 |  |
+| `renten_custom.yaml` | 14 | 2 | 0 | 0 | 4 | 0 | 0 | 6 |  |  |  |
+| `rules.yaml` | 249 | 5 | 0 | 6 | 0 | 0 | 0 | 11 |  |  |  |
+| `settings_custom.yaml` | 6 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |  |  |  |
+| `strom.yaml` | 19 | 1 | 0 | 0 | 0 | 0 | 0 | 1 |  |  |  |
+| `szenarien.yaml` | 150 | 1 | 0 | 0 | 0 | 0 | 0 | 1 |  |  |  |
+| `taxonomy_custom.yaml` | 12 | 0 | 0 | 2 | 0 | 0 | 0 | 2 |  |  |  |
+| `taxonomy_migrations.yaml` | 5 | 1 | 0 | 0 | 0 | 0 | 0 | 1 |  |  |  |
+| `versicherungen.yaml` | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |  |  |  |
+| `versicherungen_custom.yaml` | 29 | 1 | 0 | 0 | 0 | 0 | 0 | 1 |  |  |  |
+| `ziele_custom.yaml` | 24 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |  |  |  |
+| `zinssaetze_custom.yaml` | 9 | 4 | 0 | 0 | 0 | 0 | 0 | 4 |  |  |  |
+| **Summe** | | 41 | 0 | 16 | 37 | 6 | 3 | 103 | 0 | 20 | 0 |
+
+Vorgaben:
+
+| Datei | Zeilen | K | A | E | F | S | – | Σ | App-Kopf | Euro (F) | Euro (S) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `assumptions.yaml` | 67 | 9 | 1 | 0 | 0 | 31 | 0 | 41 |  |  |  |
+| `balances.yaml` | 11 | 7 | 0 | 0 | 0 | 0 | 0 | 7 |  |  |  |
+| `goals.yaml` | 45 | 39 | 0 | 0 | 0 | 0 | 0 | 39 |  |  |  |
+| `groups.yaml` | 32 | 30 | 0 | 0 | 0 | 0 | 0 | 30 |  |  |  |
+| `lebensplan.yaml` | 29 | 8 | 0 | 0 | 0 | 5 | 0 | 13 |  |  |  |
+| `regeln_allgemein.yaml` | 255 | 20 | 0 | 8 | 0 | 0 | 0 | 28 |  |  |  |
+| `rules.yaml` | 22 | 19 | 0 | 0 | 0 | 0 | 0 | 19 |  |  |  |
+| `taxonomy.yaml` | 454 | 45 | 17 | 129 | 0 | 0 | 0 | 191 |  |  |  |
+| **Summe** | | 177 | 18 | 137 | 0 | 36 | 0 | 368 | 0 | 0 | 0 |
+
+**Stellen, die in keine Lage passen** (nur Ort):
+
+- `forecast.yaml:74–83` und `forecast.yaml:107–112`: Block direkt über dem Schlüssel einer Zuordnung nach Konto (`account_budgets`, `account_roles`). Der Schlüssel ist weder Eintrag noch Einstellung, und der Block gilt der ganzen Zuordnung. Am nächsten liegt ein Abschnitt ohne Leerzeile davor.
+- `goals.yaml:53–56`: Block am Ende der Datei, vor nichts.
+- Musterhaushalt `balances_custom.yaml:6–8`: dasselbe wie bei `forecast.yaml`, über `verlauf`.
+
+**Grenzfälle**, die ich nach dem Wortlaut der Lagen zugeordnet habe, wo aber auch eine andere passte (Ort):
+
+- Strichlinie direkt über einem Eintrag, ohne Leerzeile danach (Eintrag oder Abschnitt?): `balances.yaml:64`, `:90`, `:157`; `vorgaben/regeln_allgemein.yaml:24`, `:31`, `:51`, `:76`, `:89`, `:145`, `:165`, `:244`. In der Datei `rules.yaml` der Entwicklungskopie steht nach jeder Strichlinie eine Leerzeile, dort ist es eindeutig ein Abschnitt.
+- Block mit Leerzeile danach zwischen zwei Einstellungen einer Gruppe (Abschnitt oder Einstellung?): `assumptions.yaml:42`.
+- Block vor dem ersten Schlüssel, direkt über einer Einstellung (Kopf oder Einstellung?): `assumptions.yaml:19–22`; `vorgaben/assumptions.yaml:10`; `vorgaben/rules.yaml:1–19`; Musterhaushalt `backup.yaml:1–2`.
+
+**Paare.** Eine Seite schreibt immer die `_custom`-Datei, nie die Basisdatei. „Gewinn“ heißt: wer gilt, wenn beide dasselbe Feld nennen. Wo „je Feld“ steht, ist das Feld aus `{**basis, **eigen}`, wo eine Liste steht, nur aus dieser Liste. `entfernt: true` (bei Verpflichtungen `geloescht: true`) blendet einen Basiseintrag aus; ein Eintrag, den es nur in `_custom` gibt, gilt trotzdem.
+
+| Paar (Basis ↔ Seite) | legt zusammen | gewinnt | Besonderheit |
+|---|---|---|---|
+| `abos` ↔ `abos_custom` | `abos.laden` | je Feld, je Kennung | Herkunft `basis`, `geaendert` oder `eigen` steht am Ergebnis |
+| `versicherungen` ↔ `versicherungen_custom` | `abos.laden(art="versicherung")` | wie Abos | gleiche Maschine (`ARTEN` in abos.py); `alle_vertraege` wirft bei einer Kennung in beiden Arten |
+| `balances` ↔ `balances_custom` | `bestaende.zusammenfuehren` (Bestände), `bestaende.verpflichtungen` | je Feld, aber nur aus einer Liste: Bestand `cents`, `as_of`, `gewinn_cents`, die vier Rückkauf-Felder, `note`; Verpflichtung `cents`, `note`, `name` | bei einem Konto mit Auszug zählt allein `note`; `verlauf` hat keine Basis; acht Module nennen `balances_custom.yaml` |
+| `goals` ↔ `ziele_custom` | `forecast.ziele.merge_edits` | je Feld, je Kennung | `reihenfolge` gibt es nur in `_custom`; ein Eintrag nur dort bekommt `eigen: True`; ein Notgroschen ohne Betrag bekommt danach eine Vorgabe; sechs Module rufen `merge_edits` mit beiden Dateien auf, sieben Stellen (cli.py, monatsabschluss.py, r/ziele, r/annahmen zweimal, r/einrichtung, r/auswertung) |
+| `loans` ↔ `loans_custom` | `realestate.loan.lade_kredite` | `kredite.<id>`: je Feld; `vorlagen.<id>`: ersetzt die Grundkonditionen eines Kredits an einer Klammer (`mit_vorlage` baut ein Segment neu) | `anschluss.<id>` wird dort **nicht** zugelegt: nur `/kredite` (r/kredite.py) und `fristen.py` lesen es, die Prognose sieht es nicht |
+| `properties` ↔ `properties_custom` | `objekte.vorhandene` | je Feld, `prognose` je Unterfeld | `overlays.anwenden` spiegelt zehn Felder bei `finctl init` in die Tabelle `properties` |
+| `forecast` ↔ `forecast_custom` | `kontenregeln.zusammenfuehren` | je Konto, je Feld aus `role`, `note`, `floor_cents`, `ceiling_cents`, `sweep_to`, `auffuellen`, `floor_from_loan`; ein Budget je Konto ersetzt, ein leeres entfernt es | die Untergrenze aus der Seite liegt zusätzlich in `settings_custom` und gilt vor beiden |
+| `renten` ↔ `renten_custom` | `renten.quellen` | je Feld, aber nur `cents`, `ab`, `stand`, `kosten_pa`, `beitrag`, `pruefwert`, `stand_cents`, `stand_wert`, `beitrag_ag_cents`, `notiz` | `notiz` wird nur aus `_custom` gelesen; `herleitung`, `art`, `kaufkraft`, `konto`, `name` nur aus der Basis; `neu:` sind Quellen nur in `_custom` |
+| `taxonomy` ↔ `taxonomy_custom` | `tax.taxonomy.load_spec` | je Blatt (das Blatt ersetzt, der Name des Oberbegriffs ersetzt); `kind` und die übrigen Merkmale zählen nur bei einem Oberbegriff, den es in der Basis nicht gibt | beide Achsen, `management` und `tax`; liest mit `safe_load`, nicht mit `yaml_lesen` |
+| `rules` ↔ `rules_custom` (nicht in der Kopie) | `rules.engine.rohe_regeln` | je Feld; `match` und `set` ersetzt die Kopie als Ganzes | **fehlt in der Paarliste des Befunds**; zwei Funktionen ändern `rules.yaml` als Text |
+| `accounts` ↔ `accounts_custom` (nicht in der Kopie) | `konten.laden` | je Feld, je Kennung | beim Speichern bleibt nur, was in `konten.FELDER` steht |
+| `lebensplan` ↔ `lebensplan_custom` (nicht in der Kopie) | `person.angaben` | nur drei Angaben | Namen weichen ab: `geburtsdatum` ↔ `person.birth_date`, `rente_ab_alter` ↔ `schwellen.grv_ab_alter`, `krankenversicherung` gleich |
+| `backup` ↔ `backup_custom` (nicht in der Kopie) | `ops.backup_settings`: `{**spec, **overlays.sicherung()}` | je Schlüssel (`directory`, `keep`) | die Seite `/system` schreibt `backup_custom.yaml`; `backup.yaml` hat also eine Seite, anders als Entscheidung 7 |
+
+Eine `_custom`-Datei ohne Basis behält nach Entscheidung 5 ihren Namen: `geteilt_custom` (liegt in der Kopie), `reihen_custom`, `zinssaetze_custom`, `module_custom`, `csv_profile_custom`, `prognosebasis_custom`.
+
+**Kennt der Code, liegt aber nicht in der Entwicklungskopie:** neun `_custom`-Dateien: `accounts`, `lebensplan`, `backup`, `rules`, `reihen`, `zinssaetze`, `module`, `csv_profile`, `prognosebasis`. Der Befund nannte sechs; neu sind `rules_custom` (ein Paar mit Basisdatei), `csv_profile_custom` (schreibt ingest/zuordnung.py) und `prognosebasis_custom` (schreibt forecast/prognosebasis.py). Im Musterhaushalt liegt davon nur `zinssaetze_custom`. Elf `_custom`-Dateien liegen in der Kopie (`abos`, `balances`, `forecast`, `geteilt`, `loans`, `properties`, `renten`, `settings`, `taxonomy`, `versicherungen`, `ziele`). Der Docstring von `forecast/szenarien.py` nennt noch `scenarios_custom.yaml`; die Datei heißt `szenarien.yaml`.
+
+**`settings_custom.yaml`.** Gelesen von `overlays.einstellungen`, geschrieben von `overlays.einstellung_setzen`. Zwei Arten von Schlüsseln:
+
+- Die zwölf Stellschrauben `inflation_pa`, `rendite_nominal_pa`, `rendite_depot_pa`, `sparerpauschbetrag_cents`, `kostenschwelle_pa`, `gehalt_steigerung_pa`, `salary_floor_cents`, `teilzeit_anteil`, `teilzeit_ab`, `lebenserwartung`, `abzug_renten`, `aufbrauchen` überschreiben in **`assumptions.yaml`** den Pfad aus `UEBERSCHREIBBAR` (`assumptions.py`, `load`, tiefe Kopie vor dem Überschreiben). Nur für die Datei selbst: eine Szenariodatei bekommt kein Overlay. Gesetzt von `/api/setting` (r/annahmen.py). In der Kopie stehen `teilzeit_anteil` und `teilzeit_ab`; beide gibt es in der Basisdatei nicht, `load` legt sie unter `erwerbseinkommen` an.
+- `floor_cents:<konto>` überschreibt in **`forecast.yaml`** den Wert `account_roles.<konto>.floor_cents`. Gelesen in `forecast/konten.py`, `_floor_for`, aus der Tabelle `settings`; Vorrang: `floor_from_loan`, dann `settings`, dann `account_roles.<konto>.floor_cents` (Basis samt `forecast_custom`), dann die Dispo-Schwelle des Kontos. Gesetzt von `/api/floor` und `/api/konto` (r/konten.py). In der Kopie stehen vier.
+- Beide Arten gehen auch in die Tabelle `settings` (beim Setzen und bei `finctl init` über `overlays.anwenden`): Die Werte haben zwei Ziele, Datei und Datenbank.
+
+**Leser.** Eine Probekopie (Probe C in `notizen/N.0_bestand.md`) und die ganze Suite sagen: Mit `notiz` und `notiz_vom` an jedem Eintrag mit Kennung und `notizen:` am Ende jeder Datei (außer den Dateien ohne Seite) scheitert kein Leser: 1972 Tests bestehen, rot ist nur der Referenztest, und zwar an den vier Seiten, die schon eine Notiz zeigen und sie jetzt zeigen. Ich habe keinen Leser gefunden, der über alle Schlüssel einer Datei läuft. Anders ist es bei Zuordnungen, deren Schlüssel selbst die Daten sind; ein Schlüssel `notiz` darin wird gelesen:
+
+| Stelle | Ergebnis bei einem Schlüssel `notiz` |
+|---|---|
+| `forecast.yaml`, `overrides` (`forecast/konten.py`, `_income_overrides`) | scheitert: `int()` |
+| `forecast.yaml`, `enden` (`_as_month`) | scheitert: kein Datum |
+| `forecast.yaml`, `account_budgets` (`forecast/konten.py`, `kontenregeln.zusammenfuehren`) | nimmt ihn als Konto mit Budget; ändert `/konten`, Bestände, Monatsabschluss, Start und die Kontoprognose |
+| `taxonomy.yaml`, `children` (`tax/taxonomy.py`, `load_into_db`) | nimmt ihn als Kategorie `<ober>/notiz` |
+| `settings_custom.yaml`, `einstellungen` (`overlays.anwenden`) | nimmt ihn als Einstellung: eine Zeile in `settings` |
+| `taxonomy_migrations.yaml`, `remap` | nimmt ihn als Umbenennung, ohne sichtbare Wirkung |
+| `zinssaetze.lesen` (Konto → Zeilen), aus dem Code gelesen | scheitert in `_satz` |
+| `reihen.zusammen` (Schreibweise → Gegenpartei), aus dem Code gelesen | nimmt ihn als Schreibweise |
+| `assumptions.yaml`, `kapital`; `lebensplan.yaml`, `schwellen` und `person`; `forecast.yaml`, `cashflow_ohne_objekt` | unverändert: gelesen wird über benannte Schlüssel |
+
+Eine Notiz gehört also an den Eintrag oder unter `notizen:` am Dateikopf, nie in eine dieser Zuordnungen. Ein Eintrag, der nur eine Zahl oder ein Name ist, hat keinen Platz für eine Notiz: das Budget je Konto (`account_budgets`), das Blatt einer Kategorie (`children`, es sei denn, das Blatt wird zu `{name: …}`, was `load_into_db` kennt), `remap`. Einträge ohne Kennung: `strom.yaml` (`zeitraeume`, `ablesungen`), `szenarien[].zeilen`, die Zeilen in `zinssaetze`, `reihen[]` (erkannt an `buchungen`), `personen` und `buchungen` in `geteilt_custom.yaml`, `corrections[]`, die Handentscheidungen in `overrides.yaml` (erkannt am `dedup_hash`).
+
+**Notizen unter anderem Namen.**
+
+| Feld | Ort | gehört zu | Einordnung |
+|---|---|---|---|
+| `herleitung` | `renten[]` (3) | Rente | Notiz; nur aus der Basis gelesen, `/renten` zeigt `notiz or herleitung` |
+| `note` | `balances[]`, `obligations[]` (10), `overrides.<k>`, `verpflichtungen.<k>` (6) | Bestand, Verpflichtung | Notiz; die Felder der Oberfläche heißen `note` |
+| `note` | `account_roles.<konto>` in `forecast.yaml` (6) und `forecast_custom.yaml` (5) | Konto-Regel | Notiz der Konto-Regel; gehört zum Konto, steht aber nicht in `accounts.yaml` |
+| `warum` | `abos[]` (2), `abos.<id>` (1) | Abo | Notiz; Feld „Warum“ auf `/abos` |
+| `note` | `loans[]` (1) | Kredit | Notiz; von keinem Modul gelesen |
+| `note` | `loans[].segments_observed[]` (2) | Teilstück eines Kredits | keine Notiz des Eintrags; von keinem Modul gelesen |
+| `open` | `loans[]` (2), `properties[]` (2) | Kredit, Objekt | Liste von Freitexten; nur die der Kredite zeigt `/kredite` |
+| `quelle` | `ziele[]` (1) | Ziel | Notiz; von keinem Modul gelesen |
+| `notiz` | `ziele.<id>` (3), `renten.<id>` (1) | Ziel, Rente | schon Notiz |
+
+Keine Notiz sind `set.note` einer Regel (26: Text, den die Regel an eine Buchung schreibt) und `label` in `szenarien[].zeilen[]` (36: Bezeichnung einer Planzeile).
+
+**Köpfe der App.** 27 Texte in 24 Modulen werden über Dateien geschrieben: `overlays.EINSTELLUNGEN_KOPF` → `settings_custom`; `overlays.OBJEKTE_KOPF` und `objekte.KOPF` → `properties_custom`; `overlays.SICHERUNG_KOPF` → `backup_custom`; `abos.CUSTOM_KOPF` (mit `{seite}`, `{basis}`) → `abos_custom`, `versicherungen_custom`; `kredite.KOPF` und zwei Texte in `r/kredite.py` → `loans_custom`; `konten.KOPF` → `accounts_custom`; `person.KOPF` → `lebensplan_custom`; `renten.KOPF` → `renten_custom`; `reihen.KOPF` → `reihen_custom`; `zinssaetze.KOPF` → `zinssaetze_custom`; `module.KOPF` → `module_custom`; `geteilt.KOPF` → `geteilt_custom`; `forecast/prognosebasis.KOPF` → `prognosebasis_custom`; `ingest/zuordnung.KOPF` → `csv_profile_custom`; `rules/regelwerk.KOPF` → `rules_custom`; `r/konten.OVERLAY_KOPF` → `balances_custom`; Texte in `r/ziele.py` → `ziele_custom`, in `kontenregeln.py` → `forecast_custom`, in `tax/taxonomy.py` (`save_custom`, englisch) → `taxonomy_custom`; außerhalb der `_custom`-Dateien `strom.KOPF` → `strom.yaml`, `r/planung.SZENARIEN_HEADER` → `szenarien.yaml`, `web/auth.KOPF` → `server.yaml`, `energie/speicher.KOPF` → `energie.yaml` (nicht in der Kopie), ein Text in `rules/categorize.py` (englisch) → `overrides.yaml`.
+
+In der Entwicklungskopie stimmen **13 Köpfe wörtlich** mit einer Konstante überein, zusammen 109 Zeilen: `abos_custom`, `balances_custom`, `forecast_custom`, `geteilt_custom`, `loans_custom`, `properties_custom`, `settings_custom`, `taxonomy_custom`, `versicherungen_custom` (77 Zeilen) und `overrides.yaml`, `server.yaml`, `strom.yaml`, `szenarien.yaml` (32 Zeilen). Zwei stimmen nicht: `renten_custom.yaml` (der Kopf ist eine ältere Fassung: zwei der fünf Zeilen der Konstante fehlen oder stehen anders) und `ziele_custom.yaml` (eine von zehn Zeilen weicht in einer Zahl ab). Nach Entscheidung 3 fielen beide nicht weg, sondern gingen in die Notiz des Bereichs. Zwei Dateien haben mehrere Konstanten: `properties_custom` zwei, `loans_custom` drei; der Kopf in der Datei ist der des letzten Schreibers, der Vergleich muss also gegen alle Texte der Datei laufen. Im Musterhaushalt stimmt kein Kopf mit einer Konstante überein, in `finctl/vorgaben/` schreibt die App keinen.
+
+**Feldkommentare, die nur den Wert in Euro wiederholen.** Eine Regel erkennt sie sicher, wenn alle vier Bedingungen gelten:
+
+1. Der Feldname ist `cents` oder endet auf `_cents`, und der Wert ist eine ganze Zahl.
+2. Der Kommentar besteht nach dem `#` aus nichts als einer Zahl in deutscher Schreibweise (Tausenderpunkt, Dezimalkomma), höchstens mit einem `€`, `EUR` oder `Euro` dahinter; kein `~` davor, keine Fortsetzungszeile.
+3. Zahl mal 100 ist der Wert, genau.
+4. Die Zeile liegt in der Lage Feld.
+
+Entwicklungskopie: **22** Kommentare erfüllen das (`balances` 2, `forecast` 3, `loans` 11, `properties` 4, `renten` 2). Dazu **5** in den drei `assumptions*.yaml`: dieselbe Form, aber Lage Einstellung, und Entscheidung 3 nennt nur Feldkommentare; das entscheidet Opus. Musterhaushalt: 20 (`balances` 4, `forecast` 1, `loans` 8, `properties` 5, `renten` 2). Vorgaben: keine. Weitere 17 in der Kopie und 9 im Musterhaushalt beginnen mit dem Wert in Euro und sagen etwas dazu: Sie bleiben. Kein Kommentar nennt eine Zahl, die vom Wert abweicht.
+
+**Für Opus: was daraus für N.1 bis N.3 folgt.** Das steht auch unter „Gefundene Abweichungen“.
+
+- Reihenfolge der Bereiche für N.3 nach der Zahl der Module, die beide Dateien nennen: `forecast` (1: kontenregeln.py), `taxonomy` (1: tax/taxonomy.py), `renten` (2), `abos` und `versicherungen` (2: abos.py, module.py), `properties` (3, dazu die Spiegelung bei `init`), `loans` (5, dazu die offene Frage zu `anschluss`), `ziele` (7), `balances` (8), `settings` zuletzt.
+- Die zusammengelegten Dateien tragen Notizen nur an Einträgen und unter `notizen:`. Der Umwandler darf nie `notiz` in eine der Zuordnungen schreiben (Tabelle der Leser).
+
 ### N.1 Notizen lesen und schreiben (gleich, streng)
 
 - `finctl/notizen.py`: die Form einer Notiz (Text, Datum oder keins), lesen
@@ -280,3 +523,19 @@ Browsertests sind grün.
 ## Gefundene Abweichungen
 
 (Hier trägt jede Sitzung ein, was nicht in den Plan passt.)
+
+**N.0, 07.10.2026 (Sonnet).** Alle Fundstellen stehen in der Bestandsaufnahme oben; hier das, was nicht zum Plan passt, mit Schritt.
+
+1. **`rules` ist ein Paar, das der Befund nicht nennt.** `rules.yaml` und `rules_custom.yaml` (`rules/engine.py`, `rohe_regeln`; `rules/regelwerk.py`). Zwei Funktionen ändern `rules.yaml` als Text: `engine.repoint_rule` sucht `- id: <kennung>` und das nächste `\n  - id: ` mit zwei Leerzeichen Einrückung, `engine.grundschicht_setzen` ersetzt Zeilen, die mit `allgemeine_regeln:` oder `rules:` beginnen. Schreibt N.2 die Datei mit PyYAML, stehen die Listenelemente ohne Einrückung: `repoint_rule` findet das Ende der Regel nicht mehr und kann, wenn die Regel das Feld nicht hat, das einer späteren ändern. Dasselbe Muster, nur anders: `nachfuehren.taxonomie` (fügt ein Merkmal an einem Blatt in Flow-Form ein, sonst „von Hand“) und `tax/taxonomy.remap_overrides` sowie `r/kategorien.py` (schneiden `overrides.yaml` bei `overrides:` und setzen den Kopf davor). → **N.2 und N.1; Opus entscheidet**, ob die Textschreiber auf strukturiertes Schreiben umgestellt werden oder ob die Umwandlung die Form der Datei erhält.
+2. **Weitere `_custom`-Dateien, die der Befund nicht nennt:** `rules_custom`, `csv_profile_custom`, `prognosebasis_custom`. Die beiden letzten haben keine Basis und behalten ihren Namen. Der Docstring von `forecast/szenarien.py` nennt noch `scenarios_custom.yaml`. → N.3.
+3. **`backup.yaml` hat eine Seite:** `/system` schreibt `backup_custom.yaml`, `ops.backup_settings` legt beide zusammen. Entscheidung 7 zählt `backup.yaml` zu den Dateien ohne Seite. Ähnlich `server.yaml`: `finctl passwort` schreibt sie mit einem Kopf der App (`web/auth.py`); Entscheidung 7 lässt ihre Kommentare stehen, Entscheidung 3 lässt App-Köpfe wegfallen. → **Opus entscheidet.**
+4. **`loans_custom.yaml`, `anschluss.<id>` ist kein Overlay des Eintrags.** Nur `/kredite` (`r/kredite.py`) und `fristen.py` lesen es; die Prognose sieht es nicht. In der Basis gibt es denselben Schlüssel `anschluss` am Kredit, und `segments_from` liest ihn für die Prognose. Würde N.3 `anschluss.<id>` an den Kredit legen, ginge eine Probeeingabe der Seite in die Prognose. In der Kopie ist `anschluss` leer, im echten Datenordner kann es Einträge geben. → **N.3 (Opus: eigener Schlüssel oder nicht).**
+5. **`lebensplan_custom` heißt Felder anders als die Basis:** `geburtsdatum` ↔ `person.birth_date`, `rente_ab_alter` ↔ `schwellen.grv_ab_alter`. Die Umwandlung muss umbenennen. Die Datei liegt nicht in der Kopie; N.3 braucht dafür einen erfundenen Datenordner (der Test mit nur der `_custom`-Datei). → N.3.
+6. **Renten: die Notiz einer Basisdatei wird heute nicht gelesen.** `renten.quellen` liest `notiz` nur aus `renten_custom`, `herleitung` nur aus `renten.yaml`. Nach N.2 steht die übernommene Notiz in `renten.yaml`; ohne Änderung am Leser sähe `/renten` sie nicht und zeigte weiter nichts oder die Herleitung. → **N.1** (Leser liest `notiz` aus jeder Datei).
+7. **Anzeigen und Schreiber, die vom Paar leben.** `/konten` zeigt „überschrieben, Basis …“ (`kontenregeln.basiswerte`, `regel_eigen`), `/bestaende` die Basisnotiz (`base_note`), `abos.laden` setzt die Herkunft `basis`, `geaendert`, `eigen`, `renten.Quelle` trägt `eigen`, `basis_cents`, `basis_ab`, `rules.rohe_regeln` die Herkunft, `/annahmen` zeigt die dokumentierte Vorgabe (`assumptions.basiswert`). Die Schreiber speichern nur die Abweichung (`kontenregeln._gleich`, `abos.speichern`, `objekte.prognose_setzen`, `renten`). Nach N.3 gibt es keine Basis zum Vergleichen; diese Texte ändern sich oder entfallen. Das trifft die Textebene von `pruefen`, nicht die Zahlen. → **N.3 (Opus legt vorher fest, was bleibt).**
+8. **Notiz ohne Platz, Einträge ohne Kennung, Zuordnungen, die `notiz` als Wert nähmen:** Tabelle „Leser“ und der Absatz darunter. Der Umwandler darf `notiz` nie in `forecast.yaml: overrides`, `enden`, `account_budgets`, in ein `children` der Taxonomie, in `settings_custom.yaml: einstellungen`, in `taxonomy_migrations.yaml: remap`, in die Zeilen von `zinssaetze` oder in `reihen.zusammen` schreiben. Das Budget je Konto und das Blatt einer Kategorie haben keinen Platz für eine Notiz: Vorschlag: Ihre Kommentare gehen in die Notiz der Konto-Regel (`account_roles.<konto>`) bzw. des Oberbegriffs, mit dem Namen des Blatts als Einleitung. → **N.2 (Opus bestätigt)**.
+9. **Köpfe.** `renten_custom.yaml` und `ziele_custom.yaml` tragen eine ältere Fassung des App-Textes und fielen nach Entscheidung 3 nicht weg; zwei Dateien haben mehrere Konstanten (`properties_custom` zwei, `loans_custom` drei), der Vergleich muss gegen alle laufen. Köpfe der App stehen auch über Dateien, die keine `_custom` sind (`strom`, `szenarien`, `overrides`, `server`; 32 Zeilen): Entscheidung 3 nennt sie nicht ausdrücklich. → **Opus entscheidet** für N.2.
+10. **Kopf, Abschnitt und Einstellung lassen Grenzfälle.** Die Orte stehen oben. Die Strichlinien über einem Eintrag, der Block vor dem ersten Schlüssel direkt über einer Einstellung und der Block zwischen Einstellungen mit Leerzeile danach brauchen eine Regel; die vier Stellen ohne Lage ebenfalls. Die fünf Euro-Wiederholungen in den `assumptions*.yaml` sind Einstellungs-, keine Feldkommentare, und Entscheidung 3 nennt nur Feldkommentare. → **Opus entscheidet** für N.2.
+11. **Musterhaushalt: Vorlagen sind kein YAML.** `abos.yaml`, `balances.yaml`, `renten.yaml` lassen sich ohne `datieren` nicht lesen, `abos_custom.yaml` liest sich falsch (`{M-10}` wird eine Zuordnung). Die Umwandlung nach Entscheidung 8 braucht einen Weg, die Platzhalter zu überstehen. → **N.2.**
+12. **`module.py` führt die Dateinamen** (`eintraege=`), an denen es erkennt, ob ein Modul Daten hat, dazu `erststart`. Nach N.3 müssen dort die Namen der zusammengelegten Dateien stehen, im selben Schritt wie der Leser. `overlays.anwenden` liest `settings_custom` und `properties_custom` und schreibt in die Tabellen `settings` und `properties`; auch das folgt den zusammengelegten Dateien (`pruefen` deckt es über `hauptbuch/settings.json`). → N.3.
+13. **Freitext, den keine Seite kennt:** `loans[].note`, `loans[].segments_observed[].note`, `properties[].open[]` und `ziele[].quelle` liest kein Modul. Ein Element von `properties[].open[]` ist wegen eines Doppelpunkts als Zuordnung gelesen worden (Datenbefund, nicht Teil von Schritt 5). → N.2 (Opus nimmt sie in die Zuordnung der Notizen unter anderem Namen auf).
