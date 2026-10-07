@@ -314,6 +314,10 @@ aus den Annahmen, je Bestandsart. Die Hochrechnung ändert sich nicht. Auf
 `/ziele` ändert sich nur der Text der Ratenzeile, und die neue Zahl kommt
 dazu.
 
+**Erledigt am 07.10.2026** (Z.1 bis Z.3). Die Referenz ist danach neu geschrieben.
+Offen beim Haushalt: Soll ein Ziel ohne Policen in der Basis eine Auszahlung vor
+seinem Stichtag mitzählen? Siehe den Arbeitsplan.
+
 ### 4c. Teilzeit, betriebliche Altersvorsorge (gewollt → gleich)
 
 Arbeitsplan: `docs/schritt_teilzeit_bav.md` (T.1 und T.3; T.2 ist in P.2b

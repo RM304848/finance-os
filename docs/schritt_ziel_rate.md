@@ -236,6 +236,20 @@ nicht die Karte (siehe unten). Ohne sie: rund 99,2 % und 99,9 %, also knapp
 darunter wie erwartet. Mit der ersten Rate als Sparrate landen beide bei
 rund 170 bis 200 %.
 
+**Abgenommen am 07.10.2026 (Opus), Z.2 und Z.3.**
+- **`pruefen` nachgerechnet:** Auf `/ziele` ändern sich nur die Ratenzeile und der
+  Rechenweg. Die bisherigen Zahlen bleiben und stehen in derselben Zeile, die neuen
+  kommen dazu. Hauptbuch und alle anderen Seiten sind gleich.
+- **Kaskaden-Fund aus Z.1:** behoben.
+- **Gegenprobe:** Ihre Zerlegung ist schlüssig. Ohne den Sparerpauschbetrag und ohne die
+  auszahlende Police landet die Hochrechnung knapp unter dem Ziel, wie erwartet.
+- **Handbuch:** Die Kürzungen sind angenommen. Die gestrichenen Begründungen stehen weiter
+  in den Kommentaren von Vorlage und Code.
+- **Auszahlende Police:** Die Frage geht an den Haushalt (siehe Gefundene Abweichungen).
+- **Referenz:** Sie ist danach neu geschrieben.
+
+Damit ist der Schritt erledigt.
+
 ## Ebenfalls entschieden (07.10.2026)
 
 - Ob die zweite Zahl auch beim jüngsten Tempo stehen soll: nein.
