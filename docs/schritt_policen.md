@@ -226,6 +226,75 @@ Plan offen ließ:
   ohne Wegfall-Zeile gleiches Vermögen bei Satz null, Inflation null, Abzug null; mit
   Rendite höchstens ein Tausendstel Unterschied) auch auf den Daten des Haushalts.
 
+**Abgenommen am 07.10.2026 (Opus).** `pruefen` nachgerechnet: Unterschiede nur auf den
+Seiten und Ableitungen, die P.2 nennt; Hauptbuch, `/konten` und Kontoprognose gleich. Die
+größere Auszahlung mit der geschlossenen Formel nachgerechnet (Stand mal Jahressatz hoch
+Monate durch zwölf, dazu der Endwert der Monatsbeiträge): Sie trifft den Wert der Seite.
+Die Auslegungen gelten. Die Referenz ist danach neu geschrieben. Was die Abnahme fand,
+geht nach P.2b:
+- Der Abzug kommt aus dem Tagesgeld und lässt es im Jahr der größeren Auszahlung ins
+  Minus fallen. Die Kopfzeile meldet dann ein Ende des Kapitals, das es nicht gibt.
+- Die Ausgabe des Beitrags wächst mit der Inflation, der Beitrag in die Police nicht.
+  Das widerspricht der einen Regel aus Entscheidung 4.
+- Die Zeile „Barista FIRE … hochgerechnet“ auf `/monatsabschluss`, `start` und
+  `bestaende` rechnet nicht wie `/ziele`. Sie nimmt `frei_cents`, also das ganze
+  Endkapital samt Policen am Jahresende. Die Basis des Ziels und sein Stichtag zählen
+  dabei nicht. Das war schon vor P.2 so, und P.2 macht es sichtbar.
+- Die Herleitung „n × Beitrag … × 3/12 Restmonate“ rechnet die Restmonate zweimal.
+
+### P.2b Abzug aus der Auszahlung, Beitrag nominal, Barista-Zeile (gewollt)
+
+Entscheidungen 4 und 5. Keine neue Entscheidung des Haushalts: Höhe und Art des Abzugs
+bleiben, nur seine Quelle ändert sich. Die Ausgabe folgt der Regel, die Entscheidung 4
+schon setzt.
+
+- **Abzug aus der Auszahlung.** Der pauschale Abzug auf eine Kapitalauszahlung einer
+  Police mit `konto` geht von der Auszahlung selbst ab, wie der Versicherer die Steuer
+  einbehält. Ins Depot kommt der Nettobetrag. Die Höhe bleibt
+  `ruhestand.abzug_renten` auf die ganze Auszahlung (Entscheidung 5). Das Tagesgeld
+  zahlt ihn nicht mehr, und die Sparrate des Jahres enthält ihn nicht. Die Herleitung
+  der Umschichtung nennt brutto, Abzug und netto. Die Rechnung auf `/hochrechnung`
+  geht weiter auf: Der Abzug mindert das Endkapital sichtbar und steht nicht als
+  Ausgabe in einem Block. Eine Kapitalquelle ohne `konto` und die Verrentung bleiben
+  wie sie sind.
+- **Die Ausgabe des Beitrags bleibt nominal.** Die Ausgabe des Vertrags, der eine
+  Police speist (`beitrag` der Quelle), wächst in der Basis nicht mit der Inflation.
+  Sie bleibt beim Betrag je Termin, solange der Beitrag fließt. Damit gilt
+  Entscheidung 4 wörtlich: In die Police geht genau, was die Hochrechnung als Beitrag
+  abzieht. Eine Wegfall-Zeile über den Beitrag lässt dann keinen wachsenden Rest
+  stehen, und `_vertragsenden` braucht die Ausnahme dafür nicht mehr. Alle anderen
+  Reihen wachsen weiter mit der Inflation. Ob Reihen mit Takt allgemein nominal
+  bleiben, gehört nicht zu diesem Schritt.
+- **Die Barista-Zeile rechnet wie `/ziele`.** `_fortschritt_zeile` in
+  `finctl/web/routen/auswertung.py` nimmt `ziele.hochgerechnet` und damit die Basis
+  und den Stichtag des Ziels. Auf der Entwicklungskopie zeigt die Zeile danach
+  denselben Prozentwert wie das Ziel auf `/ziele`. Such nach weiteren Stellen, die
+  ein Ziel mit `frei_cents` messen, und nenn sie im Bericht.
+- **Herleitung des Beitrags:** die Restmonate nur einmal, etwa „3 × 50,00 € in den
+  3 Restmonaten“. Gilt ebenso für die Rendite je Police.
+- **Tests:**
+  - Der Test gegen Doppelzählung rechnet jetzt auch mit Inflation und hält dann
+    genau, nicht nur auf ein Tausendstel.
+  - Eine Police, deren Auszahlung samt Abzug größer ist als das Tagesgeld, lässt
+    das Tagesgeld nicht ins Minus fallen.
+  - Die Barista-Zeile und `/ziele` zeigen für dasselbe Ziel denselben Wert.
+
+**Seiten mit Unterschieden:** `/hochrechnung`, `/ziele`, `/annahmen`,
+`/monatsabschluss` (samt `start` und `bestaende`, nur die Barista-Zeile), die
+Auswertung und `ableitung/` der Hochrechnung. Keine im Hauptbuch, auf `/konten`, auf
+`/renten` und in der Kontoprognose.
+
+**Erwartet** (Entwicklungskopie):
+- Die Auszahlungen brutto bleiben, wie P.2 sie rechnet.
+- Die Kopfzeile meldet wieder „Kapital reicht bis zum Ende“.
+- Die Sparrate im Jahr einer Auszahlung enthält den Abzug nicht mehr.
+- Vor der Auszahlung ist die Sparrate etwas höher, weil der Beitrag nicht mehr mit
+  der Inflation wächst.
+- Die Barista-Zeile sinkt auf den Wert von `/ziele`.
+
+**Fertig wenn:** `pruefen` zeigt Unterschiede nur auf diesen Seiten, und der Bericht
+legt die zehn größten je Seite mit Grund bei.
+
 ### P.3 Notfallwert und Prüfwert zeigen (gleich in den Zahlen)
 
 Entscheidungen 6 und 7. Vorher `docs/design_conventions.yaml` lesen.
@@ -269,23 +338,28 @@ neuen Zusätze, und der Bericht legt sie bei.
   abgeschaltet. In die Police fließt nominal der Betrag am Vertrag, die Ausgabe wächst
   darüber hinaus: Der Unterschied (Inflationsanteil) geht als Ausgabe ohne Gegenwert weg,
   und beim Ende des Vertrags fällt die Ausgabe mit demselben Faktor weg (kein Rest).
-  Ändert Zahlen; **Schritt:** Entscheidung, ob Reihen mit Takt nominal fest bleiben.
+  Ändert Zahlen; **Schritt:** P.2b für den Beitrag einer Police (Entscheidung 4).
+  Ob Reihen mit Takt allgemein nominal fest bleiben, ist offen und gehört nicht hierher.
 - **P.2, Wegfall nimmt nominal, die Basis wächst:** `szenarien.jahreswirkung` zieht den
   gemessenen Betrag ohne Inflation ab (bestand vor P.2). Eine Wegfall-Zeile über den
   Beitrag lässt deshalb einen wachsenden Rest der Ausgabe stehen, und `_vertragsenden`
   nimmt die Reihe in dem Fall aus (`schon`), sodass er auch nach der Auszahlung bleibt.
-  Der Test gegen Doppelzählung rechnet deshalb ohne Inflation. **Schritt:** wie oben.
+  Der Test gegen Doppelzählung rechnet deshalb ohne Inflation. **Schritt:** P.2b.
 - **P.2, der pauschale Abzug trifft die größere Auszahlung aus dem Tagesgeld:** Er wird
   im Block `rente` aus dem Tagesgeld bezahlt (Entscheidung 5). Zahlt eine Police vor dem
   Rentenbeginn aus, kann das Tagesgeld im Jahr der Auszahlung ins Minus fallen
   (`reicht_bis` rutscht davor). Auf der Entwicklungskopie trifft das die größere Police.
   Der Abzug trifft auch die eingezahlten Beiträge (ein Test hält es fest).
-  **Schritt:** Entscheidung (Abzug aus dem Depot nach der Umschichtung, oder netto).
+  **Schritt:** P.2b, netto: Der Abzug geht von der Auszahlung ab (entschieden bei der
+  Abnahme von P.2).
 - **P.2, das Alter des Stands fließt nicht ein:** Die Hochrechnung rechnet den getippten
   Stand ab dem Rechenbeginn, auch wenn er älter ist; der Prüfwert-Vergleich erbt das. Eine
   Police mit einem Stand von vor einem halben Jahr liegt deshalb darunter. Wer den Stand zu
-  seinem Datum (`as_of`) nähme, bräuchte es in den Eingaben. **Schritt:** P.3, der `as_of`
-  an der Position ohnehin liest.
+  seinem Datum (`as_of`) nähme, bräuchte es in den Eingaben. **Schritt:** keiner, nicht
+  P.3 (der ist gleich in den Zahlen). Der Stand wird im Monatsabschluss aktuell gehalten;
+  P.3 fragt ihn dort mit eigenem Stand ab. Ein Fortschreiben ab `as_of` bräuchte einen
+  eigenen Teilschritt: Die Hochrechnung finge dann mit einem anderen Vermögen an als
+  `/konten`.
 - **P.2, der Beitrag kommt vom Vertrag, nicht aus der Messung:** Hört eine Reihe auf zu
   buchen, ohne dass `gekuendigt_zum` steht, fehlt ihre Ausgabe in der Basis, die Police
   bekommt aber weiter den Beitrag. **Schritt:** keiner; wer kündigt, trägt es ein.
