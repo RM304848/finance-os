@@ -60,7 +60,7 @@ schreiben darf.
   `taxonomy_migrations.yaml` und `accounts.example.yaml`. Ihre Kommentare
   beschreiben vor allem die Form der Datei.
 
-## Entscheidungen (Vorschlag, mit dem Haushalt abzustimmen)
+## Entscheidungen (mit dem Haushalt abgestimmt, 07.10.2026)
 
 1. **Wo eine Notiz steht.**
    - Ein Eintrag mit Kennung (Konto, Kredit, Objekt, Ziel, Rente, Abo,
