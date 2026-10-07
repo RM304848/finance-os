@@ -325,6 +325,21 @@ legt die zehn größten je Seite mit Grund bei.
   der Befehl `finctl jahre` zeigt (letztes Jahr, ohne Basis und Stichtag). Keine Seite.
   `wirkung.py` und `/ziele` nehmen schon `ziele.hochgerechnet`.
 
+**Abgenommen am 07.10.2026 (Opus).** `pruefen` nachgerechnet: Unterschiede nur auf den
+Seiten, die P.2b nennt. `/renten`, `/annahmen`, `/konten`, Hauptbuch und Kontoprognose
+sind gleich. Die Vorzeichen geprüft:
+- Die Basis zieht die Ausgabe mit Inflation ab, der Posten „Beitrag bleibt nominal“ gibt
+  den Inflationsanteil zurück. Netto bleibt der Betrag laut Vertrag.
+- Nach der Auszahlung zieht das Vertragsende genau diesen Betrag ab, und es bleibt kein
+  Rest.
+- In den Monaten einer Wegfall-Zeile zieht die Zeile ihn ab und das Vertragsende nicht.
+
+Die Barista-Zeile und das Ziel auf `/ziele` zeigen denselben Wert. Er ist gegenüber der
+Referenz leicht gestiegen, weil die Sparrate ohne die Inflation des Beitrags höher ist.
+Die Auslegungen gelten. Dazu gehören der Abzug als eigener Posten in der Gruppe „Policen
+ausgezahlt“ und der Fund zur Wegfall-Zeile mit Enddatum. `Projection.pct_of_target` bleibt
+wie es ist. Die Referenz ist danach neu geschrieben.
+
 ### P.3 Notfallwert und Prüfwert zeigen (gleich in den Zahlen)
 
 Entscheidungen 6 und 7. Vorher `docs/design_conventions.yaml` lesen.
