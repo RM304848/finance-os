@@ -290,10 +290,19 @@ def test_the_check_value_reads_rate_amount_and_month(tmp_path):
     assert q.pruefwert == renten.Pruefwert(satz=0.06, cents=12_000_000, zum=date(2056, 2, 1))
 
 
+@pytest.mark.parametrize("zusatz", ["{cents: 12000000, zum: 2056-02}",
+                                    "{satz: , cents: 12000000, zum: 2056-02}"])
+def test_the_check_value_may_come_without_a_rate(tmp_path, zusatz):
+    [q] = renten.quellen(_police(tmp_path, f"    pruefwert: {zusatz}\n"))
+    assert q.pruefwert == renten.Pruefwert(satz=None, cents=12_000_000, zum=date(2056, 2, 1))
+
+
 @pytest.mark.parametrize("pruefwert", [
-    "{satz: 0.06, cents: 12000000}", "{cents: 1, zum: 2056-02}",
-    "{satz: x, cents: 1, zum: 2056-02}",
-    "{satz: 0.06, cents: -1, zum: 2056-02}", "{satz: 0.06, cents: 1, zum: bald}", "5"])
+    "{satz: 0.06, cents: 12000000}", "{satz: 0.06, zum: 2056-02}", "{zum: 2056-02}",
+    "{cents: 12000000}", "{cents: 12000000, zum: 2056-02, satz: x}",
+    "{satz: 0.06, cents: -1, zum: 2056-02}", "{satz: 0.06, cents: 1, zum: bald}",
+    "{cents: -1, zum: 2056-02}", "{cents: eins, zum: 2056-02}", "{cents: 1, zum: bald}",
+    "{satz: 0.9, cents: 1, zum: 2056-02}", "5"])
 def test_a_check_value_with_a_missing_or_wrong_field_is_an_error(tmp_path, pruefwert):
     with pytest.raises(ValueError, match="pruefwert"):
         renten.quellen(_police(tmp_path, f"    pruefwert: {pruefwert}\n"))

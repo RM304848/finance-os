@@ -45,9 +45,11 @@ class Pruefwert:
 
     Nominal, mit weiterlaufendem Beitrag: `cents` stehen zum Monat `zum`, wenn
     die Police mit `satz` waechst (Fondsrendite der Mitteilung, vor Kosten).
+    Nennt die Mitteilung keinen Satz, ist er None: Dann gibt es nichts zu
+    vergleichen, und der Wert steht nur als Zahl der Mitteilung da.
     """
 
-    satz: float
+    satz: float | None
     cents: int
     zum: date
 
@@ -143,18 +145,21 @@ def quellen(config_dir: Path | None = None) -> list[Quelle]:
 
 
 def _pruefwert(roh, kennung: str) -> Pruefwert | None:
-    """`pruefwert: {satz, cents, zum}` aus der Datei; leer heisst keiner."""
+    """`pruefwert: {satz, cents, zum}` aus der Datei; leer heisst keiner.
+
+    `satz` darf fehlen (die Mitteilung nennt ihn nicht), `cents` und `zum` nicht.
+    """
     if not roh:
         return None
-    fehlt = (f"renten.yaml, {kennung}: pruefwert braucht satz, cents (nicht negativ) "
-             "und zum (JJJJ-MM)")
-    if not isinstance(roh, dict) or any(roh.get(f) in (None, "") for f in ("satz", "cents", "zum")):
+    fehlt = (f"renten.yaml, {kennung}: pruefwert braucht cents (nicht negativ) und "
+             "zum (JJJJ-MM), dazu optional satz")
+    if not isinstance(roh, dict) or any(roh.get(f) in (None, "") for f in ("cents", "zum")):
         raise ValueError(fehlt)
     try:
-        satz, cents, zum = float(roh["satz"]), int(roh["cents"]), _datum(roh["zum"])
+        satz, cents, zum = _zahl(roh.get("satz")), int(roh["cents"]), _datum(roh["zum"])
     except (TypeError, ValueError):
         raise ValueError(fehlt) from None
-    if cents < 0 or not -0.5 < satz < 0.5:
+    if cents < 0 or (satz is not None and not -0.5 < satz < 0.5):
         raise ValueError(fehlt)
     return Pruefwert(satz=satz, cents=cents, zum=zum)
 

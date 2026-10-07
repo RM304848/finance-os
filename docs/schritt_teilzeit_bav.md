@@ -105,6 +105,25 @@ runden Werten und eine Klammer „Teilzeit“ mit einer Wegfall-Zeile ohne
 
 ## Die Teilschritte
 
+### T.0 Prüfwert ohne Satz (gleich)
+
+Aus „Gefundene Abweichungen“, vor T.1. Entscheidung 6 aus `docs/schritt_policen.md`.
+
+- Ein `pruefwert` darf ohne `satz` stehen (`renten.Pruefwert.satz` ist dann
+  `None`). `cents` und `zum` bleiben Pflicht, ein falsches von beiden und ein
+  falscher `satz` bleiben ein Fehler beim Lesen.
+- Ohne `satz` gibt es keinen Vergleich: `policen.vergleichen` rechnet nichts,
+  und die Herleitung der Auszahlung und `/renten` sagen „Prüfwert ohne Satz,
+  nicht vergleichbar“ (`jahre._vergleichstext`, die eine Stelle für beide).
+  Ohne `konto` gibt es ohnehin keine Police und keinen Vergleich.
+- Tests: Lesen mit und ohne `satz`, falsches `cents` oder `zum` ist ein
+  Fehler (`tests/test_renten.py`); kein Vergleich, Herleitung und
+  `pruefvergleiche` einer Police mit `konto` und Prüfwert ohne Satz
+  (`tests/test_policen.py`).
+
+**Fertig wenn:** gleich auf den Daten ohne den Eintrag. Mit dem Eintrag liest
+eine Kopie alle Rentenquellen.
+
 ### T.1 Teilzeitstart und betriebliche Altersvorsorge (gleich)
 
 Entscheidungen 1 und 2.
@@ -189,3 +208,14 @@ Textunterschiede bei.
   keinen Vergleich. Gleich auf den heutigen Daten. Danach überträgt Opus den
   Eintrag und schreibt die Referenz neu: gewollt, denn die Hochrechnung
   bekommt die Auszahlung der Quelle.
+
+**Umgesetzt am 07.10.2026 (T.0).** `Pruefwert.satz` ist `float | None`;
+`renten._pruefwert` liest `satz` optional (leer oder fehlend heißt `None`),
+`policen.vergleichen` gibt dann `Vergleich(satz=None, …)` ohne Rechnung zurück,
+`jahre._vergleichstext` sagt „Prüfwert ohne Satz, nicht vergleichbar“. Der
+Eintrag wurde nur in einer Kopie des Datenordners probiert, `config/` der
+Entwicklungskopie ist unverändert. Offen bleibt, was Opus tut: den Eintrag aus
+`notizen/4c_renten_custom_mit_bav.yaml` nach `config/` übertragen und die
+Referenz neu schreiben (gewollt: die Hochrechnung bekommt die Auszahlung der
+Quelle). Die bAV ohne `konto` zeigt ihren Prüfwert nirgends; T.3 zeigt ihn auf
+`/renten`.

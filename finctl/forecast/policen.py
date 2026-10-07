@@ -158,7 +158,8 @@ def fortschreiben(anteile: Mapping[str, int], policen: Mapping[str, Police],
 class Vergleich:
     """Das Modell neben der Spalte der Mitteilung (`renten.Pruefwert`)."""
 
-    satz: float
+    #: Der Satz nach Kosten; None, wenn der Pruefwert keinen Satz nennt.
+    satz: float | None
     #: Der Wert des Modells zum Datum des Pruefwerts; None, wenn der Vergleich
     #: nicht geht.
     modell_cents: int | None
@@ -176,8 +177,11 @@ def vergleichen(stand: int, police: Police, pruefwert: Pruefwert,
     Wie die Mitteilung: der Beitrag laeuft bis dahin weiter, auch ueber die
     Auszahlung der Police hinaus -- die Spalte beantwortet, ob der Satz stimmt,
     nicht, was ausgezahlt wird. Bricht der Beitrag vorher ab (Kuendigung,
-    Wegfall), sind beide nicht vergleichbar.
+    Wegfall), sind beide nicht vergleichbar. Ohne Satz im Pruefwert gibt es keinen
+    Vergleich.
     """
+    if pruefwert.satz is None:
+        return Vergleich(satz=None, modell_cents=None, abweichung=None, endet=None)
     satz = pruefwert.satz - police.kosten_pa
     if police.beitrag is not None:
         endet = police.beitrag.unterbrechung(start, pruefwert.zum)

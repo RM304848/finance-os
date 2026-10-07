@@ -174,6 +174,17 @@ def test_a_contribution_that_ends_earlier_is_not_comparable():
     assert pol.vergleichen(STAND, _police(), vorher, date(2030, 1, 1)).modell_cents is None
 
 
+def test_a_check_value_without_a_rate_is_never_compared():
+    """Die Mitteilung nennt keinen Satz: Es gibt keinen Vergleich, auch wenn alles andere
+    ginge -- Beitrag laeuft, Datum liegt nach dem Rechenbeginn."""
+    pruef = Pruefwert(satz=None, cents=15_000_00, zum=date(2032, 1, 1))
+    v = pol.vergleichen(STAND, _police(), pruef, date(2030, 1, 1))
+    assert (v.satz, v.modell_cents, v.abweichung, v.endet) == (None, None, None, None)
+    # Auch ein Beitrag, der frueher endet, ist nur "ohne Satz": Es gibt nichts zu vergleichen.
+    police = _police(beitrag=dataclasses.replace(_police().beitrag, ende=date(2030, 12, 31)))
+    assert pol.vergleichen(STAND, police, pruef, date(2030, 1, 1)).endet is None
+
+
 # ----------------------------------------------------------- mit Hauptbuch und Vertrag
 
 def _monat(i: int) -> date:
@@ -520,6 +531,24 @@ def test_the_payout_names_stand_contribution_rate_and_check_value(
     [aus2] = jm.rechnen(ohne, end_year=2033).year(2032).posten["policen"]
     assert aus2.herleitung.endswith("laut Schreiben 120.000 €")
     assert "Prüfwert" not in aus2.herleitung
+
+
+def test_a_check_value_without_a_rate_says_so_in_the_payout_and_leaves_the_rest_alone(
+        haus, monkeypatch, tmp_path):
+    _vertrag(monkeypatch, haus.kennungen)
+    mit = _quelle(pruefwert=Pruefwert(satz=0.06, cents=150_000_00, zum=date(2032, 3, 1)))
+    ohne_satz = _quelle(pruefwert=Pruefwert(satz=None, cents=150_000_00, zum=date(2032, 3, 1)))
+    lauf_mit = jm.rechnen(_eingaben(haus, monkeypatch, tmp_path, quelle=mit, depot=0.07),
+                          end_year=2033)
+    e = _eingaben(haus, monkeypatch, tmp_path, quelle=ohne_satz, depot=0.07)
+    lauf = jm.rechnen(e, end_year=2033)
+    [aus] = lauf.year(2032).posten["policen"]
+    [aus_mit] = lauf_mit.year(2032).posten["policen"]
+    assert aus.herleitung.endswith("; Prüfwert ohne Satz, nicht vergleichbar")
+    # Stand, Beitrag und Rendite stehen weiter da, und gerechnet wird wie mit Satz.
+    assert aus.herleitung.startswith(aus_mit.herleitung.split("; Prüfwert")[0])
+    assert aus.cents == aus_mit.cents
+    assert jm.pruefvergleiche(e) == {"police-x": "Prüfwert ohne Satz, nicht vergleichbar"}
 
 
 def test_the_payout_is_the_value_one_month_before_the_payout_month(

@@ -80,7 +80,9 @@ dient als Prüfwert.
    gerechnet). Verrentung ist nicht Teil dieses Schritts.
 6. **Prüfwert statt Endwert.** Eine Kapitalquelle mit `konto` bekommt
    `pruefwert: {satz: 0.06, cents: …, zum: JJJJ-MM}`, eine Spalte aus ihrer
-   Mitteilung (nominal, mit weiterlaufendem Beitrag). Die Herleitung der
+   Mitteilung (nominal, mit weiterlaufendem Beitrag). `satz` darf fehlen, wenn die
+   Mitteilung ihn nicht nennt (4c, T.0): Dann steht in der Herleitung
+   „Prüfwert ohne Satz, nicht vergleichbar“. Die Herleitung der
    Auszahlung nennt daneben, was das Modell bei diesem Satz minus `kosten_pa`
    zum selben Datum ergibt, und die Abweichung in Prozent. Eine Warnschwelle
    gibt es nicht. Erwartet ist, dass das Modell etwas darunter liegt, weil

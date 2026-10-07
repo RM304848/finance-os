@@ -1266,6 +1266,8 @@ def _satz_text(p: _pol.Police, depotsatz: float) -> str:
 
 
 def _vergleichstext(v: _pol.Vergleich, pw) -> str:
+    if pw.satz is None:
+        return "Prüfwert ohne Satz, nicht vergleichbar"
     if v.modell_cents is None:
         return ("Prüfwert nicht vergleichbar"
                 + (f", Beitrag endet {monat(v.endet)}" if v.endet else ""))
