@@ -180,8 +180,9 @@ Textunterschiede bei.
   Beitrag gerechnet. Seit P.1 bricht `renten.quellen()` bei einem Prüfwert
   ohne Satz mit einem Fehler ab. Mit dem Eintrag liest die Entwicklungskopie
   keine Rentenquelle mehr. Dasselbe träfe den echten Datenordner beim
-  Umstieg, denn dort steht der Eintrag schon. Der Eintrag liegt deshalb im
-  Scratchpad, nicht in `config/`.
+  Umstieg, denn dort steht der Eintrag schon. Die Datei mit dem Eintrag liegt
+  deshalb in `notizen/4c_renten_custom_mit_bav.yaml` der Entwicklungskopie,
+  nicht in `config/`.
   **Schritt:** T.0, vor T.1. Ein Prüfwert darf ohne `satz` stehen. Dann
   vergleicht ihn niemand: Eine Police mit `konto` sagt in der Herleitung
   „Prüfwert ohne Satz, nicht vergleichbar“. Ohne `konto` gibt es ohnehin
