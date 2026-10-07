@@ -62,7 +62,7 @@ Bestätigt:
   quer zu den Töpfen.
 - Zielbeträge gelten nominal, wie in `ziele.hochgerechnet`.
 
-## Entscheidungen (Vorschlag, mit dem Haushalt abzustimmen)
+## Entscheidungen (mit dem Haushalt abgestimmt, 07.10.2026)
 
 1. **Beide Zahlen bleiben stehen.** Die Rate ohne Rendite bleibt die erste
    und unverändert. Die zweite steht direkt dahinter und trägt ihren Satz im
@@ -194,13 +194,13 @@ keine Beträge aus dem Haushalt.
   Prozent. Größere Abweichungen gehen in den Befund, nicht in eine Korrektur
   der Karte.
 
-## Offen (Vorschlag, mit dem Haushalt abzustimmen)
+## Ebenfalls entschieden (07.10.2026)
 
-- Ob die zweite Zahl auch beim jüngsten Tempo stehen soll. Vorschlag: nein.
+- Ob die zweite Zahl auch beim jüngsten Tempo stehen soll: nein.
   Die Sätze sind in beiden Tempi dieselben, nur die Sparrate unterscheidet
   sich, und die geht in diese Rechnung nicht ein.
 - Ob „mit Rendite“ die erste Zahl werden soll, sobald der Haushalt ihr
-  vertraut. Vorschlag: nicht in diesem Schritt. Die Reihenfolge ist eine
+  vertraut: nicht in diesem Schritt. Die Reihenfolge ist eine
   eigene Entscheidung, und die vorsichtige Zahl steht hier mit Absicht vorn.
 
 ## Gefundene Abweichungen
