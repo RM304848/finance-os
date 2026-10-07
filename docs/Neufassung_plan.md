@@ -345,6 +345,10 @@ einzige Schritt, der persönlichen Text anfasst, und er läuft nur im
 Datenordner. Die Zweiteilung in Basisdatei und `_custom`-Datei entfällt.
 Gleich, weil sich nur der Ort der Begründungen ändert.
 
+Arbeitsplan: `docs/schritt5_notizen.md` (N.0 bis N.4). Die Umwandlung ist
+ein Befehl, `finctl umstellen`, und derselbe Befehl stellt beim Umstieg den
+echten Datenordner um.
+
 ### 6. Oberfläche nach dem Glossar (gleich in den Zahlen)
 
 Begriffe nach `CONTEXT.md` (Themenkasse, Vorgang, Anlageklasse,
@@ -379,6 +383,17 @@ dass der Code keinen Einzelfall mehr kennt.
 Wenn Schritt 5 durch ist, kann der Alltag auf `main` wechseln: Der echte
 Datenordner wird einmal umgestellt (Sicherung vorher), der Arbeitsbaum
 `basis` bleibt zum Nachsehen stehen.
+
+Am besten direkt nach einem Monatsabschluss:
+1. Ein paar Tage vorher `finctl umstellen --probe` auf den echten Ordner. Es
+   ändert nichts und zeigt im Bericht, wo jeder Kommentar landet.
+2. Am Tag des Umstiegs zuerst den ganzen Datenordner kopieren. Die Kopie ist
+   die Sicherung und zugleich der Stand, den `basis` weiter lesen kann:
+   `basis` versteht den umgestellten Ordner nicht mehr, und zum Nachsehen
+   zeigt `FINCTL_DATEN` dort auf diese Kopie.
+3. Dann `finctl umstellen`. Es sichert `config/` noch einmal nach
+   `archiv/vor_umstellung_<Datum>/` und schreibt den Bericht nach
+   `notizen/`.
 
 Was der Code dabei von selbst nachführt, beim ersten Befehl oder Start der App
 mit dem echten Ordner (`finctl/nachfuehren.py`, aus Schritt 4.6): Das
