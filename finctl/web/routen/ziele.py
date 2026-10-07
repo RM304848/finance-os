@@ -74,7 +74,11 @@ def ziele(request: Request):
         lauf_juengst = _jm.rechnen(je_tempo["juengst"], end_year=ende)
         goals, luecke = _rl.mit_ziel(goals, lauf, je_tempo["schnitt"])
         fortschritt = _ziele.progress(goals, merged, today=today)
-        targets = [_karte(prog, goals, luecke, today) for prog in fortschritt]
+        schnitt = je_tempo["schnitt"]
+        saetze = _ziele.saetze_aus(schnitt.annahmen, schnitt.policen)
+        targets = [_karte(prog, goals, luecke, today,
+                          _ziele.rate_mit_rendite(prog, merged, saetze, today))
+                   for prog in fortschritt]
         _hochrechnung_anhaengen(targets, fortschritt, lauf, lauf_juengst)
         # Der Crossing Point: ab wann laufendes Einkommen OHNE Gehalt den
         # laufenden Bedarf deckt.
@@ -109,8 +113,13 @@ def ziele(request: Request):
                                        "rentenluecke_fehlt": luecke is None})
 
 
-def _karte(prog, goals: dict, luecke, today: date) -> dict:
-    """Die Zeile eines Ziels: was es ist und wie weit der Balken ist."""
+def _karte(prog, goals: dict, luecke, today: date, zweite) -> dict:
+    """Die Zeile eines Ziels: was es ist und wie weit der Balken ist.
+
+    `zweite` ist die Rate mit Rendite oder None. Ihre Herleitung bleibt leer,
+    wo es keine zweite Rate gibt -- daran erkennt die Vorlage, dass sie fehlt,
+    und von "der Bestand reicht" (Rate None, Herleitung da) unterscheidet sie sich.
+    """
     declared = next((g for g in (goals.get("ziele") or [])
                      if g.get("id") == prog.goal_id), {})
     return {
@@ -124,6 +133,9 @@ def _karte(prog, goals: dict, luecke, today: date) -> dict:
         "target": prog.target_cents, "pct": prog.pct,
         "due": prog.due.isoformat() if prog.due else None,
         "monthly": prog.monthly_needed_cents(today),
+        "mit_rendite": zweite.cents if zweite else None,
+        "mit_rendite_satz": zweite.satz if zweite else None,
+        "mit_rendite_herleitung": list(zweite.herleitung) if zweite else [],
     }
 
 

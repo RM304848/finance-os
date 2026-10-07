@@ -26,6 +26,7 @@ from types import SimpleNamespace
 import pytest
 
 from finctl.forecast import ziele as z
+from finctl.forecast.herkunft import eur
 from finctl.forecast.policen import Police
 from finctl.forecast.ziele import Progress, Saetze, progress
 
@@ -279,19 +280,20 @@ def test_a_rate_at_zero_percent_is_the_first_rate_to_the_cent():
 
 
 def test_two_kinds_with_different_rates_match_a_hand_calculation():
-    """Das Tagesgeld verdoppelt sich in zwoelf Monaten, das Depot bleibt stehen.
+    """Das Tagesgeld verdoppelt sich in zwoelf Monaten, das Giro bleibt stehen.
 
-    Tagesgeld 3.000.000 minus Notgroschen 1.000.000 wird zu 4.000.000, das
-    Depot 1.000.000 bleibt, das Giro 0 % gleich -- Bestand 4.000.000 + 1.000.000
-    + 400.000 giro + 200.000 krypto + 2.000.000 police. Police und Krypto
-    wachsen hier mit 0 %, die Rate auch: Luecke geteilt durch zwoelf.
+    Die Basis ist Tagesgeld und Giro, also waechst auch die Rate mit dem
+    Tagesgeldsatz, und nichts wird ins Depot geschoben. Tagesgeld 3.000.000
+    minus Notgroschen 1.000.000 wird zu 4.000.000, das Giro 400.000 bleibt:
+    Bestand 4.400.000. Zwoelf Monate mit einem Satz, der den Bestand
+    verdoppelt, machen aus dem Nenner der Rate eins -- die Rate ist die Luecke
+    mal dem Monatssatz.
     """
     bestand = _bestand()
-    prog = _karte(bestand, ziel=11_600_000, puffer=1_000_000)
+    prog = _karte(bestand, basis=("tagesgeld", "giro"), ziel=5_000_000, puffer=1_000_000)
     saetze = Saetze(tagesgeld=1.0, depot=0.0, police=0.0)
     zweite = z.rate_mit_rendite(prog, bestand, saetze, HEUTE)
-    # 4.000.000 + 1.000.000 + 400.000 + 200.000 + 2.000.000 = 7.600.000
-    assert zweite.cents == round((11_600_000 - 7_600_000) / 12)
+    assert zweite.cents == round((5_000_000 - 4_400_000) * (2 ** (1 / 12) - 1))
 
 
 def test_the_rate_with_return_pays_the_goal_when_saved_month_by_month():
@@ -300,9 +302,9 @@ def test_the_rate_with_return_pays_the_goal_when_saved_month_by_month():
     saetze = Saetze(tagesgeld=0.03, depot=0.05, police=0.05)
     zweite = z.rate_mit_rendite(prog, bestand, saetze, HEUTE)
     assert zweite.satz == 0.05 and zweite.cents < prog.monthly_needed_cents(HEUTE)
-    # Das Tagesgeld nach Notgroschen waechst mit 3 %, das Depot mit 5 %, die
-    # Rate mit 5 %.
-    stand = (_ansparen(2_000_000, 0, 0.03, 12) + _ansparen(1_000_000, 0, 0.05, 12)
+    # Das Tagesgeld nach Notgroschen geht ueber die Kaskade ins Depot und waechst
+    # wie das Depot und wie die Rate mit 5 %.
+    stand = (_ansparen(2_000_000, 0, 0.05, 12) + _ansparen(1_000_000, 0, 0.05, 12)
              + _ansparen(0, zweite.cents, 0.05, 12))
     assert stand == pytest.approx(20_000_000, abs=100)
 
@@ -384,10 +386,76 @@ def test_the_rates_come_from_the_assumptions_less_taxes_and_costs():
 
 def test_the_derivation_names_every_kind_its_rate_and_the_gap():
     bestand = _bestand()
-    prog = _karte(bestand, ziel=20_000_000, gedeckt=500_000, puffer=1_000_000)
+    prog = _karte(bestand, ziel=20_000_000, gedeckt=500_000)
     zweite = z.rate_mit_rendite(prog, bestand, Saetze(0.02, 0.045, 0.045), HEUTE)
     text = "\n".join(zweite.herleitung)
     for erwartet in ("Tagesgeld", "Depots", "Rentenversicherungen", "4,50 %", "2,00 %",
                      "zugesagt", "Lücke", "Rate:"):
         assert erwartet in text
     assert "Girokonten" in text and "0,00 %" in text
+    assert "Kaskade" not in text
+
+
+# ------------------------------------- die Kaskade schiebt den Rest ins Depot
+
+def _je_art(zweite) -> dict[str, str]:
+    """Die Zeilen der Herleitung, je Bestandsart."""
+    return {zeile.split(":")[0]: zeile for zeile in zweite.herleitung if " heute, mit " in zeile}
+
+
+def test_with_a_buffer_goal_the_rest_of_savings_and_current_account_grows_like_the_depot():
+    bestand = _bestand()
+    prog = _karte(bestand, ziel=20_000_000, puffer=1_000_000)
+    saetze = Saetze(tagesgeld=0.02, depot=0.05, police=0.05)
+    zweite = z.rate_mit_rendite(prog, bestand, saetze, HEUTE)
+    assert zweite.satz == 0.05
+    # Was nach dem Notgroschen auf Tagesgeld und Giro liegt, waechst wie das Depot.
+    gewachsen = round(2_000_000 * (1 + 0.05) ** (1 / 12 * 12))
+    assert f"{eur(2_000_000)} heute, mit 5,00 % im Jahr {eur(gewachsen)}" in \
+        _je_art(zweite)["Tagesgeld"]
+    assert "mit 5,00 % im Jahr" in _je_art(zweite)["Girokonten"]
+    assert "Kaskade" in _je_art(zweite)["Tagesgeld"] and "Kaskade" in _je_art(zweite)["Girokonten"]
+    assert "Kaskade" not in _je_art(zweite)["Depots"]
+
+
+def test_the_rate_with_a_buffer_goal_matches_the_all_depot_hand_calculation():
+    """Tagesgeld 3.000.000 und Giro 400.000 minus Notgroschen 1.000.000: der Rest
+    ist 2.400.000 und waechst, als laege er im Depot."""
+    bestand = _bestand(depot=0, krypto=0, policen=())
+    saetze = Saetze(tagesgeld=0.01, depot=0.06, police=0.06)
+    mit = z.rate_mit_rendite(_karte(bestand, ziel=20_000_000, puffer=1_000_000),
+                             bestand, saetze, HEUTE)
+    ins_depot = _bestand(giro=0, tagesgeld=0, depot=2_400_000, krypto=0, policen=())
+    wie_depot = z.rate_mit_rendite(_karte(ins_depot, ziel=20_000_000), ins_depot, saetze, HEUTE)
+    assert mit.cents == wie_depot.cents
+
+
+def test_without_a_buffer_goal_nothing_moves_to_the_depot():
+    bestand = _bestand()
+    prog = _karte(bestand, ziel=20_000_000)
+    zweite = z.rate_mit_rendite(prog, bestand, Saetze(0.02, 0.05, 0.05), HEUTE)
+    zeilen = _je_art(zweite)
+    assert "mit 2,00 % im Jahr" in zeilen["Tagesgeld"]
+    assert "mit 0,00 % im Jahr" in zeilen["Girokonten"]
+    assert "Kaskade" not in "\n".join(zweite.herleitung)
+
+
+def test_a_basis_without_the_depot_keeps_the_rest_where_it_lies():
+    bestand = _bestand()
+    prog = _karte(bestand, basis=("tagesgeld", "giro"), ziel=20_000_000, puffer=1_000_000)
+    zweite = z.rate_mit_rendite(prog, bestand, Saetze(0.02, 0.05, 0.05), HEUTE)
+    assert zweite.satz == 0.02
+    zeilen = _je_art(zweite)
+    assert "mit 2,00 % im Jahr" in zeilen["Tagesgeld"]
+    assert "mit 0,00 % im Jahr" in zeilen["Girokonten"]
+    assert "Kaskade" not in "\n".join(zweite.herleitung)
+
+
+def test_the_buffer_goal_itself_is_measured_where_it_lies():
+    bestand = _bestand()
+    ziele = {"ziele": [{"id": z.PUFFER_ZIEL, "name": "Notgroschen", "cents": 20_000_000,
+                        "stichtag": date(2027, 9, 1), "basis": ["tagesgeld", "giro"]}]}
+    [prog] = progress(ziele, bestand, today=HEUTE)
+    assert not prog.mit_puffer
+    zweite = z.rate_mit_rendite(prog, bestand, Saetze(0.02, 0.05, 0.05), HEUTE)
+    assert "Kaskade" not in "\n".join(zweite.herleitung)

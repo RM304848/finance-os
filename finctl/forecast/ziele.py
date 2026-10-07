@@ -106,6 +106,9 @@ class Progress:
     ohne_wert: tuple[str, ...] = ()
     #: Der Notgroschen, der von diesem Ziel abgeht -- schon aus have_cents heraus.
     abzug_cents: int = 0
+    #: Es gibt ein Tagesgeld-Ziel, und dieses Ziel ist ein anderes: Die Kaskade
+    #: schiebt, was im Tagesgeld darueber liegt, jedes Jahr ins Depot.
+    mit_puffer: bool = False
 
     @property
     def pct(self) -> float:
@@ -444,6 +447,10 @@ class RateMitRendite:
     herleitung: tuple[str, ...]
 
 
+#: Wie die Herleitung den Depotsatz nennt -- und woran `rate_mit_rendite` ihn erkennt.
+DEPOTSATZ = "Depotsatz nach Vorabpauschale"
+
+
 def _satz_der_rate(prog: Progress, saetze: Saetze) -> tuple[float, str] | None:
     """Mit welchem Satz die Rate waechst: dem dessen, wohin gespart wird.
 
@@ -453,23 +460,38 @@ def _satz_der_rate(prog: Progress, saetze: Saetze) -> tuple[float, str] | None:
     und eine Basis quer zu den Toepfen hat auch keine Hochrechnung.
     """
     if prog.basis is None:
-        return saetze.depot, "Depotsatz nach Vorabpauschale"
+        return saetze.depot, DEPOTSATZ
     if toepfe_fuer_basis(prog.basis) is None:
         return None
     if "depot" in prog.basis:
-        return saetze.depot, "Depotsatz nach Vorabpauschale"
+        return saetze.depot, DEPOTSATZ
     if "tagesgeld" in prog.basis:
         return saetze.tagesgeld, "Tagesgeldsatz"
     return None
 
 
-def _wachsen(teile: list[Bestandsteil], saetze: Saetze,
-             monate: int) -> dict[tuple[str, float], tuple[int, int]]:
-    """Je (Art, Satz) der Bestand heute und der Bestand nach `monate`, monatlich verzinst."""
+#: Die Arten, die die Kaskade ins Depot schiebt, sobald sie ueber dem Notgroschen liegen.
+UMGESCHICHTET = ("tagesgeld", "giro")
+
+
+def _umschichtet(prog: Progress, satz_name: str) -> bool:
+    """Wandert der Rest von Tagesgeld und Giro ins Depot? Nur wo es ein
+    Tagesgeld-Ziel gibt und die Rate selbst mit dem Depotsatz waechst; sonst
+    bleibt er, wo er liegt."""
+    return prog.mit_puffer and satz_name == DEPOTSATZ
+
+
+def _wachsen(teile: list[Bestandsteil], saetze: Saetze, monate: int,
+             umschichten: bool) -> dict[tuple[str, float], tuple[int, int]]:
+    """Je (Art, Satz) der Bestand heute und der Bestand nach `monate`, monatlich verzinst.
+
+    Mit `umschichten` waechst, was nach dem Notgroschen auf Tagesgeld und Giro
+    liegt, mit dem Depotsatz: Die Kaskade schiebt es jedes Jahr dorthin.
+    """
     heute: dict[tuple[str, float], int] = {}
     for teil in teile:
-        schluessel = (teil.art, saetze.fuer(teil))
-        heute[schluessel] = heute.get(schluessel, 0) + teil.cents
+        satz = saetze.depot if umschichten and teil.art in UMGESCHICHTET else saetze.fuer(teil)
+        heute[(teil.art, satz)] = heute.get((teil.art, satz), 0) + teil.cents
     reihe = {a: i for i, a in enumerate(ABZUG_REIHE)}
     return {(a, satz): (cents, round(cents * (1 + monatssatz(satz)) ** monate))
             for (a, satz), cents in sorted(
@@ -489,8 +511,12 @@ def _rate(luecke: int, satz: float, monate: int) -> int:
 
 def _herleitung(prog: Progress, gewachsen: dict, luecke: int, rate: int | None,
                 satz: float, satz_name: str, monate: int) -> tuple[str, ...]:
+    umschichten = _umschichtet(prog, satz_name)
     zeilen = [f"{BASIS_LABEL.get(a, a)}: {eur(heute)} heute, mit {prozent(s)} im Jahr "
-              f"{eur(spaeter)} zum Stichtag" for (a, s), (heute, spaeter) in gewachsen.items()]
+              f"{eur(spaeter)} zum Stichtag"
+              + (", weil die Kaskade, was über dem Notgroschen liegt, ins Depot schiebt"
+                 if umschichten and a in UMGESCHICHTET else "")
+              for (a, s), (heute, spaeter) in gewachsen.items()]
     bestand = sum(spaeter for _, spaeter in gewachsen.values())
     zugesagt = f" − {eur(prog.covered_cents)} zugesagt" if prog.covered_cents else ""
     zeilen.append(f"Lücke: {eur(prog.target_cents)} Ziel{zugesagt} − {eur(bestand)} Bestand "
@@ -511,6 +537,10 @@ def rate_mit_rendite(prog: Progress, balances: dict, saetze: Saetze,
     Bestand je Art mit seinem Satz (`bestand_der_basis`). Bei einem Satz von 0
     ist das genau die erste Rate.
 
+    Gibt es ein Tagesgeld-Ziel und waechst die Rate mit dem Depotsatz, waechst
+    auch, was nach dem Notgroschen auf Tagesgeld und Giro liegt, mit dem
+    Depotsatz: Die Kaskade der Hochrechnung schiebt es jedes Jahr ins Depot.
+
     Keine zweite Zahl (None), wo es keine gibt: ohne Stichtag, bei einem
     erreichten Stichtag, wenn die erste Rate schon 0 ist und wo die Rate in
     keiner Art der Basis waechst (`_satz_der_rate`). Reicht der gewachsene
@@ -521,7 +551,8 @@ def rate_mit_rendite(prog: Progress, balances: dict, saetze: Saetze,
     if not monate or not prog.monthly_needed_cents(today) or wachstum is None:
         return None
     satz, satz_name = wachstum
-    gewachsen = _wachsen(bestand_der_basis(balances, prog), saetze, monate)
+    gewachsen = _wachsen(bestand_der_basis(balances, prog), saetze, monate,
+                         _umschichtet(prog, satz_name))
     luecke = prog.target_cents - prog.covered_cents - sum(s for _, s in gewachsen.values())
     rate = _rate(luecke, satz, monate) if luecke > 0 else None
     return RateMitRendite(rate, satz, _herleitung(prog, gewachsen, luecke, rate,
@@ -639,7 +670,7 @@ def progress(goals: dict, balances: dict, *, today: date | None = None) -> list[
             goal_id=goal["id"], name=goal.get("name", goal["id"]),
             basis=kinds, basis_text=basis_text(kinds, balances), ohne_wert=offen,
             target_cents=int(goal.get("cents") or 0), have_cents=have - abzug,
-            abzug_cents=abzug,
+            abzug_cents=abzug, mit_puffer=bool(puffer) and goal["id"] != PUFFER_ZIEL,
             due=_as_due(goal.get("stichtag")),
             covered_cents=sum(int(c["cents"]) for c in (goal.get("gedeckt_durch") or [])
                               if c.get("cents") is not None)))

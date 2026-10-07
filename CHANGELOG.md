@@ -6,6 +6,16 @@ macht daraus beim Veröffentlichen die neue Version.
 
 ## Unveröffentlicht
 
+- **Ziele, zweite Monatsrate mit Rendite:** Neben der Rate, die ein Ziel **ohne Rendite** braucht
+  (die Lücke geteilt durch die Monate bis zum Stichtag, wie bisher, nur jetzt so benannt), zeigt
+  die Karte auf **Ziele** dahinter die Rate **mit Rendite** samt ihrem Satz, zum Beispiel
+  „· 900,00 € mit 5,00 %“. Dabei wachsen Bestand und Rate mit den Sätzen der Hochrechnung: Tagesgeld,
+  Depot nach Vorabpauschale, Policen nach Kosten, Giro gar nicht. Gibt es ein Tagesgeld-Ziel
+  (Notgroschen), wächst, was darüber liegt, wie das Depot, weil die Hochrechnung es dorthin
+  schiebt. Reicht der gewachsene Bestand allein, steht „mit Rendite reicht der Bestand“. Jeder
+  Schritt der Rechnung steht im aufklappbaren **Rechenweg** der Karte, auch bei Zielen, die nicht
+  gerechnet sind. Ohne Stichtag, bei einer Basis aus einzelnen Konten oder nur aus Giro und
+  Policen gibt es keine zweite Rate.
 - **Policen, Notfallwert und Prüfwert:** Im **Monatsabschluss** fragt jede Rentenversicherung
   unter ihrer Zeile den **Rückkaufswert**, die **eingezahlten** Beiträge, den Policenwert laut
   Mitteilung und den Stand der Mitteilung ab. Gespeichert wird wie beim Policenwert, in

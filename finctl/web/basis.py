@@ -22,6 +22,7 @@ from starlette.responses import RedirectResponse
 import finctl as _finctl
 from finctl import module as _module
 from finctl import pfade as _p
+from finctl.forecast.herkunft import prozent
 from finctl.ledger import db as ledger
 
 # Weitergereicht, nicht selbst gebildet: `server.py` haelt die alten Namen
@@ -120,6 +121,7 @@ TEMPLATES.env.globals["aktive_module"] = _module.aktive
 TEMPLATES.env.globals["seite_an"] = _module.seite_an
 TEMPLATES.env.filters["euro"] = euro
 TEMPLATES.env.filters["betrag"] = betrag
+TEMPLATES.env.filters["prozent"] = prozent
 
 
 def vorzeichen(cents) -> str:

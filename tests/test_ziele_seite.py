@@ -125,6 +125,42 @@ def test_a_goal_over_all_liquid_assets_says_that_the_emergency_fund_is_left_out(
     _gesichert(lauf)
 
 
+def _karte_von(html: str, gid: str) -> str:
+    """Der HTML-Ausschnitt einer Karte, bis die naechste beginnt."""
+    karte = html.split(f'data-ziel="{gid}"', 1)[1]
+    return karte.split('data-ziel="', 1)[0].split("<style>", 1)[0]
+
+
+def test_a_goal_with_a_date_and_a_depot_shows_both_monthly_rates_and_the_way_to_the_second():
+    import re
+
+    def lauf():
+        # Ein Zielbetrag, den kein Bestand allein erreicht, damit es eine Rate gibt.
+        client.post("/api/ziel", json={"neu": True, "name": "Pytest Raten",
+                                       "cents": 1_000_000_000_00, "stichtag": "2060-12-31",
+                                       "basis": ["depot"]})
+        karte = _karte_von(client.get("/ziele").text, "pytest-raten")
+        assert re.search(r"[\d.]+,\d\d\s*€/Monat ohne Rendite\s*·\s*[\d.]+,\d\d\s*€ mit \d+,\d\d %",
+                         karte)
+        assert "nötig" not in karte
+        # Die Herleitung steht im aufklappbaren Rechenweg, auch bei einem Ziel, das nicht
+        # gerechnet ist.
+        rechenweg = karte.split('<details class="rechenweg-ziel">', 1)[1].split("</details>")[0]
+        assert "Lücke:" in rechenweg and "Rate:" in rechenweg
+        assert "Rentenbeginn" not in rechenweg
+    _gesichert(lauf)
+
+
+def test_a_goal_without_a_date_shows_no_second_rate_and_no_rechenweg():
+    def lauf():
+        client.post("/api/ziel", json={"neu": True, "name": "Pytest Offen",
+                                       "cents": 1_000_000_00, "basis": ["depot"]})
+        karte = _karte_von(client.get("/ziele").text, "pytest-offen")
+        assert "ohne Rendite" not in karte and "mit Rendite" not in karte
+        assert 'class="rechenweg-ziel"' not in karte
+    _gesichert(lauf)
+
+
 def test_a_goal_can_be_renamed_without_changing_its_identity():
     """Der Name war nur Ueberschrift: angelegt hiess getauft.
 

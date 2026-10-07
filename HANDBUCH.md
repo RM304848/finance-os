@@ -543,23 +543,23 @@ ein Auszug gelesen wird und wo er liegt.
 
 Zwei Balken je Ziel, zwei Fragen: **oben** der Bestand, der heute wirklich da ist, ohne
 Renditeannahme; **unten** die Extrapolation auf den Stichtag, wenn Annahmen und
-eingeschaltete Pläne eintreten. Nur der erste sagt nicht, ob du ankommst; nur der zweite
-lässt ein kaum begonnenes Depot halb fertig aussehen.
+eingeschaltete Pläne eintreten. Erst beide zusammen sagen, ob du ankommst.
 
 - Der **Wendepunkt** oben ist eine andere Frage als die Zielbeträge: ab wann du nicht
   mehr arbeiten *musst*, statt ob du aufhören *kannst*. Gehalt und Einmalposten zählen
-  dort nicht — eine große Erstattung ließe ein Jahr sonst wie Unabhängigkeit aussehen.
+  dort nicht.
 - Jedes Ziel misst gegen dasselbe liquide Vermögen, außer es trägt eine eigene **Basis**.
   Nichts angehakt heißt: alles, abzüglich Verbindlichkeiten und Notgroschen.
 - Die **Rentenlücke** ist fest und gerechnet: laufende Ausgaben im ersten vollen
   Rentenjahr minus Renten und Mieten, entnommen bis zur Lebenserwartung. Gedreht wird
   auf [Annahmen](#annahmen), die Renten im Monatsabschluss.
 - Die Extrapolation steht **zweimal** da: im Schnitt und im Tempo der letzten drei Monate.
-- Ein Ziel **ohne Stichtag** bekommt keine Extrapolation: es gibt keinen Zeitpunkt, auf
-  den man sie beziehen könnte.
-- Die **Notiz** ist kein Schmuck. Eine siebenstellige Zahl ohne sie ist in einem Jahr
-  nicht mehr nachvollziehbar, und dann korrigiert sie jemand, der die Herleitung nicht
-  kennt.
+- Ein Ziel **ohne Stichtag** bekommt weder Extrapolation noch zweite Rate.
+- Die Karte nennt zwei **Monatsraten**: vorn die vorsichtige **ohne Rendite**, dahinter die
+  **mit Rendite**, bei der Bestand und Rate mit den Sätzen der Hochrechnung wachsen. Satz
+  und Herleitung stehen im **Rechenweg**.
+- Die **Notiz** hält die Herleitung fest: Ohne sie korrigiert in einem Jahr jemand die
+  Zahl, der sie nicht kennt.
 
 ### /planung
 

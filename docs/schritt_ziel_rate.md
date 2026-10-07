@@ -185,6 +185,21 @@ ohne Stichtag zeigt keine. Ziel und Basis zur Laufzeit aus `config/` lesen
 oder im Test anlegen (Muster: `test_a_goal_can_be_added_and_removed_from_the_page`),
 keine Beträge aus dem Haushalt.
 
+**Umgesetzt am 07.10.2026.** Zuerst der Fund aus der Abnahme von Z.1:
+`Progress.mit_puffer` (es gibt ein Puffer-Ziel, und dieses Ziel ist ein
+anderes) und `ziele._umschichtet`; gilt beides und wächst die Rate mit dem
+Depotsatz, wächst der Rest von Tagesgeld und Giro nach dem Notgroschen mit dem
+Depotsatz, und die Herleitung sagt, dass die Kaskade ihn ins Depot schiebt.
+Danach die Karte: `_karte` bekommt `mit_rendite`, `mit_rendite_satz` und
+`mit_rendite_herleitung` (leer, wo es keine zweite Rate gibt; daran erkennt die
+Vorlage den Unterschied zu „der Bestand reicht“), die Route ruft
+`rate_mit_rendite` mit `saetze_aus(annahmen, policen)`. In `ziele.html` heißt es
+„/Monat ohne Rendite · Y mit Z %“, die Herleitung steht im
+`details.rechenweg-ziel`, bei der Rentenlücke unter „Rate mit Rendite“ nach
+ihrem bisherigen Rechenweg. Dazu der Filter `prozent` in `web/basis.py`.
+`HANDBUCH.md`: ein Absatz; `finctl/HANDBUCH.md` ist nachgezogen. Tests:
+Kaskade in `tests/test_ziele.py`, Karte in `tests/test_ziele_seite.py`.
+
 ### Z.3 Abnahme
 
 - Alles gegen die Entwicklungskopie:
@@ -204,6 +219,22 @@ keine Beträge aus dem Haushalt.
   Jahres erst im Folgejahr verzinst. Der Bericht nennt den Abstand in
   Prozent. Größere Abweichungen gehen in den Befund, nicht in eine Korrektur
   der Karte.
+
+**Umgesetzt am 07.10.2026.** Beide Läufe der Suite und die Browsertests grün,
+auch mit `FINCTL_TESTDATEN=muster`. Einzige rote Stelle:
+`tests/test_referenz.py` (`seiten/ziele.txt`), gewollt, bis die Referenz in
+einem eigenen Schritt neu geschrieben ist. `pruefen` meldet 2 Unterschiede in
+1 Datei (`/ziele`, Zahlen und Text), und zwar nur die Ratenzeile und den
+Rechenweg; alle bisherigen Zahlen der Seite bleiben. Die Zahlenebene ist reiner
+Zuwachs. Vollständig in `notizen/Z.2_pruefen_unterschiede.md` im Datenordner,
+neue Raten und Gegenprobe in `notizen/Z.1_zweite_rate.md`.
+
+**Gegenprobe.** Die Hochrechnung mit der zweiten Rate als fester Sparrate
+landet am Stichtag **nicht** knapp darunter, sondern beim größten Ziel bei
+rund 107 % und beim zweiten bei rund 101 % des Ziels. Zwei Ursachen, beide
+nicht die Karte (siehe unten). Ohne sie: rund 99,2 % und 99,9 %, also knapp
+darunter wie erwartet. Mit der ersten Rate als Sparrate landen beide bei
+rund 170 bis 200 %.
 
 ## Ebenfalls entschieden (07.10.2026)
 
@@ -249,3 +280,26 @@ keine Beträge aus dem Haushalt.
   es ein Puffer-Ziel, wächst dieser Rest mit dem Depotsatz. Die Herleitung
   sagt, dass die Kaskade ihn ins Depot schiebt. Ohne Puffer-Ziel und bei einer
   Basis ohne Depot bleibt es wie in Z.1.
+- **Z.2, Handbuch an der Wortgrenze.** Der Abschnitt `/ziele` stand bei genau
+  200 Wörtern (`handbuch_woerter_max`). Der neue Absatz kam nur hinein, weil
+  vier vorhandene Sätze kürzer wurden. Gestrichen sind nur Begründungen: beim
+  Wendepunkt (Erstattung), beim Ziel ohne Stichtag (kein Zeitpunkt) und in der
+  Einleitung („nur der zweite lässt ein kaum begonnenes Depot halb fertig
+  aussehen“, steht weiter im Kommentar von `ziele.html`); die Notiz ist knapper
+  gefasst.
+- **Z.2, Feld statt Parameter.** Ob es ein Puffer-Ziel gibt, steht als
+  `Progress.mit_puffer`, nicht als vierter Parameter von `rate_mit_rendite`:
+  `progress` weiß es ohnehin, und die Signatur bleibt die von Z.1.
+- **Z.3, Gegenprobe, Ursache 1: der Sparerpauschbetrag.** Die Hochrechnung
+  rechnet ihn mit, die Karte nicht (Entscheidung 2). Das macht auf die
+  Gegenprobe rund 1 Prozentpunkt. Gewollt vorsichtig, keine Änderung.
+- **Z.3, Gegenprobe, Ursache 2: eine auszahlende Police.** Hat ein Ziel eine
+  Basis ohne Policen und fällt eine Auszahlung vor den Stichtag, schiebt die
+  Hochrechnung sie in den Topf Depot, und das Ziel zählt sie dort mit; die
+  Karte zählt nur, was heute in der Basis liegt. Beim größten Ziel sind das
+  rund 7 Prozentpunkte. Die Karte ist dadurch vorsichtig, nicht falsch. Das
+  Ziel selbst benennt die Auszahlung nicht (`gedeckt_durch` fehlt); trüge der
+  Haushalt sie dort ein, senkte `covered_cents` beide Raten. Ob stattdessen
+  die Hochrechnung die Auszahlung nur den Zielen zurechnen soll, deren Basis
+  Policen nennt, ist eine eigene Entscheidung. **Schritt:** keiner hier; nach
+  Abnahme von Z.3 mit dem Haushalt klären, nicht in Z korrigieren.

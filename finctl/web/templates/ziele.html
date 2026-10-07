@@ -42,7 +42,10 @@
       heute {{ t.have|euro }} von {{ t.target|euro }}
       {%- if t.abzug %} · ohne Notgroschen {{ t.abzug|euro }}{% endif %}
       {%- if t.covered %} · zugesagt {{ t.covered|euro }}{% endif %}
-      {%- if t.monthly is not none %} · {{ t.monthly|euro }}/Monat nötig{% endif %}</span>
+      {%- if t.monthly is not none %} · {{ t.monthly|euro }}/Monat ohne Rendite
+        {%- if t.mit_rendite_herleitung %} ·
+          {%- if t.mit_rendite is not none %} {{ t.mit_rendite|euro }} mit {{ t.mit_rendite_satz|prozent }}
+          {%- else %} mit Rendite reicht der Bestand{% endif %}{% endif %}{% endif %}</span>
   </div>
   {# Zwei Balken, zwei Fragen. Oben was heute da ist, darunter wo es am
      Stichtag steht, wenn die Regeln halten. Nur den ersten zu zeigen
@@ -103,16 +106,23 @@
      das Formular erst nach "Öffnen" (bearbeitungstabellen), offen ist immer
      nur eins. Die Kennung bleibt beim Umbenennen, an ihr haengen Overlay und
      Reihenfolge. #}
-  {% if t.fest %}
-  {# Gerechnet, nicht getippt: statt eines Formulars der Rechenweg. Gedreht
-     wird auf /annahmen und /einrichtung, die Renten im Monatsabschluss. #}
+  {# Der Rechenweg gehört zu jeder Karte, die eine Rate mit Rendite zeigt, und
+     zur gerechneten Rentenlücke. Gedreht wird dort auf /annahmen und
+     /einrichtung, die Renten im Monatsabschluss. #}
+  {% if t.fest or t.mit_rendite_herleitung %}
   <details class="rechenweg-ziel">
-    <summary class="muted klein">Rentenbeginn {{ t.due }} · Rechenweg</summary>
-    <ul class="klein muted">{% for z in t.rechenweg %}<li>{{ z }}</li>{% endfor %}</ul>
-    <p class="muted klein">Gedreht wird auf <a class="plain" href="/annahmen">Annahmen</a>,
-      die Renten unter <a class="plain" href="/renten">Renten</a>.</p>
+    <summary class="muted klein">
+      {%- if t.fest %}Rentenbeginn {{ t.due }} · {% endif %}Rechenweg</summary>
+    {% if t.fest %}<ul class="klein muted">{% for z in t.rechenweg %}<li>{{ z }}</li>{% endfor %}</ul>{% endif %}
+    {% if t.mit_rendite_herleitung %}
+    {% if t.fest %}<p class="muted klein">Rate mit Rendite</p>{% endif %}
+    <ul class="klein muted">{% for z in t.mit_rendite_herleitung %}<li>{{ z }}</li>{% endfor %}</ul>
+    {% endif %}
+    {% if t.fest %}<p class="muted klein">Gedreht wird auf <a class="plain" href="/annahmen">Annahmen</a>,
+      die Renten unter <a class="plain" href="/renten">Renten</a>.</p>{% endif %}
   </details>
-  {% else %}
+  {% endif %}
+  {% if not t.fest %}
   <div class="ziel-zeile">
     <span class="muted klein">Stichtag {{ t.due or '—' }}{% if t.notiz %} · {{ t.notiz }}{% endif %}</span>
     <span class="nobr"><span class="meldung fein" id="z-meldung-{{ t.id }}"></span>
