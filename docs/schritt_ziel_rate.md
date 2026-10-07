@@ -153,6 +153,12 @@ mit erfundenen runden Beträgen:
   Zahl.
 - `covered_cents` mindert die Lücke wie bei der ersten Zahl.
 
+**Umgesetzt am 07.10.2026.** `ziele.rate_mit_rendite(prog, balances, saetze,
+today)` mit `bestand_der_basis` (Bestand je Art, Summe = `have_cents`),
+`Saetze` und `saetze_aus(annahmen, policen)`. Modulkopf und Docstring von
+`monthly_needed_cents` angepasst, der verwaiste Kommentar in `Progress` ist
+weg. Karte und Route unverändert. Rechnung und Tests in `tests/test_ziele.py`.
+
 ### Z.2 Karte
 
 - `_karte` in `finctl/web/routen/ziele.py` bekommt `mit_rendite` (Cents oder
@@ -206,3 +212,24 @@ keine Beträge aus dem Haushalt.
 ## Gefundene Abweichungen
 
 (Hier trägt jede Sitzung ein, was nicht in den Plan passt.)
+
+- **Z.1, `Saetze` statt Mapping.** Die Sätze kommen als kleines Dataclass
+  `Saetze(tagesgeld, depot, police, policen)` herein, nicht als Mapping mit
+  drei Schlüsseln: Die Policen brauchen je Konto einen Satz und eine
+  Vorgabe für eine Police ohne Eintrag. Die Route (Z.2) ruft nur
+  `ziele.saetze_aus(e.annahmen, e.policen)`; `ziele.py` importiert `jahre`
+  weiterhin nicht (`saetze_aus` liest die Felder der `Annahmen`).
+- **Z.1, Signatur.** `rate_mit_rendite` nimmt `balances` statt `toepfe_heute`
+  und bildet den Bestand je Art selbst (`bestand_der_basis`). Nur so lässt
+  sich der Abzug und die Basis genauso zählen wie `progress`.
+- **Z.1, Schuld über dem Depot.** Entscheidung 3 hört bei „vom Depot“ auf.
+  Reicht auch das nicht, nimmt der Abzug weiter aus den Policen, zuletzt.
+  Ohne diese Fortsetzung stimmte die Summe nicht mehr mit `have_cents`
+  (`liquid_cents` zieht bis null ab).
+- **Z.1, keine zweite Zahl bei gerundeter erster Rate 0.** Die Bedingung
+  „erste Rate schon 0“ gilt für `monthly_needed_cents == 0`, nicht nur für
+  eine Lücke von null Cent.
+- **Z.1, Beobachtung, kein Fehler von Z.1.** Mit Notgroschen (und ohne Basis)
+  zieht `progress` die Verbindlichkeiten nicht zusätzlich ab, sie stecken im
+  Notgroschen. Die Bestände je Art folgen dem und zählen sie dann auch nicht
+  ab.

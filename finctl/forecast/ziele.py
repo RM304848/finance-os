@@ -21,18 +21,25 @@ Two rules that decide whether the bar tells the truth:
   quietly named kinds that no longer existed, so it counted nothing at all.
   There is one question here, "what is available today", and one answer.
 
-No return is assumed anywhere. The gap to a target is the target minus what
-exists, and the monthly rate is that gap divided by the months left. Compound
-growth would shrink both, and a target that looks closer because of an assumed
-return is the one thing this page must not produce.
+The bar and the gap assume no return: the gap to a target is the target minus
+what exists today. The monthly rate is computed twice, side by side. The first,
+`Progress.monthly_needed_cents`, is that gap divided by the months left, with
+no return -- being told to save less than necessary is the expensive direction
+to be wrong in, so it stays first and unchanged. The second,
+`rate_mit_rendite`, lets what exists and what is saved grow at the rates of the
+Hochrechnung and names them. It is a forecast and is shown as one: it never
+replaces the first, and neither the bar nor the gap move because of it.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from datetime import date
 
 from finctl.forecast import zinsen
+from finctl.forecast.herkunft import eur, eur_genau, prozent
+from finctl.forecast.policen import Police, monatssatz
 
 # Everything the owner counts as their own free capital, by their decision:
 # accounts, savings, depots, crypto and the private pension policies.
@@ -82,11 +89,6 @@ class Progress:
     target_cents: int
     have_cents: int
     due: date | None = None
-    # The return to assume when working out the saving rate, declared by the
-    # goal itself. This has to travel with the target or the two get mixed:
-    # the Barista FIRE figure is NOMINAL at 2045, so discounting it at a REAL
-    # 2% overstates the required saving rate by about a thousand a month. A
-    # nominal target needs a nominal return.
     # A future payment that is already committed to this goal -- an endowment
     # maturing, a refund due. Held SEPARATE from have_cents on purpose: it is
     # not saved yet, and folding it in would let the bar show a goal as met
@@ -125,9 +127,12 @@ class Progress:
     def monthly_needed_cents(self, today: date) -> int | None:
         """What has to be put aside every month to close the gap in time.
 
-        Straight division, no compounding. A required rate computed against an
-        assumed return is smaller than the real one, and being told to save
-        less than necessary is the expensive direction to be wrong in.
+        Straight division, no compounding, no return: the rate WITHOUT
+        Rendite. A rate computed against an assumed return is smaller than the
+        cautious one, and being told to save less than necessary is the
+        expensive direction to be wrong in. The rate WITH Rendite is
+        `rate_mit_rendite`; it stands beside this one and says which rates it
+        assumed.
 
         Returns None for a goal with no date: "per month until never" has no
         answer.
@@ -331,6 +336,196 @@ def basis_text(kinds: tuple[str, ...] | None,
             if schluessel:
                 namen[str(schluessel).lower()] = r.get("name") or str(schluessel)
     return " + ".join(BASIS_LABEL.get(k) or namen.get(k) or k for k in kinds)
+
+
+# ------------------------------------------------------ die Rate mit Rendite
+
+#: In welcher Reihenfolge ein Abzug die Bestandsarten leert: das Tagesgeld
+#: zuerst, dann das Giro -- so nimmt `progress` den Notgroschen aus dem Topf
+#: Tagesgeld --, danach Depot und Policen.
+ABZUG_REIHE = ("tagesgeld", "giro", "depot", "rentenversicherung")
+
+
+@dataclass(frozen=True, slots=True)
+class Bestandsteil:
+    """Was ein Ziel von einer Bestandsart zaehlt, so wie die Karte es zaehlt.
+
+    Eine Police steht einzeln, mit der Kennung ihres Kontos, weil jede ihren
+    eigenen Satz nach Kosten hat. Alles andere steht je Art, `kennung` leer.
+    """
+
+    art: str
+    kennung: str
+    cents: int
+
+
+def _abziehen(teile: dict[tuple[str, str], int], betrag: int, arten: tuple[str, ...]) -> None:
+    """Nimmt `betrag` aus den positiven Teilen, Art fuer Art in der Reihenfolge."""
+    for a in arten:
+        for schluessel in [k for k in teile if k[0] == a]:
+            nimmt = min(betrag, max(teile[schluessel], 0))
+            teile[schluessel] -= nimmt
+            betrag -= nimmt
+
+
+def bestand_der_basis(balances: dict, prog: Progress) -> list[Bestandsteil]:
+    """Der Bestand, gegen den `prog` misst, nach Bestandsart getrennt.
+
+    Gezaehlt werden dieselben Positionen wie in `liquid_cents(balances,
+    prog.basis)`, und die Summe ist `prog.have_cents`: Vom Brutto geht ab,
+    was die Karte abzieht -- die Verbindlichkeiten, die `liquid_cents` ohne
+    Basis abzieht, zuerst vom Tagesgeld, dann vom Giro und, reicht es dort
+    nicht, vom Depot; danach der Notgroschen (`prog.abzug_cents`) aus
+    Tagesgeld und Giro. Ein Abzug nimmt nur aus positiven Teilen.
+    """
+    erlaubt = tuple(k.lower() for k in (prog.basis or LIQUID_KINDS))
+    teile: dict[tuple[str, str], int] = {}
+    for row in balances.get("balances") or []:
+        if row.get("cents") is None or not _passt(row, erlaubt):
+            continue
+        a = art(row.get("kind"))
+        schluessel = (a, str(row.get("account_id") or "") if a == "rentenversicherung" else "")
+        teile[schluessel] = teile.get(schluessel, 0) + int(row["cents"])
+    brutto = sum(teile.values())
+    if brutto <= 0:
+        return []
+    uebrige = tuple(sorted({a for a, _ in teile} - set(ABZUG_REIHE)))
+    _abziehen(teile, brutto - (prog.have_cents + prog.abzug_cents), ABZUG_REIHE + uebrige)
+    _abziehen(teile, prog.abzug_cents, ("tagesgeld", "giro"))
+    return [Bestandsteil(a, kennung, cents) for (a, kennung), cents in teile.items() if cents]
+
+
+@dataclass(frozen=True, slots=True)
+class Saetze:
+    """Die Jahressaetze, mit denen die Karte rechnet -- die der Hochrechnung."""
+
+    tagesgeld: float
+    #: Der Depotsatz nach der Last der Vorabpauschale.
+    depot: float
+    #: Eine Police, die die Rentenquellen nicht kennen, waechst mit dem
+    #: Depotsatz vor Steuern: der Versicherungsmantel schuetzt sie.
+    police: float
+    #: Je Police (Kennung des Kontos) ihr Satz nach Kosten.
+    policen: Mapping[str, float] = field(default_factory=dict)
+
+    def fuer(self, teil: Bestandsteil) -> float:
+        """Das Giro waechst nicht, und eine Art, die niemand kennt, auch nicht."""
+        if teil.art == "tagesgeld":
+            return self.tagesgeld
+        if teil.art == "depot":
+            return self.depot
+        if teil.art == "rentenversicherung":
+            return self.policen.get(teil.kennung, self.police)
+        return 0.0
+
+
+def saetze_aus(a, policen: Mapping[str, Police] | None = None) -> Saetze:
+    """Die Saetze aus den Annahmen (`jahre.Annahmen`) und den Policen der Eingaben.
+
+    Der Depotsatz verliert, was `jahre.kaskade` an Vorabpauschale versteuert:
+    `min(vorab_satz, Depotsatz) x steuer_quote`. Den Sparerpauschbetrag
+    kennt die Karte nicht; das macht sie leicht vorsichtig.
+    """
+    last = min(a.vorab_satz, max(a.rendite_depot, 0.0)) * a.steuer_quote
+    return Saetze(
+        tagesgeld=a.rendite_tagesgeld, depot=a.rendite_depot - last, police=a.rendite_depot,
+        policen={konto: p.satz(a.rendite_depot) for konto, p in (policen or {}).items()})
+
+
+@dataclass(frozen=True, slots=True)
+class RateMitRendite:
+    """Die zweite Rate neben der ohne Rendite, samt dem, woraus sie folgt."""
+
+    #: Cent im Monat; None, wo der gewachsene Bestand das Ziel allein erreicht.
+    cents: int | None
+    #: Der Jahressatz, mit dem die Rate selbst waechst.
+    satz: float
+    #: Die Schritte, einer je Zeile: Bestand je Art, Wert zum Stichtag, Luecke, Rate.
+    herleitung: tuple[str, ...]
+
+
+def _satz_der_rate(prog: Progress, saetze: Saetze) -> tuple[float, str] | None:
+    """Mit welchem Satz die Rate waechst: dem dessen, wohin gespart wird.
+
+    Ohne Basis oder mit Depot darin lenkt die Kaskade alles ueber dem Puffer
+    ins Depot. Sonst zaehlt das Tagesgeld, wenn es in der Basis steht. Bei
+    einer Basis aus Giro oder nur Policen waechst die Rate nicht in der Basis,
+    und eine Basis quer zu den Toepfen hat auch keine Hochrechnung.
+    """
+    if prog.basis is None:
+        return saetze.depot, "Depotsatz nach Vorabpauschale"
+    if toepfe_fuer_basis(prog.basis) is None:
+        return None
+    if "depot" in prog.basis:
+        return saetze.depot, "Depotsatz nach Vorabpauschale"
+    if "tagesgeld" in prog.basis:
+        return saetze.tagesgeld, "Tagesgeldsatz"
+    return None
+
+
+def _wachsen(teile: list[Bestandsteil], saetze: Saetze,
+             monate: int) -> dict[tuple[str, float], tuple[int, int]]:
+    """Je (Art, Satz) der Bestand heute und der Bestand nach `monate`, monatlich verzinst."""
+    heute: dict[tuple[str, float], int] = {}
+    for teil in teile:
+        schluessel = (teil.art, saetze.fuer(teil))
+        heute[schluessel] = heute.get(schluessel, 0) + teil.cents
+    reihe = {a: i for i, a in enumerate(ABZUG_REIHE)}
+    return {(a, satz): (cents, round(cents * (1 + monatssatz(satz)) ** monate))
+            for (a, satz), cents in sorted(
+                heute.items(), key=lambda kv: (reihe.get(kv[0][0], len(reihe)), kv[0][1]))}
+
+
+def _rate(luecke: int, satz: float, monate: int) -> int:
+    """Die Monatsrate, die `luecke` in `monate` fuellt, am Monatsende gezahlt.
+
+    Bei einem Satz von 0 ist das die Division der Rate ohne Rendite.
+    """
+    m = monatssatz(satz)
+    if m == 0:
+        return int(round(luecke / monate))
+    return int(round(luecke * m / ((1 + m) ** monate - 1)))
+
+
+def _herleitung(prog: Progress, gewachsen: dict, luecke: int, rate: int | None,
+                satz: float, satz_name: str, monate: int) -> tuple[str, ...]:
+    zeilen = [f"{BASIS_LABEL.get(a, a)}: {eur(heute)} heute, mit {prozent(s)} im Jahr "
+              f"{eur(spaeter)} zum Stichtag" for (a, s), (heute, spaeter) in gewachsen.items()]
+    bestand = sum(spaeter for _, spaeter in gewachsen.values())
+    zugesagt = f" − {eur(prog.covered_cents)} zugesagt" if prog.covered_cents else ""
+    zeilen.append(f"Lücke: {eur(prog.target_cents)} Ziel{zugesagt} − {eur(bestand)} Bestand "
+                  f"zum Stichtag = {eur(max(luecke, 0))}")
+    zeilen.append("Der gewachsene Bestand erreicht das Ziel allein" if rate is None else
+                  f"Rate: {eur_genau(rate)} im Monat, am Monatsende gespart und mit "
+                  f"{prozent(satz)} im Jahr verzinst ({satz_name}), {monate} Monate")
+    return tuple(zeilen)
+
+
+def rate_mit_rendite(prog: Progress, balances: dict, saetze: Saetze,
+                     today: date) -> RateMitRendite | None:
+    """Die Monatsrate, wenn Bestand und Rate mit den Saetzen der Hochrechnung wachsen.
+
+    Die zweite Zahl neben `Progress.monthly_needed_cents`, die ohne Rendite
+    rechnet und vorn bleibt. Monatlich gerechnet, die Rate am Monatsende:
+    `(Ziel - zugesagt - Summe Bestand x (1+m)^n) x m / ((1+m)^n - 1)`, der
+    Bestand je Art mit seinem Satz (`bestand_der_basis`). Bei einem Satz von 0
+    ist das genau die erste Rate.
+
+    Keine zweite Zahl (None), wo es keine gibt: ohne Stichtag, bei einem
+    erreichten Stichtag, wenn die erste Rate schon 0 ist und wo die Rate in
+    keiner Art der Basis waechst (`_satz_der_rate`). Reicht der gewachsene
+    Bestand allein, ist `cents` None, und die Herleitung sagt es.
+    """
+    monate = prog.months_left(today)
+    wachstum = _satz_der_rate(prog, saetze)
+    if not monate or not prog.monthly_needed_cents(today) or wachstum is None:
+        return None
+    satz, satz_name = wachstum
+    gewachsen = _wachsen(bestand_der_basis(balances, prog), saetze, monate)
+    luecke = prog.target_cents - prog.covered_cents - sum(s for _, s in gewachsen.values())
+    rate = _rate(luecke, satz, monate) if luecke > 0 else None
+    return RateMitRendite(rate, satz, _herleitung(prog, gewachsen, luecke, rate,
+                                                  satz, satz_name, monate))
 
 
 def merge_edits(goals: dict, edits: dict) -> dict:

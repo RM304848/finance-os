@@ -11,17 +11,23 @@ learned the hard way:
   pots -- and one of the lists named kinds that no longer existed, so it
   counted nothing at all while looking precise.
 
-* No return is assumed. The gap is the target minus what exists, the rate is
-  that gap over the months left. Compounding would shrink both, and being told
-  to save less than necessary is the expensive direction to be wrong in.
+* The gap and the first rate assume no return. The gap is the target minus
+  what exists, the rate is that gap over the months left. Compounding would
+  shrink both, and being told to save less than necessary is the expensive
+  direction to be wrong in. The second rate, with the rates of the
+  Hochrechnung, stands beside it and never replaces it.
 """
 
 from __future__ import annotations
 
 from datetime import date
+from types import SimpleNamespace
+
+import pytest
 
 from finctl.forecast import ziele as z
-from finctl.forecast.ziele import Progress, progress
+from finctl.forecast.policen import Police
+from finctl.forecast.ziele import Progress, Saetze, progress
 
 GOALS = {"ziele": [
     {"id": "puffer", "name": "Puffer", "cents": 2_700_000},
@@ -181,3 +187,207 @@ def test_the_starting_template_brings_the_emergency_fund():
     vorlage = yaml.safe_load((ORDNER / "goals.yaml").read_text(encoding="utf-8"))
     [ziel] = vorlage["ziele"]
     assert ziel["id"] == z.PUFFER_ZIEL and "cents" not in ziel
+
+
+# ------------------------------------------------- die Rate mit Rendite
+
+HEUTE = date(2026, 9, 1)
+NULL = Saetze(tagesgeld=0.0, depot=0.0, police=0.0)
+
+
+def _bestand(*, giro=400_000, tagesgeld=3_000_000, depot=1_000_000, krypto=200_000,
+             policen=(("p1", 2_000_000),), verbindlichkeit=0):
+    """Ein erfundener Haushalt, mit allem, was eine Karte zaehlen kann."""
+    zeilen = [{"account_id": "g1", "name": "Giro", "kind": "giro", "cents": giro},
+              {"account_id": "t1", "name": "Tagesgeld", "kind": "tagesgeld", "cents": tagesgeld},
+              {"account_id": "d1", "name": "Depot", "kind": "depot", "cents": depot},
+              {"account_id": "k1", "name": "Coins", "kind": "krypto", "cents": krypto}]
+    zeilen += [{"account_id": konto, "name": konto, "kind": "rentenversicherung", "cents": c}
+               for konto, c in policen]
+    return {"balances": zeilen,
+            "obligations": [{"name": "Treuhand", "cents": verbindlichkeit}] if verbindlichkeit
+            else []}
+
+
+def _karte(bestand, *, basis=None, puffer=None, ziel=9_800_000, stichtag=date(2027, 9, 1),
+           gedeckt=0):
+    """Das Progress eines Ziels, so wie `progress` es baut -- samt Abzug."""
+    ziele = [{"id": "z", "name": "Z", "cents": ziel, "stichtag": stichtag}]
+    if basis:
+        ziele[0]["basis"] = list(basis)
+    if gedeckt:
+        ziele[0]["gedeckt_durch"] = [{"cents": gedeckt}]
+    if puffer:
+        ziele.append({"id": z.PUFFER_ZIEL, "name": "Notgroschen", "cents": puffer})
+    return next(p for p in progress({"ziele": ziele}, bestand, today=HEUTE)
+                if p.goal_id == "z")
+
+
+def _ansparen(start: int, rate: int, satz: float, monate: int) -> float:
+    """Dieselbe Frage monatsweise gerechnet: Zins auf den Stand, dann die Rate."""
+    m = (1 + satz) ** (1 / 12) - 1
+    stand = float(start)
+    for _ in range(monate):
+        stand = stand * (1 + m) + rate
+    return stand
+
+
+SZENARIEN = {
+    "alles, Verbindlichkeit": dict(bestand=_bestand(verbindlichkeit=500_000)),
+    "alles, Notgroschen": dict(bestand=_bestand(verbindlichkeit=500_000), puffer=1_000_000),
+    "Verbindlichkeit uebersteigt Tagesgeld": dict(
+        bestand=_bestand(giro=100_000, tagesgeld=300_000, verbindlichkeit=1_000_000)),
+    "Tagesgeld ohne Giro": dict(bestand=_bestand(), basis=("tagesgeld",), puffer=1_000_000),
+    "Tagesgeld und Giro": dict(bestand=_bestand(), basis=("tagesgeld", "giro"),
+                               puffer=1_000_000),
+    "Depot und Krypto": dict(bestand=_bestand(), basis=("depot", "krypto"), puffer=1_000_000),
+    "Police allein": dict(bestand=_bestand(), basis=("rentenversicherung",)),
+}
+
+
+@pytest.mark.parametrize("name", sorted(SZENARIEN))
+def test_the_holdings_per_kind_add_up_to_what_the_card_shows(name):
+    prog = _karte(**SZENARIEN[name])
+    teile = z.bestand_der_basis(SZENARIEN[name]["bestand"], prog)
+    assert sum(t.cents for t in teile) == prog.have_cents
+
+
+def test_a_basis_with_savings_but_no_current_account_counts_no_current_account():
+    prog = _karte(_bestand(), basis=("tagesgeld",), puffer=1_000_000)
+    assert {(t.art, t.cents) for t in z.bestand_der_basis(_bestand(), prog)} == \
+        {("tagesgeld", 2_000_000)}
+
+
+def test_a_debt_beyond_the_savings_comes_out_of_the_depot():
+    bestand = _bestand(giro=100_000, tagesgeld=300_000, verbindlichkeit=1_000_000)
+    prog = _karte(bestand)
+    je_art = {t.art: t.cents for t in z.bestand_der_basis(bestand, prog)}
+    assert "tagesgeld" not in je_art and "giro" not in je_art
+    # Depot und Krypto zusammen 1.200.000, davon 600.000 Rest der Schuld.
+    assert je_art["depot"] == 1_200_000 - (1_000_000 - 400_000)
+
+
+def test_a_rate_at_zero_percent_is_the_first_rate_to_the_cent():
+    for name, szenario in SZENARIEN.items():
+        for ziel, stichtag in ((9_800_000, date(2027, 9, 1)), (7_654_300, date(2027, 4, 1))):
+            prog = _karte(**{**szenario, "ziel": ziel, "stichtag": stichtag})
+            zweite = z.rate_mit_rendite(prog, szenario["bestand"], NULL, HEUTE)
+            if name == "Police allein":      # waechst nichts, in das gespart wird
+                assert zweite is None
+            else:
+                assert zweite.cents == prog.monthly_needed_cents(HEUTE), name
+
+
+def test_two_kinds_with_different_rates_match_a_hand_calculation():
+    """Das Tagesgeld verdoppelt sich in zwoelf Monaten, das Depot bleibt stehen.
+
+    Tagesgeld 3.000.000 minus Notgroschen 1.000.000 wird zu 4.000.000, das
+    Depot 1.000.000 bleibt, das Giro 0 % gleich -- Bestand 4.000.000 + 1.000.000
+    + 400.000 giro + 200.000 krypto + 2.000.000 police. Police und Krypto
+    wachsen hier mit 0 %, die Rate auch: Luecke geteilt durch zwoelf.
+    """
+    bestand = _bestand()
+    prog = _karte(bestand, ziel=11_600_000, puffer=1_000_000)
+    saetze = Saetze(tagesgeld=1.0, depot=0.0, police=0.0)
+    zweite = z.rate_mit_rendite(prog, bestand, saetze, HEUTE)
+    # 4.000.000 + 1.000.000 + 400.000 + 200.000 + 2.000.000 = 7.600.000
+    assert zweite.cents == round((11_600_000 - 7_600_000) / 12)
+
+
+def test_the_rate_with_return_pays_the_goal_when_saved_month_by_month():
+    bestand = _bestand(giro=0, krypto=0, policen=())
+    prog = _karte(bestand, ziel=20_000_000, puffer=1_000_000)
+    saetze = Saetze(tagesgeld=0.03, depot=0.05, police=0.05)
+    zweite = z.rate_mit_rendite(prog, bestand, saetze, HEUTE)
+    assert zweite.satz == 0.05 and zweite.cents < prog.monthly_needed_cents(HEUTE)
+    # Das Tagesgeld nach Notgroschen waechst mit 3 %, das Depot mit 5 %, die
+    # Rate mit 5 %.
+    stand = (_ansparen(2_000_000, 0, 0.03, 12) + _ansparen(1_000_000, 0, 0.05, 12)
+             + _ansparen(0, zweite.cents, 0.05, 12))
+    assert stand == pytest.approx(20_000_000, abs=100)
+
+
+def test_a_holding_that_grows_to_the_goal_alone_needs_no_rate():
+    bestand = _bestand(giro=0, tagesgeld=0, krypto=0, policen=())
+    prog = _karte(bestand, ziel=1_100_000)          # Depot 1.000.000
+    zweite = z.rate_mit_rendite(prog, bestand, Saetze(0.0, 0.2, 0.0), HEUTE)
+    assert prog.monthly_needed_cents(HEUTE) > 0
+    assert zweite.cents is None and "allein" in zweite.herleitung[-1]
+
+
+def test_current_account_does_not_grow_and_a_policy_grows_with_its_own_rate():
+    giro = _bestand(tagesgeld=0, depot=0, krypto=0, policen=(), giro=1_000_000)
+    prog = _karte(giro, ziel=5_000_000)
+    zweite = z.rate_mit_rendite(prog, giro, Saetze(0.5, 0.0, 0.5), HEUTE)
+    assert zweite.cents == prog.monthly_needed_cents(HEUTE)
+
+    police = _bestand(tagesgeld=0, depot=0, krypto=0, giro=0,
+                      policen=(("p1", 1_000_000), ("p2", 1_000_000)))
+    prog = _karte(police, ziel=5_000_000)
+    saetze = Saetze(tagesgeld=0.0, depot=0.0, police=0.0, policen={"p1": 1.0})
+    zweite = z.rate_mit_rendite(prog, police, saetze, HEUTE)
+    # p1 verdoppelt sich, p2 bleibt: 2.000.000 + 1.000.000 gegen 5.000.000.
+    assert zweite.cents == round((5_000_000 - 3_000_000) / 12)
+
+
+def test_promised_money_lowers_the_second_rate_like_the_first():
+    bestand = _bestand()
+    ohne = _karte(bestand, ziel=15_000_000)
+    mit = _karte(bestand, ziel=15_000_000, gedeckt=1_200_000)
+    saetze = Saetze(0.02, 0.04, 0.04)
+    assert z.rate_mit_rendite(mit, bestand, NULL, HEUTE).cents == \
+        mit.monthly_needed_cents(HEUTE)
+    assert z.rate_mit_rendite(mit, bestand, saetze, HEUTE).cents < \
+        z.rate_mit_rendite(ohne, bestand, saetze, HEUTE).cents
+
+
+def test_the_rate_grows_with_the_rate_of_where_it_is_saved():
+    bestand = _bestand()
+    saetze = Saetze(tagesgeld=0.02, depot=0.06, police=0.06)
+    assert z.rate_mit_rendite(_karte(bestand, ziel=20_000_000), bestand,
+                              saetze, HEUTE).satz == 0.06
+    assert z.rate_mit_rendite(_karte(bestand, basis=("tagesgeld",), ziel=20_000_000),
+                              bestand, saetze, HEUTE).satz == 0.02
+    assert z.rate_mit_rendite(_karte(bestand, basis=("giro", "tagesgeld", "depot"),
+                                     ziel=20_000_000), bestand, saetze, HEUTE).satz == 0.06
+
+
+@pytest.mark.parametrize("fall", [
+    "ohne Stichtag", "Stichtag erreicht", "erste Rate schon null", "Basis quer zu den Toepfen",
+    "nur Giro", "nur Policen"])
+def test_where_there_is_no_second_rate_there_is_none(fall):
+    bestand = _bestand()
+    karte = {
+        "ohne Stichtag": dict(stichtag=None),
+        "Stichtag erreicht": dict(stichtag=date(2026, 9, 30)),
+        "erste Rate schon null": dict(ziel=1_000_000),
+        "Basis quer zu den Toepfen": dict(basis=("t1", "depot")),
+        "nur Giro": dict(basis=("giro",)),
+        "nur Policen": dict(basis=("rentenversicherung",)),
+    }[fall]
+    prog = _karte(bestand, ziel=karte.pop("ziel", 20_000_000), **karte)
+    assert z.rate_mit_rendite(prog, bestand, Saetze(0.02, 0.04, 0.04), HEUTE) is None
+
+
+def test_the_rates_come_from_the_assumptions_less_taxes_and_costs():
+    annahmen = SimpleNamespace(rendite_tagesgeld=0.02, rendite_depot=0.05,
+                               vorab_satz=0.02, steuer_quote=0.25)
+    police = Police(konto="p1", quelle="q", name="P", kosten_pa=0.01)
+    saetze = z.saetze_aus(annahmen, {"p1": police})
+    assert saetze.tagesgeld == 0.02
+    assert saetze.depot == pytest.approx(0.05 - 0.02 * 0.25)
+    assert saetze.police == 0.05 and saetze.policen == {"p1": pytest.approx(0.04)}
+    # Die Vorabpauschale kann nicht mehr kosten, als das Depot bringt.
+    mager = SimpleNamespace(**{**vars(annahmen), "rendite_depot": 0.01})
+    assert z.saetze_aus(mager).depot == pytest.approx(0.01 - 0.01 * 0.25)
+
+
+def test_the_derivation_names_every_kind_its_rate_and_the_gap():
+    bestand = _bestand()
+    prog = _karte(bestand, ziel=20_000_000, gedeckt=500_000, puffer=1_000_000)
+    zweite = z.rate_mit_rendite(prog, bestand, Saetze(0.02, 0.045, 0.045), HEUTE)
+    text = "\n".join(zweite.herleitung)
+    for erwartet in ("Tagesgeld", "Depots", "Rentenversicherungen", "4,50 %", "2,00 %",
+                     "zugesagt", "Lücke", "Rate:"):
+        assert erwartet in text
+    assert "Girokonten" in text and "0,00 %" in text
