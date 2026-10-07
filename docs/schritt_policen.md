@@ -402,6 +402,26 @@ Auslegungen, wo der Plan offen ließ:
   sich ändert. „Gleich in den Zahlen“ heißt hier: nur neue Zeilen, keine geänderte oder
   fehlende (im Bericht belegt).
 
+**Abgenommen am 07.10.2026 (Opus).**
+- **`pruefen --nur-zahlen` nachgerechnet:**
+  - Auf `/konten` und `/renten` kommen nur Zeilen dazu.
+  - Weg fällt nur der alte Dateizähler im Konfigurationsfuß, der neue steht daneben.
+  - Hauptbuch, `/hochrechnung`, `/ziele`, `/annahmen` und Kontoprognose sind gleich.
+- **Fertig:** So erfüllt P.3 sein Kriterium. Die Auslegung von „gleich in den Zahlen“ gilt
+  für jeden Teilschritt, der nur Anzeigen hinzufügt.
+- **Auslegungen:** Sie gelten. Dazu gehören das vierte Feld für den Policenwert der
+  Mitteilung und „mind.“ bei fehlendem `eingezahlt`.
+- **`policenwert_festhalten`:** Es hält den alten Policenwert nur fest, wenn sein Stand der
+  der Mitteilung ist. Ein späterer Policenwert gerät also nicht als Policenwert der
+  Mitteilung in den Eintrag.
+- **Notfallwert in einem eigenen Abschnitt auf `/konten`:** Er bleibt dort, bis Schritt 6
+  die Oberfläche ordnet.
+- **Der fehlende Fortschritt von `eingezahlt`:** Er geht in die vorsichtige Richtung, und es
+  gibt keinen Teilschritt dafür (siehe Gefundene Abweichungen).
+- **Referenz:** Sie ist danach neu geschrieben.
+
+Damit ist Schritt 4b erledigt.
+
 ## Nicht in diesem Schritt
 
 - Die betriebliche Altersvorsorge mit Teilzeit: eigener Schritt,

@@ -294,7 +294,14 @@ neu geschrieben. P.2b hat zwei Dinge geändert:
   dem Tagesgeld.
 - Die Ausgabe für den Beitrag einer Police bleibt nominal.
 
-Es hat außerdem die Fortschrittszeile aus 4c (T.2) erledigt. Offen ist P.3.
+Es hat außerdem die Fortschrittszeile aus 4c (T.2) erledigt.
+
+**Erledigt am 07.10.2026** (P.1 bis P.3 mit P.2b). P.3 zeigt:
+- den Notfallwert in einem eigenen Abschnitt auf `/konten`;
+- den Prüfwert auf `/renten`;
+- die Angaben der Mitteilung im Monatsabschluss.
+
+Die Referenz ist danach neu geschrieben.
 
 ### 4b′. Zielrate (gewollt, nur /ziele)
 
@@ -373,3 +380,12 @@ Kommentare bleiben. Danach werden die Kategorien neu geladen. Von Hand ist nicht
 tun. Steht die Zeile in einer Form, die sich nicht selbst ändern lässt, sagt
 die App es beim Start. Danach auf `/reihen` die Vorschläge zum Zusammenführen
 durchsehen, Einmaliges setzen und die beendeten Verträge prüfen.
+
+Von Hand zu übertragen (Schritt 4b), weil die Entwicklungskopie sie nur für
+sich hat:
+- Je Police `kosten_pa`, `beitrag` und `pruefwert` in `renten_custom.yaml`.
+- Im Monatsabschluss Rückkaufswert, eingezahlt, Policenwert laut Mitteilung
+  und Stand.
+
+Die Werte stehen in `notizen/policen.md`. Bei einer neueren Mitteilung gelten
+deren Werte.
