@@ -34,19 +34,26 @@ def test_a_policy_paid_as_capital_moves_its_share_to_the_depot():
     """Umschichtung, kein Geldfluss: das Vermoegen bleibt gleich."""
     anteile = {"police": 50_000_00, "andere": 20_000_00}
     q = _rente(id="p", art="kapital", konto="police", ab=date(2045, 6, 1))
-    verrentet, info, ins_depot, aufs_tagesgeld = jm._policenwechsel([q], 2045, anteile)
-    assert (verrentet, ins_depot, aufs_tagesgeld) == ([], 50_000_00, 0)
-    assert info[0].cents == 50_000_00
+    w = jm._policenwechsel([q], 2045, anteile)
+    assert (w.verrentet, w.zum_depot, w.zum_tagesgeld, w.abzug) == ([], 50_000_00, 0, 0)
+    assert w.umgeschichtet[0].cents == 50_000_00 and len(w.umgeschichtet) == 1
     assert anteile == {"police": 0, "andere": 20_000_00}
 
 
-def test_a_capital_payout_pays_the_pension_deduction_from_the_tagesgeld():
-    """Bewusst vorsichtig: derselbe Abzug wie auf eine Rente, ohne Schichten."""
+def test_a_capital_payout_loses_the_pension_deduction_to_the_insurer():
+    """Bewusst vorsichtig: derselbe Abzug wie auf eine Rente, ohne Schichten. Er geht von
+    der Auszahlung selbst ab, wie der Versicherer die Steuer einbehaelt: ins Depot kommt
+    der Rest, das Tagesgeld zahlt nichts, und in keinem Block steht eine Ausgabe."""
     anteile = {"police": 50_000_00}
     q = _rente(id="p", art="kapital", konto="police", ab=date(2045, 6, 1))
-    [abzug], _info, ins_depot, _tg = jm._policenwechsel([q], 2045, anteile, 0.25)
-    assert abzug.cents == -12_500_00 and abzug.einmalig
-    assert ins_depot == 50_000_00, "der Wert geht ganz ins Depot, der Abzug ins Tagesgeld"
+    w = jm._policenwechsel([q], 2045, anteile, 0.25)
+    assert w.verrentet == [] and w.zum_tagesgeld == 0
+    assert (w.zum_depot, w.abzug) == (37_500_00, 12_500_00)
+    brutto, abzug = w.umgeschichtet
+    assert (brutto.cents, abzug.cents) == (50_000_00, -12_500_00) and abzug.einmalig
+    assert sum(p.cents for p in w.umgeschichtet) == w.zum_depot
+    assert ("brutto 50.000,00 € − 25 % Abzug 12.500,00 € = netto 37.500,00 € ins Depot"
+            in brutto.herleitung)
 
 
 def test_a_capital_without_a_policy_arrives_after_the_deduction():
@@ -58,9 +65,9 @@ def test_a_capital_without_a_policy_arrives_after_the_deduction():
 def test_a_policy_paid_as_pension_leaves_the_capital():
     anteile = {"police": 50_000_00}
     q = _rente(id="p", konto="police", ab=date(2045, 6, 1))
-    verrentet, _info, ins_depot, aufs_tagesgeld = jm._policenwechsel([q], 2045, anteile)
-    assert verrentet[0].cents == -50_000_00 and verrentet[0].einmalig
-    assert (ins_depot, aufs_tagesgeld) == (0, 50_000_00)
+    w = jm._policenwechsel([q], 2045, anteile)
+    assert w.verrentet[0].cents == -50_000_00 and w.verrentet[0].einmalig
+    assert (w.zum_depot, w.zum_tagesgeld, w.abzug) == (0, 50_000_00, 0)
 
 
 def test_in_retirement_the_depot_refills_the_buffer():

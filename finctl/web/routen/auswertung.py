@@ -772,9 +772,11 @@ def _fortschritt_zeile(c: sqlite3.Connection) -> dict:
                        puffer_cents=_ziele.puffer_cents(goals), end_year=max(2045, jahr),
                        policen_je_konto=_ziele.policen_je_konto(merged),
                        tagesgeld_je_konto=_ziele.tagesgeld_je_konto(merged))
-    kapital = lauf.year(min(jahr, lauf.years[-1].year)).frei_cents
-    pct = 100.0 * kapital / ziel.target_cents if ziel.target_cents else 0.0
+    # Wie /ziele: zum Stichtag des Ziels, gegen seine Basis -- keine zweite Rechnung.
+    h = _ziele.hochgerechnet(lauf, ziel)
+    text = f"Barista FIRE heute {ziel.pct:.1f} %"
+    if h is not None:
+        text += f", hochgerechnet {ziel.due.year} {h.pct:.0f} %"
     return {"id": "ziele", "titel": "Fortschritt", "ziel": "/ziele",
-            "text": (f"Barista FIRE heute {ziel.pct:.1f} %, "
-                     f"hochgerechnet {jahr} {pct:.0f} %").replace(".", ","),
-            "cents": None, "warnung": pct < 100}
+            "text": text.replace(".", ","), "cents": None,
+            "warnung": h is not None and h.pct < 100}

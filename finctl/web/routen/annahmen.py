@@ -262,7 +262,7 @@ def _jahresrechnung(tempo: str = "schnitt"):
             "ins_depot": r.ins_depot_cents,
             "tagesgeld": r.tagesgeld_cents, "depot": r.depot_cents,
             "policen": r.policen_cents, "anfang": r.opening_cents,
-            "in_policen": r.in_policen_cents,
+            "in_policen": r.in_policen_cents, "abzug": r.abzug_cents,
             "schluss": r.closing_cents, "gruppen": gruppen})
 
     return lauf, tabelle, namen, e.monat.fenster

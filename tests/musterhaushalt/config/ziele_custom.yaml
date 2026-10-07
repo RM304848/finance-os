@@ -12,3 +12,13 @@ ziele:
     name: Unabhaengig
     notiz: Vier Prozent Entnahme auf die angesetzten Jahreskosten.
     stichtag: '{J+19}-01-01'
+  barista-fire:
+    basis:
+    - giro
+    - tagesgeld
+    - depot
+    cents: 20000000
+    name: Teilzeit-Ausstieg
+    notiz: Gemessen an Giro, Tagesgeld und Depot; die Policen zaehlen nicht mit. Stichtag
+      mitten im Jahr, damit die Hochrechnung zwischen zwei Jahresenden liegt.
+    stichtag: '{J+12}-10-01'

@@ -102,7 +102,7 @@
         {% endfor %}
         {% endfor %}
         <tr><td colspan="3" style="padding-top:.5rem" class="muted">
-            Anfangsbestand {{ r.anfang|euro }} + Rendite + Saldo{% if r.in_policen %} + Beiträge in die Policen {{ r.in_policen|euro }}{% endif %} = Endkapital, davon Policen
+            Anfangsbestand {{ r.anfang|euro }} + Rendite + Saldo{% if r.in_policen %} + Beiträge in die Policen {{ r.in_policen|euro }}{% endif %}{% if r.abzug %} − Abzug auf die Auszahlung {{ r.abzug|euro }}{% endif %} = Endkapital, davon Policen
             {{ r.policen|euro }}</td>
             <td class="num {{ r.schluss|vz }}"><strong>{{ r.schluss|euro }}</strong></td></tr>
       </table>

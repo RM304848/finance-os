@@ -295,6 +295,36 @@ Auswertung und `ableitung/` der Hochrechnung. Keine im Hauptbuch, auf `/konten`,
 **Fertig wenn:** `pruefen` zeigt Unterschiede nur auf diesen Seiten, und der Bericht
 legt die zehn größten je Seite mit Grund bei.
 
+**Umgesetzt am 07.10.2026.**
+- **Abzug:** `_policenwechsel` gibt jetzt `_Wechsel` zurück (verrentet, umgeschichtet, ins
+  Depot netto, aufs Tagesgeld, Abzug). Der Posten „ausgezahlt ins Depot“ trägt die
+  Auszahlung brutto, seine Herleitung nennt brutto, Abzug und netto; daneben steht der
+  Abzug als eigener Posten („Steuer und KV auf die Auszahlung“, Quelle `annahme`) in der
+  Gruppe „Policen ausgezahlt“, deren Summe das ist, was ins Depot kommt. In keinem Block
+  und nicht in der Sparrate. `Year.abzug_cents` hält ihn fest, `closing_cents` zieht ihn
+  ab, und die Zeile unter dem Rechenweg nennt „− Abzug auf die Auszahlung“.
+- **Beitrag nominal:** `_beitragsausgaben` misst je Vertrag, der eine Police speist, wie
+  die Basis ihn zählt (dieselbe Messung wie das Vertragsende, `_vertragsjahr`), und
+  `_beitragsposten` gibt den Inflationsanteil als Posten „<Vertrag>: Beitrag bleibt nominal“
+  (Quelle `regel`) im Block des Vertrags zurück. Ein eigener Posten statt einer Zerlegung
+  der Kategorie, weil die Kategorie weitere Reihen trägt und ihre Herleitung die gemessene
+  Zahl beschreibt. Das Ende dieses Vertrags (`_vertragsende_posten`) zieht ohne Inflation
+  ab. Die Ausnahme `schon` gilt für ihn nicht mehr: Eine Wegfall-Zeile zieht ihn nur in
+  ihren Monaten ab, das Ende zählt die übrigen (`pausen`). Sonst bliebe nach einer Zeile,
+  die vor der Auszahlung endet, die Ausgabe ohne Police stehen (ein Test hält es fest).
+- **Barista-Zeile:** `_fortschritt_zeile` ruft `ziele.hochgerechnet` und zeigt dessen
+  Prozentwert; ein Ziel ohne Stichtag oder mit einer Basis quer zu den Töpfen bekommt nur
+  „heute“, wie auf `/ziele`. Der Musterhaushalt bekommt dafür das Ziel `barista-fire`.
+- **Herleitung:** Beitrag und Rendite einer Police nennen die Restmonate einmal („3 × 50,00 €
+  in den 3 Restmonaten“); der Rest des Topfs ohne Police rechnet weiter linear mit
+  `× 3/12`.
+- Die Tests in `tests/test_policen.py` setzten ihre Annahmedatei mehrfach unter demselben
+  Pfad neu, und `assumptions` hält gelesene Dateien im Zwischenspeicher: Die Läufe mit
+  anderem Depotsatz im selben Test lasen die erste Datei. `_annahmen` setzt ihn zurück.
+- Weitere Stellen, die ein Ziel mit `frei_cents` messen: `Projection.pct_of_target`, das
+  der Befehl `finctl jahre` zeigt (letztes Jahr, ohne Basis und Stichtag). Keine Seite.
+  `wirkung.py` und `/ziele` nehmen schon `ziele.hochgerechnet`.
+
 ### P.3 Notfallwert und Prüfwert zeigen (gleich in den Zahlen)
 
 Entscheidungen 6 und 7. Vorher `docs/design_conventions.yaml` lesen.
@@ -340,18 +370,20 @@ neuen Zusätze, und der Bericht legt sie bei.
   und beim Ende des Vertrags fällt die Ausgabe mit demselben Faktor weg (kein Rest).
   Ändert Zahlen; **Schritt:** P.2b für den Beitrag einer Police (Entscheidung 4).
   Ob Reihen mit Takt allgemein nominal fest bleiben, ist offen und gehört nicht hierher.
+  **Erledigt in P.2b** (für den Beitrag einer Police).
 - **P.2, Wegfall nimmt nominal, die Basis wächst:** `szenarien.jahreswirkung` zieht den
   gemessenen Betrag ohne Inflation ab (bestand vor P.2). Eine Wegfall-Zeile über den
   Beitrag lässt deshalb einen wachsenden Rest der Ausgabe stehen, und `_vertragsenden`
   nimmt die Reihe in dem Fall aus (`schon`), sodass er auch nach der Auszahlung bleibt.
   Der Test gegen Doppelzählung rechnet deshalb ohne Inflation. **Schritt:** P.2b.
+  **Erledigt in P.2b**; der Test rechnet jetzt auch mit Inflation und hält genau.
 - **P.2, der pauschale Abzug trifft die größere Auszahlung aus dem Tagesgeld:** Er wird
   im Block `rente` aus dem Tagesgeld bezahlt (Entscheidung 5). Zahlt eine Police vor dem
   Rentenbeginn aus, kann das Tagesgeld im Jahr der Auszahlung ins Minus fallen
   (`reicht_bis` rutscht davor). Auf der Entwicklungskopie trifft das die größere Police.
   Der Abzug trifft auch die eingezahlten Beiträge (ein Test hält es fest).
   **Schritt:** P.2b, netto: Der Abzug geht von der Auszahlung ab (entschieden bei der
-  Abnahme von P.2).
+  Abnahme von P.2). **Erledigt in P.2b.**
 - **P.2, das Alter des Stands fließt nicht ein:** Die Hochrechnung rechnet den getippten
   Stand ab dem Rechenbeginn, auch wenn er älter ist; der Prüfwert-Vergleich erbt das. Eine
   Police mit einem Stand von vor einem halben Jahr liegt deshalb darunter. Wer den Stand zu
@@ -367,3 +399,13 @@ neuen Zusätze, und der Bericht legt sie bei.
   stehen nur in `renten_custom.yaml` der Entwicklungskopie und gehören beim Umstieg in den
   echten Datenordner. `cents` und `herleitung` in `renten.yaml` sind überholt; die Seiten
   zeigen sie weiter als „laut Schreiben“.
+- **P.2b, `Projection.pct_of_target` misst ohne Stichtag und Basis:** Der Befehl `finctl jahre`
+  zeigt das Ziel gegen `frei_cents` des letzten Jahres der Rechnung, mit dem skalierten
+  Betrag je Szenario (`target_under`). Das ist ein Vergleich von Szenarien, keine Seite;
+  dass er ein Ziel anders misst als `/ziele`, ist beabsichtigt oder nicht, entscheidet der
+  Haushalt. **Schritt:** keiner.
+- **P.2b, die Notiz zur Barista-Zeile stimmte nicht:** Die Abnahme von P.2 schrieb, das Ziel
+  zähle in der Entwicklungskopie die Policen mit, weil keine Basis eingetragen sei. Es
+  trägt eine Basis ohne Policen; nur die alte Zeile maß ohne sie und zählte deshalb die
+  Policen mit. Die Zeile fällt darum stärker, als der Plan es sagt (siehe Bericht P.2b).
+  **Schritt:** keiner.

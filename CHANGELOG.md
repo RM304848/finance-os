@@ -22,6 +22,21 @@ macht daraus beim Veröffentlichen die neue Version.
   **Versicherungen**; Betrag und Takt stehen dort) und optional `pruefwert:`. Hochrechnung,
   Ziele und Annahmen zeigen dadurch andere Zahlen; der Abzug auf eine Auszahlung bleibt
   pauschal und trifft jetzt eine größere.
+- **Hochrechnung, Abzug von der Auszahlung einer Police:** Der pauschale Abzug („Abzug auf
+  Renten (Steuer und KV)“ auf **Annahmen**) geht bei der Kapitalauszahlung einer Police von
+  der Auszahlung selbst ab, wie der Versicherer die Steuer einbehält: Ins Depot kommt der
+  Rest. Bisher zahlte ihn das Tagesgeld, das im Jahr der größeren Auszahlung ins Minus fiel,
+  und die Kopfzeile von **Hochrechnung** meldete ein Ende des Kapitals, das es nicht gibt.
+  Der Abzug steht nicht mehr als Ausgabe unter „Renten“ und fehlt in der Sparrate des
+  Jahres; der Rechenweg nennt Auszahlung brutto, Abzug und netto, und das Endkapital des
+  Jahres rechnet ihn ab. Außerdem wächst die Ausgabe für den Beitrag in eine Police in der
+  Hochrechnung nicht mehr mit der Inflation: Es geht genau das in die Police, was als
+  Beitrag abgezogen wird, und nach der Auszahlung oder einer Beitragsfreistellung bleibt
+  kein Rest stehen. Die Sparrate vor der Auszahlung ist dadurch etwas höher. Die Zeile
+  „Barista FIRE … hochgerechnet“ im **Monatsabschluss** rechnet wie das Ziel auf **Ziele**:
+  zum Stichtag des Ziels und gegen seine Basis, nicht mehr mit dem ganzen Endkapital
+  samt Policen am Jahresende. Im Rechenweg stehen die Restmonate des laufenden Jahres bei
+  Beitrag und Rendite einer Police nur einmal.
 - **Reihen, neue Seite unter Stammdaten:** Sie zeigt zu jeder Zahlung, die regelmäßig
   kommt, wie oft sie kommt (monatlich, alle zwei, drei, vier oder sechs Monate, jährlich
   oder unregelmäßig), den Betrag je Termin, den letzten Termin, ob sie noch läuft, und

@@ -184,3 +184,21 @@ def test_the_hochrechnung_page_offers_the_tempo_as_links_and_keeps_it_in_the_flo
     assert 'href="/hochrechnung"' in juengst
     # Ein unbekannter Wert gilt als Schnitt.
     assert client.get("/hochrechnung?tempo=x").text == schnitt
+
+
+def test_the_progress_line_shows_the_same_projection_as_the_goal_on_ziele():
+    """Eine Rechnung, zwei Stellen: die Zeile "Barista FIRE ... hochgerechnet" auf dem
+    Monatsabschluss und das Ziel auf /ziele messen zum selben Stichtag gegen dieselbe Basis.
+    Fruehr nahm die Zeile das ganze Endkapital am Jahresende, samt Policen."""
+    import re
+
+    html = client.get("/ziele").text
+    karte = html.split('data-ziel="barista-fire"', 1)
+    assert len(karte) == 2, "kein Barista-FIRE-Ziel in dieser Konfiguration"
+    stichtag = re.search(r"extrapoliert zum\s*<a[^>]*>(\d{4})-\d\d-\d\d</a>.*?— (\d+) %",
+                         karte[1].split('data-ziel="', 1)[0], re.S)
+    assert stichtag, "keine Hochrechnung am Ziel"
+    zeile = re.search(r"Barista FIRE heute [\d,]+ %, hochgerechnet (\d{4}) (\d+) %",
+                      client.get("/monatsabschluss").text)
+    assert zeile, "keine Fortschrittszeile im Monatsabschluss"
+    assert zeile.groups() == stichtag.groups()

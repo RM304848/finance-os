@@ -18,6 +18,7 @@ import pytest
 import yaml
 
 from finctl import abos, reihen, renten
+from finctl import assumptions as ann
 from finctl.forecast import abgleich as ag
 from finctl.forecast import jahre as jm
 from finctl.forecast import policen as pol
@@ -350,6 +351,8 @@ def _annahmen(tmp_path, *, depot: float = 0.0, inflation: float = 0.0,
     spec["ruhestand"]["abzug_renten"] = abzug
     pfad = tmp_path / "annahmen.yaml"
     pfad.write_text(yaml.safe_dump(spec, allow_unicode=True), encoding="utf-8")
+    # Dieselbe Datei mit anderen Werten: ohne das liest `assumptions` die alten.
+    ann.reset_cache()
     return pfad
 
 
@@ -417,14 +420,85 @@ def test_nothing_is_created_or_lost_when_a_contribution_flows_into_the_police(
     assert lauf.year(2033).in_policen_cents == 0
 
 
-def test_the_contribution_stays_nominal_while_the_expense_grows(haus, monkeypatch, tmp_path):
+def _ausgabe_des_vertrags(y) -> int:
+    """Was dieses Jahr fuer den Vertrag der Police ausgibt: seine Kategorie, die Rueckgabe
+    der Inflation und sein Ende -- ohne die Kategorie einer anderen Reihe im Block."""
+    return sum(p.cents for p in y.posten["fixkosten"]
+               if p.label == "versicherung/rente" or p.label.startswith("Vertrag X"))
+
+
+def test_the_expense_for_the_contribution_is_as_large_as_what_flows_into_the_police(
+        haus, monkeypatch, tmp_path):
+    """Die eine Regel aus Entscheidung 4: in die Police geht genau, was die Hochrechnung
+    als Beitrag abzieht -- auch mit Inflation. Das gemessene Jahr waechst, der Beitrag
+    nicht, also gibt ein Posten den Inflationsanteil zurueck."""
     _vertrag(monkeypatch, haus.kennungen)
-    e = _eingaben(haus, monkeypatch, tmp_path, inflation=0.02)
-    lauf = jm.rechnen(e, end_year=2031)
+    lauf = jm.rechnen(_eingaben(haus, monkeypatch, tmp_path, inflation=0.02), end_year=2035)
+    for y in lauf.years:
+        assert -_ausgabe_des_vertrags(y) == y.in_policen_cents, y.year
     assert lauf.year(2031).in_policen_cents == 12 * 300_00
-    ausgabe = next(p for p in lauf.year(2031).posten["fixkosten"]
-                   if p.label == "versicherung/rente")
-    assert -ausgabe.cents > 12 * 300_00     # der Fund: die Ausgabe wird inflationiert
+    kategorie = next(p for p in lauf.year(2031).posten["fixkosten"]
+                     if p.label == "versicherung/rente")
+    assert -kategorie.cents > 12 * 300_00          # die gemessene Zahl bleibt inflationiert
+    [zurueck] = [p for p in lauf.year(2031).posten["fixkosten"]
+                 if p.label == "Vertrag X: Beitrag bleibt nominal"]
+    assert zurueck.cents == -kategorie.cents - 12 * 300_00 and zurueck.quelle == "regel"
+    assert "nominal fest" in zurueck.herleitung
+    # Ohne Inflation gibt es nichts zurueckzugeben.
+    flach = jm.rechnen(_eingaben(haus, monkeypatch, tmp_path), end_year=2031)
+    assert not [p for p in flach.year(2031).posten["fixkosten"] if "nominal" in p.label]
+
+
+def test_the_contract_of_a_police_stops_without_growth_after_the_payout(
+        haus, monkeypatch, tmp_path):
+    """Nach der Auszahlung bleibt von der Ausgabe nichts stehen -- kein Rest aus der
+    Inflation, den die gemessene Zahl mitwachsen liess."""
+    _vertrag(monkeypatch, haus.kennungen)
+    lauf = jm.rechnen(_eingaben(haus, monkeypatch, tmp_path, inflation=0.03), end_year=2040)
+    for jahr in range(2033, 2041):
+        assert _ausgabe_des_vertrags(lauf.year(jahr)) == 0, jahr
+
+
+def test_the_savings_rate_of_the_payout_year_has_no_deduction_in_it(
+        haus, monkeypatch, tmp_path):
+    """Der Abzug geht von der Auszahlung ab und ist keine Ausgabe: er steht in keinem Block
+    und nicht in der Sparrate, sondern mindert das Endkapital sichtbar."""
+    _vertrag(monkeypatch, haus.kennungen)
+    mit = jm.rechnen(_eingaben(haus, monkeypatch, tmp_path, kosten=0.0, abzug=0.25),
+                     end_year=2034)
+    ohne = jm.rechnen(_eingaben(haus, monkeypatch, tmp_path, kosten=0.0, abzug=0.0),
+                      end_year=2034)
+    for y in mit.years:
+        assert y.blocks == ohne.year(y.year).blocks, y.year
+        assert y.saving_cents == ohne.year(y.year).saving_cents, y.year
+        assert y.tagesgeld_cents == ohne.year(y.year).tagesgeld_cents, y.year
+    auszahlung = mit.year(2032)
+    brutto = ohne.year(2032).posten["policen"][0].cents
+    assert auszahlung.abzug_cents == round(brutto * 0.25)
+    assert auszahlung.depot_cents == ohne.year(2032).depot_cents - auszahlung.abzug_cents
+    # Die Rechnung des Auszahlungsjahres geht auf: der Abzug steht darin.
+    assert auszahlung.closing_cents == (auszahlung.opening_cents + auszahlung.return_cents
+                                        + auszahlung.saving_cents + auszahlung.in_policen_cents
+                                        - auszahlung.abzug_cents)
+    assert (auszahlung.tagesgeld_cents + auszahlung.depot_cents + auszahlung.policen_cents
+            == auszahlung.closing_cents)
+    assert sum(p.cents for p in auszahlung.posten["policen"]) == brutto - auszahlung.abzug_cents
+    assert all(y.abzug_cents == 0 for y in mit.years if y.year != 2032)
+
+
+def test_a_payout_larger_than_the_tagesgeld_does_not_push_it_below_zero(
+        haus, monkeypatch, tmp_path):
+    """Frueher zahlte das Tagesgeld den Abzug und fiel im Jahr der Auszahlung ins Minus,
+    sobald er groesser war als das, was dort liegt. Jetzt zahlt ihn die Police."""
+    _vertrag(monkeypatch, haus.kennungen)
+    e = _eingaben(haus, monkeypatch, tmp_path, kosten=0.0, abzug=0.25)
+    e = dataclasses.replace(e, monat=dataclasses.replace(
+        e.monat, tagesgeld=1_000_00, policen=500_000_00, einstand=0,
+        policen_je_konto={"police-x": 500_000_00}))
+    lauf = jm.rechnen(e, end_year=2036)
+    assert lauf.year(2032).abzug_cents > 100_000_00 > lauf.year(2031).tagesgeld_cents
+    assert min(y.tagesgeld_cents for y in lauf.years) >= 0
+    assert lauf.reicht_bis is None
 
 
 def test_the_payout_names_stand_contribution_rate_and_check_value(
@@ -489,16 +563,21 @@ def test_a_wegfall_line_over_the_contribution_does_not_count_it_twice(
     und ohne die Zeile ist das Vermoegen zur Auszahlung und danach gleich. Die Zeile
     verteilt nur um -- weniger Police, mehr Depot --, sie schafft kein Geld."""
     _vertrag(monkeypatch, haus.kennungen)
-    # Satz null: nichts verwischt, was gleich sein muss.
-    ohne = jm.rechnen(_eingaben(haus, monkeypatch, tmp_path, kosten=0.0), end_year=2036)
-    mit = jm.rechnen(_eingaben(haus, monkeypatch, tmp_path, kosten=0.0,
-                               szenarien=_frei_ab(haus.kennungen, "2030-01-01")),
-                     end_year=2036)
-    for jahr in range(2026, 2037):
-        assert _vermoegen(mit, jahr) == _vermoegen(ohne, jahr), jahr
-    assert mit.year(2031).policen_cents < ohne.year(2031).policen_cents
-    assert mit.year(2031).depot_cents > ohne.year(2031).depot_cents
-    assert mit.year(2034).policen_cents == ohne.year(2034).policen_cents == 0
+    # Satz null: nichts verwischt, was gleich sein muss. Mit Inflation halten die
+    # Zahlen genau, nicht nur auf ein Tausendstel: der Beitrag ist nominal fest, die
+    # Zeile zieht ihn nominal ab, und nach der Auszahlung bleibt kein Rest stehen.
+    for inflation in (0.0, 0.02, 0.05):
+        ohne = jm.rechnen(_eingaben(haus, monkeypatch, tmp_path, kosten=0.0,
+                                    inflation=inflation), end_year=2036)
+        mit = jm.rechnen(_eingaben(haus, monkeypatch, tmp_path, kosten=0.0,
+                                   inflation=inflation,
+                                   szenarien=_frei_ab(haus.kennungen, "2030-01-01")),
+                         end_year=2036)
+        for jahr in range(2026, 2037):
+            assert _vermoegen(mit, jahr) == _vermoegen(ohne, jahr), (inflation, jahr)
+        assert mit.year(2031).policen_cents < ohne.year(2031).policen_cents
+        assert mit.year(2031).depot_cents > ohne.year(2031).depot_cents
+        assert mit.year(2034).policen_cents == ohne.year(2034).policen_cents == 0
     # Mit Rendite: die Police verzinst den Beitrag schon im Jahr, das Depot erst im
     # naechsten. Das Vermoegen der Police-Variante ist deshalb nicht kleiner, und der
     # Unterschied bleibt unter einem Zehntel Prozent.
@@ -510,6 +589,27 @@ def test_a_wegfall_line_over_the_contribution_does_not_count_it_twice(
     for jahr in (2032, 2033, 2036):
         unterschied = _vermoegen(ohne7, jahr) - _vermoegen(mit7, jahr)
         assert 0 <= unterschied < _vermoegen(ohne7, jahr) / 1000, (jahr, unterschied)
+
+
+def test_a_wegfall_line_that_ends_before_the_payout_leaves_nothing_standing_after_it(
+        haus, monkeypatch, tmp_path):
+    """Beitragsfrei nur von 2029 bis 2030, Auszahlung im Maerz 2032: in den Monaten der
+    Zeile zieht sie die Ausgabe ab, ab der Auszahlung das Ende des Vertrags -- keines
+    von beiden doppelt, und nach der Auszahlung steht keine Ausgabe ohne Police da."""
+    _vertrag(monkeypatch, haus.kennungen)
+    frei = _frei_ab(haus.kennungen, "2029-01-01")
+    frei[0]["zeilen"][0]["ende"] = "2030-12-31"
+    for inflation in (0.0, 0.03):
+        ohne = jm.rechnen(_eingaben(haus, monkeypatch, tmp_path, kosten=0.0,
+                                    inflation=inflation), end_year=2036)
+        mit = jm.rechnen(_eingaben(haus, monkeypatch, tmp_path, kosten=0.0,
+                                   inflation=inflation, szenarien=frei), end_year=2036)
+        for jahr in range(2026, 2037):
+            assert _vermoegen(mit, jahr) == _vermoegen(ohne, jahr), (inflation, jahr)
+        assert mit.year(2029).in_policen_cents == mit.year(2030).in_policen_cents == 0
+        assert mit.year(2031).in_policen_cents == 12 * 300_00
+        for jahr in range(2033, 2037):
+            assert _ausgabe_des_vertrags(mit.year(jahr)) == 0, jahr
 
 
 def test_the_flat_deduction_on_a_payout_also_takes_the_contributions(haus, monkeypatch,
@@ -565,7 +665,6 @@ def test_the_double_count_test_holds_on_the_data_of_this_household(conn, monkeyp
     start = f"{max(date.today().year + 1, ab.year - 3)}-01-01"
     if date.fromisoformat(start) >= ab:
         pytest.skip("die Auszahlung liegt zu nah")
-    ann = _annahmen(tmp_path)               # alle Saetze null, Inflation null, Steuer null
     pfad = tmp_path / "frei.yaml"
     pfad.write_text(yaml.safe_dump({"szenarien": [{
         "id": "frei", "name": "Beitragsfrei", "aktiv": True, "zeilen": [{
@@ -574,9 +673,13 @@ def test_the_double_count_test_holds_on_the_data_of_this_household(conn, monkeyp
             "konto": vertrag["konto"], "buchungen": vertrag["buchungen"][:1]}]}]},
         allow_unicode=True), encoding="utf-8")
     stand = 20_000_00
+    leer = tmp_path / "leer.yaml"
+    leer.write_text("szenarien: []\n", encoding="utf-8")
 
-    def lauf(szenarien):
-        e = jm.eingaben(conn, assumptions=ann, szenarien=szenarien, puffer_cents=1_000_00,
+    def lauf(szenarien, inflation):
+        # Alle Saetze null, Steuer null: nur die Inflation darf etwas verwischen.
+        e = jm.eingaben(conn, assumptions=_annahmen(tmp_path, inflation=inflation),
+                        szenarien=szenarien, puffer_cents=1_000_00,
                         toepfe={"tagesgeld": 100_000_00, "depot": 0, "policen": stand},
                         policen_je_konto={q.konto: stand})
         police = dataclasses.replace(e.policen[q.konto], kosten_pa=0.0)
@@ -586,9 +689,10 @@ def test_the_double_count_test_holds_on_the_data_of_this_household(conn, monkeyp
             ((date.fromisoformat(start), None),) if szenarien == pfad else ())
         return jm.rechnen(e, end_year=ab.year + 2)
 
-    leer = tmp_path / "leer.yaml"
-    leer.write_text("szenarien: []\n", encoding="utf-8")
-    ohne, mit = lauf(leer), lauf(pfad)
-    for jahr in range(ohne.base_year, ab.year + 3):
-        assert _vermoegen(mit, jahr) == _vermoegen(ohne, jahr), jahr
+    # Mit Inflation genau, nicht nur auf ein Tausendstel: die Ausgabe fuer den Beitrag ist
+    # nominal fest, und nach der Auszahlung bleibt kein Rest stehen.
+    for inflation in (0.0, 0.02):
+        ohne, mit = lauf(leer, inflation), lauf(pfad, inflation)
+        for jahr in range(ohne.base_year, ab.year + 3):
+            assert _vermoegen(mit, jahr) == _vermoegen(ohne, jahr), (inflation, jahr)
     assert mit.year(ab.year - 1).policen_cents < ohne.year(ab.year - 1).policen_cents
