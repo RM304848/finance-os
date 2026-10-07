@@ -141,6 +141,13 @@ Entscheidung 3.
 `start`) und die Auswertung, die sie zeigt. Keine auf /ziele, in der
 Hochrechnung, im Hauptbuch, auf /konten oder in der Kontoprognose.
 
+**Erledigt am 07.10.2026 in P.2b** (`docs/schritt_policen.md`).
+- P.2 machte den Fehler sichtbar, deshalb hat P.2b ihn mitgenommen.
+- `_fortschritt_zeile` ruft jetzt `ziele.hochgerechnet`.
+- Ein Test hält fest, dass die Zeile und `/ziele` denselben Wert zeigen. Damit gilt
+  auch der Test oben: `/ziele` misst schon gegen die Basis.
+- Die Referenz ist danach neu geschrieben. Für 4c bleiben T.1 und T.3.
+
 ### T.3 Zeigen (gleich in den Zahlen)
 
 Vorher `docs/design_conventions.yaml` lesen.

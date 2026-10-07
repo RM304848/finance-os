@@ -1,0 +1,208 @@
+# Schritt Zielrate: die Monatsrate mit und ohne Rendite
+
+Arbeitsplan für die Umsetzung, geschrieben für ein Modell, das ihn Teil für
+Teil abarbeitet (Claude Sonnet). Gesamtplan: `docs/Neufassung_plan.md`, dort
+zwischen 4b und 4c. Klein und für sich: Er ändert keine Hochrechnung, nur die
+Zielkarte auf `/ziele`. Für die Referenz ist er trotzdem **gewollt**: Auf
+`/ziele` kommt eine Zahl dazu. Deshalb läuft er nicht neben einem anderen
+Teilschritt, der `pruefen` braucht. Begonnen wird, wenn P.3
+(`docs/schritt_policen.md`) abgenommen und die Referenz danach neu geschrieben
+ist. Sonst sähe P.3 in `pruefen --nur-zahlen` die neue Zahl dieses Schritts.
+
+## Ziel in einem Satz
+
+Die Zielkarte zeigt neben der Rate, die ohne Rendite nötig ist, eine zweite:
+die Rate, wenn Bestand und Rate mit den Sätzen der Hochrechnung wachsen.
+
+## Befund (Opus, 07.10.2026)
+
+- `Progress.monthly_needed_cents` (`finctl/forecast/ziele.py`) teilt
+  (Ziel − Bestand − zugesagt) durch die Monate bis zum Stichtag. Das ist
+  Absicht und steht im Modulkopf: Eine Rate mit angenommener Rendite ist
+  kleiner, und zu wenig zu sparen ist die teure Richtung.
+- Für ein langes Ziel mit Depot in der Basis ist die Zahl dadurch mehr als
+  doppelt so hoch wie die Rate, die unter den Annahmen des Haushalts reicht.
+  Wer die Karte liest, hält das Ziel für kaum erreichbar, und die Zahl hilft
+  bei der Entscheidung nicht mehr.
+- Der Satz, mit dem gerechnet wurde, steht nur in der Notiz des Ziels. Die
+  Karte nennt ihn nirgends, und die Rate rechnet ihn nicht.
+- Die Hochrechnung darunter („extrapoliert zum …“) beantwortet eine andere
+  Frage: wohin die HEUTIGE Sparrate führt. Welche Rate reichen würde, sagt
+  sie nicht.
+
+## Prüfung des Plans (Opus, 07.10.2026)
+
+Gegen den Code geprüft. Der Plan trägt, mit vier Korrekturen, die unten
+schon eingearbeitet sind:
+- **Je Bestandsart statt je Topf** (Entscheidung 3). `ziele.toepfe` zählt
+  einen ganzen Topf, auch Arten, die die Basis nicht nennt. Giro liegt dort
+  im Topf Tagesgeld. Ein Ziel mit Basis „Tagesgeld“ bekäme so das Giro
+  dazu, und die Summe der Bestände wiche von „heute“ ab. Dann träfe der Test
+  „Satz 0 ergibt genau `monthly_needed_cents`“ nicht mehr. Giro 0 % braucht
+  die Trennung ohnehin.
+- **Ohne Depot und Tagesgeld in der Basis gibt es keine zweite Zahl**
+  (Entscheidung 4). Bei einer Basis aus Giro oder nur Policen wächst die
+  Rate nicht in der Basis.
+- **Herleitung im aufklappbaren Rechenweg der Karte, nicht im `title`**
+  (Entscheidung 7). `ein-zwecksatz-je-seite` erlaubt im `title` höchstens
+  zwölf Wörter, und die Herleitung hat vier Schritte. Die Karte hat schon
+  `details.rechenweg-ziel` für gerechnete Ziele. Das wird der Ort.
+- **Monatlich gegen jährlich** (Entscheidung 5). Die Hochrechnung verzinst
+  den Zufluss eines Jahres erst im Folgejahr (`jahre.kaskade`), die Karte
+  monatlich. Wer genau die Rate der Karte spart, landet in der Hochrechnung
+  deshalb einige Prozent unter dem Ziel. Das bleibt so, weil die Formel
+  einfach und erklärbar ist. Die Gegenprobe in Z.3 erwartet diese Richtung.
+
+Bestätigt:
+- Die Sätze kommen aus den `Eingaben`. Die Depotformel entspricht
+  `jahre.kaskade`, nur ohne den Sparerpauschbetrag, und ist damit leicht
+  vorsichtig.
+- Beide Zahlen stehen, die vorsichtige vorn.
+- Keine zweite Zahl ohne Stichtag, nach dem Stichtag und bei einer Basis
+  quer zu den Töpfen.
+- Zielbeträge gelten nominal, wie in `ziele.hochgerechnet`.
+
+## Entscheidungen (Vorschlag, mit dem Haushalt abzustimmen)
+
+1. **Beide Zahlen bleiben stehen.** Die Rate ohne Rendite bleibt die erste
+   und unverändert. Die zweite steht direkt dahinter und trägt ihren Satz im
+   Text. Keine Einstellung, die eine von beiden ausblendet.
+2. **Dieselben Sätze wie die Hochrechnung**, je Bestandsart. Keine eigene
+   Annahme für die Karte. Gelesen wird aus den `Eingaben`, die die Route
+   schon hat (`je_tempo["schnitt"].annahmen` und `.policen`):
+   - Depot: `rendite_depot` minus die Last der Vorabpauschale,
+     `min(vorab_satz, rendite_depot) × steuer_quote`, wie in `jahre.kaskade`.
+   - Tagesgeld: `rendite_tagesgeld`. Die Hochrechnung mischt die Sätze je
+     Konto (`zinsen.mischung`). Für die Karte reicht der Satz aus den
+     Annahmen; der Unterschied bleibt klein, und der Tagesgeld-Topf ist bei
+     langen Zielen der kleine Teil.
+   - Policen: je Position `Police.satz(depotsatz)` aus
+     `finctl/forecast/policen.py` (Depotsatz minus `kosten_pa`). Eine
+     Position ohne Police in `Eingaben.policen` wächst mit dem Depotsatz,
+     wie in der Hochrechnung. Ohne Beitrag: Der Beitrag ist eine Ausgabe
+     und nicht Teil der Rate. Das ist vorsichtig.
+   - Krypto: wie Depot (`GLEICHE_ART`).
+   - Giro: 0 %.
+3. **Der Bestand wächst je Bestandsart mit ihrem Satz.** Gezählt werden
+   dieselben Positionen wie in `liquid_cents(balances, prog.basis)`, nur nach
+   Art getrennt. Die Summe ist `have_cents + abzug_cents` (ohne Basis
+   abzüglich der Verbindlichkeiten). Der Abzug (Notgroschen) geht zuerst vom
+   Tagesgeld ab, dann vom Giro, wie in `progress`. Verbindlichkeiten ohne
+   Notgroschen gehen vom Tagesgeld ab; reicht es dort nicht, vom Depot.
+   Ein Test hält fest, dass die Summe „heute“ der Karte ergibt.
+4. **Die Rate wächst mit dem Satz dessen, wohin gespart wird.** Ist Depot
+   in der Basis (oder gilt keine Basis), ist das der Depotsatz nach
+   Vorabpauschale, denn die Kaskade lenkt alles über dem Puffer ins Depot.
+   Sonst gilt der Tagesgeldsatz, wenn Tagesgeld in der Basis ist. Sonst gibt
+   es keine zweite Zahl.
+5. **Monatlich gerechnet, Rate am Monatsende.** Monatssatz über
+   `policen.monatssatz`. Die Monate kommen aus `Progress.months_left`, wie
+   bei der ersten Zahl. Formel:
+   `rate = (ziel − zugesagt − Σ bestand_topf × (1+m_topf)^n) × m / ((1+m)^n − 1)`.
+   Bei einem Satz von 0 fällt das auf die heutige Division zurück. Die
+   Hochrechnung verzinst den Zufluss eines Jahres erst im Folgejahr; die
+   Karte bleibt trotzdem monatlich (siehe „Prüfung des Plans“).
+6. **Keine zweite Zahl**, wo es keine gibt: ohne Stichtag, bei einem
+   erreichten Stichtag, bei einer Basis quer zu den Töpfen (dort fehlt auch
+   die Hochrechnung), ohne Depot und Tagesgeld in der Basis und wenn die
+   erste Rate schon 0 ist. Reicht der gewachsene Bestand allein, steht dort
+   „mit Rendite reicht der Bestand“ statt einer Rate von null.
+7. **Mit Herleitung im Rechenweg der Karte.** Die zweite Zahl ist eine
+   Prognose. Ihre Schritte stehen als Zeilen im aufklappbaren
+   `details.rechenweg-ziel`, das die Karte heute nur für gerechnete Ziele
+   hat: Bestand je Art und sein Satz, Wert am Stichtag, verbleibende Lücke,
+   Satz der Rate. Kein `title` mit der Herleitung (`ein-zwecksatz-je-seite`:
+   höchstens zwölf Wörter). Bei einem gerechneten Ziel kommen die Zeilen zu
+   dessen Rechenweg dazu. Die Zeilen entstehen in Python, nicht in der
+   Vorlage.
+
+So sähe die Zeile aus (erfundene Beträge):
+
+    heute 20.000,00 € von 400.000,00 € · 2.000,00 €/Monat ohne Rendite · 900,00 € mit 5,0 %
+
+## Teile
+
+### Z.1 Rechnung
+
+- In `finctl/forecast/ziele.py` eine reine Funktion, etwa
+  `rate_mit_rendite(prog, toepfe_heute, saetze, today) -> RateMitRendite | None`.
+  `RateMitRendite` trägt `cents` (oder `None`, wenn der Bestand reicht), den
+  Satz der Rate und die Herleitung als Liste von Zeilen.
+- Die Sätze kommen als kleines Mapping `{"tagesgeld": …, "depot": …,
+  "policen": …}` herein. `ziele.py` importiert `jahre` nicht (siehe
+  `hochgerechnet`); die Route baut das Mapping aus den `Eingaben`.
+- Den Modulkopf und den Docstring von `monthly_needed_cents` anpassen: Die
+  erste Rate rechnet weiter ohne Rendite, und das bleibt der Grund. Die
+  zweite steht daneben und nennt ihren Satz. „No return is assumed
+  anywhere“ stimmt danach nicht mehr wörtlich. Der Kommentar über
+  `covered_cents` in `Progress` („The return to assume … declared by the goal
+  itself“) beschreibt ein Feld, das es nicht mehr gibt. Er fällt weg.
+
+Tests in `tests/test_ziele.py` (oder wo `Progress` heute getestet wird), alle
+mit erfundenen runden Beträgen:
+- Satz 0 ergibt genau `monthly_needed_cents`.
+- Ein Bestand, der mit seinem Satz das Ziel allein erreicht, ergibt `None`
+  und keine negative Rate.
+- Zwei Arten mit verschiedenen Sätzen: Der Abzug geht vom Tagesgeld ab, und
+  das Ergebnis passt zu einer von Hand gerechneten Zahl.
+- Die Bestände je Art ergeben zusammen „heute“ der Karte, auch bei einer
+  Basis mit Tagesgeld ohne Giro und ohne Basis mit Verbindlichkeiten.
+- Giro wächst nicht, eine Police mit ihrem Satz nach Kosten.
+- Ohne Stichtag, mit erreichtem Stichtag, bei einer Basis quer zu den
+  Töpfen und bei einer Basis ohne Depot und Tagesgeld gibt es keine zweite
+  Zahl.
+- `covered_cents` mindert die Lücke wie bei der ersten Zahl.
+
+### Z.2 Karte
+
+- `_karte` in `finctl/web/routen/ziele.py` bekommt `mit_rendite` (Cents oder
+  `None`), `mit_rendite_satz` und `mit_rendite_herleitung`. Gerechnet wird in
+  der Route, sie hat Bestände, Basis und `Eingaben` schon.
+- Vorher `docs/design_conventions.yaml` lesen. In `ziele.html` aus
+  „· X/Monat nötig“ wird „· X/Monat ohne Rendite“, danach
+  „· Y mit Z %“. Die Herleitung steht im `details.rechenweg-ziel` der Karte
+  (Entscheidung 7), das dafür auch bei Zielen erscheint, die nicht gerechnet
+  sind. Prozent gerendert, nicht fest im Text (`fliesstext-altert-nicht`).
+  Beträge über den `euro`-Filter.
+- `HANDBUCH.md`, Abschnitt `/ziele`: ein Satz, dass die Karte beide Raten
+  zeigt und woher der Satz kommt. Nur dort, nicht noch einmal in der Vorlage
+  (`jede-erklaerung-steht-einmal`).
+
+Tests in `tests/test_ziele_seite.py` bzw. `tests/test_web.py`: Die Karte
+eines Ziels mit Stichtag und Depot in der Basis zeigt beide Raten; ein Ziel
+ohne Stichtag zeigt keine. Ziel und Basis zur Laufzeit aus `config/` lesen
+oder im Test anlegen (Muster: `test_a_goal_can_be_added_and_removed_from_the_page`),
+keine Beträge aus dem Haushalt.
+
+### Z.3 Abnahme
+
+- Alles gegen die Entwicklungskopie:
+  `export FINCTL_DATEN="$HOME/Library/Application Support/Finance OS Entwicklung"`.
+- `.venv/bin/python -m pytest -q`, dann die Browsertests allein
+  (`-m browser -n 0`), weil eine Vorlage sich ändert. Beide Läufe auch mit
+  `FINCTL_TESTDATEN=muster`.
+- `tests/referenz.py pruefen`: Hauptbuch und alle anderen Seiten unverändert.
+  Auf `/ziele` ändert sich nur der Text der Ratenzeile, und die neue Zahl
+  kommt dazu. Die bestehenden Zahlen der Seite müssen gleich bleiben.
+  Erst danach, in einem eigenen Schritt, die Referenz neu schreiben.
+- Gegenprobe auf der Entwicklungskopie: Für ein Ziel mit Depot in der Basis
+  die zweite Rate von Hand nachrechnen (Tabelle in `notizen/` im
+  Datenordner, nicht hier). Sie muss zur Hochrechnung passen: Wer genau
+  diese Rate spart, landet am Stichtag ungefähr beim Ziel. Erwartet ist,
+  dass die Hochrechnung etwas darunter bleibt, weil sie den Zufluss eines
+  Jahres erst im Folgejahr verzinst. Der Bericht nennt den Abstand in
+  Prozent. Größere Abweichungen gehen in den Befund, nicht in eine Korrektur
+  der Karte.
+
+## Offen (Vorschlag, mit dem Haushalt abzustimmen)
+
+- Ob die zweite Zahl auch beim jüngsten Tempo stehen soll. Vorschlag: nein.
+  Die Sätze sind in beiden Tempi dieselben, nur die Sparrate unterscheidet
+  sich, und die geht in diese Rechnung nicht ein.
+- Ob „mit Rendite“ die erste Zahl werden soll, sobald der Haushalt ihr
+  vertraut. Vorschlag: nicht in diesem Schritt. Die Reihenfolge ist eine
+  eigene Entscheidung, und die vorsichtige Zahl steht hier mit Absicht vorn.
+
+## Gefundene Abweichungen
+
+(Hier trägt jede Sitzung ein, was nicht in den Plan passt.)

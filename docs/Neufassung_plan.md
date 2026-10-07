@@ -288,16 +288,37 @@ Der Rückkaufswert steht als Notfallwert daneben, die jährliche Mitteilung
 als Prüfwert. Gewollt sind höhere Auszahlungen der Policen und ein größeres
 Depot ab dem Jahr der Auszahlung.
 
-### 4c. Teilzeit, betriebliche Altersvorsorge, Zielfortschritt (gewollt)
+Stand 07.10.2026: P.1, P.2 und P.2b sind abgenommen, die Referenz ist danach
+neu geschrieben. P.2b hat zwei Dinge geändert:
+- Der Abzug auf eine Kapitalauszahlung geht von der Auszahlung ab, nicht aus
+  dem Tagesgeld.
+- Die Ausgabe für den Beitrag einer Police bleibt nominal.
 
-Arbeitsplan: `docs/schritt_teilzeit_bav.md` (T.1 bis T.3). Nach 4b.
+Es hat außerdem die Fortschrittszeile aus 4c (T.2) erledigt. Offen ist P.3.
+
+### 4b′. Zielrate (gewollt, nur /ziele)
+
+Arbeitsplan: `docs/schritt_ziel_rate.md` (Z.1 bis Z.3). Nach Abnahme von
+P.3 und neu geschriebener Referenz, vor 4c.
+
+Die Zielkarte zeigt neben der Rate ohne Rendite eine zweite: die Rate, wenn
+Bestand und Rate mit den Sätzen der Hochrechnung wachsen. Die Sätze kommen
+aus den Annahmen, je Bestandsart. Die Hochrechnung ändert sich nicht. Auf
+`/ziele` ändert sich nur der Text der Ratenzeile, und die neue Zahl kommt
+dazu.
+
+### 4c. Teilzeit, betriebliche Altersvorsorge (gewollt → gleich)
+
+Arbeitsplan: `docs/schritt_teilzeit_bav.md` (T.1 und T.3; T.2 ist in P.2b
+erledigt). Nach 4b′.
 
 Die Teilzeit steht einmal, in den Annahmen, und die Zeilen ihrer Klammer
 folgen ihrem Start. Eine betriebliche Altersvorsorge, die nur der
 Arbeitgeber zahlt, bekommt ein Modell aus Stand, Arbeitgeberbeitrag und
-gewählter Hochrechnung, und ihr Beitrag sinkt mit der Teilzeit. Die
-Fortschrittszeile im Monatsabschluss misst gegen die Basis des Ziels wie
-/ziele. Gewollt ist nur Letzteres: Sie zählt die Policen nicht mehr mit.
+gewählter Hochrechnung, und ihr Beitrag sinkt mit der Teilzeit. Gewollt war
+nur, dass die Fortschrittszeile im Monatsabschluss gegen die Basis des Ziels
+misst wie /ziele. Das hat P.2b schon erledigt. Was bleibt, ist gleich, solange
+die Klammer „Teilzeit“ ausgeschaltet ist.
 Renten als „zugesagt“ gegen Barista FIRE sind geprüft und verworfen
 (Kapitalerhalt, Begründung im Arbeitsplan).
 
