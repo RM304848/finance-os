@@ -333,6 +333,10 @@ die Klammer „Teilzeit“ ausgeschaltet ist.
 Renten als „zugesagt“ gegen Barista FIRE sind geprüft und verworfen
 (Kapitalerhalt, Begründung im Arbeitsplan).
 
+Erledigt am 07.10.2026 (T.0, T.1 und T.3). Dazu kam T.0: Ein Prüfwert darf
+ohne Satz stehen. Die Herleitung der Auszahlung nennt jetzt den Satz. Die
+Zahlen sind gleich geblieben, die Referenz ist neu geschrieben.
+
 ### 5. Notiz statt Kommentar (gleich)
 
 ADR 0001. Jeder Eintrag hat einen Ort und eine datierte Notiz. Die

@@ -273,6 +273,21 @@ Textunterschiede bei.
   `notizen/T.3_pruefen_unterschiede.md` der Entwicklungskopie. Die Referenz ist nicht neu
   geschrieben.
 
+**Abgenommen am 07.10.2026 (Opus).**
+- **`--nur-zahlen` nicht grün:** Der Widerspruch lag im Plan, nicht im Code. Ein Satz, der
+  „immer“ in einer bestehenden Zeile steht, ändert diese Zeile. Die Unterschiede sind
+  nachgeprüft: Kein Betrag bewegt sich, die alten Zahlen der Herleitung stehen unverändert
+  darin, und `/renten` bekommt nur eine Zeile dazu. Damit gilt der Teilschritt als gleich in
+  den Zahlen. Die Referenz ist danach neu geschrieben, `pruefen` meldet „Gleich“.
+- **Datumsform `JJJJ-MM`:** Sie gilt; die Konvention geht dem Plan vor.
+- **Sätze:** Die Bisektion stimmt mit der geschlossenen Formel überein (monatlicher Beitrag,
+  Monatssatz aus dem Jahressatz). Der Abstand zu den Notizen ist der aus T.1: jährlich gegen
+  monatlich gerechnet.
+- **Speichern ohne Datum:** Die Lücke im Feld „von“ hat die Sitzung zu Recht geschlossen.
+  Ohne Datum speichern lässt sich eine Zeile nur in der Klammer „Teilzeit“.
+
+Damit ist Schritt 4c erledigt.
+
 ## Gefundene Abweichungen
 
 (Hier trägt jede Sitzung ein, was nicht in den Plan passt.)
