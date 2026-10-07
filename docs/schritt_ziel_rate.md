@@ -159,6 +159,11 @@ today)` mit `bestand_der_basis` (Bestand je Art, Summe = `have_cents`),
 `monthly_needed_cents` angepasst, der verwaiste Kommentar in `Progress` ist
 weg. Karte und Route unverändert. Rechnung und Tests in `tests/test_ziele.py`.
 
+**Abgenommen am 07.10.2026 (Opus).**
+- **Nachgeprüft:** `pruefen` meldet gleich. Die Gegenprobe von Hand trifft, und die
+  Auslegungen gelten.
+- **Offen:** ein Fund zur Kaskade (siehe Gefundene Abweichungen). Er geht in Z.2 mit.
+
 ### Z.2 Karte
 
 - `_karte` in `finctl/web/routen/ziele.py` bekommt `mit_rendite` (Cents oder
@@ -233,3 +238,14 @@ keine Beträge aus dem Haushalt.
   zieht `progress` die Verbindlichkeiten nicht zusätzlich ab, sie stecken im
   Notgroschen. Die Bestände je Art folgen dem und zählen sie dann auch nicht
   ab.
+- **Abnahme Z.1, Tagesgeld über dem Notgroschen (Opus).** Die Prüfung des
+  Plans hat übersehen, dass die Kaskade umschichtet. Gibt es ein Ziel
+  `tagesgeld-puffer`, schiebt sie jedes Jahr alles über der Grenze ins Depot
+  (`jahre.kaskade`, `ins_depot`). Ohne dieses Ziel ist die Grenze unendlich,
+  und nichts wandert. Die Karte lässt den Rest von Tagesgeld und Giro nach dem
+  Notgroschen aber mit dem Tagesgeldsatz und mit 0 % stehen. Die zweite Rate
+  ist dadurch höher als nötig, auf der Entwicklungskopie um rund ein Zehntel.
+  **Schritt:** Z.2, vor der Karte. Wächst die Rate mit dem Depotsatz und gibt
+  es ein Puffer-Ziel, wächst dieser Rest mit dem Depotsatz. Die Herleitung
+  sagt, dass die Kaskade ihn ins Depot schiebt. Ohne Puffer-Ziel und bei einer
+  Basis ohne Depot bleibt es wie in Z.1.
