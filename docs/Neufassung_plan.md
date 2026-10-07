@@ -393,3 +393,9 @@ sich hat:
 
 Die Werte stehen in `notizen/policen.md`. Bei einer neueren Mitteilung gelten
 deren Werte.
+
+Vor dem Umstieg die echte `szenarien.yaml` prüfen (Schritt 4c, T.1): Eine
+Zeile ohne `start` außerhalb der Klammer „Teilzeit“ ist seit T.1 ein Fehler
+beim Lesen. `/planung`, `/hochrechnung`, `/konten` und `/ziele` laden dann
+nicht. Bisher zählte sie still nichts. Eine solche Zeile bekommt ein Datum
+oder wird gelöscht.

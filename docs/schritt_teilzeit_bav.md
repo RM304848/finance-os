@@ -181,6 +181,20 @@ Altersvorsorge. Der Bericht nennt, um wie viel.
   `start` in einer anderen Klammer ist jetzt ein Fehler beim Lesen.
 - Die Vorlagen sind unverändert. Der Satz steht dauerhaft erst auf `/renten` (T.3).
 
+**Abgenommen am 07.10.2026 (Opus).**
+- **Nachgeprüft:** `pruefen` meldet gleich, und die Auszahlung ohne Teilzeit ist auf den Cent
+  der Betrag laut Schreiben. Mit der eingeschalteten Klammer stimmt die Auszahlung mit den
+  Notizen überein.
+- **Satz:** Sein Abstand zu den Notizen kommt aus der Rechenweise. Die Notizen zahlen den
+  Beitrag jährlich, T.1 monatlich. Gilt.
+- **Auslegungen:** Sie gelten. Der Satz steht erst in T.3 immer in der Herleitung.
+- **Zeile ohne `start` außerhalb der Klammer:** Der Plan ist nachgezogen. Sie war bisher
+  still wirkungslos, jetzt ist sie ein Fehler beim Lesen. Das ist richtig, denn das Formular
+  verlangt einen Start. Weil vier Seiten dann nicht mehr laden, steht unter „Umstieg“ im
+  Gesamtplan eine Prüfung der echten `szenarien.yaml`.
+- **Für T.3:** Den Musterhaushalt hat T.1 übersehen. Der Plan nennt ihn oben unter „Was
+  ‚gleich‘ und was ‚gewollt‘ heißt“. Er kommt in T.3.
+
 ### T.2 Fortschrittszeile gegen die Basis (gewollt)
 
 Entscheidung 3.
@@ -210,7 +224,15 @@ Vorher `docs/design_conventions.yaml` lesen.
 
 - `/renten`: Bei einer betrieblichen Altersvorsorge mit Modell stehen Stand,
   Beitrag, gerechneter Satz, Prüfwert mit seinem Satz und die Auszahlung mit
-  und ohne Teilzeit.
+  und ohne Teilzeit. Nennt der Prüfwert keinen Satz (T.0), steht daneben der
+  Satz, der von Stand und Beitrag genau zu ihm führt. Das ist dieselbe Bisektion
+  wie für `cents`. So sieht man, welchen Satz der Haushalt mit `cents` ansetzt
+  und welchen die Mitteilung unterstellt.
+- Die Herleitung der Auszahlung auf `/hochrechnung` nennt den Satz immer, nicht
+  nur bei eingeschalteter Teilzeit (Entscheidung 2, aus T.1 aufgeschoben).
+- Musterhaushalt: eine betriebliche Altersvorsorge mit Modell und erfundenen,
+  runden Werten und eine Klammer „Teilzeit“ mit einer Wegfall-Zeile ohne
+  `start` (siehe „Was ‚gleich‘ und was ‚gewollt‘ heißt“).
 - `/planung`: Eine Zeile der Klammer „Teilzeit“ ohne eigenes Datum zeigt
   „ab Teilzeitstart (MM/JJJJ)“.
 - Browsertests: `.venv/bin/python -m pytest -m browser -n 0`.
