@@ -8,6 +8,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
 from finctl import konten as _kn
+from finctl.bestaende import RUECKKAUF_FELDER
 from finctl.dateien import schreiben_wenn_geaendert, yaml_lesen
 from finctl.ledger import db as ledger
 from finctl.web import diagramm as _dg
@@ -16,6 +17,7 @@ from finctl.web.basis import (
     NOTIZ_MAX,
     TEMPLATES,
     conn,
+    lies_texte,
     umleiten,
 )
 from finctl.web.verkauf import _verkaeufe_aus_plan
@@ -200,6 +202,7 @@ def konten(request: Request, months: int = 12, konto: str = ""):
         c.close()
     return TEMPLATES.TemplateResponse(request, "konten.html", {
         "verkauf_hinweis": verkauf_hinweis, "ohne_objekt": ohne_objekt,
+        "policen": policen_im_notfall(),
         "rollen_namen": rollen_namen, "rollen_text": ROLLEN_TEXT,
         "views": views, "konten_daten": konten_daten, "gemessen_bis": gemessen_bis,
         "konto": konto, "verlauf": verlauf,
@@ -213,6 +216,63 @@ def konten(request: Request, months: int = 12, konto: str = ""):
         "horizont_jahr": _dtm.date.today().year + ops.HORIZON_LONG // 12,
         "horizon_long": ops.HORIZON_LONG, "horizon_default": ops.HORIZON_DEFAULT,
         "months": months})
+
+
+def policen_im_notfall() -> list[dict]:
+    """Je Position der Bestandsart Rentenversicherung: Policenwert und Notfallwert.
+
+    Der Notfallwert (`bestaende.notfallwert`) ist nur eine Anzeige. Er zaehlt
+    weder zum Notgroschen noch zum liquiden Vermoegen: die Zeile traegt ihn, sonst
+    nichts. Eine Police ohne Rueckkaufswert steht mit leerem Notfallwert da, damit
+    sichtbar bleibt, dass er fehlt.
+    """
+    from finctl import assumptions as _ann
+    from finctl import bestaende as _best
+    from finctl.forecast.ziele import art as _art
+
+    steuersatz = _ann.vorabpauschale()[1]
+    c = conn()
+    try:
+        merged = _best.zusammenfuehren(c, _basis_lesen())
+    finally:
+        c.close()
+    out = []
+    for z in merged["balances"]:
+        if _art(z.get("kind")) != "rentenversicherung":
+            continue
+        n = _best.notfallwert(z, steuersatz)
+        out.append({"key": _best.schluessel(z), "name": z.get("name") or z.get("account_id"),
+                    "cents": z.get("cents"), "as_of": str(z.get("as_of") or ""),
+                    "notfall": n, "herleitung": notfall_herleitung(n, z, steuersatz) if n else ""})
+    return out
+
+
+def notfall_herleitung(n, zeile: dict, steuersatz: float) -> str:
+    """Die Rechnung hinter einem Notfallwert, als Satz fuer den Tooltip der Zeile."""
+    from finctl.forecast.herkunft import eur_genau as eur
+
+    def prozent(satz: float) -> str:
+        # Drei Stellen, ohne Nullen am Ende: zwei Stellen rundeten den Satz.
+        return f"{satz * 100:.3f}".rstrip("0").rstrip(".").replace(".", ",") + " %"
+
+    teile = []
+    if n.quote is not None:
+        teile.append(f"Rückkaufswert der Mitteilung {eur(n.mitteilung_cents)} (Stand {n.stand}) "
+                     f"× Policenwert {eur(int(zeile['cents']))} ÷ Policenwert der Mitteilung "
+                     f"{eur(n.basis_cents)} = {eur(n.rueckkauf_cents)}")
+    else:
+        teile.append(f"Rückkaufswert {eur(n.rueckkauf_cents)} (Stand {n.stand})")
+    if n.ertrag_cents is None:
+        teile.append(f"eingezahlt unbekannt: {prozent(steuersatz)} Steuer auf den ganzen "
+                     f"Rückkaufswert, der Notfallwert ist eine Untergrenze")
+    else:
+        teile.append(f"{prozent(steuersatz)} Steuer auf den Ertrag {eur(n.ertrag_cents)} "
+                     f"(Rückkaufswert − eingezahlt {eur(n.eingezahlt_cents)}, nicht unter 0) "
+                     f"= {eur(n.steuer_cents)}")
+    if n.verhaeltnis_fehlt:
+        teile.append("der Policenwert ist neuer als die Mitteilung, ihr Policenwert fehlt: "
+                     "der Rückkaufswert steht auf seinem Stand")
+    return "; ".join(teile) + f"; Notfallwert {eur(n.cents)}"
 
 
 @router.get("/kontenregister")
@@ -406,6 +466,7 @@ def bestaende_daten() -> dict:
             "kind": _art(item.get("kind")),
             "cents": item.get("cents"),
             "gewinn_cents": item.get("gewinn_cents"),
+            "rueckkauf": _best.rueckkauf(item),
             "as_of": str(item.get("as_of") or ("" if aus_auszug else spec.get("as_of"))
                          or ""),
             # Konten mit Auszug: Wert und Stichtag belegt, nicht aenderbar.
@@ -492,14 +553,37 @@ def _bestand_eintrag(entry: dict, body: dict) -> dict | None:
         if body.get("cents") in (None, ""):
             return None
         entry["cents"] = int(body["cents"])
-    elif "note" not in body and "gewinn_cents" not in body:
+    elif not any(f in body for f in ("note", "gewinn_cents", *RUECKKAUF_FELDER)):
         return None
     if body.get("as_of"):
         entry["as_of"] = str(body["as_of"])
     if "gewinn_cents" in body:
         wert = body["gewinn_cents"]
         _leer_heisst_weg(entry, "gewinn_cents", None if wert in (None, "") else int(wert))
+    _rueckkauf_eintragen(entry, body)
     return entry
+
+
+def _rueckkauf_eintragen(entry: dict, body: dict) -> None:
+    """Rueckkaufswert, eingezahlte Beitraege und die Policenwerte der Mitteilung.
+
+    Ein leerer Rueckkaufswert nimmt alle vier Felder aus dem Overlay: ohne ihn
+    sind die anderen Angaben nichts wert. Ein leeres anderes Feld heisst "nicht
+    bekannt".
+    """
+    if "rueckkauf_cents" in body and body["rueckkauf_cents"] in (None, ""):
+        for feld in RUECKKAUF_FELDER:
+            entry.pop(feld, None)
+        return
+    # Ein anderer Rueckkaufswert ist eine neue Mitteilung; der Policenwert der alten gilt nicht.
+    if ("rueckkauf_cents" in body and "rueckkauf_policenwert_cents" not in body
+            and body["rueckkauf_cents"] != entry.get("rueckkauf_cents")):
+        entry.pop("rueckkauf_policenwert_cents", None)
+    for feld in RUECKKAUF_FELDER:
+        if feld in body:
+            wert = body[feld]
+            _leer_heisst_weg(entry, feld, str(wert).strip() if feld == "rueckkauf_as_of"
+                             else (None if wert in (None, "") else int(wert)))
 
 
 def _basis_lesen() -> dict:
@@ -519,7 +603,8 @@ async def api_bestand(request: Request):
     rewrites it would destroy that on the first edit.
     """
 
-    body = await request.json()
+    body = lies_texte(await request.json(), dict.fromkeys(
+        ("rueckkauf_cents", "eingezahlt_cents", "rueckkauf_policenwert_cents"), "betrag"))
     key = (body.get("key") or "").strip()
     if not key:
         return JSONResponse({"error": "key required"}, status_code=400)
@@ -547,10 +632,16 @@ async def api_bestand(request: Request):
             if eintrag is None:
                 return JSONResponse({"error": "amount required"}, status_code=400)
         vorher = _best.zusammenfuehren(c, basis, overrides)
-        overrides = {k: v for k, v in overrides.items() if k != key}
-        if eintrag:
-            overrides[key] = eintrag
-        nachher = _best.zusammenfuehren(c, basis, overrides)
+        try:
+            alt = next((z for z in vorher["balances"] if _best.schluessel(z) == key), None)
+            if eintrag and alt is not None:
+                _best.policenwert_festhalten(alt, eintrag)
+            overrides = {k: v for k, v in overrides.items() if k != key}
+            if eintrag:
+                overrides[key] = eintrag
+            nachher = _best.zusammenfuehren(c, basis, overrides)
+        except ValueError as fehler:        # ein falsches Rueckkaufs-Feld, wie beim Lesen
+            return JSONResponse({"error": str(fehler)}, status_code=400)
     finally:
         c.close()
 

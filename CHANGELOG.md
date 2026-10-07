@@ -6,6 +6,20 @@ macht daraus beim Veröffentlichen die neue Version.
 
 ## Unveröffentlicht
 
+- **Policen, Notfallwert und Prüfwert:** Im **Monatsabschluss** fragt jede Rentenversicherung
+  unter ihrer Zeile den **Rückkaufswert**, die **eingezahlten** Beiträge, den Policenwert laut
+  Mitteilung und den Stand der Mitteilung ab. Gespeichert wird wie beim Policenwert, in
+  `balances_custom.yaml`. Auf **Konten** zeigt der neue Abschnitt „Policen im Notfall“ je
+  Police den **Notfallwert**: Rückkaufswert minus Steuer auf den Ertrag (Rückkaufswert minus
+  eingezahlt, nicht unter null). Ist der Policenwert neuer als die Mitteilung, gilt das
+  Verhältnis aus Rückkaufswert und Policenwert der Mitteilung, angewandt auf den aktuellen
+  Policenwert; fehlt der Policenwert der Mitteilung, bleibt der Rückkaufswert auf seinem
+  Stand, und die Zeile sagt es. Fehlen die eingezahlten Beiträge, ist die Steuer auf den
+  ganzen Rückkaufswert gerechnet und der Notfallwert steht als „mind.“ da. Der Notfallwert wird
+  nur gezeigt: Notgroschen und liquides Vermögen rechnen weiter mit dem Policenwert. Auf
+  **Renten** steht bei einer Police mit Prüfwert darunter der Prüfwert der Mitteilung neben
+  dem Wert des Modells, in demselben Satz, den der Rechenweg der Auszahlung auf
+  **Hochrechnung** nennt.
 - **Hochrechnung, Policen wachsen mit Beitrag und Kosten:** Eine Police wächst jetzt so,
   wie ihre Mitteilung es rechnet: Monat für Monat mit der Rendite des Depots abzüglich
   ihrer **Effektivkosten** (auf **Renten**), und ihr Monatsbeitrag kommt dazu. Bisher

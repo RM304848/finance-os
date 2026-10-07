@@ -208,6 +208,35 @@ def _lebensende() -> list[int]:
     return [g.year + _ann.lebenserwartung()] if g else []
 
 
+def eingaben_der_hochrechnung(tempo: str = "schnitt"):
+    """Die Eingaben der Hochrechnung, wie /hochrechnung sie liest.
+
+    Mit denselben Toepfen wie /ziele und demselben Ausgangsbestand: mit null zu
+    beginnen zeigte zwar dieselben Bloecke, aber ein Endkapital, das dem Balken
+    auf /ziele widerspricht -- zwei Zahlen fuer eine Rechnung sind schlimmer als
+    eine ungenaue. Wer etwas aus der Hochrechnung zeigt (der Pruefwert auf
+    /renten), liest hier, nicht an ihr vorbei.
+    """
+    from finctl import bestaende as _best
+    from finctl.forecast import jahre as _jm
+    from finctl.forecast import ziele as _zm
+
+    ziele = _zm.merge_edits(_lies("goals.yaml"), _lies("ziele_custom.yaml"))
+    c = conn()
+    try:
+        merged = _best.zusammenfuehren(
+            c, _lies("balances.yaml"), _lies("balances_custom.yaml").get("overrides"))
+        return _jm.eingaben(c, opening_cents=_zm.liquid_cents(merged),
+                            toepfe=_zm.toepfe(merged),
+                            depot_gewinn_cents=_zm.depot_gewinn(merged),
+                            puffer_cents=_zm.puffer_cents(ziele),
+                            policen_je_konto=_zm.policen_je_konto(merged),
+                            tagesgeld_je_konto=_zm.tagesgeld_je_konto(merged),
+                            tempo=tempo)
+    finally:
+        c.close()
+
+
 def _jahresrechnung(tempo: str = "schnitt"):
     """Die Extrapolation Jahr fuer Jahr, mit denselben Toepfen wie /ziele.
 
@@ -222,25 +251,7 @@ def _jahresrechnung(tempo: str = "schnitt"):
     ziele = _zm.merge_edits(_lies("goals.yaml"), _lies("ziele_custom.yaml"))
     stichtage = [int(str(g["stichtag"])[:4])
                  for g in (ziele.get("ziele") or []) if g.get("stichtag")]
-
-    # Und derselbe Ausgangsbestand. Mit null zu beginnen zeigte zwar dieselben
-    # Bloecke, aber ein Endkapital, das dem Balken auf /ziele widerspricht --
-    # zwei Zahlen fuer eine Rechnung sind schlimmer als eine ungenaue.
-    from finctl import bestaende as _best
-
-    c = conn()
-    try:
-        merged = _best.zusammenfuehren(
-            c, _lies("balances.yaml"), _lies("balances_custom.yaml").get("overrides"))
-        e = _jm.eingaben(c, opening_cents=_zm.liquid_cents(merged),
-                         toepfe=_zm.toepfe(merged),
-                         depot_gewinn_cents=_zm.depot_gewinn(merged),
-                         puffer_cents=_zm.puffer_cents(ziele),
-                         policen_je_konto=_zm.policen_je_konto(merged),
-                         tagesgeld_je_konto=_zm.tagesgeld_je_konto(merged),
-                         tempo=tempo)
-    finally:
-        c.close()
+    e = eingaben_der_hochrechnung(tempo)
     lauf = _jm.rechnen(e, end_year=max([2045, *stichtage, *_lebensende()]))
 
     namen = {b.id: b.label for b in _ag.bloecke()}

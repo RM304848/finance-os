@@ -337,6 +337,38 @@ def test_monatsabschluss_schreibt_den_verlauf_einmal_und_beim_selben_stand_nicht
     assert (Path("config") / "balances_custom.yaml").read_bytes() == gesehen
 
 
+def test_monatsabschluss_speichert_den_rueckkaufswert_als_text_und_beim_selben_wert_nicht_neu(
+        seite, config, adresse):
+    """Die Angaben der Mitteilung einer Police stehen in der Unterzeile und gehen als Text an
+    den Server. Derselbe Wert noch einmal schreibt keine Datei, und der Verlauf der Position
+    bleibt, wie er war: nur ein neuer Policenwert schreibt ihn."""
+    seite.goto_("/monatsabschluss")
+    unter = seite.locator("tr.unterzeile[data-zu]:has([data-feld='rueckkauf'])").first
+    if unter.count() == 0:
+        pytest.skip("/monatsabschluss: keine Police")
+    key = unter.get_attribute("data-zu")
+    verlauf = _yaml("balances_custom.yaml").get("verlauf")
+    for feld, text in (("rueckkauf", "1.234,56"), ("eingezahlt", "1.000,00"),
+                       ("rpolice", "1.300,00"), ("rstand", "2026-01-01")):
+        unter.locator(f"[data-feld='{feld}']").fill(text)
+    zeile = seite.locator(f"tr[data-key='{key}']")
+    _speichern_und_warten(seite, zeile.locator("[data-knopf]"))
+
+    eintrag = _yaml("balances_custom.yaml")["overrides"][key]
+    assert (eintrag["rueckkauf_cents"], eintrag["eingezahlt_cents"],
+            eintrag["rueckkauf_policenwert_cents"], eintrag["rueckkauf_as_of"]) == (
+        123456, 100000, 130000, "2026-01-01")
+    assert _yaml("balances_custom.yaml").get("verlauf") == verlauf
+    gesehen = (Path("config") / "balances_custom.yaml").read_bytes()
+
+    _neu_laden(seite, adresse, "/monatsabschluss")
+    unter = seite.locator(f"tr.unterzeile[data-zu='{key}']")
+    assert unter.locator("[data-feld='rueckkauf']").input_value() == "1.234,56"
+    unter.locator("[data-feld='rueckkauf']").fill("1.234,56")
+    _speichern_und_warten(seite, seite.locator(f"tr[data-key='{key}'] [data-knopf]"))
+    assert (Path("config") / "balances_custom.yaml").read_bytes() == gesehen
+
+
 def test_wirkung_klappt_je_ziel_auf_und_zu(seite, config, adresse):
     """Die Zeile eines Ziels zeigt seine Ursachen erst nach einem Klick; ein zweiter schliesst
     sie wieder. Der Verlauf kommt von Hand: der heutige Stand jeder getippten Position, als

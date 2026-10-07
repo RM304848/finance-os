@@ -358,6 +358,50 @@ Entscheidungen 6 und 7. Vorher `docs/design_conventions.yaml` lesen.
 **Fertig wenn:** `pruefen --nur-zahlen` ist grün. Die Textebene zeigt nur die
 neuen Zusätze, und der Bericht legt sie bei.
 
+**Umgesetzt am 07.10.2026.**
+- **Rückkauf-Felder speichern:** `/api/bestand` nimmt `rueckkauf_cents`, `eingezahlt_cents`,
+  `rueckkauf_policenwert_cents` (je als `<feld>_text`, vom Server gelesen) und `rueckkauf_as_of`.
+  Ein leerer Rückkaufswert nimmt alle vier aus dem Overlay, ein leeres anderes Feld heißt
+  „nicht bekannt“. Ein falsches Feld ist eine Antwort mit 400 und schreibt nichts. Im
+  Monatsabschluss steht unter jeder Rentenversicherung eine Unterzeile mit den vier Feldern.
+  Speichern ohne Änderung schreibt keine Datei, und der Verlauf der Position bleibt, wie er war.
+- **Notfallwert:** `bestaende.notfallwert` (Rückkaufswert minus `steuer_quote` auf
+  `max(Rückkaufswert − eingezahlt, 0)`; die Quote ist `ann.vorabpauschale()[1]`). Der Abschnitt
+  „Policen im Notfall“ auf `/konten` zeigt Policenwert, Rückkaufswert, eingezahlt, Steuer,
+  Notfallwert und Stand der Mitteilung; die Rechnung steht im Tooltip. Er zählt weder zum
+  Notgroschen noch zum liquiden Vermögen (ein Test hält es fest).
+- **Prüfwert auf `/renten`:** `jahre.pruefvergleiche` liefert den Satz, den auch die Herleitung
+  der Auszahlung nennt (`_vergleichstext`); eine Stelle, ein Test, dass beide Seiten ihn tragen.
+  `annahmen.eingaben_der_hochrechnung` ist das Lesen aus `_jahresrechnung`, herausgezogen, damit
+  `/renten` genau die Eingaben von `/hochrechnung` nimmt.
+- **Musterhaushalt:** `police-a` trägt den Fall „gleicher Stand“, `police-b` den Fall „Policenwert
+  neuer, Policenwert der Mitteilung genannt, eingezahlt fehlt“.
+
+Auslegungen, wo der Plan offen ließ:
+- **Verschiedene Stände (Entscheidung 7):** „Verhältnis aus Rückkaufswert und Policenwert der
+  Mitteilung“ braucht den Policenwert der Mitteilung. Steht er nicht am Eintrag, hilft der
+  heutige Policenwert nicht (er gehört zu einem anderen Stand). Deshalb ein viertes, optionales
+  Feld `rueckkauf_policenwert_cents`. Ist der Policenwert der Zeile neuer als die Mitteilung,
+  gilt `Rückkaufswert × Policenwert ÷ Policenwert der Mitteilung`. Ist er gleich alt oder älter,
+  gilt der Rückkaufswert, wie er steht. Fehlt der Policenwert der Mitteilung bei neuerem
+  Policenwert, bleibt der Rückkaufswert auf seinem Stand, und die Zeile sagt „Verhältnis fehlt“.
+  Ändert ein Speichern den Policenwert, dessen Stand der der Mitteilung ist, hält der Server den
+  alten als `rueckkauf_policenwert_cents` fest (`bestaende.policenwert_festhalten`), sonst ginge
+  das Verhältnis mit dem ersten späteren Speichern verloren. Ein neuer Rückkaufswert wirft den
+  alten Policenwert der Mitteilung weg.
+- **`eingezahlt_cents` fehlt:** Die Steuer fällt auf den ganzen Rückkaufswert, der Notfallwert
+  steht als Untergrenze da („mind.“, Tooltip nennt den Grund). Vorsichtig, weil ein
+  Notfallwert zu hoch gefährlicher ist als zu niedrig; ohne Steuer zu rechnen wäre die
+  freundlichere Annahme.
+- **`eingezahlt` wird nicht fortgeschrieben:** Beiträge seit der Mitteilung zählen als Ertrag,
+  die Steuer fällt eher zu hoch aus (Notfallwert zu niedrig). Fund unten.
+- **`/konten` hatte keine Positionen:** Die Seite zeigt Konten; der Plan nennt sie für den
+  Notfallwert. Er steht jetzt in einem eigenen Abschnitt unter der Kontentabelle.
+- **Zahlenebene von `pruefen`:** Sie zählt jede Zahl, die auf einer Seite steht. Ein neu
+  angezeigter Wert ist deshalb ein Unterschied der Zahlenebene, auch wenn keine bestehende Zahl
+  sich ändert. „Gleich in den Zahlen“ heißt hier: nur neue Zeilen, keine geänderte oder
+  fehlende (im Bericht belegt).
+
 ## Nicht in diesem Schritt
 
 - Die betriebliche Altersvorsorge mit Teilzeit: eigener Schritt,
@@ -424,3 +468,25 @@ neuen Zusätze, und der Bericht legt sie bei.
   trägt eine Basis ohne Policen; nur die alte Zeile maß ohne sie und zählte deshalb die
   Policen mit. Die Zeile fällt darum stärker, als der Plan es sagt (siehe Bericht P.2b).
   **Schritt:** keiner.
+- **P.3, `/konten` zeigte keine Position:** Der Plan setzt den Notfallwert dorthin; die Seite ist
+  die Kontoprognose. Abschnitt „Policen im Notfall“ unter der Kontentabelle. **Schritt:** keiner;
+  gehört der Notfallwert lieber in den Monatsabschluss oder auf `/ziele`, ist es ein Umzug des
+  Abschnitts.
+- **P.3, `pruefen --nur-zahlen` kann bei neu angezeigten Werten nicht „gleich“ sein:** Die
+  Zahlenebene vergleicht jede Zahl einer Seite. **Schritt:** keiner; der Maßstab für P.3 ist
+  „nur Zeilen dazu“.
+- **P.3, `eingezahlt_cents` altert:** Mit dem Stand der Mitteilung eingetragen, ohne die Beiträge
+  seither. Der Notfallwert einer Police, deren Policenwert neuer ist, versteuert sie als
+  Ertrag und fällt zu niedrig aus. **Schritt:** eigener Teilschritt möglich: Beiträge des
+  Vertrags seit dem Stand dazuzählen (Betrag und Takt stehen am Vertrag). Nicht P.3.
+- **P.3, Policenwert und Rückkaufswert aus verschiedenen Mitteilungen:** Ist der Policenwert
+  einer Position neuer als ihre Mitteilung und der Policenwert der Mitteilung nicht genannt,
+  zeigt die Seite „Verhältnis fehlt“. **Schritt:** keiner; die Zeile im Monatsabschluss fragt
+  das Feld ab.
+- **P.3, Prüfwert bei altem Stand:** `/renten` zeigt das Modell gegen den Prüfwert. Eine Police
+  mit einem Stand von vor Monaten liegt darunter (siehe „Das Alter des Stands fließt nicht ein“
+  oben), der Prüfwert vergleicht also zum Teil das Alter des Stands. **Schritt:** keiner.
+- **P.3, Werte des Haushalts:** Rückkaufswert, eingezahlt, Policenwert der Mitteilung und Stand
+  beider Policen stehen nur in `balances_custom.yaml` der Entwicklungskopie (eingetragen über
+  `/api/bestand`, den Weg des Monatsabschlusses) und gehören beim Umstieg in den echten
+  Datenordner.

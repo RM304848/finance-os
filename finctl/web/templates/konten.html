@@ -189,6 +189,36 @@
 
 </details>
 
+{# Eine Police ist kein Konto und zaehlt hier nicht mit: der Notfallwert ist nur
+   eine Anzeige, Notgroschen und liquides Vermoegen rechnen ohne ihn. #}
+{% if policen %}
+<h2 id="notfall">Policen im Notfall</h2>
+<div class="wrap"><table>
+  <tr><th>Police</th><th class="num">Policenwert</th><th class="num">Rückkaufswert</th>
+    <th class="num">eingezahlt</th><th class="num">Steuer auf den Ertrag</th>
+    <th class="num">Notfallwert</th><th>Stand der Mitteilung</th></tr>
+  {% for p in policen %}{% set n = p.notfall %}
+  <tr id="notfall-{{ p.key|e }}">
+    <td>{{ p.name }}</td>
+    <td class="num">{{ p.cents|euro if p.cents is not none else '—' }}
+      <span class="muted fein">{{ p.as_of }}</span></td>
+    {% if n %}
+    <td class="num" title="{{ p.herleitung|e }}">{{ n.rueckkauf_cents|euro }}</td>
+    <td class="num">{{ n.eingezahlt_cents|euro if n.eingezahlt_cents is not none else '—' }}</td>
+    <td class="num">{{ n.steuer_cents|euro }}</td>
+    <td class="num" title="{{ p.herleitung|e }}"><strong>{{ 'mind. ' if n.ertrag_cents is none }}{{ n.cents|euro }}</strong></td>
+    <td>{{ n.stand }}
+      {%- if n.verhaeltnis_fehlt %} <span class="muted fein">Verhältnis fehlt</span>{% endif %}</td>
+    {% else %}
+    <td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num">—</td>
+    <td class="muted">kein Rückkaufswert{% if seite_an("/monatsabschluss") %}, <a class="plain"
+      href="/monatsabschluss#pos-{{ p.key|e }}">eintragen →</a>{% endif %}</td>
+    {% endif %}
+  </tr>
+  {% endfor %}
+</table></div>
+{% endif %}
+
 {% for v in views %}
 <h2 id="k-{{ v.id }}">{{ v.display_name }}
   <span class="pill" style="vertical-align:middle">{{ rollen_text.get(v.role, v.role) if v.role else '—' }}</span>
@@ -378,6 +408,8 @@ async function regelSpeichern(){
   ('config/loans.yaml', 'Kreditraten, die abgebucht werden.'),
   ('config/szenarien.yaml', 'Eingeschaltete Pläne, die in der Vorschau mitlaufen.'),
   ('config/accounts.yaml', 'Welche Konten es gibt.'),
+  ('config/balances.yaml', 'Policen mit Policenwert und Rückkaufswert laut Mitteilung.'),
+  ('config/balances_custom.yaml', 'Was im Monatsabschluss zu den Policen eingetragen wurde.'),
   ('finctl/web/templates/konten.html', 'Die Texte dieser Seite.'),
 ], handbuch='konten') }}
 {% endblock %}

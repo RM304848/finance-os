@@ -84,6 +84,11 @@
   table.staende td.tun button[hidden]{display:none}
   table.staende td.tun button+button{margin-top:.3rem}
   table.staende td.tun .meldung{display:block}
+  /* Der Rueckkaufswert einer Police: eine kleinere Unterzeile unter ihrer Zeile. */
+  table.staende tr.unterzeile td{padding-top:0;border-top:0}
+  table.staende tr.unterzeile .rueckkauf{display:flex;flex-wrap:wrap;gap:.3rem .8rem;align-items:center}
+  table.staende tr.unterzeile label{display:flex;align-items:center;gap:.35rem;white-space:nowrap}
+  table.staende tr.unterzeile input{width:8rem}
   /* Die Notiz liest sich als Text und wird erst beim Zeigen zum Feld. */
   table.staende .still{border-color:transparent;background:transparent;resize:none;
     overflow:hidden;font:inherit;line-height:1.35}
@@ -103,6 +108,7 @@
     table.staende td.stand{grid-column:2}
     table.staende td.tun{grid-column:3;grid-row:2}
     table.staende td.notiz{grid-column:2 / -1}
+    table.staende tr.unterzeile td.rueckkauf-zelle{grid-column:2 / -1}
     /* Mit Gewinn: Stand und Gewinn teilen sich die zweite Zeile, die Knoepfe ruecken unter die Notiz. */
     table.staende.mit-gewinn td.stand{grid-row:2}
     table.staende.mit-gewinn td.gewinn{grid-column:3;grid-row:2}
@@ -174,6 +180,24 @@
         title="Zurück auf {{ 'renten.yaml' if g.id == 'renten' else 'balances.yaml' }}">zurück</button>{% endif %}
       <span class="meldung fein"></span>{% endif %}</td>
   </tr>
+  {% if feld and g.id == 'jaehrlich' %}{% set r = z.rueckkauf %}
+  <tr class="unterzeile" data-zu="{{ z.key|e }}"><td></td>
+    <td colspan="{{ 5 if mit_gewinn else 4 }}" class="rueckkauf-zelle"><div class="rueckkauf">
+      <label class="muted klein">Rückkaufswert <input class="betrag" data-feld="rueckkauf"
+        value="{{ r.cents|betrag if r }}" placeholder="unbekannt" oninput="standGeaendert(this)"
+        onkeydown="standTaste(event)"></label>
+      <label class="muted klein">eingezahlt <input class="betrag" data-feld="eingezahlt"
+        value="{{ r.eingezahlt_cents|betrag if r and r.eingezahlt_cents is not none }}"
+        placeholder="unbekannt" oninput="standGeaendert(this)" onkeydown="standTaste(event)"></label>
+      <label class="muted klein">Policenwert laut Mitteilung <input class="betrag" data-feld="rpolice"
+        value="{{ r.policenwert_cents|betrag if r and r.policenwert_cents is not none }}"
+        placeholder="wie oben" title="Leer: der Wert dieser Zeile, wenn beide denselben Stand haben"
+        oninput="standGeaendert(this)" onkeydown="standTaste(event)"></label>
+      <label class="muted klein">Stand <input data-feld="rstand" value="{{ r.as_of if r }}"
+        placeholder="2026-01-01" oninput="standGeaendert(this)"
+        onkeydown="standTaste(event)"></label></div></td>
+    <td></td></tr>
+  {% endif %}
   {% endfor %}
 </table></div>
 {% endfor %}
@@ -191,7 +215,16 @@
 {% endif %}
 
 <script>
-function standFeld(tr, name){ return tr.querySelector('[data-feld="' + name + '"]'); }
+// Felder einer Position stehen in ihrer Zeile und, bei einer Police, in der Unterzeile darunter.
+function standFeld(tr, name){
+  const unter = document.querySelector('tr.unterzeile[data-zu="' + tr.dataset.key + '"]');
+  return tr.querySelector('[data-feld="' + name + '"]')
+    || (unter && unter.querySelector('[data-feld="' + name + '"]'));
+}
+function standZeile(el){
+  const tr = el.closest('tr');
+  return tr.classList.contains('unterzeile') ? document.getElementById('pos-' + tr.dataset.zu) : tr;
+}
 // Das oertliche Datum: toISOString waere UTC und kurz nach Mitternacht gestern.
 function standHeute(){ return new Date().toLocaleDateString('sv'); }
 function standSagen(tr, text, art){
@@ -208,7 +241,7 @@ function standHoehe(t){
 }
 document.querySelectorAll('table.staende textarea').forEach(standHoehe);
 function standGeaendert(el){
-  const tr = el.closest('tr');
+  const tr = standZeile(el);
   if (el.tagName === 'TEXTAREA') standHoehe(el);
   const geaendert = new Set((tr.dataset.geaendert || '').split(' ').filter(Boolean));
   geaendert.add(el.dataset.feld);
@@ -216,12 +249,17 @@ function standGeaendert(el){
     const d = standFeld(tr, 'stand');
     if (d && !geaendert.has('stand')){ d.value = standHeute(); d.classList.remove('alt'); }
   }
+  // Ein Rueckkaufswert gehoert meist zur selben Mitteilung wie der Policenwert: der Stand zieht mit.
+  if (el.dataset.feld === 'rueckkauf'){
+    const d = standFeld(tr, 'rstand'), s = standFeld(tr, 'stand');
+    if (d && s && !geaendert.has('rstand') && !d.value) d.value = s.value;
+  }
   tr.dataset.geaendert = [...geaendert].join(' ');
   const k = tr.querySelector('[data-knopf]');
   k.hidden = false; k.textContent = 'Speichern'; k.title = '';
 }
 function standTaste(e){
-  if (e.key === 'Enter'){ e.preventDefault(); standAblegen(e.target.closest('tr').querySelector('[data-knopf]')); }
+  if (e.key === 'Enter'){ e.preventDefault(); standAblegen(standZeile(e.target).querySelector('[data-knopf]')); }
 }
 // Nur was geaendert wurde, geht an den Server (nur-abweichungen-speichern).
 function standKoerper(tr){
@@ -236,6 +274,13 @@ function standKoerper(tr){
     body.as_of = standFeld(tr, 'stand').value.trim();
   }
   if (geaendert.includes('notiz')) body.note = standFeld(tr, 'notiz').value;
+  // Die vier Angaben der Mitteilung gehen zusammen; der Server liest die Betraege.
+  if (['rueckkauf', 'eingezahlt', 'rpolice', 'rstand'].some(f => geaendert.includes(f))){
+    body.rueckkauf_cents_text = standFeld(tr, 'rueckkauf').value;
+    body.eingezahlt_cents_text = standFeld(tr, 'eingezahlt').value;
+    body.rueckkauf_policenwert_cents_text = standFeld(tr, 'rpolice').value;
+    body.rueckkauf_as_of = standFeld(tr, 'rstand').value.trim();
+  }
   if (geaendert.includes('ab')) body.ab = standFeld(tr, 'ab').value.trim();
   if (geaendert.includes('gewinn')){
     const g = standFeld(tr, 'gewinn');

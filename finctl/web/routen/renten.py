@@ -21,13 +21,21 @@ router = APIRouter()
 @router.get("/renten", response_class=HTMLResponse)
 def renten(request: Request):
     from finctl import assumptions as _ann
+    from finctl import module as _module
     from finctl import person as _person
     from finctl import renten as _renten
+    from finctl.forecast import jahre as _jm
+    from finctl.web.routen.annahmen import eingaben_der_hochrechnung
 
     heute = date.today()
     schwelle = _ann.kostenschwelle_pa()
     beginn = _person.rentenbeginn()
+    quellen = _renten.quellen()
+    # Der Vergleich rechnet die Hochrechnung; ohne sie und ohne Pruefwert gibt es keinen.
+    pruef = (_jm.pruefvergleiche(eingaben_der_hochrechnung())
+             if _module.seite_an("/hochrechnung") and any(q.pruefwert for q in quellen) else {})
     zeilen = [{
+        "pruefung": pruef.get(q.id, ""),
         "q": q, "aktuell": q.aktuell(heute),
         "art": _renten.ARTEN[q.art],
         "kaufkraft": "heutige Kaufkraft" if q.kaufkraft == "heute" else "nominal",
@@ -35,7 +43,7 @@ def renten(request: Request):
         "stand": q.stand.isoformat() if q.stand else "",
         "kosten_hoch": q.kosten_pa is not None and q.kosten_pa > schwelle,
         "notiz": q.notiz or q.herleitung,
-    } for q in _renten.quellen()]
+    } for q in quellen]
     return TEMPLATES.TemplateResponse(request, "renten.html", {
         "zeilen": zeilen, "schwelle": schwelle, "jahr": heute.year,
         "rentenbeginn": beginn.strftime("%Y-%m") if beginn else ""})

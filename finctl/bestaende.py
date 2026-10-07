@@ -39,7 +39,10 @@ from finctl.dateien import yaml_lesen
 from finctl.pfade import CONFIG_DIR
 
 #: Was eine Rentenversicherung zusaetzlich zu ihrem Stand aus der Mitteilung hat.
-RUECKKAUF_FELDER = ("rueckkauf_cents", "rueckkauf_as_of", "eingezahlt_cents")
+#: `rueckkauf_policenwert_cents` ist ihr Policenwert laut derselben Mitteilung: ohne
+#: ihn laesst sich das Verhaeltnis zum Policenwert nicht bilden, sobald der neuer ist.
+RUECKKAUF_FELDER = ("rueckkauf_cents", "rueckkauf_as_of", "eingezahlt_cents",
+                    "rueckkauf_policenwert_cents")
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,6 +53,8 @@ class Rueckkauf:
     as_of: date
     #: Summe der gezahlten Beitraege; None, wenn die Mitteilung sie nicht nennt.
     eingezahlt_cents: int | None
+    #: Der Policenwert laut derselben Mitteilung; None, wo er nicht eigens genannt ist.
+    policenwert_cents: int | None = None
 
 
 def rueckkauf(zeile: dict) -> Rueckkauf | None:
@@ -62,21 +67,104 @@ def rueckkauf(zeile: dict) -> Rueckkauf | None:
     if str(zeile.get("kind") or "").strip().lower() != "rentenversicherung":
         return None
     name = zeile.get("name") or zeile.get("account_id") or "?"
-    cents, tag, einzahlt = (zeile.get(f) for f in RUECKKAUF_FELDER)
+    cents, tag, einzahlt, basis = (zeile.get(f) for f in RUECKKAUF_FELDER)
     if cents in (None, ""):
-        if tag or einzahlt not in (None, ""):
+        if tag or any(w not in (None, "") for w in (einzahlt, basis)):
             raise ValueError(f"balances, {name}: rueckkauf_cents fehlt")
         return None
     stand = _tag(tag)
     try:
         cents = int(cents)
         einzahlt = None if einzahlt in (None, "") else int(einzahlt)
+        basis = None if basis in (None, "") else int(basis)
     except (TypeError, ValueError):
-        raise ValueError(f"balances, {name}: Rueckkaufswert und eingezahlt als Cent") from None
-    if stand is None or cents < 0 or (einzahlt is not None and einzahlt < 0):
+        raise ValueError(f"balances, {name}: Rueckkaufswert, eingezahlt und Policenwert "
+                         "der Mitteilung als Cent") from None
+    if stand is None or cents < 0 or any(w is not None and w < 0 for w in (einzahlt, basis)):
         raise ValueError(f"balances, {name}: rueckkauf_as_of (JJJJ-MM-TT) fehlt "
                          "oder ein Betrag ist negativ")
-    return Rueckkauf(cents=cents, as_of=stand, eingezahlt_cents=einzahlt)
+    if basis == 0:
+        raise ValueError(f"balances, {name}: der Policenwert der Mitteilung ist null")
+    return Rueckkauf(cents=cents, as_of=stand, eingezahlt_cents=einzahlt,
+                     policenwert_cents=basis)
+
+
+@dataclass(frozen=True, slots=True)
+class Notfallwert:
+    """Was eine Police bei einer Kuendigung nach Steuer brachte. Nur zur Anzeige:
+    er zaehlt weder zum Notgroschen noch zum liquiden Vermoegen."""
+
+    cents: int
+    #: Der Rueckkaufswert, auf den Policenwert der Zeile gebracht (sonst der der Mitteilung).
+    rueckkauf_cents: int
+    steuer_cents: int
+    #: Der Gewinn, auf den die Steuer faellt. None: `eingezahlt` fehlt, dann ist die
+    #: Steuer auf den ganzen Rueckkaufswert gerechnet und der Notfallwert eine Untergrenze.
+    ertrag_cents: int | None
+    eingezahlt_cents: int | None
+    mitteilung_cents: int
+    #: Stand der Mitteilung.
+    stand: date
+    #: Rueckkaufswert durch Policenwert der Mitteilung, wo es angewandt wurde,
+    #: und dieser Policenwert selbst.
+    quote: float | None
+    basis_cents: int | None
+    #: Der Policenwert der Zeile ist neuer als die Mitteilung, ihr eigener Policenwert
+    #: aber nicht bekannt: der Rueckkaufswert steht unveraendert auf seinem Stand.
+    verhaeltnis_fehlt: bool
+
+
+def notfallwert(zeile: dict, steuersatz: float) -> Notfallwert | None:
+    """Der Notfallwert einer Position der Bestandsart Rentenversicherung, sonst None.
+
+    Rueckkaufswert minus Steuer auf `max(Rueckkaufswert - eingezahlt, 0)`. Ist der
+    Policenwert der Zeile neuer als die Mitteilung, gilt das Verhaeltnis aus
+    Rueckkaufswert und Policenwert DER MITTEILUNG, angewandt auf den Policenwert der
+    Zeile; ohne den Policenwert der Mitteilung bleibt der Rueckkaufswert auf seinem
+    Stand. `eingezahlt` stammt aus der Mitteilung und wird nicht fortgeschrieben:
+    Beitraege seither zaehlen als Ertrag, die Steuer faellt eher zu hoch aus.
+    """
+    r = rueckkauf(zeile)
+    if r is None:
+        return None
+    policenwert, stand = zeile.get("cents"), _tag(zeile.get("as_of"))
+    basis = r.policenwert_cents
+    if basis is None and stand == r.as_of:
+        basis = policenwert
+    neuer = policenwert is not None and stand is not None and stand > r.as_of
+    wert, quote = r.cents, None
+    if neuer and basis:
+        quote = r.cents / basis
+        wert = round(r.cents * int(policenwert) / basis)
+    ertrag = None if r.eingezahlt_cents is None else max(wert - r.eingezahlt_cents, 0)
+    steuer = round((wert if ertrag is None else ertrag) * steuersatz)
+    return Notfallwert(
+        cents=wert - steuer, rueckkauf_cents=wert, steuer_cents=steuer,
+        ertrag_cents=ertrag, eingezahlt_cents=r.eingezahlt_cents,
+        mitteilung_cents=r.cents, stand=r.as_of, quote=quote,
+        basis_cents=basis if quote is not None else None,
+        verhaeltnis_fehlt=neuer and not basis)
+
+
+def policenwert_festhalten(vorher: dict, eintrag: dict) -> None:
+    """Haelt im Eintrag fest, zu welchem Policenwert der Rueckkaufswert gehoerte.
+
+    Aendert ein Speichern den Policenwert einer Police, deren Rueckkaufswert zu
+    ihrem bisherigen Stand gehoert, ohne dass der Policenwert der Mitteilung eigens
+    genannt ist, sonst ginge das Verhaeltnis mit dem alten Wert verloren. Bleibt der
+    Rueckkaufswert nicht derselbe, ist er eine neue Mitteilung und braucht das nicht.
+    """
+    r = rueckkauf(vorher)
+    if r is None or r.policenwert_cents is not None or vorher.get("cents") is None:
+        return
+    nachher = rueckkauf({**vorher, **eintrag})
+    if nachher is None or (nachher.cents, nachher.as_of) != (r.cents, r.as_of):
+        return
+    neu = {**vorher, **eintrag}
+    geaendert = (neu.get("cents") != vorher.get("cents")
+                 or _tag(neu.get("as_of")) != _tag(vorher.get("as_of")))
+    if geaendert and _tag(vorher.get("as_of")) == r.as_of:
+        eintrag["rueckkauf_policenwert_cents"] = int(vorher["cents"])
 
 
 def geparste_konten(conn: sqlite3.Connection) -> set[str]:

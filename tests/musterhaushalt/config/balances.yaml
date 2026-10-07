@@ -47,6 +47,9 @@ balances:
     as_of: {M-3}-01
     kind: rentenversicherung
     liquidity: faellig_2040_06
+    rueckkauf_cents: 760000   # 7.600, laut Mitteilung zwei Monate vor dem Policenwert
+    rueckkauf_as_of: {M-5}-01
+    rueckkauf_policenwert_cents: 750000   # 7.500, der Policenwert derselben Mitteilung
 obligations:
   - name: Treuhand
     cents: 300000

@@ -1276,6 +1276,27 @@ def _vergleichstext(v: _pol.Vergleich, pw) -> str:
             f"{abweichung} % gegen den Prüfwert")
 
 
+def rechenbeginn(m: Monat) -> date:
+    """Der Monat, ab dem die Hochrechnung rechnet: die vergangenen Monate des Basisjahrs
+    stecken im Anfangsbestand."""
+    return _vf.add_months(date(m.base_year, 1, 1), m.vergangen)
+
+
+def pruefvergleiche(e: Eingaben) -> dict[str, str]:
+    """Je Rentenquelle mit Pruefwert der Vergleichstext, den auch die Herleitung der
+    Auszahlung nennt (`_auszahlungstext`): eine Stelle, damit /renten und
+    /hochrechnung nicht auseinanderlaufen. Eine Quelle ohne Police, Stand oder
+    Pruefwert fehlt."""
+    start = rechenbeginn(e.monat)
+    return {q.id: _vergleichstext(
+                _pol.vergleichen(e.monat.policen_je_konto[q.konto], e.policen[q.konto],
+                                 e.policen[q.konto].pruefwert, start),
+                e.policen[q.konto].pruefwert)
+            for q in e.rentenquellen
+            if q.konto in e.policen and e.policen[q.konto].pruefwert is not None
+            and e.monat.policen_je_konto.get(q.konto)}
+
+
 def _auszahlungstext(q, p: _pol.Police, stand: int, start: date, depotsatz: float) -> str:
     """Woraus die Auszahlung einer Police besteht: Stand, Beitrag, Satz nach Kosten
     -- und der Pruefwert der Mitteilung daneben, oder ohne ihn ihr Betrag."""
@@ -2072,7 +2093,7 @@ def rechnen(e: Eingaben, *, end_year: int = 2045,
         return e.rentenbeginne[q.id]
 
     anteile = dict(m.policen_je_konto)
-    start = _vf.add_months(date(base_year, 1, 1), elapsed)
+    start = rechenbeginn(m)
     fenster_text = (f"{monat(f.von)}–{monat(f.bis)}" if f else "ohne Messung")
 
     def seit_messung(year: int) -> float:

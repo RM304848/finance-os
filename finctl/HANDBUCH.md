@@ -424,6 +424,11 @@ rotes ○ davor und sie zählt oben bei „offen" mit.
   nimmt es wieder heraus.
 - **Renten laut Mitteilung** stehen hier nur zur Prüfung, ob das Schreiben aus diesem
   Jahr ist. Gepflegt werden sie unter [Renten](#renten).
+- **Rückkaufswert** (nur Rentenversicherungen): Unter der Zeile der Police stehen die
+  Angaben der Standmitteilung — Rückkaufswert, eingezahlte Beiträge, ihr Policenwert und der
+  Stand. Sie gehen zusammen weg. Daraus rechnet [Konten](#konten) den Notfallwert; das Feld
+  „Policenwert laut Mitteilung“ darf leer bleiben, solange es denselben Stand hat wie die
+  Zeile.
 - **davon Gewinn** (nur Depots): wie in der Depot-App. Die Hochrechnung versteuert ihn
   beim Verkauf; leer gilt der ganze Wert als Einstand.
 - **Verbindlichkeiten** werden hier nicht gepflegt. Geld, das jemand anderem gehört,
@@ -476,6 +481,7 @@ ohne Umbuchungen zwischen eigenen Konten, ohne Kaufraten, ohne Investments.
   eine übersehene Delle kostet Dispozinsen.
 - Eine Zahlung gilt nur als gedeckt, wenn die Umbuchung dorthin datiert dasteht. Sonst
   sieht das Konto den Abfluss ohne den Zufluss.
+- **Policen im Notfall**: Rückkaufswert nach Steuer, nur zur Anzeige; „mind.“: eingezahlt fehlt.
 
 ### /einrichtung
 
@@ -587,6 +593,9 @@ Gesetzliche Rente, Fondsrenten und Policen: was im Ruhestand hereinkommt.
 - **Effektivkosten** stehen in der Standmitteilung. Über der Schwelle aus den Annahmen
   steht ein ⚠ – deine Schwelle, keine Bewertung des Vertrags.
 - **Unverändert** legt denselben Betrag mit heutigem Datum ab.
+- **Prüfwert**: Hat eine Police einen aus der Mitteilung, steht darunter er neben dem Wert
+  des Modells zum selben Datum, mit der Abweichung. Derselbe Satz steht im Rechenweg der
+  Auszahlung auf [Hochrechnung](#hochrechnung).
 - Gespeichert in `renten_custom.yaml`; was in `renten.yaml` steht, bleibt dort und
   lässt sich hier nicht löschen, nur zurücksetzen.
 

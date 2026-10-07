@@ -680,6 +680,8 @@ def _staende(posten: list, bestand: dict | None, auszug: dict, jahr: str,
                 "depot": _TOPF.get(str(p.art or "").lower()) == "depot",
                 "gewinn": b.get("gewinn_cents"),
                 "eigen": bool(b.get("overridden") or b.get("note_eigen")),
+                # Nur eine Police hat einen Rueckkaufswert; er steht als Unterzeile.
+                "rueckkauf": b.get("rueckkauf") if gid == "jaehrlich" else None,
             })
         if not zeilen:
             continue

@@ -40,6 +40,10 @@
   <tr class="unterzeile" data-zu="{{ q.id }}"><td></td>
     <td colspan="6"><input class="still" data-feld="notiz" value="{{ z.notiz|e }}" maxlength="2000"
         placeholder="Notiz — woher kommt die Zahl?" oninput="renteGeaendert(this)"></td></tr>
+  {% if z.pruefung %}
+  <tr class="unterzeile pruefung" data-pruef="{{ q.id }}"><td></td>
+    <td colspan="6" class="muted klein">{{ z.pruefung }}</td></tr>
+  {% endif %}
   {% endfor %}
 </table></div>
 {% endif %}
