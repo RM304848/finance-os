@@ -90,9 +90,8 @@ Wie in `docs/schritt4_reihe_takt.md`. Vor jedem Befehl gilt:
 export FINCTL_DATEN="$HOME/Library/Application Support/Finance OS Entwicklung"
 ```
 
-**Vorher, als eigener Schritt mit neu geschriebener Referenz** (Stand 07.10.2026:
-Klammer und Annahmen übertragen, die betriebliche Altersvorsorge wartet auf T.0, siehe
-Gefundene Abweichungen): Die
+**Vorher, als eigener Schritt mit neu geschriebener Referenz** (erledigt am 07.10.2026:
+Klammer und Annahmen übertragen, die betriebliche Altersvorsorge nach T.0): Die
 Entwicklungskopie bekommt die betriebliche Altersvorsorge, die es im echten
 Datenordner schon gibt (`renten_custom.yaml`, `neu:`), dazu die Klammer
 „Teilzeit“ aus `szenarien.yaml` und `teilzeit_anteil`/`teilzeit_ab` aus
@@ -123,6 +122,21 @@ Aus „Gefundene Abweichungen“, vor T.1. Entscheidung 6 aus `docs/schritt_poli
 
 **Fertig wenn:** gleich auf den Daten ohne den Eintrag. Mit dem Eintrag liest
 eine Kopie alle Rentenquellen.
+
+**Abgenommen am 07.10.2026 (Opus).**
+- **`pruefen` ohne den Eintrag:** gleich.
+- **Datenschritt:** Danach steht der Eintrag der betrieblichen Altersvorsorge in
+  `config/` der Entwicklungskopie. Die Kopie liest alle vier Rentenquellen.
+- **Gewollte Unterschiede durch die Quelle:**
+  - Sie steht auf `/renten`, `/annahmen`, im Monatsabschluss und in den Seiten,
+    die ihn zeigen.
+  - `/hochrechnung` bekommt ab 2061 den Betrag laut Schreiben minus Abzug.
+  - Die Extrapolation zum Rentenbeginn auf `/ziele` steigt um den Teil des
+    Jahres 2061, der bis zum Stichtag vergangen ist (`Projection.zum`).
+- **Referenz:** danach neu geschrieben.
+
+Damit ist der Datenschritt vor T.1 vollständig, und T.1 ist gleich gegen diesen
+Stand.
 
 ### T.1 Teilzeitstart und betriebliche Altersvorsorge (gleich)
 
