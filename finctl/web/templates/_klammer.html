@@ -47,6 +47,10 @@
         {%- elif z.kind == 'wegfall' %}Wegfall · gemessen
         {%- elif z.frequency == 'einmalig' %}einmalig{% else %}Betrag · {{ z.frequency }}{% endif %}</span></td>
       <td class="muted">
+        {#- Eine Zeile der Klammer Teilzeit ohne eigenes Datum beginnt mit dem Teilzeitstart. #}
+        {%- if z.kind != 'teilzeit' and k.id == 'teilzeit' and 'start' in z.aus_annahmen
+          %}ab Teilzeitstart ({{ z.start.strftime('%Y-%m') }}) · {% elif z.kind != 'teilzeit' and k.id == 'teilzeit' and not z.start
+          %}<span class="neg">Beginn fehlt</span> — in den <a href="/annahmen">Annahmen</a> eintragen · {% endif %}
         {%- if z.kind == 'verkauf' %}{% if vk %}Restschuld {{ vk.restschuld_cents|euro if vk.restschuld_cents is not none else '—' }}
           · netto <span class="{{ vk.netto_cents|vz }}">{{ vk.netto_cents|euro }}</span>
           {%- if vk.steuerfrei == false %} · <span class="neg">vor Ende der §23-Frist {{ vk.frist_ende }}</span>{% endif %}
@@ -143,7 +147,10 @@
           </select></label>
           <label>Betrag<input id="e-amt-{{ zid }}" value="{{ (z.amount_cents|abs)|betrag }}"
             {% if z.kind == 'wegfall' %}disabled title="gemessen aus den zugeordneten Buchungen"{% endif %}></label>
-          <label>von<input id="e-von-{{ zid }}" value="{{ z.start or '' }}" placeholder="2027-03"></label>
+          {# Leer gelassen beginnt die Zeile mit dem Teilzeitstart; er steht als Platzhalter da. #}
+          {% set start_folgt = 'start' in z.aus_annahmen %}
+          <label>von<input id="e-von-{{ zid }}" value="{{ '' if start_folgt else (z.start or '') }}"
+            placeholder="{{ z.start.strftime('%Y-%m') if start_folgt else '2027-03' }}"></label>
           <label>bis<input id="e-bis-{{ zid }}" value="{{ z.end or '' }}" placeholder="offen"></label>
           {% if z.kind == 'wegfall' %}
           <label title="Die Reihe verlässt nur dieses Konto; die Jahresrechnung bleibt unberührt">

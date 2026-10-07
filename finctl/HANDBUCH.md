@@ -569,7 +569,8 @@ Alles, was noch nicht im Ledger steht, als **Klammern** mit beliebig vielen Posi
   sich schalten. Der Schalter bewegt Kontenvorschau, Jahresrechnung und Ziele gemeinsam.
 - Eine Position ist ein **Betrag** oder ein **Wegfall**. Ein neues Auto kostet nicht
   seine Rate, sondern die Rate minus dem, was der alte Wagen kostet.
-- **Teilzeit**: Anteil und Beginn aus den Annahmen, die Klammer schaltet sie ein.
+- **Teilzeit**: Anteil und Beginn aus den Annahmen, die Klammer schaltet sie ein; Zeilen
+  ohne Datum folgen.
 - Beträge werden **ohne Vorzeichen** eingetragen, die Richtung ist eine Auswahl.
 - Gemessen wird über die **zugeordneten Buchungen**, nie eingetippt. Ein Haken genügt:
   dazu zählt die Reihe, derselbe Empfänger in derselben Kategorie. Ohne Zuordnung zieht
@@ -596,6 +597,10 @@ Gesetzliche Rente, Fondsrenten und Policen: was im Ruhestand hereinkommt.
 - **Prüfwert**: Hat eine Police einen aus der Mitteilung, steht darunter er neben dem Wert
   des Modells zum selben Datum, mit der Abweichung. Derselbe Satz steht im Rechenweg der
   Auszahlung auf [Hochrechnung](#hochrechnung).
+- **Betriebliche Altersvorsorge**, die nur der Arbeitgeber zahlt: Mit Stand, Datum und
+  Beitrag je Jahr (`renten_custom.yaml`) steht darunter der **Satz**, der zum Betrag führt,
+  der Prüfwert mit dem Satz, den die Mitteilung unterstellt, und die Auszahlung ohne und mit
+  der Teilzeit aus den Annahmen.
 - Gespeichert in `renten_custom.yaml`; was in `renten.yaml` steht, bleibt dort und
   lässt sich hier nicht löschen, nur zurücksetzen.
 

@@ -3,6 +3,7 @@ Monatsabschluss. Alle Quellen hier sind erfunden."""
 
 from __future__ import annotations
 
+import os
 from datetime import date
 
 import pytest
@@ -199,6 +200,47 @@ def test_the_pension_page_is_the_one_place_to_maintain_them(monkeypatch):
     assert 'href="/renten#rente-erfunden"' in zeile
     assert 'data-feld="wert"' not in zeile, "im Monatsabschluss nur lesen"
     assert 'id="rente-neu"' not in abschluss
+
+
+def _bav_quelle(**kw) -> renten.Quelle:
+    werte = {"id": "bav", "name": "Erfundene Betriebsrente", "art": "kapital",
+             "kaufkraft": "nominal", "cents": 20_000_000, "ab": date(2055, 8, 1),
+             "stand_cents": 2_000_000, "stand_wert": date(2026, 9, 1),
+             "beitrag_ag_cents": 240_000}
+    werte.update(kw)
+    return renten.Quelle(**werte)
+
+
+def _seite_mit(monkeypatch, quellen: list) -> str:
+    from fastapi.testclient import TestClient
+
+    from finctl import module
+    from finctl.web.server import app
+
+    if not module.seite_an("/renten"):
+        pytest.skip("Prognose ist ausgeschaltet")
+    monkeypatch.setattr(renten, "quellen", lambda *a, **k: quellen)
+    return TestClient(app).get("/renten").text
+
+
+def test_a_source_with_the_model_shows_its_rate_check_value_and_payout(monkeypatch):
+    q = _bav_quelle(pruefwert=renten.Pruefwert(satz=None, cents=30_000_000,
+                                               zum=date(2055, 8, 1)))
+    seite = _seite_mit(monkeypatch, [q, _bav_quelle(id="ohne", name="Ohne Modell",
+                                                    stand_cents=None, stand_wert=None,
+                                                    beitrag_ag_cents=None)])
+    zeile = seite.split('data-modell="bav"')[1].split("</tr>")[0]
+    for text in ("Stand 20.000,00 € zum 09/2026", "Beitrag des Arbeitgebers 2.400,00 € im Jahr",
+                 "Satz ", "zu 200.000,00 € zum 08/2055 führt",
+                 "Prüfwert der Mitteilung 300.000,00 € zum 08/2055, ohne Satz",
+                 "führt ein Satz von ", "Auszahlung ohne Teilzeit 200.000,00 €"):
+        assert text in zeile, text
+    assert 'data-modell="ohne"' not in seite, "ohne Modell keine Modellzeile"
+
+
+def test_an_amount_the_model_cannot_carry_does_not_break_the_page(monkeypatch):
+    seite = _seite_mit(monkeypatch, [_bav_quelle(cents=10 ** 15)])
+    assert "kein Satz zwischen" in seite.split('data-modell="bav"')[1].split("</tr>")[0]
 
 
 def test_without_any_pension_the_page_opens_the_form(monkeypatch):
@@ -449,3 +491,52 @@ def test_without_months_to_grow_there_is_no_rate_and_the_amount_stands(tmp_path)
     q = _bav(tmp_path)
     assert renten.satz(q, date(2026, 1, 1)) is None
     assert renten.auszahlung_cents(q, date(2026, 1, 1), lambda monat: 0.5) == 30_000_000
+
+
+def test_the_rate_to_any_amount_is_the_rate_of_the_amount_when_it_is_the_amount(tmp_path):
+    q = _bav(tmp_path)
+    assert renten.satz_zu(q, BEGINN, q.cents) == renten.satz(q, BEGINN)
+    assert renten.satz_zu(q, BEGINN, 40_000_000) > renten.satz_zu(q, BEGINN, q.cents)
+
+
+def test_the_rate_to_an_amount_no_rate_reaches_is_none(tmp_path):
+    q = _bav(tmp_path)
+    assert renten.satz_zu(q, BEGINN, 10 ** 15) is None
+    assert renten.satz_zu(q, date(2026, 1, 1), q.cents) is None
+
+
+def test_the_rate_to_an_amount_needs_the_model(tmp_path):
+    q = _bav(tmp_path, zusatz="")
+    assert renten.satz_zu(q, BEGINN, q.cents) is None
+
+
+def test_part_time_from_a_month_leaves_the_months_before_whole():
+    anteil = renten.teilzeit_ab(0.6, date(2041, 1, 1))
+    assert anteil(date(2040, 12, 1)) is None
+    assert anteil(date(2041, 1, 1)) == 0.6 and anteil(date(2050, 5, 1)) == 0.6
+
+
+# ------------------------------------------------ der Musterhaushalt hat beides
+
+@pytest.mark.skipif(os.environ.get("FINCTL_TESTDATEN") != "muster",
+                    reason="gilt nur fuer den erfundenen Haushalt")
+def test_the_sample_household_has_an_employer_pension_and_a_teilzeit_line_without_a_start():
+    """Die Browsertests laufen im Musterlauf auf beidem: /renten zeigt die Modellzeile,
+    /planung die Zeile ohne eigenes Datum."""
+    from fastapi.testclient import TestClient
+
+    from finctl import module
+    from finctl.forecast import szenarien as sz
+    from finctl.pfade import CONFIG_DIR
+    from finctl.web.server import app
+
+    [bav] = [q for q in renten.quellen() if q.hat_modell]
+    assert bav.pruefwert is not None and bav.pruefwert.satz is None
+    assert renten.satz(bav, bav.ab) is not None
+    spec = yaml.safe_load((CONFIG_DIR / "szenarien.yaml").read_text(encoding="utf-8"))
+    [klammer] = [k for k in sz.load(spec) if k.id == sz.TEILZEIT_ID]
+    [ohne] = [z for z in klammer.lines if z.kind == "wegfall"]
+    assert ohne.aus_annahmen == ("start",) and ohne.start is not None
+    if module.seite_an("/renten"):
+        seite = TestClient(app).get("/renten").text
+        assert f'data-modell="{bav.id}"' in seite

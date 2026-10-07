@@ -3933,6 +3933,76 @@ def test_teilzeit_is_planned_on_the_planning_page():
             pfad.write_text(vorher, encoding="utf-8")
 
 
+def _klammer_teilzeit_ohne_start(monkeypatch):
+    """Eine Wegfall-Zeile der Klammer Teilzeit ohne eigenes Datum in config/szenarien.yaml;
+    der Teilzeitstart aus den Annahmen ist 2047-06. Der Aufrufer stellt die Datei zurueck."""
+    from datetime import date
+
+    import yaml as _y
+
+    from finctl import assumptions as _ann
+    from finctl.pfade import CONFIG_DIR
+
+    monkeypatch.setattr(_ann, "teilzeit_ab", lambda *a, **k: date(2047, 6, 1))
+    pfad = CONFIG_DIR / "szenarien.yaml"
+    vorher = pfad.read_text(encoding="utf-8") if pfad.exists() else None
+    spec = _y.safe_load(vorher) if vorher else {}
+    spec["szenarien"] = [s for s in spec.get("szenarien") or [] if s.get("id") != "teilzeit"] + [
+        {"id": "teilzeit", "name": "Teilzeit", "aktiv": False, "zeilen": [
+            {"label": "Teilzeit laut Annahmen", "art": "teilzeit", "frequenz": "monatlich"},
+            {"label": "Beitrag ohne Datum", "art": "wegfall", "amount_cents": 0,
+             "frequenz": "monatlich", "kategorie": "versicherung/rente"}]}]
+    pfad.write_text(_y.safe_dump(spec, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    return pfad, vorher
+
+
+def test_a_line_of_the_teilzeit_bracket_without_a_date_shows_the_teilzeit_start(monkeypatch):
+    pfad, vorher = _klammer_teilzeit_ohne_start(monkeypatch)
+    try:
+        html = client.get("/planung").text
+        zeile = html.split("<td>Beitrag ohne Datum</td>")[1].split("</tr>")[0]
+        assert "ab Teilzeitstart (2047-06)" in zeile
+        # Im Bearbeitungsfeld bleibt das Datum leer und der Teilzeitstart steht als Platzhalter.
+        feld = html.split('id="e-von-teilzeit-1"')[1].split(">")[0]
+        assert 'value=""' in feld and 'placeholder="2047-06"' in feld
+    finally:
+        pfad.write_text(vorher, encoding="utf-8") if vorher is not None else pfad.unlink()
+
+
+def test_without_a_teilzeit_start_such_a_line_says_the_start_is_missing(monkeypatch):
+    from finctl import assumptions as _ann
+
+    pfad, vorher = _klammer_teilzeit_ohne_start(monkeypatch)
+    monkeypatch.setattr(_ann, "teilzeit_ab", lambda *a, **k: None)
+    try:
+        html = client.get("/planung").text
+        zeile = html.split("<td>Beitrag ohne Datum</td>")[1].split("</tr>")[0]
+        assert "Beginn fehlt" in zeile and 'href="/annahmen"' in zeile
+    finally:
+        pfad.write_text(vorher, encoding="utf-8") if vorher is not None else pfad.unlink()
+
+
+def test_saving_such_a_line_without_a_date_keeps_it_without_one_and_only_there(monkeypatch):
+    import yaml as _y
+
+    pfad, vorher = _klammer_teilzeit_ohne_start(monkeypatch)
+    koerper = {"szenario": "teilzeit", "index": 1, "ersetzen": True, "art": "wegfall",
+               "label": "Beitrag ohne Datum", "kategorie": "versicherung/rente",
+               "konto": "", "start": "", "ende": ""}
+    try:
+        assert client.post("/api/szenario-zeile", json=koerper).status_code == 200
+        spec = _y.safe_load(pfad.read_text(encoding="utf-8"))
+        [k] = [s for s in spec["szenarien"] if s["id"] == "teilzeit"]
+        assert "start" not in k["zeilen"][1]
+        # In jeder anderen Klammer bleibt ein fehlender Start ein Fehler.
+        andere = client.post("/api/szenario-zeile", json={
+            **{k: v for k, v in koerper.items() if k not in ("index", "ersetzen")},
+            "szenario": "anders"})
+        assert andere.status_code == 400 and "Startdatum fehlt" in andere.json()["error"]
+    finally:
+        pfad.write_text(vorher, encoding="utf-8") if vorher is not None else pfad.unlink()
+
+
 def test_the_setup_asks_who_plans():
     """Geburtsdatum und Krankenversicherung stehen in der Einrichtung; die
     PKV-Frist auf /annahmen rechnet daraus und fehlt bei gesetzlich

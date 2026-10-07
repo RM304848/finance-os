@@ -1299,6 +1299,45 @@ def pruefvergleiche(e: Eingaben) -> dict[str, str]:
             and e.monat.policen_je_konto.get(q.konto)}
 
 
+def _pruefsatztext(q, pw) -> str:
+    """Der Pruefwert einer Quelle ohne Police, und welcher Satz von Stand und Beitrag
+    zu ihm fuehrt -- der, den die Mitteilung unterstellt, auch wenn sie ihn nicht nennt."""
+    genannt = f" bei {prozent(pw.satz)} laut Mitteilung" if pw.satz is not None else ", ohne Satz"
+    unterstellt = _renten.satz_zu(q, pw.zum, pw.cents)
+    fuehrt = (f"von Stand und Beitrag führt ein Satz von {prozent(unterstellt)} zu ihm"
+              if unterstellt is not None else "kein Satz von Stand und Beitrag führt zu ihm")
+    return f"Prüfwert der Mitteilung {eur_genau(pw.cents)} zum {monat(pw.zum)}{genannt}; {fuehrt}"
+
+
+def _teilzeittext(q, beginn: date, teilzeit: tuple[float, date] | None,
+                  rente_ab: date | None) -> str:
+    """Die Auszahlung vor Abzug ohne und mit der Teilzeit aus den Annahmen."""
+    text = f"Auszahlung ohne Teilzeit {eur_genau(q.cents)}"
+    if teilzeit is None:
+        return text
+    anteil, ab = teilzeit
+    mit = _renten.auszahlung_cents(q, beginn, _renten.teilzeit_ab(anteil, ab), rente_ab)
+    return (f"{text}, mit Teilzeit ({prozent(anteil)} ab {monat(ab)} laut Annahmen) "
+            f"{eur_genau(mit)} ({eur_genau(mit - q.cents)})")
+
+
+def modellzeile(q, beginn: date, teilzeit: tuple[float, date] | None,
+                rente_ab: date | None) -> str:
+    """Was /renten zu einer betrieblichen Altersvorsorge mit Modell zeigt: Stand,
+    Beitrag, Satz, Pruefwert und die Auszahlung mit und ohne Teilzeit. Die Satzrechnung
+    ist dieselbe wie in der Herleitung der Hochrechnung (`_modelltext`)."""
+    s = _renten.satz(q, beginn)
+    teile = [(f"Stand {eur_genau(q.stand_cents)} zum {monat(q.stand_wert)}, Beitrag des "
+              f"Arbeitgebers {eur_genau(q.beitrag_ag_cents)} im Jahr (nominal fest)")]
+    if s is not None:
+        teile.append(f"Satz {prozent(s)}, der von beidem zu {eur_genau(q.cents)} "
+                     f"zum {monat(beginn)} führt")
+    if q.pruefwert is not None:
+        teile.append(_pruefsatztext(q, q.pruefwert))
+    teile.append(_teilzeittext(q, beginn, teilzeit, rente_ab))
+    return "; ".join(teile)
+
+
 def _auszahlungstext(q, p: _pol.Police, stand: int, start: date, depotsatz: float) -> str:
     """Woraus die Auszahlung einer Police besteht: Stand, Beitrag, Satz nach Kosten
     -- und der Pruefwert der Mitteilung daneben, oder ohne ihn ihr Betrag."""
@@ -1415,26 +1454,35 @@ def _anteil_im_monat(zeilen: list):
     return anteil
 
 
+def _modelltext(q, beginn: date) -> str:
+    """Woraus der Satz einer betrieblichen Altersvorsorge besteht: Stand und Beitrag."""
+    return (f"Satz {prozent(_renten.satz(q, beginn))} aus Stand {eur(q.stand_cents)} zum "
+            f"{monat(q.stand_wert)} und {eur(q.beitrag_ag_cents)} Beitrag je Jahr")
+
+
 def _kapitalposten(q, beginn: date, year: int, inflation: float, abzug: float,
                    teilzeit: tuple, rente_ab: date | None) -> Posten:
     """Ein Kapital ohne Police, einmal ausgezahlt, ohne Abzug versteuert.
 
-    Eine betriebliche Altersvorsorge mit Modell zahlt bei Teilzeit weniger als im
-    Schreiben: ihr Beitrag haengt am Gehalt (`renten.auszahlung_cents`).
+    Eine betriebliche Altersvorsorge mit Modell nennt ihren Satz immer. Bei
+    Teilzeit zahlt sie weniger als im Schreiben: ihr Beitrag haengt am Gehalt
+    (`renten.auszahlung_cents`).
     """
     schreiben = _renten.nominal_cents(q, year, inflation)
     cents = (_renten.auszahlung_cents(q, beginn, _anteil_im_monat(teilzeit), rente_ab)
              if q.hat_modell and teilzeit else schreiben)
     netto = round(cents * (1 - abzug))
     abzug_text = f"{monat(beginn)} − {round(abzug * 100)} % Steuer und KV"
-    if cents == schreiben:
-        herleitung = f"Kapital laut Schreiben {eur(cents)}, {abzug_text}"
-    else:
+    modell = q.hat_modell and _renten.satz(q, beginn) is not None
+    if cents != schreiben:
         herleitung = (f"Kapital {eur(cents)} statt {eur(schreiben)} laut Schreiben: der "
-                      f"Beitrag des Arbeitgebers sinkt mit der Teilzeit (Satz "
-                      f"{prozent(_renten.satz(q, beginn))} aus Stand {eur(q.stand_cents)} zum "
-                      f"{monat(q.stand_wert)} und {eur(q.beitrag_ag_cents)} Beitrag je Jahr), "
+                      "Beitrag des Arbeitgebers sinkt mit der Teilzeit "
+                      f"({_modelltext(q, beginn)}), {abzug_text}")
+    elif modell:
+        herleitung = (f"Kapital laut Schreiben {eur(cents)} ({_modelltext(q, beginn)}), "
                       f"{abzug_text}")
+    else:
+        herleitung = f"Kapital laut Schreiben {eur(cents)}, {abzug_text}"
     return Posten(label=q.name, cents=netto, quelle="vertrag", verweis=f"rente:{q.id}",
                   einmalig=True, herleitung=herleitung)
 

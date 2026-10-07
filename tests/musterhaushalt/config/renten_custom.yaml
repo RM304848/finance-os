@@ -1,1 +1,14 @@
+# Musterhaushalt: eine betriebliche Altersvorsorge, die nur der Arbeitgeber zahlt,
+# mit Modell (Stand und Beitrag) und einem Pruefwert ohne Satz. Erfunden.
+neu:
+- id: betriebliche-av
+  name: Betriebliche AV
+  art: kapital
+  kaufkraft: nominal
+  ab: 2055-08
+  cents: 20000000            # 200.000 zum Auszahlungsmonat
+  stand_cents: 2000000       # 20.000 laut Mitteilung
+  stand_wert: '{M-1}-01'
+  beitrag_ag_cents: 240000   # 2.400 im Jahr, nominal fest
+  pruefwert: {cents: 30000000, zum: 2055-08}   # 300.000, die Mitteilung nennt keinen Satz
 renten: {}

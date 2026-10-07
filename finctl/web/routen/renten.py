@@ -18,6 +18,31 @@ from finctl.web.basis import TEMPLATES
 router = APIRouter()
 
 
+def _modellzeilen(quellen, rentenbeginn: date | None, jm) -> dict[str, str]:
+    """Je betrieblicher Altersvorsorge mit Modell, was sie auszahlt und woraus.
+
+    Die Teilzeit kommt aus den Annahmen, ob die Klammer an ist oder nicht: Die
+    Seite zeigt beide Auszahlungen nebeneinander. Ein Betrag, den das Modell nicht
+    tragen kann, steht als Meldung da und laesst die Seite stehen, auf der man ihn
+    korrigiert.
+    """
+    from finctl import assumptions as _ann
+    from finctl import renten as _renten
+
+    anteil, ab = _ann.teilzeit_anteil(), _ann.teilzeit_ab()
+    teilzeit = (anteil, ab) if anteil is not None and ab is not None else None
+    aus = {}
+    for q in quellen:
+        beginn = _renten.beginn(q, rentenbeginn) if q.hat_modell else None
+        if beginn is None:
+            continue
+        try:
+            aus[q.id] = jm.modellzeile(q, beginn, teilzeit, rentenbeginn)
+        except ValueError as fehler:
+            aus[q.id] = str(fehler)
+    return aus
+
+
 @router.get("/renten", response_class=HTMLResponse)
 def renten(request: Request):
     from finctl import assumptions as _ann
@@ -34,8 +59,9 @@ def renten(request: Request):
     # Der Vergleich rechnet die Hochrechnung; ohne sie und ohne Pruefwert gibt es keinen.
     pruef = (_jm.pruefvergleiche(eingaben_der_hochrechnung())
              if _module.seite_an("/hochrechnung") and any(q.pruefwert for q in quellen) else {})
+    modell = _modellzeilen(quellen, beginn, _jm)
     zeilen = [{
-        "pruefung": pruef.get(q.id, ""),
+        "pruefung": pruef.get(q.id, ""), "modell": modell.get(q.id, ""),
         "q": q, "aktuell": q.aktuell(heute),
         "art": _renten.ARTEN[q.art],
         "kaufkraft": "heutige Kaufkraft" if q.kaufkraft == "heute" else "nominal",

@@ -405,8 +405,11 @@ def _teilzeitzeile(body: dict, label: str):
     return eintrag
 
 
-def _planzeile(body: dict, label: str, freq: str):
-    """Eine Betrags- oder Wegfallzeile aus dem Formular, geprueft."""
+def _planzeile(body: dict, label: str, freq: str, klammer: str = ""):
+    """Eine Betrags- oder Wegfallzeile aus dem Formular, geprueft.
+
+    In der Klammer Teilzeit darf der Start fehlen: Die Zeile beginnt dann mit dem
+    Teilzeitstart aus den Annahmen (`szenarien.load`)."""
     from finctl.forecast import szenarien as _sz
 
     if freq not in _sz.FREQUENCIES:
@@ -419,7 +422,8 @@ def _planzeile(body: dict, label: str, freq: str):
     # verlangen hiesse, genau die Behauptung einzuladen, die er vermeidet.
     if art == "betrag" and body.get("amount_cents") in (None, ""):
         return JSONResponse({"error": "Betrag fehlt"}, status_code=400)
-    if not (body.get("start") or "").strip():
+    start = str(body.get("start") or "").strip()
+    if not start and klammer != "teilzeit":
         return JSONResponse({"error": "Startdatum fehlt"}, status_code=400)
     # A category is REQUIRED on every line. Without it a scenario is a
     # lump sum with a name, and the moment it is switched on the forecast
@@ -432,7 +436,7 @@ def _planzeile(body: dict, label: str, freq: str):
              "amount_cents": int(body["amount_cents"] or 0)
                              if art == "betrag" else 0,
              "frequenz": "monatlich" if art == "wegfall" else freq,
-             "start": str(body["start"]).strip(),
+             **({"start": start} if start else {}),
              "kategorie": kategorie}
     # Which account it is debited from. Optional, and the fallback is the
     # operating account -- but saying it matters, because Konten warns per
@@ -508,7 +512,7 @@ async def api_szenario_zeile(request: Request):
             target["zeilen"] = lines
             _write_szenarien(spec)
             return {"ok": True, "count": len(lines)}
-        entry = _planzeile(body, label, freq)
+        entry = _planzeile(body, label, freq, str(target.get("id") or ""))
         if isinstance(entry, JSONResponse):
             return entry
         art = entry["art"]

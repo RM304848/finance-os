@@ -240,6 +240,39 @@ Vorher `docs/design_conventions.yaml` lesen.
 **Fertig wenn:** `pruefen --nur-zahlen` ist grün. Der Bericht legt die
 Textunterschiede bei.
 
+**Umgesetzt am 07.10.2026 (T.3).**
+- `renten.satz_zu(q, beginn, ziel_cents)` ist die Bisektion zu jedem Betrag; `renten.satz`
+  ruft sie mit `cents` und bleibt bei einem unerreichbaren Betrag ein Fehler. Dazu
+  `renten.teilzeit_ab(anteil, ab)` für den Anteil je Monat.
+- `jahre.modellzeile` baut die Zeile für `/renten`: Stand, Beitrag, Satz, Prüfwert mit dem Satz,
+  der von Stand und Beitrag zu ihm führt (auch wenn er einen nennt), Auszahlung vor Abzug ohne
+  und mit der Teilzeit aus den Annahmen, ob die Klammer an ist oder nicht. Ein Betrag, den das
+  Modell nicht trägt, steht als Meldung in der Zeile, die Seite bleibt offen.
+- Die Herleitung der Auszahlung (`_kapitalposten`) nennt den Satz immer. Eine Quelle ohne
+  Modell bleibt, wie sie war.
+- `/planung`: Eine Zeile der Klammer „Teilzeit“ ohne eigenes Datum zeigt „ab Teilzeitstart
+  (JJJJ-MM)“, ohne Teilzeitstart „Beginn fehlt“. Das Feld „von“ bleibt leer (Platzhalter: der
+  Teilzeitstart), und Speichern ohne Datum behält sie ohne eigenes Datum: `_planzeile` verlangt
+  den Start nur außerhalb dieser Klammer. Ohne das hätte der erste Klick auf Speichern ihr
+  still ein eigenes Datum gegeben.
+- Musterhaushalt: betriebliche Altersvorsorge mit Modell und Prüfwert ohne Satz
+  (`renten_custom.yaml`), `teilzeit_ab`/`teilzeit_anteil` in `settings_custom.yaml` und eine
+  Wegfall-Zeile ohne `start` in der Klammer „Teilzeit“. Ein Test hält das fest (nur im
+  Musterlauf).
+- Handbuch (`/renten`, `/planung`) und `CHANGELOG.md` nennen es.
+
+**Zwei Abweichungen vom Plan:**
+- **Datumsform:** Der Plan sagt „ab Teilzeitstart (MM/JJJJ)“. `docs/design_conventions.yaml`
+  (`datum-iso`, geprüft von `tests/test_design.py`) verbietet `strftime('%m/` in Vorlagen und
+  verlangt `JJJJ-MM`. Die Vorlage folgt der Konvention.
+- **`pruefen --nur-zahlen` ist nicht grün.** Drei Unterschiede, alle durch den Satz in der
+  Herleitung: eine neue Zeile auf `/renten` (nur Zuwachs), eine geänderte Zeile auf
+  `/hochrechnung` (die alten Zahlen bleiben, Satz, Stand, Datum und Beitrag kommen in
+  dieselbe Zeile) und derselbe Text als `herleitung` in `ableitung/hochrechnung_jahre.json`,
+  die der Vergleich immer streng liest. Kein Betrag hat sich bewegt. Vollständig, auch der Text:
+  `notizen/T.3_pruefen_unterschiede.md` der Entwicklungskopie. Die Referenz ist nicht neu
+  geschrieben.
+
 ## Gefundene Abweichungen
 
 (Hier trägt jede Sitzung ein, was nicht in den Plan passt.)

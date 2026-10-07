@@ -292,28 +292,47 @@ def _endwert(q: Quelle, beginn: date, satz: float,
 
 
 @lru_cache(maxsize=64)
+def satz_zu(q: Quelle, beginn: date, ziel_cents: int) -> float | None:
+    """Der Jahressatz, mit dem Stand plus Beitrag zu `beginn` genau `ziel_cents` ergeben.
+
+    None ohne Modell, wenn `beginn` nicht nach dem Monat des Stands liegt (dann gibt
+    es nichts zu verzinsen) und wenn kein Satz zwischen -50 und +50 % den Betrag
+    erreicht.
+    """
+    if not q.hat_modell or beginn <= date(q.stand_wert.year, q.stand_wert.month, 1):
+        return None
+    unten, oben = _SATZ_GRENZEN
+    if not _endwert(q, beginn, unten) <= ziel_cents <= _endwert(q, beginn, oben):
+        return None
+    for _ in range(200):
+        mitte = (unten + oben) / 2
+        if _endwert(q, beginn, mitte) < ziel_cents:
+            unten = mitte
+        else:
+            oben = mitte
+    return (unten + oben) / 2
+
+
 def satz(q: Quelle, beginn: date) -> float | None:
     """Der Jahressatz, mit dem Stand plus Beitrag zu `beginn` genau `cents` ergeben.
 
     Er steht in keiner Datei: Die Mitteilung nennt ihn nicht, und der Haushalt
     tippt keinen. None ohne Modell oder wenn `beginn` nicht nach dem Monat des
-    Stands liegt (dann gibt es nichts zu verzinsen). Einen Betrag, den kein Satz
-    zwischen -50 und +50 % erreicht, kann das Modell nicht tragen: Fehler.
+    Stands liegt. Einen Betrag, den kein Satz zwischen -50 und +50 % erreicht,
+    kann das Modell nicht tragen: Fehler.
     """
-    if not q.hat_modell or beginn <= date(q.stand_wert.year, q.stand_wert.month, 1):
-        return None
-    unten, oben = _SATZ_GRENZEN
-    if not _endwert(q, beginn, unten) <= q.cents <= _endwert(q, beginn, oben):
+    s = satz_zu(q, beginn, q.cents)
+    if s is None and q.hat_modell and beginn > date(q.stand_wert.year, q.stand_wert.month, 1):
+        unten, oben = _SATZ_GRENZEN
         raise ValueError(f"renten.yaml, {q.id}: kein Satz zwischen {unten:.0%} und "
                          f"{oben:.0%} fuehrt von Stand und Beitrag zu {q.cents / 100:,.2f} "
                          f"zum {beginn:%Y-%m}")
-    for _ in range(200):
-        mitte = (unten + oben) / 2
-        if _endwert(q, beginn, mitte) < q.cents:
-            unten = mitte
-        else:
-            oben = mitte
-    return (unten + oben) / 2
+    return s
+
+
+def teilzeit_ab(anteil: float, ab: date) -> Callable[[date], float | None]:
+    """Der Anteil je Monat bei einer Teilzeit mit `anteil` ab `ab` (davor: voll)."""
+    return lambda monat: anteil if monat >= ab else None
 
 
 def auszahlung_cents(q: Quelle, beginn: date,

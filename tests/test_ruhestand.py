@@ -110,10 +110,23 @@ def _teilzeitzeilen(anteil: float, start: date, ende: date | None = None) -> tup
     return tuple(sz.teilzeitzeilen([klammer]))
 
 
+def _prozent(satz: float) -> str:
+    return f"{satz * 100:.2f}".replace(".", ",") + " %"
+
+
+def _satz_text(q) -> str:
+    from finctl import renten
+
+    return _prozent(renten.satz(q, q.ab))
+
+
 def test_without_part_time_the_model_pays_the_amount_of_the_letter():
     [p] = jm._rentenposten([_bav()], 2056, 0, 0.02, 0.25)
     assert p.cents == round(30_000_000 * 0.75)
-    assert p.herleitung == "Kapital laut Schreiben 300.000 €, 01/2056 − 25 % Steuer und KV"
+    # Der Satz steht immer in der Herleitung, nicht erst bei Teilzeit.
+    assert p.herleitung == (f"Kapital laut Schreiben 300.000 € (Satz {_satz_text(_bav())} aus "
+                            "Stand 40.000 € zum 01/2026 und 2.400 € Beitrag je Jahr), "
+                            "01/2056 − 25 % Steuer und KV")
     # Eine Teilzeit, die erst nach dem Bezug beginnt, kuerzt nichts.
     [spaeter] = jm._rentenposten([_bav()], 2056, 0, 0.02, 0.25, teilzeit=_teilzeitzeilen(
         0.5, date(2060, 1, 1)))
@@ -157,3 +170,68 @@ def test_part_time_does_not_touch_a_source_without_the_model():
     [p] = jm._rentenposten([plain], 2056, 0, 0.0, 0.25,
                            teilzeit=_teilzeitzeilen(0.5, date(2041, 1, 1)))
     assert p.cents == round(30_000_000 * 0.75)
+
+
+def test_a_capital_without_the_model_names_no_rate():
+    plain = _rente(id="k", art="kapital", kaufkraft="nominal", cents=30_000_000,
+                   ab=date(2056, 1, 1))
+    [p] = jm._rentenposten([plain], 2056, 0, 0.0, 0.25)
+    assert p.herleitung == "Kapital laut Schreiben 300.000 €, 01/2056 − 25 % Steuer und KV"
+
+
+# ----------------------------- /renten: Stand, Beitrag, Satz, Pruefwert, Auszahlung
+
+def _zeile(q=None, teilzeit=(0.5, date(2041, 1, 1)), rente_ab=date(2056, 1, 1)) -> str:
+    q = q or _bav()
+    return jm.modellzeile(q, q.ab, teilzeit, rente_ab)
+
+
+def test_the_line_names_stand_contribution_rate_and_the_payout_with_and_without_part_time():
+    from finctl import renten
+
+    q = _bav()
+    mit = renten.auszahlung_cents(q, q.ab, renten.teilzeit_ab(0.5, date(2041, 1, 1)),
+                                  date(2056, 1, 1))
+    zeile = _zeile(q)
+    assert "Stand 40.000,00 € zum 01/2026" in zeile
+    assert "Beitrag des Arbeitgebers 2.400,00 € im Jahr" in zeile
+    assert f"Satz {_satz_text(q)}, der von beidem zu 300.000,00 € zum 01/2056 führt" in zeile
+    assert "Auszahlung ohne Teilzeit 300.000,00 €" in zeile
+    assert f"mit Teilzeit (50,00 % ab 01/2041 laut Annahmen) {jm.eur_genau(mit)}" in zeile
+    assert mit < 30_000_000
+
+
+def test_without_part_time_in_the_assumptions_only_the_payout_without_it_stands():
+    zeile = _zeile(teilzeit=None)
+    assert "Auszahlung ohne Teilzeit 300.000,00 €" in zeile and "mit Teilzeit" not in zeile
+
+
+def test_a_check_value_without_a_rate_gets_the_rate_that_leads_to_it():
+    from finctl import renten
+    from finctl.renten import Pruefwert
+
+    q = _bav(pruefwert=Pruefwert(satz=None, cents=40_000_000, zum=date(2056, 1, 1)))
+    s = renten.satz_zu(q, date(2056, 1, 1), 40_000_000)
+    assert s > renten.satz(q, q.ab)
+    zeile = _zeile(q)
+    assert ("Prüfwert der Mitteilung 400.000,00 € zum 01/2056, ohne Satz; von Stand und "
+            f"Beitrag führt ein Satz von {_prozent(s)} zu ihm") in zeile
+
+
+def test_a_check_value_with_a_rate_keeps_it_and_still_names_the_rate_that_leads_to_it():
+    from finctl.renten import Pruefwert
+
+    q = _bav(pruefwert=Pruefwert(satz=0.06, cents=40_000_000, zum=date(2056, 1, 1)))
+    zeile = _zeile(q)
+    assert "zum 01/2056 bei 6,00 % laut Mitteilung; von Stand und Beitrag führt ein Satz" in zeile
+
+
+def test_a_check_value_no_rate_can_reach_is_said_not_guessed():
+    from finctl.renten import Pruefwert
+
+    q = _bav(pruefwert=Pruefwert(satz=None, cents=10 ** 15, zum=date(2056, 1, 1)))
+    assert "kein Satz von Stand und Beitrag führt zu ihm" in _zeile(q)
+
+
+def test_without_a_check_value_the_line_has_none():
+    assert "Prüfwert" not in _zeile()

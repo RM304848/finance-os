@@ -6,6 +6,17 @@ macht daraus beim Veröffentlichen die neue Version.
 
 ## Unveröffentlicht
 
+- **Betriebliche Altersvorsorge, Satz und Teilzeit sichtbar:** Eine betriebliche
+  Altersvorsorge, die nur der Arbeitgeber zahlt, steht auf **Renten** jetzt mit Stand, Beitrag
+  des Arbeitgebers je Jahr und dem **Satz**, mit dem beides zum eingetragenen Betrag wächst.
+  Nennt die Mitteilung zu ihrem Prüfwert keinen Satz, steht daneben der Satz, der von Stand und
+  Beitrag zu ihm führt, damit man sieht, was die Mitteilung unterstellt und was du ansetzt.
+  Dazu die Auszahlung ohne und mit der Teilzeit aus den **Annahmen**. Im Rechenweg der
+  Auszahlung auf **Hochrechnung** nennt die Herleitung den Satz immer, nicht nur bei
+  eingeschalteter Teilzeit. Auf **Planung** zeigt eine Zeile der Klammer „Teilzeit“ ohne
+  eigenes Datum „ab Teilzeitstart“ mit dem Monat aus den Annahmen; im Bearbeitungsfeld bleibt
+  das Datum leer, und Speichern behält die Zeile ohne eigenes Datum, damit sie mit dem
+  Teilzeitstart wandert.
 - **Ziele, zweite Monatsrate mit Rendite:** Neben der Rate, die ein Ziel **ohne Rendite** braucht
   (die Lücke geteilt durch die Monate bis zum Stichtag, wie bisher, nur jetzt so benannt), zeigt
   die Karte auf **Ziele** dahinter die Rate **mit Rendite** samt ihrem Satz, zum Beispiel

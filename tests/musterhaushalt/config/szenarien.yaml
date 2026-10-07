@@ -143,3 +143,8 @@ szenarien:
     anteil: 0.8
     frequenz: monatlich
     start: 2040-01
+  - label: Beitrag Fondspolice A
+    art: wegfall
+    amount_cents: 0
+    frequenz: monatlich
+    kategorie: versicherung/rente
