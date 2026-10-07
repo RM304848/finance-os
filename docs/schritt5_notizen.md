@@ -119,9 +119,10 @@ schreiben darf.
      sie an und nennt den Befehl. Sie liest dann nicht still nur die halben
      Werte.
 7. **Dateien ohne Seite behalten ihre Kommentare:** `server.yaml`,
-   `backup.yaml`, `verbotene_namen.yaml`, `taxonomy_migrations.yaml`,
+   `verbotene_namen.yaml`, `taxonomy_migrations.yaml`,
    `accounts.example.yaml`. Sie beschreiben die Form der Datei, und niemand
-   bearbeitet sie in der Oberfläche.
+   bearbeitet sie in der Oberfläche. (`backup.yaml` stand hier zuerst. Es hat
+   aber eine Seite und wird umgestellt wie die anderen, siehe N.0, Nummer 3.)
 8. **Die Startvorlagen (`finctl/vorgaben/`) und der Musterhaushalt** werden
    mit umgestellt. Was ihre Kommentare über die Form sagen, gehört ins
    Handbuch, nicht in eine Notiz. Die Notizen des Musterhaushalts sind
@@ -431,6 +432,105 @@ Entwicklungskopie: **22** Kommentare erfüllen das (`balances` 2, `forecast` 3, 
 - Reihenfolge der Bereiche für N.3 nach der Zahl der Module, die beide Dateien nennen: `forecast` (1: kontenregeln.py), `taxonomy` (1: tax/taxonomy.py), `renten` (2), `abos` und `versicherungen` (2: abos.py, module.py), `properties` (3, dazu die Spiegelung bei `init`), `loans` (5, dazu die offene Frage zu `anschluss`), `ziele` (7), `balances` (8), `settings` zuletzt.
 - Die zusammengelegten Dateien tragen Notizen nur an Einträgen und unter `notizen:`. Der Umwandler darf nie `notiz` in eine der Zuordnungen schreiben (Tabelle der Leser).
 
+**Abgenommen am 07.10.2026 (Opus).** Nachgeprüft:
+- Die Textschreiber in `rules/engine.py` hängen an der Einrückung (`"\n  - id: "`).
+- `anschluss` aus `loans_custom.yaml` lesen nur `r/kredite.py` und `fristen.py`, die
+  Prognose liest das `anschluss` der Basis.
+
+Die Bestandsaufnahme gilt. Zu den Abweichungen (Nummern wie unter „Gefundene Abweichungen“):
+
+1. **Textschreiber werden strukturiert.** Sie schreiben als Text, um Kommentare zu
+   schonen. Nach N.2 gibt es keine mehr. N.2 stellt deshalb `engine.repoint_rule`,
+   `engine.grundschicht_setzen` und `nachfuehren.taxonomie` auf Lesen, Ändern,
+   Schreiben über `finctl/dateien.py` um, im selben Commit wie der Umwandler und nicht
+   früher. Vorher würden sie Kommentare löschen, die noch nicht übernommen sind.
+   `overrides.yaml` bleibt, wie es ist: Das Schneiden bei `overrides:` hängt an keinem
+   Kommentar. Der Umwandler läuft vor dem Nachführen, und die App hält bei alter
+   Form an, bevor sie nachführt.
+2. **`rules`, `csv_profile`, `prognosebasis`:** `rules` ist ein Paar und kommt in N.3.
+   Die beiden anderen haben keine Basis und behalten ihren Namen (Entscheidung 5). Den
+   Docstring mit `scenarios_custom.yaml` richtet N.3 nebenbei.
+3. **`backup.yaml` hat eine Seite** und wird damit wie jede andere Datei umgestellt:
+   Seine Kommentare werden Notizen, und das Paar wird in N.3 zusammengelegt.
+   Entscheidung 7 ist entsprechend geändert. `server.yaml` bleibt in Entscheidung 7: Der
+   Umwandler fasst es nicht an, und sein einziger Kommentar ist der Kopf der App.
+4. **`anschluss` aus `loans_custom.yaml`** wird ein eigener Schlüssel am Kredit, den die
+   Prognose nicht liest, benannt nach dem, was `/kredite` dazu sagt. Ob eine dort
+   eingetragene Anschlusskondition in die Prognose gehört, ist eine gewollte Frage für
+   später, nicht für Schritt 5.
+5. **`lebensplan_custom`:** Der Umwandler benennt um, wie im Befund. Getestet wird mit
+   einem erfundenen Datenordner (N.3).
+6. **Renten lesen `notiz` aus jeder Datei:** gehört zu N.1.
+7. **Anzeigen, die vom Paar leben.** Nach N.3 gibt es keine Basis mehr. Damit
+   verschwinden „überschrieben, Basis …“, `base_note`, die Herkunft (`basis`,
+   `geaendert`, `eigen`), `basis_cents`/`basis_ab` und die dokumentierte Vorgabe auf
+   `/annahmen`. Ebenso fällt das Speichern nur der Abweichung weg: Die Schreiber
+   schreiben den ganzen Eintrag. **Ein überschriebener Wert geht dabei nicht verloren.**
+   Hatte die `_custom`-Datei einen Wert der Basis überschrieben, hält der Umwandler den
+   alten Wert in der Notiz fest („Bis zur Umstellung stand in der Datei: …“). N.3 ist
+   damit **gleich in den Zahlen**, nicht streng. Auf der Zahlenebene dürfen nur Zeilen
+   wegfallen, die einen Wert der Basis neben dem gültigen zeigten. Opus schreibt die
+   Referenz nach jeder Gruppe von N.3 neu.
+8. **Notizen ohne eigenen Platz:**
+   - Der Kommentar zu einem Budget geht in die Notiz der Konto-Regel desselben Kontos,
+     eingeleitet mit „Budget:“.
+   - Der Kommentar zu einem Blatt der Taxonomie geht in die Notiz des Oberbegriffs,
+     eingeleitet mit dem Namen des Blatts.
+   - Eine Zeile einer Klammer gehört zur Notiz der Klammer.
+   - Alles andere ohne Kennung kommt in die Notiz des Bereichs, mit dem Hinweis, vor
+     welcher Stelle es stand: `strom`, `corrections`, `personen` und `buchungen` in
+     `geteilt`, die Zeilen in `zinssaetze`.
+   - In die Zuordnungen aus der Tabelle „Leser“ schreibt der Umwandler nie etwas.
+9. **Köpfe der App.** Ein Kopf, der wörtlich einer der Konstanten entspricht, die über
+   diese Datei geschrieben werden, fällt weg. Verglichen wird gegen alle Konstanten der
+   Datei. Das gilt auch für `strom`, `szenarien` und `overrides`: Schreibt die App die
+   Datei wieder, setzt sie ihren Kopf selbst. Die abweichenden Köpfe von `renten_custom`
+   und `ziele_custom` gehen in die Notiz des Bereichs, wie Entscheidung 3 sagt. Der
+   Haushalt löscht sie dort mit einem Klick.
+10. **Grenzfälle der Lagen.**
+    - Eine Strichlinie beginnt immer einen Abschnitt, mit oder ohne Leerzeile danach.
+    - Was ohne Leerzeile direkt über einem Schlüssel steht, gehört zu ihm, auch am
+      Anfang der Datei. Ausnahme: Über dem Schlüssel, der die Liste der Einträge trägt
+      (`rules:`, `loans:`, …), ist es Kopf.
+    - Ein Block mit Leerzeile danach ist auch zwischen Einstellungen ein Abschnitt.
+    - Ein Block über einer Zuordnung nach Konto (`account_roles`, `account_budgets`,
+      `verlauf`) und ein Block am Ende der Datei kommen in die Notiz des Bereichs, mit
+      dem Hinweis „zu `<schlüssel>`“ bzw. „am Ende der Datei“.
+    - Die Euro-Wiederholungen fallen auch in der Lage Einstellung weg, nach derselben
+      Regel mit vier Bedingungen.
+11. **Musterhaushalt und Vorgaben stellt die Sitzung von Hand um**, nicht mit dem
+    Umwandler: Die Platzhalter des Musterhaushalts sind kein YAML. Ihre Kommentare sind
+    Text der App und werden keine Notizen. Was davon einem neuen Haushalt hilft, kommt
+    knapp ins Handbuch, innerhalb seiner Wortgrenzen, der Rest entfällt. Der
+    Musterhaushalt bekommt ein paar erfundene Notizen, damit die Tests Notizen
+    überhaupt sehen: eine mit Datum, eine ohne, eine des Bereichs und eine an einer
+    Einstellung.
+12. **`module.py` und `overlays.anwenden`** folgen in N.3 der zusammengelegten Datei,
+    im selben Teilschritt wie der Leser.
+13. **Freitext, den keine Seite kennt:**
+    - `loans[].note` und `ziele[].quelle` werden Teil der Notiz des Eintrags.
+    - `segments_observed[].note` geht in die Notiz des Kredits, eingeleitet mit dem
+      Teilstück.
+    - `open` bleibt ein eigenes Feld. Es ist eine Liste offener Punkte, keine
+      Begründung, und `/kredite` zeigt sie.
+    - Die übrigen Notizen unter anderem Namen werden in N.2 zu `notiz`: `herleitung`
+      der Renten, `note` an Bestand, Verpflichtung und Konto-Regel, `warum` der Abos.
+    - N.1 lässt die Leser `notiz` zuerst lesen und den alten Namen als Ersatz, damit die
+      Seiten nach N.2 dasselbe zeigen. Die Beschriftungen der Seiten bleiben bis
+      Schritt 6.
+
+**Reihenfolge für N.3**, in sechs Gruppen. Jede Gruppe ist ein Teilschritt mit einem
+Commit je Bereich:
+
+| Teilschritt | Bereiche |
+|---|---|
+| N.3a | `forecast`, `taxonomy` |
+| N.3b | `renten`, `abos` mit `versicherungen` |
+| N.3c | `properties`, `loans` |
+| N.3d | `ziele`, `balances` |
+| N.3e | `rules`, `accounts`, `lebensplan`, `backup` (in der Kopie fehlt das meiste davon; getestet mit erfundenen Ordnern) |
+| N.3f | `settings` |
+
 ### N.1 Notizen lesen und schreiben (gleich, streng)
 
 - `finctl/notizen.py`: die Form einer Notiz (Text, Datum oder keins), lesen
@@ -438,6 +538,9 @@ Entwicklungskopie: **22** Kommentare erfüllen das (`balances` 2, `forecast` 3, 
   Reihen nutzen danach dasselbe Modul (`reihen._notiz`).
 - Jeder Leser verträgt `notiz`, `notiz_vom` und `notizen`, und keiner nimmt
   sie als Wert.
+- Wo heute eine Notiz unter anderem Namen steht (`herleitung`, `note`,
+  `warum`; N.0, Nummer 13), liest der Leser zuerst `notiz` und den alten
+  Namen als Ersatz. Renten lesen `notiz` aus beiden Dateien (N.0, Nummer 6).
 - Jede Seite, die einen Eintrag schreibt, behält seine Notiz. Speichern ohne
   Änderung ändert nichts, auch nicht das Datum.
 - Keine Datenänderung, keine neue Anzeige.
@@ -456,7 +559,11 @@ Entwicklungskopie: **22** Kommentare erfüllen das (`balances` 2, `forecast` 3, 
   ohne Kommentare und mit Notizen. Reihenfolge der Einträge und Schlüssel
   bleibt.
 - `herleitung` der Renten und jedes andere Freitextfeld aus N.0 wird zur
-  Notiz.
+  Notiz (N.0, Nummer 13). Die Zuordnung der Grenzfälle steht unter N.0,
+  Nummern 8 bis 10.
+- Im selben Commit schreiben `engine.repoint_rule`,
+  `engine.grundschicht_setzen` und `nachfuehren.taxonomie` strukturiert statt
+  als Text (N.0, Nummer 1).
 - Die Umwandlung prüft sich selbst und schreibt nichts, wenn eine Prüfung
   scheitert:
   - Jede Kommentarzeile steht in genau einer Notiz oder im Bericht unter
@@ -466,8 +573,8 @@ Entwicklungskopie: **22** Kommentare erfüllen das (`balances` 2, `forecast` 3, 
 - Tests mit erfundenen Dateien für jede der fünf Lagen, für Blöcke über
   mehreren Zeilen und für eine Datei ohne Kommentar. Zweiter Lauf: keine
   Änderung.
-- Der Musterhaushalt und `finctl/vorgaben/` werden umgestellt (Entscheidung
-  8).
+- Der Musterhaushalt und `finctl/vorgaben/` werden von Hand umgestellt
+  (Entscheidung 8, N.0, Nummer 11).
 
 **Fertig wenn:** An der umgewandelten Kopie meldet `pruefen --nur-zahlen`
 „Gleich“. Ein Textunterschied darf nur dort stehen, wo eine Seite schon eine
@@ -478,11 +585,11 @@ Entwicklungskopie selbst bleibt unverändert.
 **Danach, als eigener Schritt (Opus):** die Entwicklungskopie umstellen und
 die Referenz neu schreiben.
 
-### N.3 Ein Ort je Sache (gleich, streng, je Bereich)
+### N.3 Ein Ort je Sache (gleich in den Zahlen, je Gruppe)
 
-Ein Teilschritt je Bereich (N.3a, N.3b, …), in der Reihenfolge, die Opus nach
-N.0 festlegt. `settings_custom.yaml` kommt zuletzt, weil seine Werte in zwei
-fremde Dateien gehen.
+Sechs Teilschritte, N.3a bis N.3f, in der Reihenfolge der Tabelle unter N.0.
+`settings_custom.yaml` kommt zuletzt, weil seine Werte in zwei fremde Dateien
+gehen.
 
 Je Bereich:
 - `finctl umstellen` legt das Paar zusammen. Die `_custom`-Datei geht in die
@@ -490,6 +597,10 @@ Je Bereich:
 - Der Leser liest nur noch die eine Datei, und der Schreiber schreibt den
   ganzen Eintrag dorthin.
 - Der Kopf, den die App über die `_custom`-Datei schrieb, fällt weg.
+- Ein Wert der Basis, den die `_custom`-Datei überschrieben hatte, steht
+  danach in der Notiz des Eintrags (N.0, Nummer 7).
+- Anzeigen, die Basis und Seite vergleichen, und das Speichern nur der
+  Abweichung fallen weg (N.0, Nummer 7).
 - Ein Paar, das die App nicht mehr liest, hält sie an und nennt den Befehl
   (Entscheidung 6).
 - Der Musterhaushalt wird mit umgestellt.
@@ -499,11 +610,13 @@ Je Bereich:
   - Speichern ohne Änderung ändert nichts.
   - Ein Feld, das nur in der `_custom`-Datei stand, gewinnt wie vorher.
 
-**Fertig wenn:** An der umgewandelten Kopie meldet `pruefen` „Gleich“,
-streng. Danach stellt die Sitzung die Entwicklungskopie selbst mit
-`finctl umstellen` um, und `pruefen` meldet dort „Gleich“. Das ist der
-einzige Teilschritt, in dem eine Sitzung `config/` der Entwicklungskopie
-ändert, und nur über den Befehl.
+**Fertig wenn:** An der umgewandelten Kopie meldet `pruefen --nur-zahlen`
+nur Zeilen, die wegfallen, weil sie einen Wert der Basis neben dem gültigen
+zeigten. Kein Betrag ändert sich. Danach stellt die Sitzung die
+Entwicklungskopie selbst mit `finctl umstellen` um. Das ist der einzige
+Teilschritt, in dem eine Sitzung `config/` der Entwicklungskopie ändert, und
+nur über den Befehl. Die Textunterschiede liegen als Datei in `notizen/`.
+Die Referenz schreibt Opus danach neu.
 
 ### N.4 Den Umstieg proben (gleich)
 
