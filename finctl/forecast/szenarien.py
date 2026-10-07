@@ -80,8 +80,9 @@ class Line:
     kosten_cents: int = 0
     #: Nur bei Teilzeit: der Anteil am vollen Gehalt, 0,7 fuer 70 %.
     anteil: float | None = None
-    #: Nur bei Teilzeit: welche Werte ("anteil", "start") aus den Annahmen
-    #: kommen, weil die Zeile selbst keine eigenen traegt.
+    #: Welche Werte ("anteil", "start") aus den Annahmen kommen, weil die Zeile
+    #: selbst keine eigenen traegt: bei Teilzeit beide, in der Klammer "Teilzeit"
+    #: auch der Start jeder anderen Zeile.
     aus_annahmen: tuple[str, ...] = ()
     #: Nur beim Wegfall: die Reihe verlaesst nur DIESES Konto, ausgegeben wird
     #: weiter -- etwa Tanken, das von einer Karte auf eine andere zieht. Wirkt
@@ -207,6 +208,31 @@ def _teilzeit_aus_annahmen(line: Line) -> None:
         line.aus_annahmen += ("start",)
 
 
+def _ohne_start(kennung, item: dict) -> ValueError:
+    return ValueError(f"szenarien.yaml, {kennung}: Zeile „{item.get('label') or ''}“ hat "
+                      "keinen start. Nur in der Klammer „Teilzeit“ beginnt eine Zeile ohne "
+                      "start mit dem Teilzeitstart aus den Annahmen.")
+
+
+def _start_der_zeile(raw: dict, item: dict, kind: str) -> tuple[date | None, bool]:
+    """Der Start einer Zeile und ob er aus den Annahmen kommt.
+
+    Eine Zeile der Klammer „Teilzeit“ ohne `start` beginnt mit dem Teilzeitstart
+    und wandert mit, wenn er sich aendert (None, solange keiner eingetragen ist,
+    wie bei der Teilzeitzeile selbst). Eine Teilzeitzeile holt sich ihren
+    Start spaeter selbst. Jede andere Zeile ohne `start` ist ein Fehler.
+    """
+    start = _as_date(item.get("start"))
+    if start is not None or kind == "teilzeit":
+        return start, False
+    if str(raw.get("id")) != TEILZEIT_ID:
+        raise _ohne_start(raw.get("id"), item)
+    from finctl import assumptions as _ann
+
+    ab = _ann.teilzeit_ab()
+    return ab, ab is not None
+
+
 def load(spec: dict) -> list[Scenario]:
     """Read scenarios_custom.yaml into objects, skipping nothing silently."""
     out = []
@@ -223,11 +249,13 @@ def load(spec: dict) -> list[Scenario]:
                 freq = "einmalig"
             if kind == "teilzeit":
                 freq = "monatlich"
+            start, start_aus_annahmen = _start_der_zeile(raw, item, kind)
             lines.append(Line(
                 label=str(item.get("label") or ""),
                 amount_cents=int(item.get("amount_cents") or 0),
                 frequency=freq, kind=kind,
-                start=_as_date(item.get("start")),
+                start=start,
+                aus_annahmen=("start",) if start_aus_annahmen else (),
                 end=_as_date(item.get("ende")),
                 account_id=item.get("konto") or None,
                 category_id=item.get("kategorie") or None,

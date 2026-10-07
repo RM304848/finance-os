@@ -15,8 +15,10 @@ eine Unterlage zu verfaelschen.
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -82,6 +84,18 @@ class Quelle:
     beitrag: str | None = None
     #: Eine Spalte der Mitteilung als Gegenprobe zum Modell; nur bei Kapital.
     pruefwert: Pruefwert | None = None
+    #: Betriebliche Altersvorsorge, die nur der Arbeitgeber zahlt: Wert laut
+    #: Mitteilung (`stand_cents` zum Datum `stand_wert`) und sein Beitrag je Jahr,
+    #: nominal fest. Alle drei stehen zusammen oder gar nicht, und nur bei einem
+    #: Kapital ohne `konto`; `cents` ist dann der Betrag zu `ab`, den der Haushalt
+    #: ansetzt (`satz`, `auszahlung_cents`).
+    stand_cents: int | None = None
+    stand_wert: date | None = None
+    beitrag_ag_cents: int | None = None
+
+    @property
+    def hat_modell(self) -> bool:
+        return self.stand_cents is not None
 
     def aktuell(self, heute: date) -> bool:
         """Ein Schreiben kommt einmal im Jahr: aktuell, wenn aus diesem Jahr."""
@@ -139,9 +153,39 @@ def quellen(config_dir: Path | None = None) -> list[Quelle]:
             kosten_pa=_zahl(ueber.get("kosten_pa", roh.get("kosten_pa"))),
             angelegt=neu,
             beitrag=str(ueber.get("beitrag", roh.get("beitrag")) or "").strip() or None,
-            pruefwert=_pruefwert(ueber.get("pruefwert", roh.get("pruefwert")), kennung)))
+            pruefwert=_pruefwert(ueber.get("pruefwert", roh.get("pruefwert")), kennung),
+            **_modell({f: ueber.get(f, roh.get(f)) for f in MODELLFELDER}, roh, art,
+                      kaufkraft, int(ueber.get("cents", roh.get("cents")) or 0), kennung)))
     _vertraege_pruefen(aus, config_dir)
     return aus
+
+
+MODELLFELDER = ("stand_cents", "stand_wert", "beitrag_ag_cents")
+
+
+def _modell(felder: dict, roh: dict, art: str, kaufkraft: str, cents: int,
+            kennung: str) -> dict:
+    """`stand_cents`, `stand_wert`, `beitrag_ag_cents` aus der Datei; leer heisst keins.
+
+    Die drei gehoeren zusammen und tragen nur ein nominales Kapital ohne `konto`
+    mit einem Betrag: sonst waere der Satz, den sie festlegen, nicht eindeutig.
+    """
+    if all(w in (None, "") for w in felder.values()):
+        return {}
+    fehlt = (f"renten.yaml, {kennung}: {', '.join(MODELLFELDER)} stehen zusammen "
+             "(Betrag nicht negativ, Datum JJJJ-MM-TT) und nur bei art kapital ohne konto, "
+             "kaufkraft nominal, mit cents")
+    if any(w in (None, "") for w in felder.values()) or art != "kapital" \
+            or roh.get("konto") or kaufkraft != "nominal" or cents <= 0:
+        raise ValueError(fehlt)
+    try:
+        stand, wert, beitrag = (int(felder["stand_cents"]), _datum(felder["stand_wert"]),
+                                int(felder["beitrag_ag_cents"]))
+    except (TypeError, ValueError):
+        raise ValueError(fehlt) from None
+    if stand < 0 or beitrag < 0:
+        raise ValueError(fehlt)
+    return {"stand_cents": stand, "stand_wert": wert, "beitrag_ag_cents": beitrag}
 
 
 def _pruefwert(roh, kennung: str) -> Pruefwert | None:
@@ -216,6 +260,75 @@ def nominal_cents(q: Quelle, im_jahr: int, inflation_pa: float,
         return q.cents
     basis = basis_jahr or (q.stand.year if q.stand else date.today().year)
     return int(round(q.cents * (1.0 + inflation_pa) ** (im_jahr - basis)))
+
+
+#: Der Satz der betrieblichen Altersvorsorge wird zwischen diesen Grenzen gesucht.
+_SATZ_GRENZEN = (-0.5, 0.5)
+
+
+def _endwert(q: Quelle, beginn: date, satz: float,
+             anteil_im_monat: Callable[[date], float | None] | None = None,
+             gehalt_bis: date | None = None) -> float:
+    """Der Wert zu `beginn`: Stand zum Monat des Schreibens, je Monat verzinst und
+    um den Beitrag des Arbeitgebers erhoeht (ein Zwoelftel, am Monatsende).
+
+    `anteil_im_monat` sagt je Monat, welcher Teil des Beitrags noch fliesst (None:
+    alles) -- die Teilzeit. Ab `gehalt_bis` endet er ganz: ohne Gehalt zahlt
+    der Arbeitgeber nicht.
+    """
+    monatlich = (1.0 + satz) ** (1 / 12)
+    je_monat = q.beitrag_ag_cents / 12
+    wert = float(q.stand_cents)
+    monat = date(q.stand_wert.year, q.stand_wert.month, 1)
+    while monat < beginn:
+        beitrag = je_monat
+        if anteil_im_monat is not None:
+            anteil = anteil_im_monat(monat)
+            beitrag = 0.0 if gehalt_bis is not None and monat >= gehalt_bis \
+                else je_monat * (1.0 if anteil is None else anteil)
+        wert = wert * monatlich + beitrag
+        monat = date(monat.year + monat.month // 12, monat.month % 12 + 1, 1)
+    return wert
+
+
+@lru_cache(maxsize=64)
+def satz(q: Quelle, beginn: date) -> float | None:
+    """Der Jahressatz, mit dem Stand plus Beitrag zu `beginn` genau `cents` ergeben.
+
+    Er steht in keiner Datei: Die Mitteilung nennt ihn nicht, und der Haushalt
+    tippt keinen. None ohne Modell oder wenn `beginn` nicht nach dem Monat des
+    Stands liegt (dann gibt es nichts zu verzinsen). Einen Betrag, den kein Satz
+    zwischen -50 und +50 % erreicht, kann das Modell nicht tragen: Fehler.
+    """
+    if not q.hat_modell or beginn <= date(q.stand_wert.year, q.stand_wert.month, 1):
+        return None
+    unten, oben = _SATZ_GRENZEN
+    if not _endwert(q, beginn, unten) <= q.cents <= _endwert(q, beginn, oben):
+        raise ValueError(f"renten.yaml, {q.id}: kein Satz zwischen {unten:.0%} und "
+                         f"{oben:.0%} fuehrt von Stand und Beitrag zu {q.cents / 100:,.2f} "
+                         f"zum {beginn:%Y-%m}")
+    for _ in range(200):
+        mitte = (unten + oben) / 2
+        if _endwert(q, beginn, mitte) < q.cents:
+            unten = mitte
+        else:
+            oben = mitte
+    return (unten + oben) / 2
+
+
+def auszahlung_cents(q: Quelle, beginn: date,
+                     anteil_im_monat: Callable[[date], float | None] | None = None,
+                     gehalt_bis: date | None = None) -> int:
+    """Was die Quelle zu `beginn` auszahlt, nominal und vor Abzug.
+
+    Ohne Modell, ohne Teilzeit (`anteil_im_monat` None) oder ohne Monate zum
+    Verzinsen ist es `cents`, wie im Schreiben. Mit Teilzeit rechnet derselbe
+    Satz mit dem Beitrag, der noch fliesst (`_endwert`).
+    """
+    s = satz(q, beginn)
+    if s is None or anteil_im_monat is None:
+        return q.cents
+    return round(_endwert(q, beginn, s, anteil_im_monat, gehalt_bis))
 
 
 def _betrag(wert, q: Quelle):

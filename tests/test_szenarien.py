@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from datetime import date
 
+import pytest
+
 from finctl.forecast import szenarien as sz
 
 
@@ -343,3 +345,50 @@ def test_without_assignment_nothing_counts_but_the_category_is_suggested():
     assert [b["dedup_hash"] for b in sz.vorschlaege(conn, wegfall, f)] == ["dazn8", "rtl7"]
     wegfall.buchungen = ["rtl7"]
     assert [b["dedup_hash"] for b in sz.vorschlaege(conn, wegfall, f)] == ["dazn8"]
+
+
+# ------------------------------------------- Zeilen der Klammer "Teilzeit"
+
+def _klammer(klammer: str, **zeile):
+    return {"szenarien": [{"id": klammer, "name": "K", "aktiv": True, "zeilen": [
+        {"label": "Beitrag", "art": "wegfall", "frequenz": "monatlich",
+         "kategorie": "versicherung/rente", **zeile}]}]}
+
+
+def _mit_teilzeit_ab(monkeypatch, ab):
+    from finctl import assumptions as ann
+
+    monkeypatch.setattr(ann, "teilzeit_ab", lambda *a, **k: ab)
+
+
+def test_a_line_of_the_teilzeit_bracket_without_start_begins_with_the_assumptions(monkeypatch):
+    _mit_teilzeit_ab(monkeypatch, date(2045, 1, 1))
+    klammer = [k for k in sz.load(_klammer(sz.TEILZEIT_ID)) if k.id == sz.TEILZEIT_ID]
+    [zeile] = [z for k in klammer for z in k.lines if z.kind == "wegfall"]
+    assert zeile.start == date(2045, 1, 1) and zeile.aus_annahmen == ("start",)
+    # Sie wandert mit, wenn sich das Datum aendert.
+    _mit_teilzeit_ab(monkeypatch, date(2047, 6, 1))
+    [zeile] = [z for k in sz.load(_klammer(sz.TEILZEIT_ID)) if k.id == sz.TEILZEIT_ID
+               for z in k.lines if z.kind == "wegfall"]
+    assert zeile.start == date(2047, 6, 1)
+
+
+def test_a_line_of_the_teilzeit_bracket_with_its_own_start_keeps_it(monkeypatch):
+    _mit_teilzeit_ab(monkeypatch, date(2045, 1, 1))
+    [zeile] = [z for k in sz.load(_klammer(sz.TEILZEIT_ID, start="2050-03"))
+               if k.id == sz.TEILZEIT_ID for z in k.lines if z.kind == "wegfall"]
+    assert zeile.start == date(2050, 3, 1) and zeile.aus_annahmen == ()
+
+
+def test_without_a_teilzeit_start_in_the_assumptions_such_a_line_counts_nothing(monkeypatch):
+    _mit_teilzeit_ab(monkeypatch, None)
+    [zeile] = [z for k in sz.load(_klammer(sz.TEILZEIT_ID)) if k.id == sz.TEILZEIT_ID
+               for z in k.lines if z.kind == "wegfall"]
+    assert zeile.start is None and zeile.months(date(2070, 1, 1)) == []
+
+
+@pytest.mark.parametrize("art", ["wegfall", "betrag", "verkauf"])
+def test_a_line_without_start_outside_the_teilzeit_bracket_is_an_error(monkeypatch, art):
+    _mit_teilzeit_ab(monkeypatch, date(2045, 1, 1))
+    with pytest.raises(ValueError, match=r"auto.*Beitrag.*start"):
+        sz.load(_klammer("auto", art=art))

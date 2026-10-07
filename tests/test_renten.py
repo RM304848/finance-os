@@ -315,3 +315,137 @@ def test_the_overlay_may_replace_the_check_value_field_by_field(tmp_path):
         encoding="utf-8")
     [q] = renten.quellen(cfg)
     assert (q.pruefwert.satz, q.pruefwert.cents) == (0.04, 2)
+
+
+# ---------------------------------------- betriebliche Altersvorsorge mit Modell
+#
+# Alle Werte erfunden: 40.000 Stand zum 01.01.2026, 2.400 Beitrag je Jahr, 300.000
+# zum 01.01.2056, das sind 360 Monate.
+
+BAV = ("    stand_cents: 4000000\n    stand_wert: 2026-01-01\n"
+       "    beitrag_ag_cents: 240000\n")
+
+
+def _bav(tmp_path, zusatz: str = BAV, cents: int = 30_000_000, kopf: str = ""):
+    (tmp_path / "renten.yaml").write_text(
+        "renten:\n  - id: bav\n    name: Betriebsrente\n    art: kapital\n"
+        f"    kaufkraft: nominal\n    cents: {cents}\n    ab: 2056-01\n{kopf}{zusatz}",
+        encoding="utf-8")
+    [q] = renten.quellen(tmp_path)
+    return q
+
+
+BEGINN = date(2056, 1, 1)
+
+
+def _monatsfaktor(q) -> float:
+    return (1.0 + renten.satz(q, BEGINN)) ** (1 / 12)
+
+
+def test_the_model_reads_stand_date_and_contribution(tmp_path):
+    q = _bav(tmp_path)
+    assert (q.stand_cents, q.stand_wert, q.beitrag_ag_cents) == (4_000_000, date(2026, 1, 1),
+                                                                  240_000)
+    assert q.hat_modell
+
+
+def test_a_source_without_the_model_fields_keeps_its_amount(tmp_path):
+    q = _bav(tmp_path, zusatz="")
+    assert (q.hat_modell, renten.satz(q, BEGINN)) == (False, None)
+    assert renten.auszahlung_cents(q, BEGINN, lambda monat: 0.5) == 30_000_000
+
+
+@pytest.mark.parametrize("zusatz", [
+    "    stand_cents: 4000000\n", "    stand_wert: 2026-01-01\n    beitrag_ag_cents: 1\n",
+    "    stand_cents: 4000000\n    stand_wert: bald\n    beitrag_ag_cents: 240000\n",
+    "    stand_cents: -1\n    stand_wert: 2026-01-01\n    beitrag_ag_cents: 240000\n",
+    "    stand_cents: 1\n    stand_wert: 2026-01-01\n    beitrag_ag_cents: -1\n",
+    "    stand_cents: eins\n    stand_wert: 2026-01-01\n    beitrag_ag_cents: 240000\n"])
+def test_the_model_fields_come_together_or_not_at_all(tmp_path, zusatz):
+    with pytest.raises(ValueError, match="stand_cents"):
+        _bav(tmp_path, zusatz)
+
+
+@pytest.mark.parametrize("kopf", ["    konto: police\n"])
+def test_the_model_needs_a_capital_without_a_policy_account(tmp_path, kopf):
+    with pytest.raises(ValueError, match="stand_cents"):
+        _bav(tmp_path, kopf=kopf)
+
+
+def test_the_model_refuses_a_pension_and_todays_money(tmp_path):
+    (tmp_path / "renten.yaml").write_text(
+        "renten:\n  - id: r\n    name: R\n    art: rente\n    kaufkraft: nominal\n"
+        "    cents: 100000\n" + BAV, encoding="utf-8")
+    with pytest.raises(ValueError, match="stand_cents"):
+        renten.quellen(tmp_path)
+    (tmp_path / "renten.yaml").write_text(
+        "renten:\n  - id: r\n    name: R\n    art: kapital\n    kaufkraft: heute\n"
+        "    cents: 100000\n" + BAV, encoding="utf-8")
+    with pytest.raises(ValueError, match="stand_cents"):
+        renten.quellen(tmp_path)
+    with pytest.raises(ValueError, match="stand_cents"):
+        _bav(tmp_path, cents=0)
+
+
+def test_the_overlay_may_carry_the_model_fields(tmp_path):
+    cfg = tmp_path
+    (cfg / "renten_custom.yaml").write_text(
+        "neu:\n- id: bav\n  name: Betriebsrente\n  art: kapital\n  kaufkraft: nominal\n"
+        "  cents: 30000000\n  ab: 2056-01\n  stand_cents: 4000000\n"
+        "  stand_wert: '2026-01-01'\n  beitrag_ag_cents: 240000\n", encoding="utf-8")
+    [q] = renten.quellen(cfg)
+    assert q.hat_modell and q.beitrag_ag_cents == 240_000
+
+
+def test_the_rate_is_the_one_that_reaches_the_amount_to_the_cent(tmp_path):
+    q = _bav(tmp_path)
+    satz = renten.satz(q, BEGINN)
+    assert 0.0 < satz < 0.07
+    assert round(renten._endwert(q, BEGINN, satz)) == 30_000_000
+    # Mehr Betrag bei gleichem Stand und Beitrag heisst mehr Satz.
+    assert renten.satz(_bav(tmp_path, cents=40_000_000), BEGINN) > satz
+
+
+def test_without_part_time_the_payout_is_the_amount_to_the_cent(tmp_path):
+    q = _bav(tmp_path)
+    assert renten.auszahlung_cents(q, BEGINN) == 30_000_000
+    # Auch ueber den Verlauf gerechnet, wenn die Teilzeit nichts kuerzt.
+    assert renten.auszahlung_cents(q, BEGINN, lambda monat: None) == 30_000_000
+    assert renten.auszahlung_cents(q, BEGINN, lambda monat: 1.0) == 30_000_000
+
+
+def _endwert_der_beitraege(q, monate: int, anteil: float) -> float:
+    """Was `monate` Beitraege am Ende noch wert sind, der letzte ohne Verzinsung."""
+    g = _monatsfaktor(q)
+    return anteil * q.beitrag_ag_cents / 12 * (g ** monate - 1) / (g - 1)
+
+
+def test_half_the_contribution_in_the_second_half_costs_half_of_its_final_value(tmp_path):
+    q = _bav(tmp_path)
+    halb = date(2041, 1, 1)                           # 180 von 360 Monaten
+    aus = renten.auszahlung_cents(q, BEGINN, lambda monat: 0.5 if monat >= halb else None)
+    erwartet = 30_000_000 - _endwert_der_beitraege(q, 180, 0.5)
+    assert aus == pytest.approx(erwartet, abs=1)
+    assert aus < 30_000_000
+
+
+def test_without_salary_the_contribution_ends_completely(tmp_path):
+    q = _bav(tmp_path)
+    halb = date(2041, 1, 1)
+    aus = renten.auszahlung_cents(q, BEGINN, lambda monat: None, gehalt_bis=halb)
+    assert aus == pytest.approx(30_000_000 - _endwert_der_beitraege(q, 180, 1.0), abs=1)
+    # Endet das Gehalt erst mit dem Bezug, bleibt es beim Betrag.
+    assert renten.auszahlung_cents(q, BEGINN, lambda monat: None, gehalt_bis=BEGINN) \
+        == 30_000_000
+
+
+def test_an_amount_no_rate_can_reach_is_an_error_not_a_guess(tmp_path):
+    q = _bav(tmp_path, cents=10 ** 15)
+    with pytest.raises(ValueError, match="kein Satz"):
+        renten.satz(q, BEGINN)
+
+
+def test_without_months_to_grow_there_is_no_rate_and_the_amount_stands(tmp_path):
+    q = _bav(tmp_path)
+    assert renten.satz(q, date(2026, 1, 1)) is None
+    assert renten.auszahlung_cents(q, date(2026, 1, 1), lambda monat: 0.5) == 30_000_000

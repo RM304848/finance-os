@@ -160,6 +160,27 @@ Entscheidungen 1 und 2.
 ausgeschaltet. Eingeschaltet sinkt die Auszahlung der betrieblichen
 Altersvorsorge. Der Bericht nennt, um wie viel.
 
+**Umgesetzt am 07.10.2026 (T.1).**
+- `renten.Quelle` trägt `stand_cents`, `stand_wert`, `beitrag_ag_cents`. Die drei
+  stehen zusammen oder gar nicht, nur bei einem nominalen Kapital ohne `konto` mit
+  `cents`; sonst ein Fehler beim Lesen. Das Overlay darf sie Feld für Feld ersetzen.
+- `renten.satz(q, beginn)` sucht den Satz per Bisektion (zwischen −50 und +50 %,
+  gerechnet einmal je Quelle und Beginn, zwischengespeichert).
+  `renten.auszahlung_cents(q, beginn, anteil_im_monat, gehalt_bis)` rechnet die
+  Auszahlung. Der Verlauf ist monatlich: Stand zum Monat des Schreibens, je Monat
+  verzinst, am Monatsende ein Zwölftel des Beitrags mal dem Anteil des Monats.
+  Ohne Teilzeit, also ohne `anteil_im_monat`, ist es `cents`. Die Rechnung kennt
+  weder Ledger noch `szenarien`.
+- `jahre._kapitalposten` nimmt für eine solche Quelle die gerechnete Auszahlung,
+  sobald eine Teilzeitzeile eingeschaltet ist (`e.teilzeit`); das Gehalt endet mit
+  `e.rentenbeginn`. Der Text des Postens bleibt, wie er war, solange die
+  Auszahlung gleich dem Betrag laut Schreiben ist, und nennt sonst den Satz.
+- `szenarien.load`: Eine Zeile der Klammer „Teilzeit“ ohne `start` beginnt mit
+  `teilzeit_ab` (`Line.aus_annahmen == ("start",)`); ohne Eintrag dort bleibt sie
+  ohne Start und zählt nichts, wie die Teilzeitzeile selbst. Eine Zeile ohne
+  `start` in einer anderen Klammer ist jetzt ein Fehler beim Lesen.
+- Die Vorlagen sind unverändert. Der Satz steht dauerhaft erst auf `/renten` (T.3).
+
 ### T.2 Fortschrittszeile gegen die Basis (gewollt)
 
 Entscheidung 3.
@@ -207,6 +228,24 @@ Textunterschiede bei.
   ausdrücklichem OK des Haushalts. Danach ist die Referenz neu geschrieben.
   Die Unterschiede zeigen sich nur in Einstellungen, Planung und Text, weil die
   Klammer ausgeschaltet ist.
+- **T.1, 07.10.2026: „Fehler beim Lesen“ stimmte vorher nicht.** Der Plan nennt
+  eine Zeile ohne `start` außerhalb der Klammer „Teilzeit“ einen Fehler „wie heute“.
+  Heute war sie keiner: `Line.months` lieferte nichts, die Zeile zählte still nichts.
+  T.1 macht daraus den Fehler (`szenarien.load`, eine Meldung mit Klammer und
+  Zeile); alle Seiten, die `szenarien.yaml` lesen, antworten dann mit 500, wie bei
+  jedem anderen Lesefehler. Das Formular auf `/planung` verlangt einen Start, also
+  entsteht so eine Zeile nur von Hand. Vor dem Umstieg in den echten Datenordner
+  dessen `szenarien.yaml` auf Zeilen ohne `start` prüfen.
+- **T.1: Zahl im Plan.** Der gerechnete Satz der betrieblichen Altersvorsorge liegt
+  mit dem monatlichen Verlauf rund 0,06 Prozentpunkte unter den „rund 5,1 %“ der
+  Notizen, die einen Beitrag je Jahr am Jahresende rechneten. Der Betrag laut
+  Schreiben ist davon nicht berührt, die Teilzeit-Auszahlung stimmt mit den
+  Notizen überein. Die Zahlen stehen in `notizen/T.1_bav_teilzeit.md` der
+  Entwicklungskopie.
+- **T.1: Musterhaushalt.** Der Plan nennt eine betriebliche Altersvorsorge und eine
+  Wegfall-Zeile ohne `start` für `tests/musterhaushalt/`, ohne Teilschritt. T.1
+  prüft beides mit erfundenen Werten in den Tests und lässt den Musterhaushalt
+  unverändert; T.3 braucht ihn für die Browsertests.
 - **Die betriebliche Altersvorsorge fehlt noch.** Ihr Eintrag unter `neu:`
   trägt einen `pruefwert` ohne `satz`. Das ist Absicht: Die Mitteilung nennt
   ihre Fondsrendite nicht, und der Satz der Quelle wird in T.1 aus Stand und

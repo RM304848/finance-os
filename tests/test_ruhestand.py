@@ -89,3 +89,71 @@ def test_the_capital_lasts_until_the_buffer_goes_negative():
                                 ((2080, 5), (2081, 1), (2082, -1))])
     assert lauf.reicht_bis == 2081
     assert jm.Projection(years=[jm.Year(year=2080, tagesgeld_cents=1)]).reicht_bis is None
+
+
+# ----------------------------- betriebliche Altersvorsorge bei Teilzeit
+#
+# 40.000 Stand zum 01.01.2026, 2.400 Beitrag je Jahr, 300.000 zum 01.01.2056.
+
+def _bav(**kw) -> Quelle:
+    return _rente(id="bav", name="Betriebsrente", art="kapital", kaufkraft="nominal",
+                  cents=30_000_000, ab=date(2056, 1, 1), stand_cents=4_000_000,
+                  stand_wert=date(2026, 1, 1), beitrag_ag_cents=240_000, **kw)
+
+
+def _teilzeitzeilen(anteil: float, start: date, ende: date | None = None) -> tuple:
+    from finctl.forecast import szenarien as sz
+
+    klammer = sz.Scenario(id="teilzeit", name="Teilzeit", active=True, lines=[
+        sz.Line(label="Teilzeit", amount_cents=0, kind="teilzeit", anteil=anteil,
+                start=start, end=ende)])
+    return tuple(sz.teilzeitzeilen([klammer]))
+
+
+def test_without_part_time_the_model_pays_the_amount_of_the_letter():
+    [p] = jm._rentenposten([_bav()], 2056, 0, 0.02, 0.25)
+    assert p.cents == round(30_000_000 * 0.75)
+    assert p.herleitung == "Kapital laut Schreiben 300.000 €, 01/2056 − 25 % Steuer und KV"
+    # Eine Teilzeit, die erst nach dem Bezug beginnt, kuerzt nichts.
+    [spaeter] = jm._rentenposten([_bav()], 2056, 0, 0.02, 0.25, teilzeit=_teilzeitzeilen(
+        0.5, date(2060, 1, 1)))
+    assert spaeter.cents == p.cents
+
+
+def test_part_time_lowers_the_payout_by_the_contribution_it_cuts():
+    from finctl import renten
+
+    q = _bav()
+    zeilen = _teilzeitzeilen(0.5, date(2041, 1, 1))
+    [p] = jm._rentenposten([q], 2056, 0, 0.02, 0.25, teilzeit=zeilen)
+    brutto = renten.auszahlung_cents(q, date(2056, 1, 1), jm._anteil_im_monat(list(zeilen)))
+    assert p.cents == round(brutto * 0.75) and brutto < 30_000_000
+    assert "statt 300.000 € laut Schreiben" in p.herleitung
+    assert "Satz" in p.herleitung and "Teilzeit" in p.herleitung
+
+
+def test_part_time_ends_with_its_own_end_month():
+    q = _bav()
+    dauer = _teilzeitzeilen(0.5, date(2041, 1, 1), date(2045, 12, 1))
+    dauerhaft = _teilzeitzeilen(0.5, date(2041, 1, 1))
+    [kurz] = jm._rentenposten([q], 2056, 0, 0.0, 0.0, teilzeit=dauer)
+    [lang] = jm._rentenposten([q], 2056, 0, 0.0, 0.0, teilzeit=dauerhaft)
+    assert lang.cents < kurz.cents < 30_000_000
+
+
+def test_the_contribution_ends_with_the_salary_while_part_time_runs():
+    q = _bav()
+    zeilen = _teilzeitzeilen(0.5, date(2041, 1, 1))
+    [bis_zum_bezug] = jm._rentenposten([q], 2056, 0, 0.0, 0.0, teilzeit=zeilen,
+                                       rente_ab=date(2056, 1, 1))
+    [fruehes_ende] = jm._rentenposten([q], 2056, 0, 0.0, 0.0, teilzeit=zeilen,
+                                      rente_ab=date(2050, 1, 1))
+    assert fruehes_ende.cents < bis_zum_bezug.cents
+
+
+def test_part_time_does_not_touch_a_source_without_the_model():
+    plain = _rente(id="k", art="kapital", kaufkraft="nominal", cents=30_000_000,
+                   ab=date(2056, 1, 1))
+    [p] = jm._rentenposten([plain], 2056, 0, 0.0, 0.25,
+                           teilzeit=_teilzeitzeilen(0.5, date(2041, 1, 1)))
+    assert p.cents == round(30_000_000 * 0.75)
