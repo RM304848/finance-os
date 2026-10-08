@@ -10,8 +10,11 @@ DIE LAGEN (Entscheidung 2 und N.0, Nummer 10):
     A  Abschnitt    ein Block, der eine Gruppe von Eintraegen einleitet:
                     mit Leerzeile danach, oder mit einer Strichlinie     -> Notiz des Bereichs,
                     am Anfang (`# ---- Titel`); er gilt bis zum naechsten  "Stand vor <Eintrag>"
+                    -- oder, ohne Leerzeile davor und nicht tief genug    "Stand nach <Eintrag>"
+                    fuer die Felder des Eintrags darueber (N.2b)
     E  Eintrag      ein Block direkt ueber einem Eintrag oder zwischen
-                    zwei Feldern in ihm                              -> Notiz des Eintrags
+                    zwei Feldern in ihm, oder unter seinem letzten Feld
+                    ohne Leerzeile davor und in der Spalte seiner Felder  -> Notiz des Eintrags
     F  Feld         ein Kommentar hinter dem Wert, samt Fortsetzung
                     in derselben Spalte                              -> Notiz des Eintrags,
                                                                        "`feld`: ..."
@@ -134,6 +137,8 @@ class Eintrag:
     pos: int
     kennung: str
     start: int
+    #: Die Spalte, in der seine Felder stehen; hat er keine, die seines Schluessels (N.2b).
+    spalte: int = 0
     felder: list[Feld] = field(default_factory=list)
     blaetter: list[Feld] = field(default_factory=list)
     elemente: list[Element] = field(default_factory=list)
@@ -183,17 +188,46 @@ def _element_felder(eintrag: Eintrag, knoten: yaml.Node, spec: tuple) -> None:
                     eintrag.elemente.append(Element(liste, feld, zeilen[feld][0], i, name, wort))
 
 
-def _eintraege(behaelter: Behaelter, wert: yaml.Node) -> list[Eintrag]:
+def _ist_block(knoten: yaml.Node) -> bool:
+    """Eine Zuordnung oder Liste, die ueber mehrere Zeilen laeuft und nicht leer ist."""
+    return (isinstance(knoten, (yaml.MappingNode, yaml.SequenceNode))
+            and not knoten.flow_style and bool(knoten.value))
+
+
+def _strichspalte(zeilen: list[str], knoten: yaml.Node) -> int:
+    """Die Spalte des `-` vor einem Listeneintrag."""
+    treffer = re.match(r"(\s*)-(?:\s|$)", zeilen[knoten.start_mark.line])
+    return len(treffer.group(1)) if treffer else knoten.start_mark.column
+
+
+def _feldspalte(behaelter: Behaelter, zeilen: list[str], schluessel: yaml.Node | None,
+                knoten: yaml.Node) -> int:
+    """In welcher Spalte stehen die Felder des Eintrags -- und wo, wenn er keine hat?
+
+    Ein Eintrag mit Feldern in Blockform (`- id: a` samt den Zeilen darunter, `a:` mit
+    eingerueckten Feldern): die Spalte des ersten Feldes. Ein Eintrag, der nur ein Wert ist
+    (`a: 100`, `a:`, `- {id: a, ...}`, `- a`): die Spalte, in der er selbst beginnt, bei einer
+    Liste die des `-`. Tiefer kann unter ihm nichts mehr stehen.
+    """
+    if _ist_block(knoten) and (behaelter.form != LISTE or isinstance(knoten, yaml.MappingNode)):
+        return knoten.start_mark.column
+    if behaelter.form == LISTE:
+        return _strichspalte(zeilen, knoten)
+    return schluessel.start_mark.column if schluessel is not None else 0
+
+
+def _eintraege(behaelter: Behaelter, wert: yaml.Node, zeilen: list[str]) -> list[Eintrag]:
     if behaelter.form == LISTE and isinstance(wert, yaml.SequenceNode):
-        rohe = [(i, _kennung(behaelter, n, i), n.start_mark.line, n)
+        rohe = [(i, _kennung(behaelter, n, i), n.start_mark.line, None, n)
                 for i, n in enumerate(wert.value)]
     elif behaelter.form in (ZUORDNUNG, BUDGETS) and isinstance(wert, yaml.MappingNode):
-        rohe = [(i, _text(k), k.start_mark.line, v) for i, (k, v) in enumerate(wert.value)]
+        rohe = [(i, _text(k), k.start_mark.line, k, v) for i, (k, v) in enumerate(wert.value)]
     else:
         return []
     aus = []
-    for i, kennung, start, knoten in rohe:
-        eintrag = Eintrag(behaelter, i, kennung, start, _felder(knoten))
+    for i, kennung, start, schluessel, knoten in rohe:
+        eintrag = Eintrag(behaelter, i, kennung, start,
+                          _feldspalte(behaelter, zeilen, schluessel, knoten), _felder(knoten))
         if behaelter.blaetter:
             for f in eintrag.felder:
                 if f.name == behaelter.blaetter:
@@ -255,7 +289,7 @@ class Geruest:
             behaelter = spec.get(_text(k))
             bereich = Bereich(_text(k), k.start_mark.line, behaelter)
             if behaelter is not None:
-                bereich.eintraege = _eintraege(behaelter, v)
+                bereich.eintraege = _eintraege(behaelter, v, self.zeilen)
             self.bereiche.append(bereich)
         _schluessel(wurzel, "", 0, self.schluessel)
 
@@ -449,9 +483,14 @@ class Ordner:
         leer_danach = g.leer(bis + 1)
         strich = _strichlinie(gruppe[0].text)
 
+        # N.2b: Ein Block, der unmittelbar unter einer Zeile haengt und nach unten nichts
+        # hat, woran er haengen koennte, sagt etwas zu dem, was darueber steht.
+        unter = not strich and von > 0 and not g.leer(von - 1) and p is not None
         if n is None:
             if p is None:
                 return Stueck(von, bis, "K", text, ("bereich",))
+            if unter:
+                return self._unter(von, bis, text, p, gruppe[0].spalte)
             return Stueck(von, bis, "–", text, ("bereich",), hinweis="Am Ende der Datei")
         if p is None:
             if leer_danach:
@@ -462,6 +501,8 @@ class Ordner:
         e_p, e_n = g.eintrag_bei(p), g.eintrag_bei(n)
         if e_p is not None and e_p is e_n:
             return self._im_eintrag(e_n, von, bis, text, n)
+        if unter and leer_danach:
+            return self._unter(von, bis, text, p, gruppe[0].spalte)
         if strich or leer_danach:
             return self._abschnitt(von, bis, text, n)
         return self._ueber(von, bis, text, n)
@@ -478,6 +519,20 @@ class Ordner:
         name = self._name_bei(n)
         return Stueck(von, bis, "A", text, ("bereich",),
                       hinweis=f"Stand vor `{name}`" if name else "", ort=name)
+
+    def _unter(self, von: int, bis: int, text: str, p: int, spalte: int) -> Stueck:
+        """Ein Block ohne Leerzeile davor, dem nichts folgt, woran er haengt (N.2b).
+
+        In der Spalte der Felder des Eintrags darueber gehoert er in dessen Notiz. Steht er
+        tiefer oder flacher, oder steht darueber kein Eintrag, ist er ein Abschnitt, der
+        sagt, wonach er stand. Ein Block mit Leerzeile davor kommt nie hierher.
+        """
+        eintrag = self.g.eintrag_bei(p)
+        if eintrag is not None and eintrag.spalte == spalte:
+            return self._im_eintrag(eintrag, von, bis, text, eintrag.start)
+        name = self._name_bei(p)
+        return Stueck(von, bis, "A", text, ("bereich",),
+                      hinweis=f"Stand nach `{name}`" if name else "", ort=name)
 
     def _im_eintrag(self, eintrag: Eintrag, von: int, bis: int, text: str, n: int) -> Stueck:
         if eintrag.behaelter.form == BUDGETS:

@@ -759,6 +759,28 @@ Reihenfolge danach:
   zeigen.
 - Die Entwicklungskopie bleibt unverändert.
 
+**Umgesetzt am 08.10.2026 (Sonnet).** Geprüft an einer frischen Kopie der Entwicklungskopie im Scratchpad (wie unter N.2). Die Entwicklungskopie ist unverändert: `config/` gleicht `sicherung_vor_schritt5/config/`, die Prüfsumme des Datenordners ist vor und nach der Probe gleich, neu ist nur der Bericht `notizen/N.2b_umstellung_probe.md`. Beide Läufe der Suite sind grün (2121 und 2064 bestanden). Browsertests nicht gelaufen: keine Vorlage, Route und kein Skript geändert. Die Referenz ist nicht neu geschrieben.
+
+**Die Regeln** (`umstellen_lagen`, `Ordner._unter`). Sie gelten nur für einen Block, der unmittelbar unter einer Zeile mit Inhalt steht (kein Leerraum davor, keine Strichlinie) **und** dem nichts folgt, woran er hängen könnte (Leerzeile danach oder Ende der Datei). Steht etwas direkt darunter, gehört der Block wie bisher dazu (N.0, Nummer 10).
+- *Feldtiefe.* `Eintrag.spalte` ist die Spalte der Felder in Blockform: bei `- id: a` mit Zeilen darunter die des ersten Feldes (`id`), bei `a:` mit eingerückten Feldern ebenso. Ein Eintrag, der nur ein Wert ist (`a: 100`, `a:`, `- {id: a, …}`, `- a`), hat keine tiefere Spalte: Für ihn zählt die seines Schlüssels, bei einer Liste die des `-`. Verglichen wird auf Gleichheit mit der Spalte des Kommentars (`#`). Tiefer eingerückt (etwa auf der Spalte der Blätter einer Kategorie) bleibt Abschnitt.
+- *Regel 1.* Gleiche Spalte → Notiz des Eintrags darüber (Lage E). Bei einem Budget die Notiz der Konto-Regel mit „Budget:“ davor; bei einem Eintrag, der nur ein Wert und kein Budget ist, geht sie wie bisher über `_umleiten` in die Notiz des Bereichs („Zu `<Eintrag>`“).
+- *Regel 2.* Jede andere Spalte, oder steht darüber kein Eintrag (Einstellungsdateien) → Abschnitt (Lage A) mit dem Hinweis „Stand nach `<Eintrag>`“; ohne Eintrag der Schlüsselpfad der Zeile darüber.
+- *Ende der Datei.* Ohne Leerzeile davor dieselben zwei Regeln, ein Abschnitt dann mit „Stand nach `<…>`“ statt „Am Ende der Datei“. Mit Leerzeile davor bleibt es bei „Am Ende der Datei“ (Lage –).
+- *Strichlinie.* Eine Strichlinie ist von beiden Regeln ausgenommen: Sie leitet ab, was folgt, und bleibt „Stand vor `<…>`“.
+
+**Wirkung auf der Kopie.** Sieben Blöcke ohne Leerzeile davor waren in N.2 Abschnitt; sechs landen anders, einer bleibt:
+- `forecast.yaml` Zeile 102–105: Abschnitt „vor `account_roles`“ → Notiz der Konto-Regel des Kontos darüber, mit „Budget:“.
+- `renten.yaml` Zeile 26: Abschnitt „vor `Versicherer`“ → Notiz der gesetzlichen Rente, hinter ihrer Herleitung.
+- `assumptions.yaml` Zeile 115–116, `lebensplan.yaml` Zeile 30–31 und 100–102, `taxonomy.yaml` Zeile 66–75: bleiben Abschnitt, aus „Stand vor `x`“ wird „Stand nach `y`“ (`y` die Einstellung bzw. die Oberkategorie `wohnen`).
+- `balances.yaml` Zeile 64–71 bleibt „vor `c24`“. Das ist **eine Abweichung von der wörtlichen Fassung der Abnahme**, die jeden anderen Block ohne Leerzeile davor „nach“ nennt: Es ist eine Strichlinie direkt unter `balances:`, „Stand nach `balances`“ nennte den Ort falsch. Soll sie doch „nach“ heißen, ist es eine Zeile in `Ordner._block` (`not strich` in `unter`).
+- Lagen insgesamt: A 208 → 203, E 760 → 765; weggefallen (127) und in Notizen (1577) gleich. Der Vergleich liegt als Abschnitt „Gegenüber N.2“ im Bericht, mit Datei, Zeile, altem und neuem Ziel.
+
+**Selbstprüfung und zweiter Lauf.** Der echte Lauf an der Kopie (`finctl umstellen`) meldet keine gescheiterte Prüfung. Die Probekopie ist Byte für Byte die `config/` des echten Laufs. Ein zweiter Lauf: „Nichts umzustellen“, Prüfsumme des Datenordners gleich, keine neue Sicherung.
+
+**`pruefen --nur-zahlen` an der umgewandelten Kopie.** Dieselben fünf Seiten wie bei N.2 (`annahmen`, `bestaende`, `monatsabschluss`, `prognosebasis`, `start`), 5 Unterschiede. Gegenüber N.2 (selbe Kopie mit dem Stand von `4c3a2b5` umgewandelt und geprüft) kommt auf jeder der fünf Seiten genau eine Zeile dazu, die Ziffern des Satzes unter der gesetzlichen Rente. Nichts fällt weg.
+
+**Tests** (`tests/test_umstellen.py`, erfundene Dateien): Feldtiefe mitten in der Liste und am Ende der Datei; andere Spalten (flacher, tiefer); Eintragstiefe am Ende einer Zuordnung; Eintrag, der nur ein Wert ist (Budget, Liste mit `{…}`); Block unter einer Einstellung; Block mit Leerzeile davor, Strichlinie und Block mit Inhalt direkt darunter bleiben. Neun davon schlagen auf dem Code von N.2 fehl.
+
 ### N.3 Ein Ort je Sache (gleich in den Zahlen, je Gruppe)
 
 Sechs Teilschritte, N.3a bis N.3f, in der Reihenfolge der Tabelle unter N.0.

@@ -201,6 +201,92 @@ def test_a_block_directly_above_a_mapping_by_account_is_marked_with_its_key():
     assert [(s.lage, s.hinweis) for s in u.stuecke] == [("–", "Zu `account_roles`")]
 
 
+# ------------------------------------- Block unter einem Eintrag (N.2b, Abnahme N.2, Nr. 3)
+
+#: Zwei Ziele; der Block unter dem ersten steht mit Leerzeile danach, damit nichts unter ihm
+#: haengt. Die Spalte des Blocks ist der Platzhalter `{s}`.
+UNTER_LISTE = ("ziele:\n  - id: a\n    cents: 100\n{s}# Zu a.\n\n  - id: b\n    cents: 200\n")
+
+
+def test_a_block_without_a_gap_before_it_at_the_depth_of_the_fields_belongs_to_the_entry_above():
+    u = umstellen.umwandeln("goals.yaml", UNTER_LISTE.format(s="    "))
+    assert [(s.lage, s.ziel, s.hinweis) for s in u.stuecke] == [("E", ("eintrag", "ziele", 0), "")]
+    assert _gelesen(u)["ziele"][0]["notiz"] == "Zu a."
+    assert "notizen" not in _gelesen(u)
+
+
+@pytest.mark.parametrize("spalte", ["", "  ", "      "])
+def test_a_block_at_another_depth_than_the_fields_stays_a_section_that_says_what_it_follows(spalte):
+    u = umstellen.umwandeln("goals.yaml", UNTER_LISTE.format(s=spalte))
+    assert [(s.lage, s.ziel, s.hinweis) for s in u.stuecke] == [
+        ("A", ("bereich",), "Stand nach `a`")]
+    assert _gelesen(u)["notizen"]["bereich"]["notiz"] == "Stand nach `a`:\nZu a."
+    assert "notiz" not in _gelesen(u)["ziele"][0]
+
+
+def test_a_block_with_a_gap_before_it_stays_as_it_was_whatever_its_depth():
+    text = UNTER_LISTE.format(s="    ").replace("cents: 100\n", "cents: 100\n\n")
+    u = umstellen.umwandeln("goals.yaml", text)
+    assert [(s.lage, s.hinweis) for s in u.stuecke] == [("A", "Stand vor `b`")]
+
+
+def test_a_dash_line_under_an_entry_is_still_a_section_for_what_follows():
+    text = UNTER_LISTE.format(s="    ").replace("# Zu a.", "# ---- Rücklagen")
+    u = umstellen.umwandeln("goals.yaml", text)
+    assert [(s.lage, s.hinweis) for s in u.stuecke] == [("A", "Stand vor `b`")]
+
+
+def test_a_block_with_something_directly_below_it_still_belongs_to_what_is_below():
+    text = "ziele:\n  - id: a\n    cents: 100\n    # Zu b?\n  - id: b\n    cents: 200\n"
+    u = umstellen.umwandeln("goals.yaml", text)
+    assert [(s.lage, s.ziel) for s in u.stuecke] == [("E", ("eintrag", "ziele", 1))]
+
+
+def test_a_block_under_the_last_entry_of_the_file_follows_the_same_two_rules():
+    feld = umstellen.umwandeln("goals.yaml", "ziele:\n  - id: a\n    cents: 1\n    # Zu a.\n")
+    assert [(s.lage, s.ziel) for s in feld.stuecke] == [("E", ("eintrag", "ziele", 0))]
+    eintrag = umstellen.umwandeln("goals.yaml", "ziele:\n  - id: a\n    cents: 1\n  # Ende.\n")
+    assert [(s.lage, s.hinweis) for s in eintrag.stuecke] == [("A", "Stand nach `a`")]
+    luecke = umstellen.umwandeln("goals.yaml", "ziele:\n  - id: a\n    cents: 1\n\n  # Ende.\n")
+    assert [(s.lage, s.hinweis) for s in luecke.stuecke] == [("–", "Am Ende der Datei")]
+
+
+def test_a_block_at_the_depth_of_the_entry_at_the_end_of_a_mapping_is_a_section():
+    text = ("renten:\n  grv:\n    betrag: 100\n  # Zu allen.\n\nandere: 1\n")
+    u = umstellen.umwandeln("renten_custom.yaml", text)
+    assert [(s.lage, s.ziel, s.hinweis) for s in u.stuecke] == [
+        ("A", ("bereich",), "Stand nach `grv`")]
+    text = text.replace("  # Zu allen.", "    # Zu grv.")
+    u = umstellen.umwandeln("renten_custom.yaml", text)
+    assert [(s.lage, s.ziel) for s in u.stuecke] == [("E", ("eintrag", "renten", 0))]
+    assert _gelesen(u)["renten"]["grv"]["notiz"] == "Zu grv."
+
+
+def test_the_depth_of_an_entry_that_is_only_a_value_is_its_own():
+    # `dkb: 100` hat keine Felder; unter ihm steht nichts tiefer als sein Schluessel.
+    text = ("account_budgets:\n  dkb: 100\n  # Warnung zu dkb.\n\naccount_roles:\n  dkb:\n"
+            "    role: operating\n")
+    u = umstellen.umwandeln("forecast.yaml", text)
+    assert [(s.lage, s.ziel) for s in u.stuecke] == [("E", ("eintrag", "account_roles", 0))]
+    assert _gelesen(u)["account_roles"]["dkb"]["notiz"] == "Budget: Warnung zu dkb."
+    tiefer = umstellen.umwandeln("forecast.yaml", text.replace("  # Warnung", "    # Warnung"))
+    assert [(s.lage, s.hinweis) for s in tiefer.stuecke] == [("A", "Stand nach `dkb`")]
+
+
+def test_the_depth_of_a_list_entry_is_that_of_its_fields_or_of_its_dash_if_it_is_a_value():
+    text = ("ziele:\n  - {id: a, cents: 100}\n  # Zu a.\n\n  - id: b\n    cents: 200\n")
+    u = umstellen.umwandeln("goals.yaml", text)
+    assert [(s.lage, s.ziel) for s in u.stuecke] == [("E", ("eintrag", "ziele", 0))]
+    gelesen = _gelesen(u)["ziele"]
+    assert gelesen[0]["notiz"] == "Zu a." and "notiz" not in gelesen[1]
+
+
+def test_a_block_under_a_setting_with_nothing_below_it_is_a_section_after_that_setting():
+    text = "kapital:\n  rendite: 0.02\n  # Gilt fuer alles Folgende.\n\nziel:\n  rate: 0.04\n"
+    u = umstellen.umwandeln("assumptions.yaml", text)
+    assert [(s.lage, s.hinweis) for s in u.stuecke] == [("A", "Stand nach `kapital.rendite`")]
+
+
 def test_a_comment_in_a_list_without_ids_goes_to_the_area():
     text = "zeitraeume:\n  # Der erste.\n  - von: 2026-01-01\n    bis: 2026-12-31\n"
     u = umstellen.umwandeln("strom.yaml", text)
