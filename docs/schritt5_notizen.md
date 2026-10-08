@@ -770,9 +770,9 @@ Reihenfolge danach:
 
 **Wirkung auf der Kopie.** Sieben Blöcke ohne Leerzeile davor waren in N.2 Abschnitt; sechs landen anders, einer bleibt:
 - `forecast.yaml` Zeile 102–105: Abschnitt „vor `account_roles`“ → Notiz der Konto-Regel des Kontos darüber, mit „Budget:“.
-- `renten.yaml` Zeile 26: Abschnitt „vor `Versicherer`“ → Notiz der gesetzlichen Rente, hinter ihrer Herleitung.
+- `renten.yaml` Zeile 26: Abschnitt „vor“ der nächsten Police → Notiz der gesetzlichen Rente, hinter ihrer Herleitung.
 - `assumptions.yaml` Zeile 115–116, `lebensplan.yaml` Zeile 30–31 und 100–102, `taxonomy.yaml` Zeile 66–75: bleiben Abschnitt, aus „Stand vor `x`“ wird „Stand nach `y`“ (`y` die Einstellung bzw. die Oberkategorie `wohnen`).
-- `balances.yaml` Zeile 64–71 bleibt „vor `c24`“. Das ist **eine Abweichung von der wörtlichen Fassung der Abnahme**, die jeden anderen Block ohne Leerzeile davor „nach“ nennt: Es ist eine Strichlinie direkt unter `balances:`, „Stand nach `balances`“ nennte den Ort falsch. Soll sie doch „nach“ heißen, ist es eine Zeile in `Ordner._block` (`not strich` in `unter`).
+- `balances.yaml` Zeile 64–71 bleibt „vor“ dem ersten Konto. Das ist **eine Abweichung von der wörtlichen Fassung der Abnahme**, die jeden anderen Block ohne Leerzeile davor „nach“ nennt: Es ist eine Strichlinie direkt unter `balances:`, „Stand nach `balances`“ nennte den Ort falsch. Soll sie doch „nach“ heißen, ist es eine Zeile in `Ordner._block` (`not strich` in `unter`).
 - Lagen insgesamt: A 208 → 203, E 760 → 765; weggefallen (127) und in Notizen (1577) gleich. Der Vergleich liegt als Abschnitt „Gegenüber N.2“ im Bericht, mit Datei, Zeile, altem und neuem Ziel.
 
 **Selbstprüfung und zweiter Lauf.** Der echte Lauf an der Kopie (`finctl umstellen`) meldet keine gescheiterte Prüfung. Die Probekopie ist Byte für Byte die `config/` des echten Laufs. Ein zweiter Lauf: „Nichts umzustellen“, Prüfsumme des Datenordners gleich, keine neue Sicherung.
@@ -780,6 +780,28 @@ Reihenfolge danach:
 **`pruefen --nur-zahlen` an der umgewandelten Kopie.** Dieselben fünf Seiten wie bei N.2 (`annahmen`, `bestaende`, `monatsabschluss`, `prognosebasis`, `start`), 5 Unterschiede. Gegenüber N.2 (selbe Kopie mit dem Stand von `4c3a2b5` umgewandelt und geprüft) kommt auf jeder der fünf Seiten genau eine Zeile dazu, die Ziffern des Satzes unter der gesetzlichen Rente. Nichts fällt weg.
 
 **Tests** (`tests/test_umstellen.py`, erfundene Dateien): Feldtiefe mitten in der Liste und am Ende der Datei; andere Spalten (flacher, tiefer); Eintragstiefe am Ende einer Zuordnung; Eintrag, der nur ein Wert ist (Budget, Liste mit `{…}`); Block unter einer Einstellung; Block mit Leerzeile davor, Strichlinie und Block mit Inhalt direkt darunter bleiben. Neun davon schlagen auf dem Code von N.2 fehl.
+
+**Abgenommen am 08.10.2026 (Opus).** Nachgeprüft:
+- Eine frische Kopie, umgewandelt mit N.2b, unterscheidet sich von der Kopie
+  aus N.2 genau an den sechs genannten Stellen.
+- Die Probe auf der Entwicklungskopie gleicht dieser Kopie Byte für Byte.
+- Die Strichlinie in `balances.yaml` bleibt „vor“. Das ist richtig, weil eine
+  Strichlinie ankündigt, was folgt. Die wörtliche Fassung meiner Abnahme war
+  zu weit.
+- Dass der Warnblock nach Regel 1 in die Konto-Regel geht statt nach Regel 2
+  in den Bereich, ist besser als meine Fassung. Es folgt N.0, Nummer 8.
+- Zwei echte Kennungen im Eintrag habe ich ersetzt.
+
+**Entwicklungskopie umgestellt am 08.10.2026 (Opus).**
+- `finctl umstellen` lief auf der Entwicklungskopie. Die Sicherung liegt in
+  `archiv/vor_umstellung_2026-10-08/`, der Bericht in
+  `notizen/umstellung_2026-10-08.md`.
+- `config/` gleicht danach der Probe. Ein zweiter Lauf meldet „Nichts
+  umzustellen“.
+- `pruefen` meldete vor dem Neuschreiben nur die fünf Seiten, Zahlen und Text,
+  wie oben. Die Ausgabe liegt in `notizen/N.2_referenz_vor_neuschreiben.txt`.
+- Dann habe ich die Referenz neu geschrieben (Stichtag 2026-10-02).
+  `sicherung_vor_schritt5/` bleibt als Stand vor Schritt 5.
 
 ### N.3 Ein Ort je Sache (gleich in den Zahlen, je Gruppe)
 
