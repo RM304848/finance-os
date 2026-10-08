@@ -830,8 +830,17 @@ Je Bereich:
   - Ein Feld, das nur in der `_custom`-Datei stand, gewinnt wie vorher.
 
 **Fertig wenn:** An der umgewandelten Kopie meldet `pruefen --nur-zahlen`
-nur Zeilen, die wegfallen, weil sie einen Wert der Basis neben dem gültigen
-zeigten. Kein Betrag ändert sich. Danach stellt die Sitzung die
+nur zwei Arten von Zeilen:
+- Zeilen, die wegfallen, weil sie einen Wert der Basis neben dem gültigen
+  zeigten.
+- Zeilen, die als Text in einer Notiz stehen, auf einer Seite, die diese
+  Notiz schon zeigt. Das sind etwa ein Basiswert nach Nummer 7 oder zwei
+  zusammengelegte Notizen. (Die Zahlenebene zählt auch Ziffern im Text; siehe
+  die Abnahme von N.2, Punkt 1.)
+
+`hauptbuch/` und `ableitung/` sind gleich, und kein Betrag ändert sich.
+Legt ein Paar Notizen aus beiden Dateien zusammen, steht die der Basis
+zuerst. Danach stellt die Sitzung die
 Entwicklungskopie selbst mit `finctl umstellen` um. Das ist der einzige
 Teilschritt, in dem eine Sitzung `config/` der Entwicklungskopie ändert, und
 nur über den Befehl. Die Textunterschiede liegen als Datei in `notizen/`.
