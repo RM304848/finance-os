@@ -349,6 +349,34 @@ Arbeitsplan: `docs/schritt5_notizen.md` (N.0 bis N.4). Die Umwandlung ist
 ein Befehl, `finctl umstellen`, und derselbe Befehl stellt beim Umstieg den
 echten Datenordner um.
 
+### 5b. Ein Haushalt, zwei Zeitachsen (gewollt, noch zu planen)
+
+Gefunden am 08.10.2026 bei der Frage, ob /ziele dieselben Daten sieht wie
+/konten. Beide beginnen beim selben Bestand. Das Monatsmodell (/konten) spart
+2027 aber rund 2.700 € im Monat weniger als die Jahresrechnung (/ziele
+„hochgerechnet“, /hochrechnung). Ursache sind sechs verschiedene Eingaben, keine
+falsche Rechnung:
+- **Objektprognose:** Das Monatsmodell kennt sie nicht.
+- **Gehalt:** Das Monatsmodell nimmt die Untergrenze statt des Medians.
+- **Schenkungen und Nebentätigkeit:** Die Modelle schreiben sie verschieden fort.
+- **Zinsen:** Das Monatsmodell nimmt gemessene Zinsen mit einer festen Korrektur,
+  die Jahresrechnung rechnet sie aus dem Kontostand.
+- **Messfenster:** sechs Monate im Monatsmodell, zwölf in der Jahresrechnung.
+Die Rechnung mit den Beträgen steht in `notizen/diagnose_konten_vs_jahre.md` der
+Entwicklungskopie.
+
+Dazu kommt ein Befund auf /ziele. Balken und Rate messen nur den heutigen
+Bestand. „Hochgerechnet“ kennt nur Jahresenden, und die Kaskade füllt den
+Notgroschen zuerst auf. Eine Klammer wie ein Autokauf bewegt deshalb die Karte
+eines kurzfristigen Ziels nicht, obwohl /konten sie sieht.
+
+Ziel: beide Modelle bekommen ihre Eingaben aus einer Quelle. Der einzige
+bleibende Unterschied ist die Kaskade der Jahresrechnung. Ein Paritätstest
+vergleicht je Jahr die Flüsse beider Modelle. Kurzfristige Ziele (Stichtag
+innerhalb des Horizonts von /konten) messen mit dem Monatsmodell, und der
+Notgroschen wird Untergrenze seines Kontos. Kommt nach dem Umstieg: Der Schritt
+bewegt viele Zahlen, und der Umstieg soll nicht auf ihn warten.
+
 ### 6. Oberfläche nach dem Glossar (gleich in den Zahlen)
 
 Begriffe nach `CONTEXT.md` (Themenkasse, Vorgang, Anlageklasse,
@@ -418,3 +446,10 @@ Zeile ohne `start` außerhalb der Klammer „Teilzeit“ ist seit T.1 ein Fehler
 beim Lesen. `/planung`, `/hochrechnung`, `/konten` und `/ziele` laden dann
 nicht. Bisher zählte sie still nichts. Eine solche Zeile bekommt ein Datum
 oder wird gelöscht.
+
+Vor dem Umstieg die echte `loans_custom.yaml` prüfen (Schritt 5, N.1): Bis N.1
+schrieb `/api/kredit-anschluss` die Datei nur mit `anschluss` neu. Dabei gingen
+die auf `/kredite` angelegten Kredite und Vorlagen verloren. `basis` hat den
+Fehler weiterhin. Bis zum Umstieg dort deshalb keine Anschlusskondition
+speichern. Fehlen `kredite:` oder `vorlagen:`, die eine ältere Sicherung noch
+hat, werden sie aus der Sicherung zurückgeholt.

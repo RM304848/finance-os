@@ -592,6 +592,23 @@ Commit je Bereich:
 
 **Nicht angefasst, wie vorgegeben:** `engine.repoint_rule`, `engine.grundschicht_setzen` und `nachfuehren.taxonomie` (N.2), `config/` der Entwicklungskopie, `sicherung_vor_schritt5/`.
 
+**Abgenommen am 08.10.2026 (Opus).** Nachgeprüft:
+- `pruefen` meldet „Gleich“, streng.
+- `config/` der Entwicklungskopie gleicht `sicherung_vor_schritt5/config/`.
+- Die Korrektur in `/api/kredit-anschluss` (`{**spec, "anschluss": …}`) ist richtig.
+
+Zu den Abweichungen:
+- **1 (Anschluss):** Die Korrektur gilt. `basis` hat den Fehler weiterhin. Bis zum
+  Umstieg sollte deshalb auf `/kredite` im Alltag keine Anschlusskondition gespeichert
+  werden. Ob im echten Datenordner schon etwas fehlt, prüft Opus nur mit dem OK des
+  Haushalts. Die Prüfung steht in der Umstiegsliste im Gesamtplan.
+- **2 bis 7:** Sie gelten wie beschrieben.
+  - Die Reihen behalten eine Notiz ohne Datum jetzt auch beim Ändern des Takts. Das
+    folgt aus Entscheidung 4 und ist gewollt.
+  - Die Notiz an Projekten gilt ebenfalls.
+  - Die Brücken aus Nummer 6 nimmt N.3 je Bereich zurück, N.4 prüft, dass keine
+    übrig ist.
+
 ### N.2 Kommentare werden Notizen (gleich in den Zahlen)
 
 - `finctl/umstellen.py` und `finctl umstellen` mit `--probe`, nach
