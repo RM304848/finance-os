@@ -682,6 +682,83 @@ Die Abweichungen von Tabelle B sind genau die Grenzfälle aus Nummer 10; alle an
 
 **`pruefen` an der umgewandelten Kopie.** `--nur-zahlen` meldet **nicht** „Gleich“, sondern 5 Unterschiede: `annahmen`, `bestaende`, `monatsabschluss`, `prognosebasis`, `start`, nur auf der Zahlenebene dieser Seiten. Der Grund ist der, den N.1 voraussagte: Die Seiten zeigen jetzt Notizen aus Kommentaren, und der Text trägt Ziffern. `hauptbuch/`, `ableitung/` und die anderen 37 Seiten sind gleich. Mit Text sind es 10 Unterschiede (dieselben fünf Seiten). Eine Kontrollkopie, in der nur die Notizen aus Kommentaren fehlen (Dateien neu geschrieben, alte Namen zu `notiz`), meldet „Gleich“: Das Neuschreiben und Umbenennen ändert nichts. Alle 88 neuen Zeilen stehen als Text in einer Notiz der umgestellten Dateien. Textunterschiede und Bericht: `notizen/N.2_pruefen_unterschiede.md` und `notizen/N.2_umstellung_probe.md` der Entwicklungskopie.
 
+**Abgenommen am 08.10.2026 (Opus), mit einem Nachtrag N.2b.**
+
+Nachgeprüft an einer eigenen Kopie der Entwicklungskopie:
+- `finctl umstellen` sichert, schreibt und berichtet wie beschrieben. Ein
+  zweiter Lauf meldet „Nichts umzustellen“, und die Prüfsumme bleibt gleich.
+- Kommentare tragen danach nur die vier Dateien ohne Seite.
+- `pruefen --nur-zahlen` meldet dieselben fünf Seiten. Jede Zeile gehört zu
+  den Notizen der Renten.
+- `config/` der Entwicklungskopie gleicht `sicherung_vor_schritt5/config/`.
+- Grün waren `test_umstellen`, `test_rules`, `test_nachfuehren`, `test_leck`,
+  `test_namen` und `test_lint`, auf beiden Datensätzen.
+
+Zu den Abweichungen:
+
+1. **Die Fertig-wenn-Zeile war falsch gestellt.** Die Zahlenebene zählt jede
+   Ziffer im Text. Deshalb konnte eine Notiz mit Ziffern auf einer Seite, die
+   Notizen zeigt, nie „Gleich“ ergeben. Angenommen: Hauptbuch und Ableitung
+   sind gleich, und die Kontrollkopie ohne Kommentar-Notizen meldet „Gleich“.
+   Die Textebene schreibe ich mit der Umstellung der Entwicklungskopie neu.
+2. **Die Notiz der Seitendatei verdeckt die Herleitung der Basis.** Das ist
+   bis N.3b angenommen. Die neue Referenz enthält diesen Stand, und N.3b
+   bringt die Herleitung als gewollten Textunterschied zurück. N.3b legt die
+   Notizen beider Dateien in Dateireihenfolge zusammen: zuerst die Basis, dann
+   die Seitendatei.
+3. **Block unter dem letzten Eintrag → Nachtrag N.2b.** Die Lesart von N.0
+   bleibt, denn ein solcher Block ist meist ein Abschnitt. In der Kopie gilt
+   das für fünf von sieben Fällen. Zwei Fälle stehen aber falsch:
+   - Der Warnblock unter dem letzten Budget in `forecast.yaml` steht jetzt
+     „vor `account_roles`“, obwohl er von dem Konto darüber handelt.
+   - Der Satz unter der gesetzlichen Rente in `renten.yaml` steht beim
+     Bereich, obwohl er zu ihr gehört.
+
+   Zwei Regeln lösen das:
+   - Ein Block ohne Leerzeile davor, der so tief eingerückt ist wie die Felder
+     des Eintrags darüber, gehört in dessen Notiz.
+   - Jeder andere Block ohne Leerzeile davor bleibt Abschnitt, mit dem Hinweis
+     „Stand nach `<Schlüssel darüber>`“ statt „vor …“.
+4. **Strichlinie über der Eintragsliste ist Abschnitt.** Angenommen.
+5. **Anhalten → N.3a, als Erstes.** Die App hält an, sobald `finctl
+   umstellen` in `config/` etwas fände. Das gilt beim Start, bei `init` und
+   bei jedem Befehl mit Hauptbuch, und es ersetzt den engen Stopp in
+   `nachfuehren.taxonomie`. Erst nach der Umstellung der Entwicklungskopie
+   möglich, sonst hielte die Suite an.
+6. **Kein Wächter in `repoint_rule` und `grundschicht_setzen`.** Der Stopp aus
+   Punkt 5 deckt sie ab.
+7. bis 9., 11. bis 13. Angenommen.
+10. **Dateien sehen nach dem Umwandeln anders aus.** Angenommen. Eine
+    Euro-Wiederholung mit Einheit („… je Monat“) bleibt Notiz. Das ist
+    vorsichtig, nicht falsch.
+
+Reihenfolge danach:
+1. N.2b (Sonnet).
+2. Opus stellt die Entwicklungskopie mit `finctl umstellen` um und schreibt
+   die Referenz neu.
+3. N.3a.
+
+### N.2b Block unter einem Eintrag (gleich in den Zahlen)
+
+- Die beiden Regeln aus der Abnahme von N.2, Punkt 3, gelten in
+  `umstellen_lagen`.
+- Tests mit erfundenen Dateien:
+  - ein Block auf Feldtiefe unter einem Eintrag mitten in der Liste und am
+    Ende;
+  - ein Block auf Eintragstiefe am Ende einer Zuordnung;
+  - ein Block mit Leerzeile davor, der wie bisher bleibt.
+- Der Bericht der Probe nennt jede Zeile, die gegenüber N.2 woanders landet,
+  mit altem und neuem Ziel.
+
+**Fertig wenn:**
+- An einer frischen Kopie der Entwicklungskopie landen gegenüber N.2 nur die
+  sieben Blöcke ohne Leerzeile davor anders oder mit anderem Hinweis.
+- Die Selbstprüfung hält.
+- `pruefen --nur-zahlen` zeigt dieselben fünf Seiten. Neu dazu kommt höchstens
+  die Notiz der gesetzlichen Rente auf den Seiten, die Notizen der Renten
+  zeigen.
+- Die Entwicklungskopie bleibt unverändert.
+
 ### N.3 Ein Ort je Sache (gleich in den Zahlen, je Gruppe)
 
 Sechs Teilschritte, N.3a bis N.3f, in der Reihenfolge der Tabelle unter N.0.
@@ -699,7 +776,8 @@ Je Bereich:
 - Anzeigen, die Basis und Seite vergleichen, und das Speichern nur der
   Abweichung fallen weg (N.0, Nummer 7).
 - Ein Paar, das die App nicht mehr liest, hält sie an und nennt den Befehl
-  (Entscheidung 6).
+  (Entscheidung 6). N.3a beginnt damit, für jede Datei, die `finctl
+  umstellen` ändern würde (Abnahme N.2, Punkt 5).
 - Der Musterhaushalt wird mit umgestellt.
 - Tests:
   - Ein Datenordner mit nur der Basisdatei, nur der `_custom`-Datei oder
