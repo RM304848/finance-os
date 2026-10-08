@@ -370,6 +370,23 @@ Bestand. „Hochgerechnet“ kennt nur Jahresenden, und die Kaskade füllt den
 Notgroschen zuerst auf. Eine Klammer wie ein Autokauf bewegt deshalb die Karte
 eines kurzfristigen Ziels nicht, obwohl /konten sie sieht.
 
+Entschieden am 08.10.2026:
+- **Objektprognose** (Miete, Kosten) bleibt unter Immobilien, nicht in Planung.
+  Sie ist eine Eigenschaft des Objekts und kein Schalter. Das Monatsmodell liest
+  sie von dort und bucht sie auf das Konto, auf dem sie landet. Eine zweite
+  Eingabe in Planung zählte das Objekt in der Jahresrechnung doppelt.
+- **Gehalt:** beide Modelle rechnen mit dem Gehaltsfloor, nicht mit dem Median.
+  Zu defensiv ist gewollt. Der Floor wächst in beiden mit der
+  Gehaltssteigerung der Annahmen (heute 2 % im Jahr); das Monatsmodell rechnet
+  ihn heute flach und wird angepasst. Der Median bleibt höchstens als
+  Vergleichszahl.
+- **Schenkung und Nebentätigkeit** (Lehrvergütung, einmal im Jahr) stehen in
+  Planung, als erwartete Einnahme mit Betrag und Monat. Die bisherigen Buchungen
+  werden der Zeile zugeordnet, damit sie die Messung ersetzt und nicht neben ihr
+  steht. Nach dem Eintragen prüfen beide Modelle gegeneinander, dass nichts doppelt
+  zählt.
+- Offen bleiben die Zinsen aus dem Kontostand und das gemeinsame Messfenster.
+
 Ziel: beide Modelle bekommen ihre Eingaben aus einer Quelle. Der einzige
 bleibende Unterschied ist die Kaskade der Jahresrechnung. Ein Paritätstest
 vergleicht je Jahr die Flüsse beider Modelle. Kurzfristige Ziele (Stichtag
