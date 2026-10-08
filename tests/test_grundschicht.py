@@ -87,15 +87,29 @@ def test_typical_statement_lines_land_where_expected():
     assert kategorie("Normalpreis Kartenzahlung") is None
 
 
-def test_switching_the_layer_keeps_the_comments_of_the_rulebook(tmp_path):
+def test_switching_the_layer_keeps_the_notes_of_the_rulebook(tmp_path):
     pfad = tmp_path / "rules.yaml"
-    pfad.write_text("# Warum diese Regeln\n\nrules: []\n", encoding="utf-8")
+    pfad.write_text("rules:\n  - id: alpha\n    notiz: Warum diese Regel\n"
+                    "    match: {text: [X]}\n    set: {mgmt: a/b}\n"
+                    "notizen:\n  bereich:\n    notiz: Warum diese Regeln\n", encoding="utf-8")
     engine.grundschicht_setzen(True, pfad)
     assert engine.grundschicht_an(pfad)
-    assert "# Warum diese Regeln" in pfad.read_text(encoding="utf-8")
+    spec = yaml.safe_load(pfad.read_text(encoding="utf-8"))
+    assert spec["rules"][0]["notiz"] == "Warum diese Regel"
+    assert spec["notizen"]["bereich"]["notiz"] == "Warum diese Regeln"
+    assert next(iter(spec)) == "allgemeine_regeln"        # vor den Regeln, wie die Vorlage
     engine.grundschicht_setzen(False, pfad)
     assert not engine.grundschicht_an(pfad)
     assert pfad.read_text(encoding="utf-8").count("allgemeine_regeln") == 1
+    assert yaml.safe_load(pfad.read_text(encoding="utf-8"))["rules"][0]["notiz"] == (
+        "Warum diese Regel")
+
+
+def test_the_layer_can_be_switched_on_in_a_file_that_does_not_exist_yet(tmp_path):
+    pfad = tmp_path / "rules.yaml"
+    engine.grundschicht_setzen(True, pfad)
+    assert yaml.safe_load(pfad.read_text(encoding="utf-8")) == {
+        "allgemeine_regeln": True, "rules": []}
 
 
 def test_a_new_install_starts_with_the_layer_switched_on():

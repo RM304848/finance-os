@@ -115,8 +115,15 @@ Beendet wird es dann über **Beenden** oben rechts.
 
 ## 2. Wo was geändert wird
 
-Alles Dauerhafte steht in `config/` als YAML mit Kommentaren. Bearbeitbar mit jedem
-Texteditor; nach jeder Änderung `finctl categorize` (bzw. `finctl init` bei Stammdaten).
+Alles Dauerhafte steht in `config/` als YAML. Bearbeitbar mit jedem Texteditor; nach
+jeder Änderung `finctl categorize` (bzw. `finctl init` bei Stammdaten).
+
+Das **Warum** steht als **Notiz** am Eintrag (`notiz`, dazu `notiz_vom` mit dem Datum der
+letzten Änderung), nicht als Kommentar. Eine Einstellung ohne Kennung und eine ganze Datei
+tragen ihre Notiz unter `notizen:` ganz unten, mit dem Schlüsselpfad (`kapital.rendite_depot_pa`)
+oder `bereich` als Ort. Eine Notiz ohne Datum stammt aus der Zeit vor den Notizen.
+Dateien, die noch Kommentare tragen, stellt `finctl umstellen` um; `--probe <Ordner>`
+zeigt vorher, wo jeder Kommentar landet, und schreibt nichts in den Datenordner.
 
 | Datei | Wofür | Auch im Frontend? |
 |---|---|---|
@@ -151,6 +158,23 @@ Tabelle, keine Oberfläche — eine Datei.
 `dedup_hash` der Buchung festgehalten, nicht über die ID. Die Datenbank darf also
 jederzeit gelöscht und aus den PDFs neu gebaut werden — deine Entscheidungen kommen
 zurück. (Genau das ist einmal schiefgegangen, bevor es diese Datei gab.)
+
+### Die Form der Startdateien
+
+Was `finctl init` anlegt, ist bewusst knapp. Die Regeln dahinter:
+
+- **Beträge in Cent**, negativ ist Geld raus. Eine Annahme steht nur in `assumptions.yaml`.
+- **Kategorien** (`taxonomy.yaml`): `kind` ist `income`, `expense`, `transfer` oder
+  `neutral`. Das Vorzeichen trägt die Richtung, die Kategorie den Zweck: Eine Erstattung
+  gehört in die Kategorie der Ausgabe, die sie ausgleicht, als positiver Betrag.
+- **Ziele** (`goals.yaml`): `cents` ist nominal zum `stichtag`, ohne Datum läuft das Ziel;
+  `basis` verengt, woran gemessen wird. Der Notgroschen `tagesgeld-puffer` ohne Betrag gilt
+  das Dreifache der Gehalts-Untergrenze. Die Rentenlücke wird gerechnet, nicht eingetragen.
+- **Vorgänge** (`groups.yaml`): `von` ist Pflicht, `bis` fehlt, solange der Vorgang läuft.
+  Eine Buchung gehört zu höchstens einem Vorgang, die erste passende Gruppe gewinnt.
+- **Bestände** (`balances.yaml`): `kind: auszug` liest den Stand aus dem Kontoauszug,
+  `kind: getippt` trägt ihn der Monatsabschluss ein.
+- **Lebensplan** (`lebensplan.yaml`): Ohne Geburtsjahr wird keine Altersschwelle ein Datum.
 
 ---
 
@@ -712,7 +736,7 @@ Welche Regel welche Buchung zuordnet.
 - Die **Vorschau** zeigt vor dem Speichern, welche Buchungen eine Regel fängt und welche
   dadurch die Kategorie wechseln — eine zu breite Regel ordnet sonst still das halbe
   Ledger um.
-- Gespeichert wird nur, was von `config/rules.yaml` abweicht; die Begründungen dort
+- Gespeichert wird nur, was von `config/rules.yaml` abweicht; die Notizen dort
   bleiben stehen.
 - **Allgemeine Regeln** liefert die App mit: Supermärkte, Tankstellen, Streaming,
   Steuern. Sie gelten nach allen eigenen und lassen sich einzeln oder ganz abschalten.

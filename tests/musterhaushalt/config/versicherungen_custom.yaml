@@ -1,5 +1,3 @@
-# Musterhaushalt: auf /versicherungen angelegt. Erfunden.
-
 versicherungen:
   vers-bu:
     name: Berufsunfaehigkeit

@@ -11,6 +11,11 @@ Verglichen wird, was in der Datei STEHT, nicht der Text: ein anderer Kopf
 macht keine Aenderung, eine andere Zahl schon.
 
 Und eine Datei nur dann LESEN, wenn sie sich geaendert hat: `yaml_lesen`.
+
+Seit Schritt 5 (Notiz statt Kommentar) gibt es nichts mehr, was ein YAML-Schreiber
+verwerfen koennte: Die Begruendungen stehen als Notizen in den Daten. Wer eine
+Datei aendert, liest sie ganz, aendert seinen Teil und schreibt sie ganz zurueck
+(`yaml_schreiben`), statt in ihren Text zu schneiden.
 Eine Seite wie `/konten` rechnet je Konto und fragte dieselben Dateien dabei
 hundertfach neu ab (rund 90 % ihrer Zeit); der Zwischenspeicher liegt hier,
 damit keine der Stellen, die lesen, es selbst koennen muss.
@@ -25,6 +30,10 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+
+#: Eine Zuordnung oder Liste aus lauter einfachen Werten steht in einer Zeile,
+#: solange sie nicht laenger ist als das.
+FLUSS_BREITE = 72
 
 #: Eine Datei, die juengst geaendert wurde, kommt nicht in den Speicher: Zwei
 #: Schreibvorgaenge innerhalb der Aufloesung der Dateizeit (je nach System
@@ -58,6 +67,11 @@ def yaml_lesen(pfad: Path | str) -> Any:
     return gelesen
 
 
+def vergessen(pfad: Path | str) -> None:
+    """Den Zwischenspeicher fuer diese Datei leeren: Sie wurde von aussen geschrieben."""
+    _SPEICHER.pop(os.path.abspath(pfad), None)
+
+
 def gleicher_inhalt(pfad: Path, text: str) -> bool:
     """Steht in der Datei schon, was `text` als YAML sagt?"""
     if not pfad.exists():
@@ -73,5 +87,77 @@ def schreiben_wenn_geaendert(pfad: Path, text: str) -> bool:
     if gleicher_inhalt(pfad, text):
         return False
     pfad.write_text(text, encoding="utf-8")
-    _SPEICHER.pop(os.path.abspath(pfad), None)
+    vergessen(pfad)
     return True
+
+
+# ------------------------------------------------------------------ schreiben
+
+
+class _Schreiber(yaml.SafeDumper):
+    """So sieht eine Datei aus, die dieses Werkzeug schreibt.
+
+    * Kurze Sammlungen aus einfachen Werten in einer Zeile (`match: {regex: x}`),
+      alles andere Block. Ohne das wuerde aus jeder Regel ein Dutzend Zeilen.
+    * Ein Text mit Zeilenumbruechen als Block (`|`), damit eine Notiz in der
+      Datei lesbar bleibt. Wo der Block nicht darstellbar ist (Leerzeichen am
+      Zeilenende), wechselt PyYAML selbst auf Anfuehrungszeichen.
+    * Listen unter ihrem Schluessel eingerueckt, wie die Dateien von Hand stehen.
+    * Keine Anker: dieselbe Zeichenkette zweimal ist zweimal geschrieben.
+    """
+
+    def ignore_aliases(self, data):
+        return True
+
+    def increase_indent(self, flow=False, indentless=False):
+        # Listenelemente eingerueckt unter ihrem Schluessel, wie die Dateien von Hand stehen.
+        return super().increase_indent(flow, False)
+
+    def represent_mapping(self, tag, mapping, flow_style=None):
+        if flow_style is None and _kurz(mapping):
+            flow_style = True
+        return super().represent_mapping(tag, mapping, flow_style)
+
+    def represent_sequence(self, tag, sequence, flow_style=None):
+        if flow_style is None and _kurz(sequence):
+            flow_style = True
+        return super().represent_sequence(tag, sequence, flow_style)
+
+
+def _einfach(wert: Any) -> bool:
+    return wert is None or isinstance(wert, (str, int, float, bool)) or (
+        hasattr(wert, "isoformat") and not isinstance(wert, (dict, list)))
+
+
+def _kurz(sammlung: Any) -> bool:
+    """Nur einfache Werte, keiner mit Zeilenumbruch, und in einer kurzen Zeile."""
+    werte = list(sammlung.items()) if isinstance(sammlung, dict) else [(None, w) for w in sammlung]
+    if not werte:
+        return True
+    teile = []
+    for schluessel, wert in werte:
+        if not _einfach(wert) or not _einfach(schluessel):
+            return False
+        if isinstance(wert, str) and "\n" in wert:
+            return False
+        teile.append(f"{schluessel}: {wert}")
+    return sum(len(t) + 2 for t in teile) <= FLUSS_BREITE
+
+
+def _text(dumper: yaml.SafeDumper, wert: str):
+    stil = "|" if "\n" in wert else None
+    return dumper.represent_scalar("tag:yaml.org,2002:str", wert, style=stil)
+
+
+_Schreiber.add_representer(str, _text)
+
+
+def yaml_text(daten: Any) -> str:
+    """Die Daten als YAML-Text, in der Form, in der dieses Werkzeug Dateien schreibt."""
+    return yaml.dump(daten, Dumper=_Schreiber, allow_unicode=True, sort_keys=False,
+                     default_flow_style=False, width=100)
+
+
+def yaml_schreiben(pfad: Path, daten: Any) -> bool:
+    """Die ganze Datei schreiben. `True`, wenn sich etwas geaendert hat."""
+    return schreiben_wenn_geaendert(pfad, yaml_text(daten))

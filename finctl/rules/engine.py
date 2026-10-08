@@ -32,6 +32,7 @@ from typing import Any
 import yaml
 
 from finctl import notizen as _notizen
+from finctl.dateien import yaml_lesen, yaml_schreiben
 from finctl.ledger.db import now_iso
 from finctl.pfade import CONFIG_DIR
 
@@ -103,11 +104,12 @@ class RuleError(ValueError):
 
 def repoint_rule(rule_id: str, field: str, new_value: str,
                  path: Path = RULES_PATH) -> bool:
-    """Change one action value in one rule, in place.
+    """Change one action value in one rule.
 
-    A targeted text edit rather than a YAML round-trip, because rules.yaml
-    carries the reasoning for each rule in comments and dumping the parsed
-    structure would delete all of it.
+    The file is read, the one value changed and the whole file written back
+    (`dateien.yaml_schreiben`). The reasoning for each rule is its `notiz`, so
+    nothing is lost -- until Schritt 5 it stood in comments, and this was a text
+    edit to spare them.
 
     Returns False if the rule or the field is not found, so the caller can say
     so instead of silently doing nothing.
@@ -123,21 +125,17 @@ def repoint_rule(rule_id: str, field: str, new_value: str,
             regelwerk.custom_schreiben(RULES_CUSTOM_PATH, eigen)
             return True
 
-    text = path.read_text(encoding="utf-8")
-    start = text.find(f"- id: {rule_id}\n")
-    if start == -1:
+    spec = yaml_lesen(path) or {}
+    rule = next((e for e in spec.get("rules") or [] if str(e.get("id")) == rule_id), None)
+    if rule is None:
         return False
-    # The rule block runs to the next top-level list item at the same indent.
-    nxt = text.find("\n  - id: ", start)
-    end = len(text) if nxt == -1 else nxt + 1
-    block = text[start:end]
-
-    pattern = re.compile(rf"(\b{re.escape(field)}:\s*)([^,}}\n]+)")
-    if not pattern.search(block):
-        return False
-    updated = pattern.sub(lambda m: m.group(1) + new_value, block, count=1)
-    path.write_text(text[:start] + updated + text[end:], encoding="utf-8")
-    return True
+    # The action is in `set`, or in the first part of a split that names it.
+    for aktionen in [rule.get("set") or {}, *(rule.get("split") or [])]:
+        if isinstance(aktionen, dict) and field in aktionen:
+            aktionen[field] = new_value
+            yaml_schreiben(path, spec)
+            return True
+    return False
 
 
 def rohe_regeln(path: Path | None = None,
@@ -219,22 +217,16 @@ def grundschicht_an(path: Path = RULES_PATH) -> bool:
 
 
 def grundschicht_setzen(an: bool, path: Path = RULES_PATH) -> None:
-    """Die Grundschicht ein- oder ausschalten -- eine Zeile, der Rest bleibt.
-
-    Wie `repoint_rule` ein Eingriff in den Text: rules.yaml traegt die
-    Begruendung jeder Regel in Kommentaren.
-    """
+    """Die Grundschicht ein- oder ausschalten -- ein Schluessel, der Rest bleibt."""
     if grundschicht_an(path) == an:
         return                  # schon so: nichts zu schreiben
-    text = path.read_text(encoding="utf-8") if path.exists() else "rules: []\n"
-    zeile = f"allgemeine_regeln: {'true' if an else 'false'}"
-    if re.search(r"(?m)^allgemeine_regeln:.*$", text):
-        text = re.sub(r"(?m)^allgemeine_regeln:.*$", zeile, text, count=1)
-    elif re.search(r"(?m)^rules:", text):
-        text = re.sub(r"(?m)^rules:", zeile + "\n\nrules:", text, count=1)
+    spec = (yaml_lesen(path) if path.exists() else None) or {"rules": []}
+    # Steht der Schluessel schon da, bleibt er an seinem Platz; sonst kommt er vor die Regeln.
+    if "allgemeine_regeln" in spec:
+        spec["allgemeine_regeln"] = an
     else:
-        text = zeile + "\n" + text
-    path.write_text(text, encoding="utf-8")
+        spec = {"allgemeine_regeln": an, **spec}
+    yaml_schreiben(path, spec)
 
 
 def load_rules(path: Path | None = None, custom_path: Path | None = None) -> list[Rule]:

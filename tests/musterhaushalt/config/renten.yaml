@@ -1,32 +1,30 @@
-# Musterhaushalt: was im Ruhestand hereinkommt, erfunden.
-
 renten:
   - id: grv
     name: Gesetzliche Rente
     art: rente
     kaufkraft: heute
-    cents: 180000              # 1.800 je Monat
+    cents: 180000
     stand: {M-2}-01
     herleitung: Renteninformation, heutige Kaufkraft.
   - id: police-a
     name: Fondspolice A
     art: kapital
     kaufkraft: heute
-    cents: 9000000             # 90.000
+    cents: 9000000
     ab: 2050-08
     konto: police-a
-    kosten_pa: 0.01            # 1,00 % Effektivkosten laut Mitteilung
-    beitrag: vers-police-a     # 150 im Monat stehen am Vertrag
-    pruefwert: {satz: 0.06, cents: 9500000, zum: 2050-08}   # 95.000, Spalte der Mitteilung
+    kosten_pa: 0.01
+    beitrag: vers-police-a
+    pruefwert: {satz: 0.06, cents: 9500000, zum: 2050-08}
     stand: null
     herleitung: Policenwert plus Beitrag, vorsichtig verzinst.
   - id: police-b
     name: Kapitalpolice B
     art: kapital
     kaufkraft: heute
-    cents: 2500000             # 25.000
+    cents: 2500000
     ab: 2040-06
     konto: police-b
-    kosten_pa: 0.005           # 0,50 %: andere Kosten als Police A, ohne Beitrag
+    kosten_pa: 0.005
     stand: null
     herleitung: Ablaufleistung laut Standmitteilung.

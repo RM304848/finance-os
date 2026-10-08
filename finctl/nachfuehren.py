@@ -11,8 +11,11 @@ Zwei Teile, beide ohne Folge fuer eine Zahl, wo der Datenordner schon auf dem
 Stand ist:
 
 * `taxonomie` -- `config/taxonomy.yaml` bekommt das Merkmal, wenn sie es
-  nirgends kennt. Als Text eingefuegt, nicht neu geschrieben: die Datei traegt
-  ihre Begruendungen in Kommentaren, und ein YAML-Schreiber verwirft jeden.
+  nirgends kennt. Die Datei wird gelesen, ergaenzt und ganz geschrieben
+  (`dateien.yaml_schreiben`); ihre Begruendungen stehen seit Schritt 5 als Notizen
+  in den Daten. Traegt die Datei noch Kommentare, haelt das Nachfuehren an
+  (`umstellen.AlteFormError`): Ein Neuschreiben verwuerfe sie. `finctl umstellen` kommt
+  zuerst.
 * `daten` -- ruft `taxonomie` und laedt die Kategorien in die Datenbank, wenn
   die Taxonomie ein Merkmal nennt, das dort keine Zeile hat. (Die Spalte
   `mgmt_categories.einmalig` selbst legt `ledger.db.connect` an.)
@@ -27,8 +30,6 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
-import yaml
-
 from finctl import dateien
 from finctl.pfade import CONFIG_DIR
 
@@ -40,25 +41,12 @@ KIND = "kaufnebenkosten"
 MERKMAL = "einmalig"
 
 
-def _knoten(wurzel: yaml.Node, *pfad: str) -> yaml.Node | None:
-    """Der Wert unter einem Schluesselpfad im Knotenbaum, sonst `None`."""
-    aktuell = wurzel
-    for schluessel in pfad:
-        if not isinstance(aktuell, yaml.MappingNode):
-            return None
-        aktuell = next((wert for key, wert in aktuell.value
-                        if getattr(key, "value", None) == schluessel), None)
-        if aktuell is None:
-            return None
-    return aktuell
-
-
 def _merkmale(spec: dict) -> list:
     """Die Werte, die das Merkmal in den Verwaltungskategorien hat (am Ast oder am Kind).
 
     Leer heisst: nirgends genannt. Auch `einmalig: false` ist eine Nennung: Dann
-    hat der Haushalt es gesehen und entschieden. Ein Wort im Kommentar zaehlt
-    nicht, darum der geparste Baum.
+    hat der Haushalt es gesehen und entschieden. Ein Wort in einer Notiz zaehlt
+    nicht, darum die gelesene Struktur.
     """
     werte = []
     for node in (spec.get("management") or {}).values():
@@ -68,29 +56,20 @@ def _merkmale(spec: dict) -> list:
     return werte
 
 
-def _mit_merkmal(text: str, wert: yaml.Node) -> str | None:
-    """Der Text, in dem die Kategorie das Merkmal traegt; `None`, wenn die Form fremd ist.
+def _mit_merkmal(kinder: dict) -> bool:
+    """Das Merkmal an die Kategorie `KIND` setzen. `False`, wenn ihre Form fremd ist.
 
     Gekonnt sind die zwei Formen, die die Taxonomie benutzt: `{name: X, ...}`
     und der nackte Name. Alles andere ist von Hand zu setzen.
     """
-    anfang, ende = wert.start_mark.index, wert.end_mark.index
-    stueck = text[anfang:ende]
-    if isinstance(wert, yaml.MappingNode) and wert.flow_style and stueck.endswith("}"):
-        return text[:ende - 1].rstrip() + f", {MERKMAL}: true" + text[ende - 1:]
-    if isinstance(wert, yaml.ScalarNode) and wert.style is None:
-        return text[:anfang] + f"{{name: {stueck}, {MERKMAL}: true}}" + text[ende:]
-    return None
-
-
-def _gesetzt(text: str) -> bool:
-    """Steht im neuen Text die Kategorie mit dem Merkmal, und ist er lesbar?"""
-    try:
-        spec = yaml.safe_load(text) or {}
-    except yaml.YAMLError:
+    kind = kinder[KIND]
+    if isinstance(kind, dict):
+        kinder[KIND] = {**kind, MERKMAL: True}
+    elif isinstance(kind, str):
+        kinder[KIND] = {"name": kind, MERKMAL: True}
+    else:
         return False
-    kind = ((spec.get("management") or {}).get(ELTERN) or {}).get("children", {}).get(KIND)
-    return isinstance(kind, dict) and kind.get(MERKMAL) is True
+    return True
 
 
 def taxonomie(config_dir: Path | None = None) -> list[str]:
@@ -99,24 +78,28 @@ def taxonomie(config_dir: Path | None = None) -> list[str]:
     Gibt zurueck, was zu melden ist: eine Zeile, wenn die Datei geaendert
     wurde, oder eine Zeile mit der Bitte, es von Hand zu tun. Leer, wenn
     nichts zu tun ist.
+
+    Wirft `umstellen.AlteFormError`, bevor sie schreibt, wenn die Datei noch Kommentare
+    traegt: Das Neuschreiben verwuerfe sie.
     """
     pfad = (config_dir or CONFIG_DIR) / "taxonomy.yaml"
     if not pfad.exists():
         return []
-    text = pfad.read_text(encoding="utf-8")
-    spec = yaml.safe_load(text) or {}
+    spec = dateien.yaml_lesen(pfad) or {}
     if _merkmale(spec):
         return []
-    wert = _knoten(yaml.compose(text), "management", ELTERN, "children", KIND)
-    if wert is None:
+    kinder = (((spec.get("management") or {}).get(ELTERN) or {}).get("children"))
+    if not isinstance(kinder, dict) or KIND not in kinder:
         return []  # die Kategorie gibt es in diesem Haushalt nicht
-    neu = _mit_merkmal(text, wert)
-    if neu is None or not _gesetzt(neu):
+    if not _mit_merkmal(kinder):
         von_hand = (f"config/taxonomy.yaml: {ELTERN}/{KIND} braucht `{MERKMAL}: true`, "
                     "und die Zeile ist nicht in einer Form, die sich selbst aendern laesst. "
                     "Bitte von Hand eintragen.")
         return [von_hand]
-    dateien.schreiben_wenn_geaendert(pfad, neu)
+    from finctl import umstellen
+
+    umstellen.pruefen_neu_schreiben(pfad)
+    dateien.yaml_schreiben(pfad, spec)
     return [f"config/taxonomy.yaml: {ELTERN}/{KIND} traegt jetzt `{MERKMAL}: true`"]
 
 

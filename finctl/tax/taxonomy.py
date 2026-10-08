@@ -138,6 +138,15 @@ def load_spec(path: Path = TAXONOMY_PATH) -> dict:
     return _ohne_notizen(spec)
 
 
+#: Der Text, den die App ueber `taxonomy_custom.yaml` schreibt (`finctl/umstellen.py` kennt ihn).
+CUSTOM_KOPF = (
+    "# Categories added or renamed from the dashboard.\n"
+    "#\n"
+    "# Merged on top of taxonomy.yaml, which stays the documented base with\n"
+    "# its reasoning intact -- a YAML writer would strip every comment there.\n"
+    "# Safe to edit by hand or to keep in git.\n\n")
+
+
 def save_custom(axis: str, parent: str, leaf: str, label, *,
                 remove: bool = False, path: Path = CUSTOM_PATH) -> None:
     """Record a dashboard category change alongside the declared taxonomy."""
@@ -156,11 +165,7 @@ def save_custom(axis: str, parent: str, leaf: str, label, *,
     else:
         children[leaf] = label
     path.write_text(
-        "# Categories added or renamed from the dashboard.\n"
-        "#\n"
-        "# Merged on top of taxonomy.yaml, which stays the documented base with\n"
-        "# its reasoning intact -- a YAML writer would strip every comment there.\n"
-        "# Safe to edit by hand or to keep in git.\n\n"
+        CUSTOM_KOPF
         + yaml.safe_dump(spec, allow_unicode=True, sort_keys=False),
         encoding="utf-8")
 

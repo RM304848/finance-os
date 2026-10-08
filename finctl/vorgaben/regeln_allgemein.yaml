@@ -1,34 +1,11 @@
-# Die allgemeinen Regeln -- die Grundschicht unter den eigenen.
-#
-# Mitgeliefert, damit ein neuer Nutzer nicht bei null anfaengt: oeffentliche
-# Haendler, Dienste und Behoerden, wie sie auf deutschen Kontoauszuegen
-# stehen. Keine Person, keine IBAN, kein Betrag, kein eigener Vertrag.
-#
-# Sie gelten NACH allen eigenen Regeln: Jede Regel in config/rules.yaml
-# gewinnt, egal welche Prioritaet sie hat (engine.rohe_regeln rueckt die
-# Grundschicht dafuer um GRUNDSCHICHT_ABSTAND nach hinten). Eine eigene Regel
-# mit derselben Kennung ersetzt die allgemeine; auf /regeln laesst sich eine
-# ausschalten oder die ganze Schicht abwaehlen.
-#
-# Der Textvergleich ignoriert Gross- und Kleinschreibung, Leerzeichen und
-# Satzzeichen und sucht ueberall im Buchungstext. Darum stehen hier keine
-# kurzen Woerter, die in anderen stecken ("Esso" in "Espresso", "Norma" in
-# "normal"), und keine Marken, die auch Vor- oder Nachnamen sind.
-#
-# Die Kategorien stammen aus der Startvorlage (taxonomy.yaml). Wer eine davon
-# umbenennt, traegt das in taxonomy_migrations.yaml ein -- dann folgen auch
-# diese Regeln.
-
 rules:
 
-  # ------------------------------------------------------------- Umbuchungen
   - id: allg-eigenes-konto
     priority: 5
     name: Überweisung zwischen eigenen Konten
     match: {iban_is_own: true}
     set: {mgmt: transfer/eigenkonto}
 
-  # --------------------------------------------------------------- Steuern
   - id: allg-kapitalertragsteuer
     priority: 20
     name: Kapitalertragsteuer und Soli
@@ -48,7 +25,6 @@ rules:
     match: {text: [Finanzamt, Finanzkasse]}
     set: {mgmt: steuern/einkommensteuer}
 
-  # ------------------------------------------------------------- Einnahmen
   - id: allg-gehalt
     priority: 30
     name: Gehalt
@@ -73,7 +49,6 @@ rules:
     match: {sign: "+", text: [Cashback, Saveback, Payback]}
     set: {mgmt: einkommen/cashback}
 
-  # ---------------------------------------------------------------- Wohnen
   - id: allg-rundfunk
     priority: 40
     name: Rundfunkbeitrag
@@ -86,7 +61,6 @@ rules:
     match: {sign: "-", text: [Miete]}
     set: {mgmt: wohnen/miete}
 
-  # ----------------------------------------------------------------- Abos
   - id: allg-mobilfunk
     priority: 50
     name: Mobilfunk
@@ -142,7 +116,6 @@ rules:
     match: {sign: "-", text: [Spende]}
     set: {mgmt: abo/spende}
 
-  # ------------------------------------------------------------ Mobilitaet
   - id: allg-kraftstoff
     priority: 60
     name: Tankstelle
@@ -162,7 +135,6 @@ rules:
     match: {text: [DB Vertrieb, DB Fernverkehr, Deutsche Bahn]}
     set: {mgmt: mobilitaet/bahn-privat}
 
-  # --------------------------------------------------------------- Alltag
   - id: allg-supermarkt
     priority: 60
     name: Supermarkt
@@ -241,7 +213,6 @@ rules:
     match: {text: [AMAZON, AMZN, eBay]}
     set: {mgmt: konsum/sonstiges}
 
-  # -------------------------------------------------------------- Gebuehren
   - id: allg-bargeld
     priority: 70
     name: Bargeld

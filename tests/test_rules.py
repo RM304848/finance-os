@@ -8,6 +8,7 @@ splits, the ledger is not reproducible and no report built on it is defensible.
 from __future__ import annotations
 
 import pytest
+import yaml
 
 from finctl.rules.engine import RULES_PATH, RuleError, TxContext, load_rules, matches, squash
 
@@ -240,37 +241,82 @@ def test_orphaned_splits_are_detected(tmp_path):
     conn.close()
 
 
-def test_repoint_rule_preserves_comments(tmp_path):
-    """rules.yaml carries the reasoning for each rule in comments.
+def test_repoint_rule_keeps_the_notes(tmp_path):
+    """rules.yaml traegt die Begruendung jeder Regel als `notiz`.
 
-    A YAML round-trip would delete every one of them, so the edit is a
-    targeted text replacement and this test is what keeps it that way.
+    Bis Schritt 5 stand sie in Kommentaren, und die Aenderung war ein Eingriff in den
+    Text, um sie zu schonen. Jetzt wird die Datei gelesen und ganz geschrieben, und
+    die Notizen sind Daten: Sie ueberstehen es, mit Datum und alles.
     """
     from finctl.rules.engine import repoint_rule
 
     path = tmp_path / "rules.yaml"
     path.write_text(
         "rules:\n"
-        "  # This comment explains why the rule exists.\n"
         "  - id: alpha\n"
         "    priority: 10\n"
+        "    notiz: This note explains why the rule exists.\n"
+        "    notiz_vom: 2026-10-05\n"
         "    match: {text: [\"X\"]}\n"
         "    set: {mgmt: old/one, tax: privat/nicht-abzugsfaehig}\n"
-        "\n"
-        "  # A second rule, untouched.\n"
         "  - id: beta\n"
         "    priority: 20\n"
+        "    notiz: A second rule, untouched.\n"
         "    match: {text: [\"Y\"]}\n"
-        "    set: {mgmt: other/two}\n",
+        "    set: {mgmt: other/two}\n"
+        "notizen:\n"
+        "  bereich:\n"
+        "    notiz: Whole file.\n",
         encoding="utf-8")
 
     assert repoint_rule("alpha", "mgmt", "new/one", path) is True
-    out = path.read_text(encoding="utf-8")
-    assert "mgmt: new/one" in out
-    assert "This comment explains why the rule exists." in out
-    assert "A second rule, untouched." in out
-    assert "mgmt: other/two" in out          # beta is not touched
-    assert "tax: privat/nicht-abzugsfaehig" in out
+    spec = yaml.safe_load(path.read_text(encoding="utf-8"))
+    alpha, beta = spec["rules"]
+    assert alpha["set"] == {"mgmt": "new/one", "tax": "privat/nicht-abzugsfaehig"}
+    assert alpha["notiz"] == "This note explains why the rule exists."
+    assert str(alpha["notiz_vom"]) == "2026-10-05"
+    assert beta["set"] == {"mgmt": "other/two"}      # beta is not touched
+    assert beta["notiz"] == "A second rule, untouched."
+    assert spec["notizen"] == {"bereich": {"notiz": "Whole file."}}
+
+
+def test_repoint_rule_changes_the_right_rule_in_a_converted_file(tmp_path):
+    """Die Textschreiber suchten `- id:` in einer Einrueckung, die eine umgewandelte
+    Datei nicht mehr hat. Die Regel ohne das Feld darf nicht die naechste aendern."""
+    from finctl import umstellen
+    from finctl.rules.engine import repoint_rule
+
+    alt = (
+        "# Warum diese Regeln\n"
+        "rules:\n"
+        "  # Alpha: nur ein Steuermerkmal, kein mgmt.\n"
+        "  - id: alpha\n"
+        "    priority: 10\n"
+        "    match: {text: [\"X\"]}\n"
+        "    set: {tax: privat/nicht-abzugsfaehig}\n"
+        "\n"
+        "  # Beta setzt die Kategorie.\n"
+        "  - id: beta\n"
+        "    priority: 20\n"
+        "    match: {text: [\"Y\"]}\n"
+        "    set: {mgmt: other/two}   # die alte Kategorie\n")
+    u = umstellen.umwandeln("rules.yaml", alt)
+    assert not u.fehler and u.neu is not None
+    path = tmp_path / "rules.yaml"
+    path.write_text(u.neu, encoding="utf-8")
+
+    assert repoint_rule("alpha", "mgmt", "a/b", path) is False   # Alpha hat keine Kategorie
+    assert yaml.safe_load(path.read_text(encoding="utf-8")) == yaml.safe_load(u.neu)
+
+    assert repoint_rule("beta", "mgmt", "new/two", path) is True
+    spec = yaml.safe_load(path.read_text(encoding="utf-8"))
+    alpha, beta = spec["rules"]
+    assert alpha["set"] == {"tax": "privat/nicht-abzugsfaehig"}
+    assert beta["set"] == {"mgmt": "new/two"}
+    assert "Alpha: nur ein Steuermerkmal" in alpha["notiz"]
+    assert "Beta setzt die Kategorie." in beta["notiz"]
+    assert "`set`: die alte Kategorie" in beta["notiz"]
+    assert "Warum diese Regeln" in spec["notizen"]["bereich"]["notiz"]
 
 
 def test_repoint_rule_reports_a_miss(tmp_path):

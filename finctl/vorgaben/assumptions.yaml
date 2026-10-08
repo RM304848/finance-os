@@ -1,67 +1,24 @@
-# Annahmen -- Startwerte.
-#
-# Die EINZIGE Stelle fuer eine Annahme. Fakten stehen woanders: ein
-# Kreditzins in loans.yaml, eine AfA-Basis in properties.yaml, jeweils neben
-# seiner Herleitung. Ein Vertrag ist nicht verhandelbar, eine Annahme schon.
-#
-# Alle Werte hier sind vorsichtige Platzhalter und gehoeren angepasst,
-# sobald die eigenen Zahlen bekannt sind. Betraege in Cent.
-
-# Wie stark Preise steigen. 2 % ist das Ziel der EZB.
 inflation_pa: 0.02
 
 kapital:
-  # Nominal, vor Steuer. Konservativ angesetzt: eine Prognose, die zu gut
-  # aussieht, verleitet zu Entscheidungen, die sie nicht traegt.
-  # Tagesgeld: was eine Bank heute ungefaehr zahlt.
   rendite_nominal_pa: 0.025
-  # Depot: ein breit gestreuter Aktienfonds, langfristig und vor Kosten --
-  # der Weltindex lag ueber Jahrzehnte eher darueber. Schwankt stark; die
-  # Prognose rechnet mit dem Schnitt, nicht mit dem Weg dorthin.
   rendite_depot_pa: 0.07
-  # Effektivkosten einer Police (Standmitteilung, Produktinformationsblatt),
-  # ab denen sie im Monatsabschluss ein Warnzeichen traegt. Eine eigene
-  # Schwelle, keine Bewertung des Vertrags.
   kostenschwelle_pa: 0.013
   vorabpauschale:
-    # Basiszins der Bundesbank, jaehrlich neu. Abgeltungsteuer plus Soli
-    # sind 26,375 %, auf Vorabpauschale wie auf Verkaufsgewinne. Die
-    # Teilfreistellung fuer Aktienfonds (30 %) rechnet die Prognose bewusst
-    # nicht: lieber zu viel Steuer als zu wenig.
     basiszins_pa: 0.0253
     steuersatz: 0.26375
-  # Was an Zinsen, Vorabpauschale und Verkaufsgewinnen im Jahr steuerfrei
-  # bleibt: der gesetzliche Betrag fuer eine Person. Wer zusammen veranlagt
-  # wird, traegt den doppelten ein. Nominal fest, er waechst nicht mit der
-  # Inflation; aendert ihn das Gesetz, steht hier der neue.
   sparerpauschbetrag_cents: 100000
 
 erwerbseinkommen:
-  # Der FLOOR ist das, womit die Prognose rechnet -- nicht der Schnitt.
-  # Ein Monat mit Bonus ist kein Monat, auf den eine Dispo-Warnung baut.
   netto_floor_monatlich_cents: 200000
   netto_median_monatlich_cents: 200000
   gehalt_steigerung_pa: 0.02
-  # Teilzeit: Anteil am vollen Gehalt und erster Monat (JJJJ-MM). Ob sie
-  # gilt, schaltet die Klammer "Teilzeit" auf /planung -- von Haus aus aus.
   teilzeit_anteil: 0.8
   teilzeit_ab: ""
 
-# Was ein Objekt kuenftig abwirft, steht am Objekt: `prognose:` in
-# properties.yaml, eingetragen auf /immobilie/<id>.
 immobilien: {}
 
-# ------------------------------------------------------------- Ruhestand
-
 ruhestand:
-  # Bis zu welchem Alter gerechnet wird und das Kapital reichen muss. Zu kurz
-  # heisst, im Alter ohne Geld dazustehen; zu lang, laenger zu arbeiten als
-  # noetig. 95 fuer alle: lieber zu lange rechnen als zu kurz.
   lebenserwartung: 95
-  # Was von einer Rente nach Steuer und Krankenversicherung bleibt, als
-  # Abzug. Die Renteninformation nennt brutto; wer als Rentner freiwillig
-  # versichert ist, zahlt auch auf Mieten und Kapitalertraege.
   abzug_renten: 0.25
-  # Wie viel des Kapitals bis zur Lebenserwartung verbraucht werden darf.
-  # 100 % heisst: am Ende null; 50 %: die Haelfte bleibt, etwa fuer Erben.
   aufbrauchen: 1.0

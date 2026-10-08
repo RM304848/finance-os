@@ -315,22 +315,26 @@ async def api_ziel(request: Request):
     return {"ok": True, "id": gid}
 
 
+#: Der Text, den die App ueber `ziele_custom.yaml` schreibt (`finctl/umstellen.py` kennt ihn).
+ZIELE_KOPF = (
+    "# Im Dashboard bearbeitete Ziele.\n"
+    "#\n"
+    "# Überschreibt goals.yaml je Ziel. Die Basisdatei bleibt unangetastet,\n"
+    "# weil dort die Herleitung jeder Zahl steht -- und die Herleitung ist\n"
+    "# das, was am schnellsten verfällt. Ein Ziel von 1.100.000 ohne Notiz\n"
+    "# ist in einem Jahr nicht mehr nachvollziehbar.\n"
+    "#\n"
+    "# Ziele, die es in goals.yaml nicht gibt, wurden hier angelegt;\n"
+    "# `entfernt: true` blendet eines aus goals.yaml aus. `reihenfolge` ist\n"
+    "# die auf der Seite gezogene Anordnung.\n\n")
+
+
 def _ziele_custom_schreiben(path, edits: dict, reihenfolge: list | None) -> None:
     inhalt = {"ziele": edits}
     if reihenfolge:
         inhalt["reihenfolge"] = list(reihenfolge)
     inhalt = _notizen.mit_bereichen(inhalt, path)
-    schreiben_wenn_geaendert(path,
-        "# Im Dashboard bearbeitete Ziele.\n"
-        "#\n"
-        "# Überschreibt goals.yaml je Ziel. Die Basisdatei bleibt unangetastet,\n"
-        "# weil dort die Herleitung jeder Zahl steht -- und die Herleitung ist\n"
-        "# das, was am schnellsten verfällt. Ein Ziel von 1.100.000 ohne Notiz\n"
-        "# ist in einem Jahr nicht mehr nachvollziehbar.\n"
-        "#\n"
-        "# Ziele, die es in goals.yaml nicht gibt, wurden hier angelegt;\n"
-        "# `entfernt: true` blendet eines aus goals.yaml aus. `reihenfolge` ist\n"
-        "# die auf der Seite gezogene Anordnung.\n\n"
+    schreiben_wenn_geaendert(path, ZIELE_KOPF
         + yaml.safe_dump(inhalt, allow_unicode=True, sort_keys=True))
 
 

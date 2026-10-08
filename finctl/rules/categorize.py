@@ -306,6 +306,19 @@ def _exclusive(path: Path):
         yield
 
 
+#: Der Text, den die App ueber `overrides.yaml` schreibt (`finctl/umstellen.py` kennt ihn).
+OVERRIDES_KOPF = (
+    "# Manual categorization decisions, replayed after every categorize.\n"
+    "#\n"
+    "# Keyed on dedup_hash, not transaction id: ids are assigned at import\n"
+    "# and shift on every rebuild, the hash is derived from the transaction\n"
+    "# itself and does not. This is what makes your own decisions survive a\n"
+    "# `rm data/finance.db` -- they did not, once, and roughly thirty were\n"
+    "# lost.\n"
+    "#\n"
+    "# Written automatically. Safe to edit or to keep in git.\n\n")
+
+
 def _write_atomically(path: Path, text: str) -> None:
     """Replace the file in one step, so no reader ever sees it half-written."""
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -387,15 +400,7 @@ def _amend(path: Path, tx, parts: list[dict], prior: dict | None) -> None:
 
     _write_atomically(
         path,
-        "# Manual categorization decisions, replayed after every categorize.\n"
-        "#\n"
-        "# Keyed on dedup_hash, not transaction id: ids are assigned at import\n"
-        "# and shift on every rebuild, the hash is derived from the transaction\n"
-        "# itself and does not. This is what makes your own decisions survive a\n"
-        "# `rm data/finance.db` -- they did not, once, and roughly thirty were\n"
-        "# lost.\n"
-        "#\n"
-        "# Written automatically. Safe to edit or to keep in git.\n\n"
+        OVERRIDES_KOPF
         + yaml.safe_dump({"overrides": list(entries.values())},
                          allow_unicode=True, sort_keys=False))
 

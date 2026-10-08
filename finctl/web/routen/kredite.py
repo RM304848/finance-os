@@ -24,6 +24,30 @@ from finctl.web.verkauf import _verkaeufe_aus_plan
 
 router = APIRouter()
 
+#: Die Texte, die die App ueber `loans_custom.yaml` schreibt (`finctl/umstellen.py`
+#: kennt sie): der erste, wenn die Seite Anschlusskonditionen speichert, der zweite
+#: beim Speichern der Vorlagen.
+ANSCHLUSS_KOPF = (
+    "# Anschlusskonditionen, im Dashboard gesetzt.\n"
+    "#\n"
+    "# Zins und anfängliche Tilgung in Prozent, so wie eine Bank ein\n"
+    "# Annuitätendarlehen anbietet. Die Rate folgt daraus, und die\n"
+    "# LAUFZEIT ebenfalls -- sie ist ein Ergebnis dieser beiden Zahlen und\n"
+    "# keine dritte Eingabe. Ein zusätzlich eingetipptes Enddatum könnte\n"
+    "# der Rechnung nur widersprechen.\n\n")
+VORLAGEN_KOPF = (
+    "# Im Dashboard gesetzte Kreditkonditionen.\n"
+    "#\n"
+    "# `anschluss`: Anschlusskonditionen zu den echten Verträgen -- Zins und\n"
+    "# anfängliche Tilgung in Prozent, so wie eine Bank ein\n"
+    "# Annuitätendarlehen anbietet. Die Rate folgt daraus, und die LAUFZEIT\n"
+    "# ebenfalls; sie ist ein Ergebnis dieser beiden Zahlen und keine dritte\n"
+    "# Eingabe.\n"
+    "#\n"
+    "# `vorlagen`: die Grundkonditionen der Szenario-Kredite. Nur diese sind\n"
+    "# änderbar. loans.yaml bleibt unangetastet, weil dort 136 Zeilen\n"
+    "# Herleitung stehen -- ein YAML-Schreiber wirft jede davon weg.\n\n")
+
 
 def _als_datum(wert):
     """Ein Datum aus der YAML kommt als Text oder schon als date an.
@@ -435,14 +459,7 @@ async def api_kredit_anschluss(request: Request):
             entry["ab"] = str(body["ab"]).strip()
         entries[loan_id] = entry
 
-    schreiben_wenn_geaendert(path,
-        "# Anschlusskonditionen, im Dashboard gesetzt.\n"
-        "#\n"
-        "# Zins und anfängliche Tilgung in Prozent, so wie eine Bank ein\n"
-        "# Annuitätendarlehen anbietet. Die Rate folgt daraus, und die\n"
-        "# LAUFZEIT ebenfalls -- sie ist ein Ergebnis dieser beiden Zahlen und\n"
-        "# keine dritte Eingabe. Ein zusätzlich eingetipptes Enddatum könnte\n"
-        "# der Rechnung nur widersprechen.\n\n"
+    schreiben_wenn_geaendert(path, ANSCHLUSS_KOPF
         + _y.safe_dump({**spec, "anschluss": entries}, allow_unicode=True, sort_keys=True))
     return {"ok": True}
 
@@ -511,18 +528,7 @@ async def api_kredit_vorlage(request: Request):
 
     spec_c["vorlagen"] = vorlagen
     spec_c.setdefault("anschluss", {})
-    schreiben_wenn_geaendert(path,
-        "# Im Dashboard gesetzte Kreditkonditionen.\n"
-        "#\n"
-        "# `anschluss`: Anschlusskonditionen zu den echten Verträgen -- Zins und\n"
-        "# anfängliche Tilgung in Prozent, so wie eine Bank ein\n"
-        "# Annuitätendarlehen anbietet. Die Rate folgt daraus, und die LAUFZEIT\n"
-        "# ebenfalls; sie ist ein Ergebnis dieser beiden Zahlen und keine dritte\n"
-        "# Eingabe.\n"
-        "#\n"
-        "# `vorlagen`: die Grundkonditionen der Szenario-Kredite. Nur diese sind\n"
-        "# änderbar. loans.yaml bleibt unangetastet, weil dort 136 Zeilen\n"
-        "# Herleitung stehen -- ein YAML-Schreiber wirft jede davon weg.\n\n"
+    schreiben_wenn_geaendert(path, VORLAGEN_KOPF
         + _y.safe_dump(spec_c, allow_unicode=True, sort_keys=True))
     gerechnet = (annuitaet_fuer_monate(int(body["principal_cents"]),
                                        float(body["annual_rate_pct"]),

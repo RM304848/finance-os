@@ -1,19 +1,14 @@
-# Musterhaushalt: Kredite, erfunden.
-#
-# 001 laeuft ueber ein eigenes Ratenkonto und hat ein Anschlussangebot,
-# 002 wird vom Girokonto bedient, 900 ist eine Vorlage fuer einen Plan.
-
 loans:
   - id: "001"
     name: Wohnung Nord -- Bausparkasse
     lender: Bausparkasse
     property_id: nord
     servicing_account_id: ratenkonto
-    principal_cents: 18000000            # 180.000
+    principal_cents: 18000000
     start_date: 2016-04-01
-    payment_cents: 52000                 # 520
+    payment_cents: 52000
     funding_transfer_cents: 52000
-    opening_balance_cents: 13000000      # 130.000
+    opening_balance_cents: 13000000
     opening_balance_as_of: 2024-01-01
     segments:
       - start: 2024-01-30
@@ -33,11 +28,10 @@ loans:
     followup_payment_cents: 70000
     followup_rate_pct: 3.9
     followup_zinsbindung_years: 10
+    notiz: Der Anschluss ist ein Angebot der Bausparkasse, noch kein Vertrag.
+    notiz_vom: 2026-03-01
     followup_balance_at_fixing_cents: 7164029
     followup_total_interest_cents: 5324095
-    # Wie im Tilgungsplan eines Angebots: Zins, Tilgung, Stand. Unabhaengig
-    # nachgerechnet (Zins je Monat auf den Stand, kaufmaennisch gerundet).
-    # Wie auf den Kontoauszuegen gedruckt: Zins und Tilgung je Rate.
     beobachtete_raten:
       - {monat: 2024-01, zins_cents: 15167, tilgung_cents: 36833}
       - {monat: 2024-02, zins_cents: 15124, tilgung_cents: 36876}
@@ -60,14 +54,11 @@ loans:
     property_id: sued
     servicing_account_id: giro
     reference: "4711000001"
-    principal_cents: 12000000            # 120.000
+    principal_cents: 12000000
     start_date: 2020-01-01
-    payment_cents: 48000                 # 480
-    opening_balance_cents: 10500000      # 105.000
+    payment_cents: 48000
+    opening_balance_cents: 10500000
     opening_balance_as_of: 2024-06-01
-    # Der Abschnitt laeuft mit festem Zins bis zur Volltilgung, die
-    # Zinsbindung endet frueher: ab dann ist der Zins variabel. Die
-    # Anschlussrechnung setzt deshalb an der Bindung an, nicht am Abschnitt.
     segments:
       - start: 2024-06-03
         end: 2046-12-31
@@ -85,9 +76,9 @@ loans:
     szenario: eigenheim
     servicing_account_id: giro
     status: geplant
-    principal_cents: 30000000            # 300.000
+    principal_cents: 30000000
     start_date: 2031-07-01
-    payment_cents: 140000                # 1.400
+    payment_cents: 140000
     opening_balance_cents: 30000000
     opening_balance_as_of: 2031-07-01
     laufzeit_ende: 2061-06-01

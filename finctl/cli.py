@@ -43,6 +43,17 @@ def _emit(payload: dict, as_json: bool, render) -> None:
         render(payload)
 
 
+def _nachfuehren_oder_halt(funktion, *args) -> list[str]:
+    """Nachfuehren -- oder anhalten und den Befehl nennen, wenn eine Datei noch Kommentare hat."""
+    from finctl.umstellen import AlteFormError
+
+    try:
+        return funktion(*args)
+    except AlteFormError as halt:
+        typer.secho(str(halt), fg=typer.colors.RED, err=True)
+        raise typer.Exit(1) from halt
+
+
 def _require_db() -> sqlite3.Connection:
     if not DB_PATH.exists():
         # Es gibt vier Regeln dafuer, welcher Ordner der Datenordner ist
@@ -63,7 +74,12 @@ def _require_db() -> sqlite3.Connection:
                         fg=typer.colors.RED, err=True)
         raise typer.Exit(1)
     conn = ledger.connect(DB_PATH)
-    for zeile in _nachfuehren.daten(conn):
+    try:
+        meldungen = _nachfuehren_oder_halt(_nachfuehren.daten, conn)
+    except typer.Exit:
+        conn.close()
+        raise
+    for zeile in meldungen:
         typer.secho(f"Nachgefuehrt: {zeile}", fg=typer.colors.YELLOW, err=True)
     return conn
 
@@ -101,7 +117,7 @@ def init(
     angelegt = _vorgaben.sicherstellen(CONFIG_DIR)
     # Ein bestehender Datenordner kennt Merkmale nicht, die der Code seither
     # eingefuehrt hat; die Kategorien laedt `init` unten.
-    nachgefuehrt = _nachfuehren.taxonomie(CONFIG_DIR)
+    nachgefuehrt = _nachfuehren_oder_halt(_nachfuehren.taxonomie, CONFIG_DIR)
     # Eine neue Einrichtung beginnt mit der Basis; die Module schaltet man
     # in der Einrichtung dazu. Eine bestehende behaelt alles (finctl/module.py).
     from finctl import module as _module
@@ -868,6 +884,72 @@ def ort(
                        "mitgenommen; die kopierst du selbst.")
 
     _emit(payload, json, render)
+
+
+# ------------------------------------------------------------- umstellen
+
+
+def _umstellen_bericht(p: dict) -> None:
+    """Was `finctl umstellen` getan (oder bei --probe getan haette), in Worten."""
+    probe = p["probe"] is not None
+    zu_tun = p["dateien"]
+    if p["fehler"]:
+        typer.secho("Die Umwandlung wurde nicht geschrieben, eine Pruefung scheiterte:",
+                    fg=typer.colors.RED, err=True)
+        for zeile in p["fehler"]:
+            typer.echo(f"  {zeile}", err=True)
+        return
+    if not zu_tun:
+        typer.secho("Nichts umzustellen: keine Datei traegt Kommentare oder alte Namen.",
+                    fg=typer.colors.GREEN)
+        return
+    typer.secho(f"{'Probe: ' if probe else ''}{len(zu_tun)} Dateien "
+                f"{'wuerden umgewandelt' if probe else 'umgewandelt'}.", fg=typer.colors.GREEN)
+    for d in zu_tun:
+        weg = f", {d['weggefallen']} weggefallen" if d["weggefallen"] else ""
+        umb = "".join(f", {n} {a} -> notiz" for a, n in d["umbenannt"].items())
+        typer.echo(f"  {d['name']}: {d['kommentare']} Kommentarzeilen, "
+                   f"{d['in_notizen']} in Notizen{weg}{umb}")
+    if p["sicherung"]:
+        typer.echo(f"Gesichert nach {p['sicherung']}")
+    if probe:
+        typer.echo(f"Umgewandelte Kopie: {Path(p['probe']) / 'config'}")
+    typer.echo(f"Bericht: {p['bericht']}")
+
+
+@app.command(name="umstellen")
+def umstellen_befehl(
+    probe: Path = typer.Option(
+        None, "--probe",
+        help="Nur ansehen: die umgewandelte Kopie und den Bericht in diesen Ordner schreiben "
+             "(ausserhalb des Datenordners). Der Datenordner bleibt unberuehrt."),
+    json: bool = typer.Option(False, "--json"),
+) -> None:
+    """Kommentare in config/ zu Notizen umwandeln (Schritt 5).
+
+    Sichert config/ nach archiv/vor_umstellung_<Datum>/, schreibt die Dateien neu und
+    legt den Bericht nach notizen/umstellung_<Datum>.md. Scheitert eine Pruefung, wird
+    nichts geschrieben. Ein zweiter Lauf aendert nichts.
+    """
+    from finctl import umstellen as _umstellen
+
+    wurzel = CONFIG_DIR.parent
+    if not CONFIG_DIR.is_dir():
+        typer.secho(f"Kein config/ unter {wurzel}.", fg=typer.colors.RED, err=True)
+        raise typer.Exit(1)
+    sicherung = bericht = None
+    try:
+        if probe is not None:
+            plan, bericht = _umstellen.probieren(wurzel, probe)
+        else:
+            plan, sicherung, bericht = _umstellen.ausfuehren(wurzel)
+    except ValueError as fehler:
+        typer.secho(str(fehler), fg=typer.colors.RED, err=True)
+        raise typer.Exit(1) from fehler
+    payload = _umstellen.zusammenfassung(plan, sicherung, bericht, probe)
+    _emit(payload, json, _umstellen_bericht)
+    if payload["fehler"]:
+        raise typer.Exit(1)
 
 
 @app.command()

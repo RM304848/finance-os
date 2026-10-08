@@ -15,6 +15,7 @@ import sqlite3
 from datetime import date
 
 import pytest
+import yaml
 from typer.testing import CliRunner
 
 from finctl import nachfuehren as nf
@@ -23,9 +24,28 @@ from finctl.ledger import db as ledger
 from finctl.ledger.db import connect, init_db
 from finctl.tax import taxonomy as tx
 
-# Eine Taxonomie, wie sie vor 4.3 aussah: Begruendungen in Kommentaren, ein
-# Wort `einmalig` im Kommentar, die Kaufnebenkosten ohne das Merkmal.
+# Eine Taxonomie, wie sie vor 4.3 aussah: die Kaufnebenkosten ohne das Merkmal, ein Wort
+# `einmalig` in einer Notiz. Seit Schritt 5 stehen die Begruendungen als Notizen in den
+# Daten (ein Neuschreiben der Datei verliert nichts); `ALT_MIT_KOMMENTAR` ist die Form davor.
 ALT = """\
+management:
+  wohnen:
+    name: Wohnen
+    kind: expense
+    children:
+      miete: {name: Miete, fix: true}
+  immobilie:
+    name: Immobilie
+    kind: expense
+    children:
+      kaufnebenkosten: {name: Kaufnebenkosten}
+      sonstiges: {name: Sonstiges}
+    notiz: "`kaufnebenkosten`: Eine Anschaffung ist einmalig, aber das Wort ist kein Merkmal."
+notizen:
+  bereich:
+    notiz: Der Kategoriebaum.
+"""
+ALT_MIT_KOMMENTAR = """\
 # Der Kategoriebaum.
 management:
   wohnen:
@@ -41,7 +61,22 @@ management:
       kaufnebenkosten: {name: Kaufnebenkosten}
       sonstiges: {name: Sonstiges}
 """
+
+
+#: `ALT`, in der das Merkmal schon steht -- ein Haushalt auf dem Stand.
 NEU = ALT.replace("{name: Kaufnebenkosten}", "{name: Kaufnebenkosten, einmalig: true}")
+
+
+def _mit_merkmal(text: str) -> dict:
+    """Die Taxonomie `text` so, wie sie nach dem Nachfuehren gelesen wird."""
+    spec = yaml.safe_load(text)
+    spec["management"]["immobilie"]["children"]["kaufnebenkosten"] = {
+        "name": "Kaufnebenkosten", "einmalig": True}
+    return spec
+
+
+def _gelesen(tmp_path) -> dict:
+    return yaml.safe_load((tmp_path / "config" / "taxonomy.yaml").read_text(encoding="utf-8"))
 
 
 def _taxonomie(tmp_path, text: str):
@@ -58,8 +93,8 @@ def test_a_taxonomy_without_the_flag_gets_it_on_kaufnebenkosten_only(tmp_path):
     pfad = _taxonomie(tmp_path, ALT)
     meldung = nf.taxonomie(tmp_path / "config")
     assert len(meldung) == 1 and "immobilie/kaufnebenkosten" in meldung[0]
-    # Nur diese eine Zeile ist anders; die Kommentare stehen noch da.
-    assert pfad.read_text(encoding="utf-8") == NEU
+    # Nur dieses Merkmal ist neu; die Notizen stehen noch da.
+    assert yaml.safe_load(pfad.read_text(encoding="utf-8")) == _mit_merkmal(ALT)
 
 
 def test_the_second_run_changes_nothing(tmp_path):
@@ -70,8 +105,8 @@ def test_the_second_run_changes_nothing(tmp_path):
     assert (pfad.stat().st_mtime_ns, pfad.read_bytes()) == stand
 
 
-def test_a_word_in_a_comment_is_not_the_flag(tmp_path):
-    """`ALT` sagt `einmalig` in einem Kommentar; trotzdem fehlt das Merkmal."""
+def test_a_word_in_a_note_is_not_the_flag(tmp_path):
+    """`ALT` sagt `einmalig` in einer Notiz; trotzdem fehlt das Merkmal."""
     _taxonomie(tmp_path, ALT)
     assert "einmalig" in ALT
     assert nf.taxonomie(tmp_path / "config")
@@ -80,7 +115,7 @@ def test_a_word_in_a_comment_is_not_the_flag(tmp_path):
 def test_a_bare_name_is_wrapped_in_a_mapping(tmp_path):
     pfad = _taxonomie(tmp_path, ALT.replace("{name: Kaufnebenkosten}", "Kaufnebenkosten"))
     assert nf.taxonomie(tmp_path / "config")
-    assert pfad.read_text(encoding="utf-8") == NEU
+    assert yaml.safe_load(pfad.read_text(encoding="utf-8")) == _mit_merkmal(ALT)
 
 
 @pytest.mark.parametrize("text", [
@@ -105,11 +140,57 @@ def test_a_flag_on_the_parent_counts_too(tmp_path):
 
 def test_a_form_it_cannot_edit_is_reported_and_not_guessed(tmp_path):
     text = ALT.replace("kaufnebenkosten: {name: Kaufnebenkosten}",
-                       "kaufnebenkosten:\n        name: Kaufnebenkosten")
+                       "kaufnebenkosten: [Kaufnebenkosten]")
     pfad = _taxonomie(tmp_path, text)
     [meldung] = nf.taxonomie(tmp_path / "config")
     assert "von Hand" in meldung and "immobilie/kaufnebenkosten" in meldung
     assert pfad.read_text(encoding="utf-8") == text
+
+
+def test_a_block_style_category_is_edited_too(tmp_path):
+    pfad = _taxonomie(tmp_path, ALT.replace("kaufnebenkosten: {name: Kaufnebenkosten}",
+                                            "kaufnebenkosten:\n        name: Kaufnebenkosten"))
+    assert nf.taxonomie(tmp_path / "config")
+    assert yaml.safe_load(pfad.read_text(encoding="utf-8")) == _mit_merkmal(ALT)
+
+
+def test_a_file_with_comments_stops_the_follow_up_before_it_writes(tmp_path):
+    """Ein Neuschreiben verwuerfe die Kommentare, die noch nicht Notizen sind (Schritt 5).
+
+    Die App haelt an und nennt den Befehl; die Datei bleibt, wie sie war.
+    """
+    from finctl.umstellen import AlteFormError
+
+    pfad = _taxonomie(tmp_path, ALT_MIT_KOMMENTAR)
+    with pytest.raises(AlteFormError, match="finctl umstellen"):
+        nf.taxonomie(tmp_path / "config")
+    assert pfad.read_text(encoding="utf-8") == ALT_MIT_KOMMENTAR
+
+
+def test_a_file_with_comments_that_needs_nothing_is_left_alone(tmp_path):
+    """Hat die Datei das Merkmal, gibt es nichts zu schreiben -- und nichts anzuhalten."""
+    text = ALT_MIT_KOMMENTAR.replace("{name: Kaufnebenkosten}",
+                                     "{name: Kaufnebenkosten, einmalig: true}")
+    pfad = _taxonomie(tmp_path, text)
+    assert nf.taxonomie(tmp_path / "config") == []
+    assert pfad.read_text(encoding="utf-8") == text
+
+
+def test_the_app_start_stops_on_a_file_with_comments(tmp_path, monkeypatch):
+    """`beim_start` ist der Weg der App: Die Anwendung kommt gar nicht hoch."""
+    from finctl import pfade
+    from finctl.umstellen import AlteFormError
+
+    pfad = _taxonomie(tmp_path, ALT_MIT_KOMMENTAR)
+    init_db(tmp_path / "t.db")
+    monkeypatch.setattr(nf, "CONFIG_DIR", tmp_path / "config")
+    monkeypatch.setattr(pfade, "DB_PATH", tmp_path / "t.db")
+    with pytest.raises(AlteFormError, match=r"taxonomy\.yaml"):
+        nf.beim_start()
+    assert pfad.read_text(encoding="utf-8") == ALT_MIT_KOMMENTAR
+
+    pfad.write_text(ALT, encoding="utf-8")     # umgestellt: die App fuehrt nach
+    assert nf.beim_start()
 
 
 def test_nothing_happens_without_the_file_or_the_category(tmp_path):
@@ -256,7 +337,7 @@ def test_a_command_that_needs_the_ledger_brings_the_household_forward(tmp_path, 
     lauf = CliRunner().invoke(cli.app, ["status", "--json"])
     assert lauf.exit_code == 0, lauf.output
     assert "Nachgefuehrt: config/taxonomy.yaml" in lauf.output
-    assert (tmp_path / "config" / "taxonomy.yaml").read_text(encoding="utf-8") == NEU
+    assert _gelesen(tmp_path) == _mit_merkmal(ALT)
 
 
 def test_init_reports_what_it_brought_forward(tmp_path, monkeypatch):
@@ -274,7 +355,7 @@ def test_init_reports_what_it_brought_forward(tmp_path, monkeypatch):
     assert lauf.exit_code == 0, lauf.output
     assert "nachgefuehrt" in lauf.output and "immobilie/kaufnebenkosten" in lauf.output
     assert (tmp_path / "config" / "module_custom.yaml").exists()  # und nicht in der Testkopie
-    assert (tmp_path / "config" / "taxonomy.yaml").read_text(encoding="utf-8") == NEU
+    assert _gelesen(tmp_path) == _mit_merkmal(ALT)
 
 
 def test_the_app_brings_the_household_forward_when_it_starts_and_not_when_it_is_imported(
@@ -294,7 +375,7 @@ def test_the_app_brings_the_household_forward_when_it_starts_and_not_when_it_is_
 
     with TestClient(server.app):
         pass
-    assert (tmp_path / "config" / "taxonomy.yaml").read_text(encoding="utf-8") == NEU
+    assert _gelesen(tmp_path) == _mit_merkmal(ALT)
     assert "Nachgefuehrt" in capsys.readouterr().out
 
 

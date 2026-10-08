@@ -1,9 +1,3 @@
-# Musterhaushalt: erfunden. Kein Konto, keine IBAN, kein Name gehoert jemandem.
-#
-# Vier Konten werden aus Auszuegen gelesen (die erzeugt tests/musterhaushalt/
-# auszuege.py), der Rest traegt nur einen Stand oder zeigt sich ueber
-# Umbuchungen.
-
 accounts:
   - id: giro
     display_name: Girokonto
@@ -32,8 +26,6 @@ accounts:
     parser_profile: volksbank_csv
     dispo_threshold_cents: 0
 
-  # Fuehrt nur die Rate eines Kredits aus, gedeckt per Dauerauftrag vom
-  # Girokonto. Eigener Ordnername, damit auch `statement_folder` laeuft.
   - id: ratenkonto
     display_name: Ratenkonto
     institution: Musterbank eG

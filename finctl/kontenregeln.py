@@ -27,6 +27,15 @@ from finctl.pfade import CONFIG_DIR
 BASIS = "forecast.yaml"
 EIGEN = "forecast_custom.yaml"
 
+#: Der Text, den die App ueber `forecast_custom.yaml` schreibt (`finctl/umstellen.py` kennt ihn).
+KOPF = (
+    "# Kontenregeln, die auf /konten gesetzt wurden.\n"
+    "#\n"
+    "# Ueberschreibt forecast.yaml je Konto -- Rolle, Zweck, Untergrenze,\n"
+    "# Deckel, Abraeumen, Auffuellen, Dauerauftrag. Gespeichert wird nur,\n"
+    "# was von der Basisdatei abweicht: dort steht die Begruendung zu\n"
+    "# jedem Wert, und die soll ein Klick nicht loeschen.\n\n")
+
 #: Was eine Kontenregel ausmacht, und wie der Wert gelesen wird.
 FELDER: dict[str, str] = {
     "role": "text",
@@ -173,12 +182,7 @@ def setzen(konto: str, felder: dict) -> dict:
         pfad.unlink(missing_ok=True)
         return (basis.get("account_roles") or {}).get(konto) or {}
     pfad.write_text(
-        "# Kontenregeln, die auf /konten gesetzt wurden.\n"
-        "#\n"
-        "# Ueberschreibt forecast.yaml je Konto -- Rolle, Zweck, Untergrenze,\n"
-        "# Deckel, Abraeumen, Auffuellen, Dauerauftrag. Gespeichert wird nur,\n"
-        "# was von der Basisdatei abweicht: dort steht die Begruendung zu\n"
-        "# jedem Wert, und die soll ein Klick nicht loeschen.\n\n"
+        KOPF
         + yaml.safe_dump({k: v for k, v in spec.items() if v},
                          allow_unicode=True, sort_keys=True),
         encoding="utf-8")
