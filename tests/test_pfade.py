@@ -37,7 +37,6 @@ KONSTANTEN = [
     ("finctl.ledger.db", "DEFAULT_DB", "data/finance.db"),
     ("finctl.ledger.gruppen", "CONFIG_PATH", "config/groups.yaml"),
     ("finctl.tax.taxonomy", "TAXONOMY_PATH", "config/taxonomy.yaml"),
-    ("finctl.tax.taxonomy", "CUSTOM_PATH", "config/taxonomy_custom.yaml"),
     ("finctl.rules.engine", "RULES_PATH", "config/rules.yaml"),
     ("finctl.rules.categorize", "OVERRIDES_PATH", "config/overrides.yaml"),
     ("finctl.ingest.importer", "ADJUSTMENTS_PATH", "config/adjustments.yaml"),

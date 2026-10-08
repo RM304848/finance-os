@@ -119,6 +119,12 @@ def main() -> None:
             webbrowser.open(adresse)
         return
 
+    from finctl import umstellen
+
+    try:
+        umstellen.halt_wenn_offen()
+    except umstellen.AlteFormError as halt:
+        raise SystemExit(str(halt)) from halt
     einrichten_wenn_noetig()
 
     import uvicorn

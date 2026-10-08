@@ -44,7 +44,7 @@ def _emit(payload: dict, as_json: bool, render) -> None:
 
 
 def _nachfuehren_oder_halt(funktion, *args) -> list[str]:
-    """Nachfuehren -- oder anhalten und den Befehl nennen, wenn eine Datei noch Kommentare hat."""
+    """Die Funktion -- oder anhalten und den Befehl nennen, wenn `finctl umstellen` etwas faende."""
     from finctl.umstellen import AlteFormError
 
     try:
@@ -54,7 +54,15 @@ def _nachfuehren_oder_halt(funktion, *args) -> list[str]:
         raise typer.Exit(1) from halt
 
 
+def _halt_wenn_alte_form() -> None:
+    """Vor allem, was in `config/` liest oder schreibt: ein Datenordner in alter Form haelt an."""
+    from finctl import umstellen
+
+    _nachfuehren_oder_halt(umstellen.halt_wenn_offen, CONFIG_DIR)
+
+
 def _require_db() -> sqlite3.Connection:
+    _halt_wenn_alte_form()
     if not DB_PATH.exists():
         # Es gibt vier Regeln dafuer, welcher Ordner der Datenordner ist
         # (`finctl/pfade.py`). Wer hier landet, hat den leeren erwischt -- und
@@ -109,6 +117,7 @@ def init(
     json: bool = typer.Option(False, "--json", help="Emit machine-readable output."),
 ) -> None:
     """Create the database and load the account register."""
+    _halt_wenn_alte_form()
     ledger.init_db(DB_PATH)
     # Was fehlt, wird angelegt -- ohne das sah ein neuer Nutzer nach `init`
     # als Erstes einen 500er auf der Startseite.
@@ -893,23 +902,31 @@ def _umstellen_bericht(p: dict) -> None:
     """Was `finctl umstellen` getan (oder bei --probe getan haette), in Worten."""
     probe = p["probe"] is not None
     zu_tun = p["dateien"]
+    paare = p["paare"]
     if p["fehler"]:
         typer.secho("Die Umwandlung wurde nicht geschrieben, eine Pruefung scheiterte:",
                     fg=typer.colors.RED, err=True)
         for zeile in p["fehler"]:
             typer.echo(f"  {zeile}", err=True)
         return
-    if not zu_tun:
-        typer.secho("Nichts umzustellen: keine Datei traegt Kommentare oder alte Namen.",
-                    fg=typer.colors.GREEN)
+    if not p["zu_tun"]:
+        typer.secho("Nichts umzustellen: keine Datei traegt Kommentare oder alte Namen, "
+                    "und es gibt keine Seitendatei zum Zusammenlegen.", fg=typer.colors.GREEN)
         return
     typer.secho(f"{'Probe: ' if probe else ''}{len(zu_tun)} Dateien "
                 f"{'wuerden umgewandelt' if probe else 'umgewandelt'}.", fg=typer.colors.GREEN)
     for d in zu_tun:
         weg = f", {d['weggefallen']} weggefallen" if d["weggefallen"] else ""
         umb = "".join(f", {n} {a} -> notiz" for a, n in d["umbenannt"].items())
-        typer.echo(f"  {d['name']}: {d['kommentare']} Kommentarzeilen, "
-                   f"{d['in_notizen']} in Notizen{weg}{umb}")
+        if d["kommentare"] or d["umbenannt"]:
+            typer.echo(f"  {d['name']}: {d['kommentare']} Kommentarzeilen, "
+                       f"{d['in_notizen']} in Notizen{weg}{umb}")
+        else:
+            typer.echo(f"  {d['name']}: neu geschrieben")
+    for z in paare:
+        typer.echo(f"  {z['seite']} in {z['basis']} zusammengelegt: "
+                   f"{z['ueberschrieben']} ueberschriebene Basiswerte in Notizen, "
+                   f"{len(z['notizen_zusammen'])} Notizen zusammengelegt")
     if p["sicherung"]:
         typer.echo(f"Gesichert nach {p['sicherung']}")
     if probe:
@@ -1758,6 +1775,7 @@ def serve(
     """Run the local dashboard."""
     import uvicorn
 
+    _halt_wenn_alte_form()
     if not DB_PATH.exists():
         typer.secho("No database yet. Run `finctl init` first.", fg=typer.colors.RED, err=True)
         raise typer.Exit(1)

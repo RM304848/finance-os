@@ -13,16 +13,17 @@ Stand ist:
 * `taxonomie` -- `config/taxonomy.yaml` bekommt das Merkmal, wenn sie es
   nirgends kennt. Die Datei wird gelesen, ergaenzt und ganz geschrieben
   (`dateien.yaml_schreiben`); ihre Begruendungen stehen seit Schritt 5 als Notizen
-  in den Daten. Traegt die Datei noch Kommentare, haelt das Nachfuehren an
-  (`umstellen.AlteFormError`): Ein Neuschreiben verwuerfe sie. `finctl umstellen` kommt
-  zuerst.
+  in den Daten.
 * `daten` -- ruft `taxonomie` und laedt die Kategorien in die Datenbank, wenn
   die Taxonomie ein Merkmal nennt, das dort keine Zeile hat. (Die Spalte
   `mgmt_categories.einmalig` selbst legt `ledger.db.connect` an.)
 
 Aufgerufen wird es an den Stellen, an denen ein Datenordner zum ersten Mal mit
 neuem Code zusammentrifft: `finctl init`, jeder Befehl, der das Hauptbuch
-braucht, und der Start der App.
+braucht, und der Start der App. An denselben Stellen haelt die App vorher an, wenn
+`finctl umstellen` in `config/` etwas faende (`umstellen.halt_wenn_offen`): Ein Neuschreiben
+verwuerfe sonst Kommentare, die noch nicht Notizen sind, und eine Seitendatei, die niemand
+mehr liest, wuerde still ueberstimmt.
 """
 
 from __future__ import annotations
@@ -78,9 +79,6 @@ def taxonomie(config_dir: Path | None = None) -> list[str]:
     Gibt zurueck, was zu melden ist: eine Zeile, wenn die Datei geaendert
     wurde, oder eine Zeile mit der Bitte, es von Hand zu tun. Leer, wenn
     nichts zu tun ist.
-
-    Wirft `umstellen.AlteFormError`, bevor sie schreibt, wenn die Datei noch Kommentare
-    traegt: Das Neuschreiben verwuerfe sie.
     """
     pfad = (config_dir or CONFIG_DIR) / "taxonomy.yaml"
     if not pfad.exists():
@@ -96,9 +94,6 @@ def taxonomie(config_dir: Path | None = None) -> list[str]:
                     "und die Zeile ist nicht in einer Form, die sich selbst aendern laesst. "
                     "Bitte von Hand eintragen.")
         return [von_hand]
-    from finctl import umstellen
-
-    umstellen.pruefen_neu_schreiben(pfad)
     dateien.yaml_schreiben(pfad, spec)
     return [f"config/taxonomy.yaml: {ELTERN}/{KIND} traegt jetzt `{MERKMAL}: true`"]
 
@@ -127,9 +122,11 @@ def daten(conn: sqlite3.Connection, config_dir: Path | None = None) -> list[str]
 
 def beim_start() -> list[str]:
     """Der Start der App: nachfuehren, wenn es ein Hauptbuch gibt, und melden."""
+    from finctl import umstellen
     from finctl.ledger import db as ledger
     from finctl.pfade import DB_PATH
 
+    umstellen.halt_wenn_offen(CONFIG_DIR)
     if not DB_PATH.exists():
         return []
     conn = ledger.connect(DB_PATH)

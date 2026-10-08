@@ -7,8 +7,8 @@ Dashboard, und sie enthaelt nur Zahlen. Beim Lesen gewinnt die zweite; die
 erste wird nie angefasst, sonst waere die Begruendung beim ersten Klick weg.
 
 `balances.yaml` / `balances_custom.yaml`, `goals.yaml` / `ziele_custom.yaml`,
-`taxonomy.yaml` / `taxonomy_custom.yaml`, `loans.yaml` / `loans_custom.yaml` --
-viermal dasselbe, jedesmal neu geschrieben. Hier steht es einmal.
+`loans.yaml` / `loans_custom.yaml` --
+dreimal dasselbe, jedesmal neu geschrieben. Hier steht es einmal.
 
 Drei Stellen hatten es NICHT und schrieben direkt in die Datenbank: die
 Objektdaten (Kaufpreis, Eigenkapital, Verkaufspreis), die Kontountergrenzen

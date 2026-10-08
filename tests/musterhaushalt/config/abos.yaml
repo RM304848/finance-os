@@ -7,7 +7,7 @@ abos:
     takt: 12
     faellig: {J+1}-03-10
     weg: direkt
-    warum: >
+    notiz: >
       Ein Jahresabo braucht ein Jahr, bis sich daraus ein Takt messen laesst.
       Bis dahin steht der Termin hier.
   - id: office-paket
@@ -19,4 +19,4 @@ abos:
     faellig: {J+1}-11-01
     weg: ueber einen Haendler
     vorrat_bis: {J+1}-11-01
-    warum: Im Auszug steht der Haendler, nicht was gekauft wurde.
+    notiz: Im Auszug steht der Haendler, nicht was gekauft wurde.

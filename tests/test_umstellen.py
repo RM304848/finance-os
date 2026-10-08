@@ -536,7 +536,7 @@ def test_files_without_a_page_are_not_touched():
 
 
 def test_a_file_that_is_not_a_mapping_is_reported_and_not_written():
-    u = umstellen.umwandeln("abos.yaml", "- eins\n- zwei\n")
+    u = umstellen.umwandeln("abos.yaml", "# Eine Liste statt Eintraege.\n- eins\n- zwei\n")
     assert u.neu is None and u.fehler
 
 
@@ -727,23 +727,139 @@ def test_the_command_refuses_a_probe_folder_inside_the_data_folder(tmp_path, mon
     assert not (wurzel / "probe").exists()
 
 
-# ----------------------------------------- alte Form: die App haelt an, bevor sie nachfuehrt
+# ------------------------------------------------- alte Form: die App haelt an
+#
+# Eine Erkennung: Was `finctl umstellen` finden wuerde, haelt die App an, und nur das.
+
+#: Die Form, in der die App nichts mehr zu melden hat.
+UMGESTELLT = {
+    "taxonomy.yaml": ("management:\n  immobilie:\n    name: Immobilie\n    kind: expense\n"
+                      "    children:\n      kaufnebenkosten: {name: Kaufnebenkosten, "
+                      "einmalig: true}\n"),
+    "forecast.yaml": "account_roles:\n  giro: {role: operating}\n",
+    "abos.yaml": "abos:\n  - id: a\n    notiz: Weil.\n",
+    "server.yaml": "# Form der Datei: bleibt stehen.\nhost: x\n",
+}
+
+#: Was daraus eine Datei in alter Form macht: Datei -> neuer Inhalt.
+ALTE_FORM = {
+    "ein Kommentar": ("abos.yaml", "# Begruendung\nabos:\n  - id: a\n    notiz: Weil.\n"),
+    "ein alter Name": ("abos.yaml", "abos:\n  - id: a\n    warum: Weil.\n"),
+    "forecast_custom.yaml": ("forecast_custom.yaml",
+                             "account_roles:\n  giro: {ceiling_cents: 100000}\n"),
+    "taxonomy_custom.yaml": ("taxonomy_custom.yaml",
+                             "management:\n  immobilie:\n    children: {neu: Neu}\n"),
+}
 
 
-def test_the_head_of_the_app_is_no_old_form_but_a_comment_of_the_household_is(tmp_path):
-    pfad = tmp_path / "taxonomy.yaml"
-    pfad.write_text("management: {}\n", encoding="utf-8")
-    assert not umstellen.alte_form(pfad)
-    pfad.write_text("# Begruendung\nmanagement: {}\n", encoding="utf-8")
-    assert umstellen.alte_form(pfad)
-    with pytest.raises(umstellen.AlteFormError, match="finctl umstellen"):
-        umstellen.pruefen_neu_schreiben(pfad)
-    pfad.write_text(_kopf("taxonomy_custom.yaml") + "management: {}\n", encoding="utf-8")
-    pfad = pfad.rename(tmp_path / "taxonomy_custom.yaml")
-    assert not umstellen.alte_form(pfad)          # den Kopf schreibt die App selbst wieder
-    ohne_seite = tmp_path / "server.yaml"
-    ohne_seite.write_text("# Form\nhost: x\n", encoding="utf-8")
-    assert not umstellen.alte_form(ohne_seite)
+def _halteordner(tmp_path: Path, zustand: str | None) -> Path:
+    """Ein Datenordner mit Hauptbuch; `zustand` ist einer aus `ALTE_FORM` oder `None`."""
+    from finctl.ledger.db import init_db
+
+    wurzel = tmp_path / "Halten"
+    (wurzel / "config").mkdir(parents=True)
+    (wurzel / "data").mkdir()
+    init_db(wurzel / "data" / "finance.db")
+    for name, inhalt in UMGESTELLT.items():
+        (wurzel / "config" / name).write_text(inhalt, encoding="utf-8")
+    if zustand is not None:
+        name, inhalt = ALTE_FORM[zustand]
+        (wurzel / "config" / name).write_text(inhalt, encoding="utf-8")
+    return wurzel
+
+
+def _einrichten(monkeypatch, wurzel: Path) -> None:
+    from finctl import cli, pfade
+    from finctl import nachfuehren as nf
+
+    config = wurzel / "config"
+    monkeypatch.setattr(cli, "CONFIG_DIR", config)
+    monkeypatch.setattr(cli, "DB_PATH", wurzel / "data" / "finance.db")
+    monkeypatch.setattr(nf, "CONFIG_DIR", config)
+    monkeypatch.setattr(pfade, "DB_PATH", wurzel / "data" / "finance.db")
+    monkeypatch.setattr(pfade, "CONFIG_DIR", config)
+
+
+def _stand(wurzel: Path) -> dict[str, bytes]:
+    return {p.name: p.read_bytes() for p in (wurzel / "config").iterdir()}
+
+
+@pytest.mark.parametrize("zustand", ALTE_FORM)
+def test_the_app_start_stops_when_umstellen_would_find_something(tmp_path, monkeypatch, zustand):
+    from finctl import nachfuehren as nf
+
+    wurzel = _halteordner(tmp_path, zustand)
+    _einrichten(monkeypatch, wurzel)
+    vorher = _stand(wurzel)
+    with pytest.raises(umstellen.AlteFormError, match="finctl umstellen") as halt:
+        nf.beim_start()
+    assert ALTE_FORM[zustand][0] in str(halt.value)
+    assert _stand(wurzel) == vorher
+
+
+@pytest.mark.parametrize("zustand", ALTE_FORM)
+@pytest.mark.parametrize("befehl", [["init"], ["status"]])
+def test_init_and_the_commands_with_the_ledger_stop_too(tmp_path, monkeypatch, zustand, befehl):
+    from finctl import cli
+
+    wurzel = _halteordner(tmp_path, zustand)
+    _einrichten(monkeypatch, wurzel)
+    vorher = _stand(wurzel)
+    lauf = CliRunner().invoke(cli.app, befehl)
+    assert lauf.exit_code == 1, lauf.output
+    assert "finctl umstellen" in lauf.output and ALTE_FORM[zustand][0] in lauf.output
+    assert _stand(wurzel) == vorher
+
+
+def test_the_starter_stops_before_it_sets_anything_up(tmp_path, monkeypatch):
+    from finctl import starter
+
+    wurzel = _halteordner(tmp_path, "forecast_custom.yaml")
+    _einrichten(monkeypatch, wurzel)
+    monkeypatch.setattr(starter, "port_waehlen", lambda *_a: (8777, False))
+    with pytest.raises(SystemExit, match="finctl umstellen"):
+        starter.main()
+
+
+def test_a_converted_household_does_not_stop(tmp_path, monkeypatch):
+    from finctl import cli
+    from finctl import nachfuehren as nf
+
+    wurzel = _halteordner(tmp_path, None)
+    _einrichten(monkeypatch, wurzel)
+    umstellen.halt_wenn_offen(wurzel / "config")
+    nf.beim_start()
+    lauf = CliRunner().invoke(cli.app, ["status", "--json"])
+    assert lauf.exit_code == 0, lauf.output
+
+
+@pytest.mark.parametrize("zustand", [None, *ALTE_FORM])
+def test_the_stop_and_nothing_to_convert_are_one_question(tmp_path, zustand):
+    """Wo der Befehl etwas faende, haelt die App an -- und sonst meldet er „Nichts umzustellen“."""
+    wurzel = _halteordner(tmp_path, zustand)
+    config = wurzel / "config"
+    plan = umstellen.planen(config)
+    if zustand is None:
+        umstellen.halt_wenn_offen(config)
+    else:
+        with pytest.raises(umstellen.AlteFormError):
+            umstellen.halt_wenn_offen(config)
+    assert plan.offen == (zustand is not None)
+
+    _, sicherung, _ = umstellen.ausfuehren(wurzel, heute=date(2026, 10, 8))
+    assert (sicherung is not None) == plan.offen
+    umstellen.halt_wenn_offen(config)               # danach haelt nichts mehr an
+
+
+def test_files_without_a_page_and_the_head_of_the_app_are_no_reason_to_stop(tmp_path):
+    wurzel = _halteordner(tmp_path, None)
+    config = wurzel / "config"
+    (config / "taxonomy_migrations.yaml").write_text("# Form\nremap: {}\n", encoding="utf-8")
+    (config / "verbotene_namen.yaml").write_text("# Namen\n- x\n", encoding="utf-8")
+    (config / "settings_custom.yaml").write_text(
+        _kopf("settings_custom.yaml") + "einstellungen: {}\n", encoding="utf-8")
+    umstellen.halt_wenn_offen(config)
+    assert not umstellen.planen(config).zu_tun
 
 
 # ------------------------------------------- die Koepfe der App gegen den Code
@@ -754,7 +870,6 @@ def _konstanten() -> dict[str, list[str]]:
         abos,
         geteilt,
         konten,
-        kontenregeln,
         kredite,
         module,
         objekte,
@@ -769,7 +884,6 @@ def _konstanten() -> dict[str, list[str]]:
     from finctl.forecast import prognosebasis
     from finctl.ingest import zuordnung
     from finctl.rules import categorize, regelwerk
-    from finctl.tax import taxonomy
     from finctl.web.routen import konten as seite_konten
     from finctl.web.routen import kredite as seite_kredite
     from finctl.web.routen import planung, ziele
@@ -795,8 +909,6 @@ def _konstanten() -> dict[str, list[str]]:
         "rules_custom.yaml": [regelwerk.KOPF],
         "balances_custom.yaml": [seite_konten.OVERLAY_KOPF],
         "ziele_custom.yaml": [ziele.ZIELE_KOPF],
-        "forecast_custom.yaml": [kontenregeln.KOPF],
-        "taxonomy_custom.yaml": [taxonomy.CUSTOM_KOPF],
         "strom.yaml": [strom.KOPF],
         "szenarien.yaml": [planung.SZENARIEN_HEADER],
         "energie.yaml": [speicher.KOPF],
@@ -811,6 +923,9 @@ def test_the_heads_the_converter_knows_are_the_ones_the_code_writes():
     im Umwandler, und dieser Test verliert die Zeile des Schreibers (N.3, N.4).
     """
     konstanten = _konstanten()
-    assert set(konstanten) == set(KOEPFE)
+    # Die Schreiber dieser beiden Dateien gibt es nicht mehr (N.3a); der Umwandler erkennt
+    # ihren Kopf weiter, denn eine Seitendatei in alter Form traegt ihn noch.
+    assert set(KOEPFE) - set(konstanten) == {"forecast_custom.yaml", "taxonomy_custom.yaml"}
+    assert set(konstanten) <= set(KOEPFE)
     for datei, texte in konstanten.items():
         assert [t.strip("\n") for t in texte] == [t.strip("\n") for t in KOEPFE[datei]], datei

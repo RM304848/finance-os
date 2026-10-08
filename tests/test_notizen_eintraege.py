@@ -123,50 +123,78 @@ def test_a_changed_pension_note_gets_todays_date_and_empty_shows_the_base_again(
 # ------------------------------------------------------------ Konto-Regel
 
 
-def test_an_account_rule_reads_the_note_before_the_old_name(config):
-    basis = {"account_roles": {
-        "a": {"role": "operating", "note": "Alter Name"},
-        "b": {"role": "puffer", "notiz": "Neuer Name", "notiz_vom": "2026-02-01",
-              "note": "Alter Name"}}}
-    zusammen = kontenregeln.zusammenfuehren(basis, {"account_roles": {}, "account_budgets": {}})
-    assert zusammen["account_roles"]["a"]["note"] == "Alter Name"
-    assert zusammen["account_roles"]["b"]["note"] == "Neuer Name"
-
-    # Die Seite gewinnt; ihr Text bringt sein eigenes Datum mit, nicht das der Basis.
-    eigen = {"account_roles": {"b": {"notiz": "Von der Seite"}}, "account_budgets": {}}
-    b = kontenregeln.zusammenfuehren(basis, eigen)["account_roles"]["b"]
-    assert (b["note"], b["notiz"], "notiz_vom" in b) == ("Von der Seite", "Von der Seite", False)
+def test_an_account_rule_shows_its_note_under_both_names(config):
+    _datei(config / "forecast.yaml", {"account_roles": {
+        "a": {"role": "operating", "notiz": "Neuer Name", "notiz_vom": "2026-02-01"},
+        "b": {"role": "puffer"}}})
+    regeln = kontenregeln.wirksam()["account_roles"]
+    assert (regeln["a"]["note"], regeln["a"]["notiz"], regeln["a"]["notiz_vom"]) == (
+        "Neuer Name", "Neuer Name", "2026-02-01")
+    assert "note" not in regeln["b"]
 
 
 def test_saving_an_account_rule_keeps_the_note_and_the_block(config):
-    _datei(config / "forecast.yaml", {"account_roles": {
-        "a": {"role": "operating", "note": "Aus der Basis"}}})
-    eigen = _datei(config / "forecast_custom.yaml", {
-        "account_roles": {"a": {"floor_cents": 100, "notiz": "Ohne Datum"}},
+    datei = _datei(config / "forecast.yaml", {
+        "account_roles": {"a": {"role": "operating", "floor_cents": 100, "notiz": "Ohne Datum"}},
         "notizen": BEREICH})
     kontenregeln.setzen("a", {"ceiling_cents": 500_000})
-    regel = _gelesen(eigen)["account_roles"]["a"]
-    assert (regel["notiz"], "notiz_vom" in regel, regel["floor_cents"]) == (
-        "Ohne Datum", False, 100)
-    assert _gelesen(eigen)["notizen"] == BEREICH
+    regel = _gelesen(datei)["account_roles"]["a"]
+    assert (regel["notiz"], "notiz_vom" in regel, regel["floor_cents"], regel["role"]) == (
+        "Ohne Datum", False, 100, "operating")
+    assert _gelesen(datei)["notizen"] == BEREICH
 
-    vorher = eigen.read_bytes()
+    # Derselbe Text, auch mit Rand: keine Aenderung, kein Datum.
+    vorher = datei.read_bytes()
     kontenregeln.setzen("a", {"note": "Ohne Datum"})
     kontenregeln.setzen("a", {"note": " Ohne Datum"})
-    assert eigen.read_bytes() == vorher
+    assert datei.read_bytes() == vorher
 
-    # Gleich der Basis ist keine Abweichung; ein neuer Text bekommt das heutige Datum.
-    kontenregeln.setzen("a", {"note": "Aus der Basis"})
-    assert "notiz" not in _gelesen(eigen)["account_roles"]["a"]
+    # Ein neuer Text bekommt das heutige Datum; der alte Name kommt nicht in die Datei.
     kontenregeln.setzen("a", {"note": "Neu"})
-    regel = _gelesen(eigen)["account_roles"]["a"]
+    regel = _gelesen(datei)["account_roles"]["a"]
     assert (regel["notiz"], regel["notiz_vom"], "note" in regel) == ("Neu", HEUTE, False)
     assert kontenregeln.wirksam()["account_roles"]["a"]["note"] == "Neu"
 
+    # Leer loescht die Notiz samt Datum -- es gibt keine Basis mehr, die dann wieder gilt.
+    kontenregeln.setzen("a", {"note": ""})
+    regel = _gelesen(datei)["account_roles"]["a"]
+    assert "notiz" not in regel and "notiz_vom" not in regel
 
-def test_the_base_values_of_an_account_rule_show_its_note_under_both_names(config):
-    _datei(config / "forecast.yaml", {"account_roles": {"a": {"notiz": "Nur neu"}}})
-    assert kontenregeln.basiswerte("a")["note"] == "Nur neu"
+
+def test_saving_an_account_rule_without_a_change_changes_nothing(config):
+    """Was die Seite beim Speichern sendet, ist jedes Feld -- auch der Standard eines Schalters."""
+    datei = _datei(config / "forecast.yaml", {
+        "account_roles": {"a": {"role": "operating", "ceiling_cents": 500_000,
+                                "notiz": "Warum"}},
+        "account_budgets": {"a": 40_000}})
+    vorher = datei.read_bytes()
+    kontenregeln.setzen("a", {"note": "Warum", "role": "operating", "auffuellen": True,
+                              "floor_from_loan": False, "ceiling_cents": 500_000,
+                              "sweep_to": None, "budget_cents": 40_000})
+    assert datei.read_bytes() == vorher
+
+
+def test_an_account_rule_is_written_as_a_whole_entry_and_a_cleared_field_is_gone(config):
+    datei = _datei(config / "forecast.yaml", {
+        "min_occurrences": 5,
+        "account_roles": {"a": {"role": "operating", "ceiling_cents": 500_000,
+                                "sweep_to": "b", "notiz": "Warum"}}})
+    kontenregeln.setzen("a", {"ceiling_cents": None, "auffuellen": False, "budget_cents": 100})
+    spec = _gelesen(datei)
+    assert spec["account_roles"]["a"] == {"role": "operating", "sweep_to": "b",
+                                          "notiz": "Warum", "auffuellen": False}
+    assert (spec["min_occurrences"], spec["account_budgets"]) == (5, {"a": 100})
+    # Ohne Betriebskonto-Rolle rechnet das Abraeumziel nichts: es faellt weg.
+    kontenregeln.setzen("a", {"role": "savings"})
+    assert "sweep_to" not in _gelesen(datei)["account_roles"]["a"]
+
+
+def test_a_new_account_rule_creates_the_file_and_the_block_survives(config):
+    kontenregeln.setzen("a", {"role": "savings", "note": "Neu angelegt"})
+    spec = _gelesen(config / "forecast.yaml")
+    assert spec["account_roles"]["a"]["role"] == "savings"
+    assert (spec["account_roles"]["a"]["notiz"], spec["account_roles"]["a"]["notiz_vom"]) == (
+        "Neu angelegt", HEUTE)
 
 
 # ------------------------------------------------------------------- Abo
@@ -364,35 +392,51 @@ def test_a_rule_keeps_its_note_when_the_page_saves_it(tmp_path):
 # -------------------------------------------------------------- Kategorie
 
 
-def test_a_category_keeps_its_note_when_a_leaf_is_added_or_removed(tmp_path, monkeypatch):
-    eigen = _datei(tmp_path / "taxonomy_custom.yaml", {
-        "management": {"alltag": {"children": {"essen": "Essen"},
-                                  "notiz": "Warum der Oberbegriff so ist"}},
+def test_a_category_keeps_its_note_when_a_leaf_is_added_or_removed(tmp_path):
+    datei = _datei(tmp_path / "taxonomy.yaml", {
+        "management": {"alltag": {"name": "Alltag", "kind": "expense",
+                                  "children": {"markt": "Markt", "essen": "Essen"},
+                                  "notiz": "Warum der Oberbegriff so ist",
+                                  "notiz_vom": "2026-01-01"}},
         "notizen": BEREICH})
-    monkeypatch.setattr(tx, "CUSTOM_PATH", eigen)
-    basis = _datei(tmp_path / "taxonomy.yaml", {"management": {
-        "alltag": {"name": "Alltag", "kind": "expense", "children": {"markt": "Markt"}}}})
 
-    tx.save_custom("management", "alltag", "reise", "Reise", path=eigen)
-    tx.save_custom("management", "alltag", "essen", None, remove=True, path=eigen)
-    tx.save_custom("management", "alltag", "reise", None, remove=True, path=eigen)
-    gespeichert = _gelesen(eigen)
-    # Ohne Blatt bleibt der Oberbegriff, solange er eine Notiz traegt.
-    assert gespeichert["management"]["alltag"]["notiz"] == "Warum der Oberbegriff so ist"
+    tx.save("management", "alltag", "reise", "Reise", path=datei)
+    tx.save("management", "alltag", "essen", None, remove=True, path=datei)
+    tx.save("management", "alltag", "reise", None, remove=True, path=datei)
+    gespeichert = _gelesen(datei)
+    knoten = gespeichert["management"]["alltag"]
+    assert (knoten["notiz"], knoten["notiz_vom"], knoten["name"]) == (
+        "Warum der Oberbegriff so ist", "2026-01-01", "Alltag")
     assert gespeichert["notizen"] == BEREICH
-    assert set(tx.load_spec(basis)["management"]["alltag"]["children"]) == {"markt"}
+    assert set(tx.load_spec(datei)["management"]["alltag"]["children"]) == {"markt"}
 
 
-def test_a_category_note_does_not_become_a_category(tmp_path, monkeypatch):
-    eigen = _datei(tmp_path / "taxonomy_custom.yaml", {
-        "management": {"alltag": {"children": {"essen": "Essen", "notiz": "falsch gesetzt"}}}})
-    monkeypatch.setattr(tx, "CUSTOM_PATH", eigen)
-    basis = _datei(tmp_path / "taxonomy.yaml", {"management": {
+def test_renaming_a_leaf_keeps_what_else_it_says(tmp_path):
+    datei = _datei(tmp_path / "taxonomy.yaml", {"management": {
+        "alltag": {"name": "Alltag", "kind": "expense", "children": {
+            "markt": {"name": "Markt", "fix": True, "tax": "privat/x"}, "essen": "Essen"}}}})
+    tx.save("management", "alltag", "markt", "Wochenmarkt", path=datei)
+    tx.save("management", "alltag", "essen", "Mittagessen", path=datei)
+    blaetter = _gelesen(datei)["management"]["alltag"]["children"]
+    assert blaetter == {"markt": {"name": "Wochenmarkt", "fix": True, "tax": "privat/x"},
+                        "essen": "Mittagessen"}
+
+
+def test_saving_a_category_without_a_change_changes_nothing(tmp_path):
+    datei = _datei(tmp_path / "taxonomy.yaml", {"management": {
+        "alltag": {"name": "Alltag", "kind": "expense", "children": {"markt": "Markt"}}}})
+    vorher = datei.read_bytes()
+    tx.save("management", "alltag", "markt", "Markt", path=datei)
+    assert datei.read_bytes() == vorher
+
+
+def test_a_category_note_does_not_become_a_category(tmp_path):
+    datei = _datei(tmp_path / "taxonomy.yaml", {"management": {
         "alltag": {"name": "Alltag", "kind": "expense",
                    "children": {"markt": "Markt", "notiz_vom": "2026-01-01"}}}})
-    assert set(tx.load_spec(basis)["management"]["alltag"]["children"]) == {"markt", "essen"}
+    assert set(tx.load_spec(datei)["management"]["alltag"]["children"]) == {"markt"}
     with pytest.raises(ValueError, match="reserviert"):
-        tx.save_custom("management", "alltag", "notiz", "Notiz", path=eigen)
+        tx.save("management", "alltag", "notiz", "Notiz", path=datei)
 
 
 # ----------------------------------------------------------------- Projekt

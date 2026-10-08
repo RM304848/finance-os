@@ -9,16 +9,23 @@ WAS GESCHIEHT, in dieser Reihenfolge:
 
 1. Jede Datei wird im Speicher umgewandelt und geprueft (`umwandeln`). Scheitert eine
    Pruefung, wird NICHTS geschrieben.
-2. `config/` wird nach `archiv/vor_umstellung_<Datum>/` gesichert.
-3. Die umgewandelten Dateien werden geschrieben.
-4. Der Bericht kommt nach `notizen/umstellung_<Datum>.md`: jeder Kommentar und wo er jetzt
-   steht, dazu was weggefallen ist.
+2. Die Paare aus Basis- und Seitendatei werden zusammengelegt (`umstellen_paare`, N.3),
+   ebenfalls im Speicher und geprueft.
+3. `config/` wird nach `archiv/vor_umstellung_<Datum>/` gesichert.
+4. Die umgewandelten Dateien werden geschrieben, die Seitendateien der Paare entfernt.
+5. Der Bericht kommt nach `notizen/umstellung_<Datum>.md`: jeder Kommentar und wo er jetzt
+   steht, dazu was weggefallen ist und was beim Zusammenlegen geschah.
 
-`--probe <Ordner>` macht nur 1 und 4 und legt die umgewandelte Kopie in den Ordner. Der
+`--probe <Ordner>` macht nur 1, 2 und 5 und legt die umgewandelte Kopie in den Ordner. Der
 Datenordner bleibt unberuehrt.
 
+EINE ERKENNUNG. `Plan.zu_tun` sagt, ob es etwas zu tun gibt: Kommentare, alte Namen oder die
+Seitendatei eines Paars. Nach ihr meldet der Befehl „Nichts umzustellen“, und nach ihr haelt
+die App an (`halt_wenn_offen`), weil sie die alte Form nicht mehr liest. Der Kopf, den die App
+selbst schreibt, ist kein Anlass: Sie schreibt ihn mit jedem Speichern wieder.
+
 Ein zweiter Lauf aendert nichts: Eine Datei ohne Kommentar und ohne Notiz unter einem alten
-Namen ist schon umgestellt.
+Namen ist schon umgestellt, und eine Seitendatei gibt es nicht mehr.
 
 DIE PRUEFUNGEN, jede einzeln und vor dem Schreiben:
 
@@ -45,6 +52,7 @@ from typing import Any
 import yaml
 
 from finctl import dateien as _dateien
+from finctl import umstellen_paare as _paare
 from finctl.notizen import BEREICH, BEREICHE, NOTIZ, VOM
 from finctl.umstellen_form import OHNE_SEITE, Behaelter, Datei, datei
 from finctl.umstellen_lagen import (
@@ -55,6 +63,7 @@ from finctl.umstellen_lagen import (
     einordnen,
     lesen,
 )
+from finctl.umstellen_paare import PAARE, Zusammenlegung
 
 NOTIZEN_ORDNER = "notizen"
 ARCHIV_ORDNER = "archiv"
@@ -73,12 +82,31 @@ class Umwandlung:
 
     name: str
     neu: str | None = None
+    #: Der Text der Datei, wie sie war.
+    text: str = ""
     stuecke: list[Stueck] = field(default_factory=list)
     #: Alte Namen, die `notiz` wurden, und wie oft.
     umbenannt: dict[str, int] = field(default_factory=dict)
     #: Fehler der Pruefungen. Mit Fehlern wird nichts geschrieben.
     fehler: list[str] = field(default_factory=list)
     zeilen_vorher: int = 0
+    #: Die Seitendatei eines Paars: Sie ist zusammengelegt und wird entfernt.
+    loeschen: bool = False
+    #: Die Basisdatei eines Paars: was beim Zusammenlegen geschah.
+    zusammengelegt: Zusammenlegung | None = None
+
+    @property
+    def anlass(self) -> bool:
+        """Gibt es hier etwas, das nur `finctl umstellen` tun darf?
+
+        Der Kopf, den die App selbst schrieb, ist keines: Sie schreibt ihn mit jedem
+        Speichern wieder. Eine Datei, die nur ihn loswuerde, hielte die App an, kaum dass
+        sie selbst geschrieben hat.
+        """
+        if self.loeschen or (self.zusammengelegt is not None and self.neu is not None):
+            return True
+        return self.neu is not None and (bool(self.umbenannt)
+                                         or any(not s.weg for s in self.stuecke))
 
     @property
     def weggefallen(self) -> list[Stueck]:
@@ -371,10 +399,16 @@ def umwandeln(name: str, text: str, *, nochmal: bool = True) -> Umwandlung:
     `nochmal` laesst die Pruefung zu, dass eine zweite Umwandlung der neuen Datei nichts
     mehr findet.
     """
-    ergebnis = Umwandlung(name)
+    ergebnis = Umwandlung(name, text=text)
     if name in OHNE_SEITE:
         return ergebnis
     spec = datei(name)
+    # Ohne ein einziges `#` und ohne einen der alten Namen gibt es nichts zu finden. Der
+    # Weg ist der schnelle: Die App fragt bei jedem Start, und `overrides.yaml` hat
+    # zwoelftausend Zeilen. Eine Datei, die sich nicht lesen laesst, faellt hier nicht auf;
+    # sie scheitert dort, wo sie gelesen wird.
+    if "#" not in text and not any(n in text for n in spec.alte_namen):
+        return ergebnis
     try:
         daten = yaml.safe_load(text)
         if daten is None:
@@ -403,28 +437,6 @@ def umwandeln(name: str, text: str, *, nochmal: bool = True) -> Umwandlung:
     return ergebnis
 
 
-def alte_form(pfad: Path) -> bool:
-    """Traegt die Datei Kommentare, die eine Umwandlung zu Notizen machen wuerde?
-
-    Der Kopf der App zaehlt nicht: Den schreibt die App selbst wieder.
-    """
-    if pfad.name in OHNE_SEITE or not pfad.exists():
-        return False
-    try:
-        u = umwandeln(pfad.name, pfad.read_text(encoding="utf-8"))
-    except OSError:
-        return False
-    return u.neu is not None and (bool(u.umbenannt) or any(not s.weg for s in u.stuecke))
-
-
-def pruefen_neu_schreiben(pfad: Path) -> None:
-    """`AlteFormError`, wenn die Datei noch Kommentare traegt, die ein Neuschreiben verwuerfe."""
-    if alte_form(pfad):
-        raise AlteFormError(
-            f"{pfad.name} traegt noch Kommentare statt Notizen. Die App aendert sie erst, "
-            "wenn sie umgestellt ist: `finctl umstellen` (mit `--probe <ordner>` zum Ansehen).")
-
-
 # --------------------------------------------------------------- Lauf
 
 
@@ -438,15 +450,83 @@ class Plan:
 
     @property
     def zu_tun(self) -> list[Umwandlung]:
-        return [u for u in self.umwandlungen if u.neu is not None]
+        """Die Dateien mit einem Anlass: Kommentare, alte Namen, eine Seitendatei zum Zusammenlegen.
+
+        Das ist die eine Erkennung: Nach ihr meldet `finctl umstellen` „Nichts umzustellen“,
+        und nach ihr haelt die App an (`halt_wenn_offen`).
+        """
+        return [u for u in self.umwandlungen if u.anlass]
+
+    @property
+    def zu_schreiben(self) -> list[Umwandlung]:
+        """Alles, was ein Lauf anfasst, wenn er etwas zu tun hat: auch die Koepfe der App."""
+        return [u for u in self.umwandlungen if u.neu is not None or u.loeschen]
+
+    @property
+    def zusammenlegungen(self) -> list[Zusammenlegung]:
+        return [u.zusammengelegt for u in self.umwandlungen if u.zusammengelegt is not None]
 
     @property
     def fehler(self) -> list[str]:
         return [f for u in self.umwandlungen for f in u.fehler]
 
+    @property
+    def offen(self) -> bool:
+        """Fuehrt dieser Datenordner noch eine Form, die die App nicht mehr liest?"""
+        return bool(self.zu_tun or self.fehler)
+
+    def beschreibung(self) -> list[str]:
+        """Je Datei mit Anlass ein Satz, woran es liegt."""
+        saetze = []
+        for u in self.zu_tun:
+            if u.loeschen:
+                paar = next((z for z in self.zusammenlegungen if z.seite == u.name), None)
+                saetze.append(f"{u.name} (mit {paar.basis if paar else 'der Basisdatei'} "
+                              "zusammenlegen)")
+            elif u.umbenannt and not any(not s.weg for s in u.stuecke):
+                saetze.append(f"{u.name} (alte Feldnamen)")
+            elif u.neu is not None:
+                saetze.append(f"{u.name} (Kommentare)")
+        return saetze + list(self.fehler)
+
+
+def _zusammenlegen(plan: Plan) -> None:
+    """Phase 2: Basis- und Seitendatei der Paare zu einer Datei. Die Seite wird entfernt."""
+    nach_name = {u.name: u for u in plan.umwandlungen}
+    for paar in PAARE:
+        seite = nach_name.get(paar.seite)
+        if seite is None or seite.fehler:
+            continue
+        basis = nach_name.get(paar.basis)
+        if basis is None:
+            basis = Umwandlung(paar.basis)
+            plan.umwandlungen.append(basis)
+        if basis.fehler:
+            continue
+        pfad = plan.config / paar.basis
+        basis_da = pfad.exists()
+        try:
+            b_daten = yaml.safe_load(basis.neu if basis.neu is not None else basis.text)
+            s_daten = yaml.safe_load(seite.neu if seite.neu is not None else seite.text)
+        except yaml.YAMLError as fehler:
+            seite.fehler.append(f"{paar.seite}: {fehler}")
+            continue
+        b_daten = b_daten if isinstance(b_daten, dict) else {}
+        if not basis_da:
+            b_daten = _paare.vorlage_lesen(paar)
+        gelegt = _paare.zusammenlegen(
+            paar, b_daten, s_daten if isinstance(s_daten, dict) else {},
+            basis_text=(basis.neu if basis.neu is not None else basis.text) if basis_da else None)
+        basis.zusammengelegt = gelegt
+        seite.loeschen = True
+        seite.neu = None
+        basis.fehler += gelegt.fehler
+        if gelegt.neu is not None:
+            basis.neu = gelegt.neu
+
 
 def planen(config: Path) -> Plan:
-    """Jede Datei in `config/` umwandeln, im Speicher."""
+    """Jede Datei in `config/` umwandeln, im Speicher; dann die Paare zusammenlegen."""
     plan = Plan(config)
     for pfad in sorted(config.glob("*.y*ml")):
         if pfad.suffix not in (".yaml", ".yml"):
@@ -455,14 +535,40 @@ def planen(config: Path) -> Plan:
             plan.unberuehrt.append(pfad.name)
             continue
         plan.umwandlungen.append(umwandeln(pfad.name, pfad.read_text(encoding="utf-8")))
+    _zusammenlegen(plan)
     return plan
+
+
+def halt_wenn_offen(config: Path | None = None) -> None:
+    """`AlteFormError`, wenn `finctl umstellen` in `config/` etwas faende.
+
+    Dieselbe Frage, die `finctl umstellen` mit „Nichts umzustellen“ beantwortet
+    (`Plan.offen`). Die App liest eine Datei in alter Form nicht mehr -- nach dem
+    Zusammenlegen eines Paars die Seitendatei nicht, nach dem Umwandeln einen
+    Kommentar nicht als Notiz --, und sie liest nicht still nur die halben Werte. Sie
+    haelt an und nennt den Befehl. Gerufen wird es beim Start der App, bei `finctl init`
+    und bei jedem Befehl mit Hauptbuch. Dateien ohne Seite (`OHNE_SEITE`) zaehlen nicht.
+    """
+    from finctl import pfade
+
+    config = config or pfade.CONFIG_DIR
+    plan = planen(config)
+    if not plan.offen:
+        return
+    befehl = pfade.aus_umgebung("finctl")
+    raise AlteFormError(
+        f"Der Datenordner {config.parent} ist noch nicht umgestellt: "
+        f"{'; '.join(plan.beschreibung())}.\n"
+        "Die App liest diese Form nicht mehr und aendert nichts, bis es soweit ist.\n"
+        f"  Ansehen:   {befehl} umstellen --probe <ordner ausserhalb>\n"
+        f"  Umstellen: {befehl} umstellen")
 
 
 def _nummeriert(basis: Path) -> Path:
     if not basis.exists():
         return basis
     n = 2
-    while (ziel := basis.with_name(f"{basis.name}_{n}")).exists():
+    while (ziel := basis.with_name(f"{basis.stem}_{n}{basis.suffix}")).exists():
         n += 1
     return ziel
 
@@ -491,8 +597,11 @@ def ausfuehren(wurzel: Path, *, heute: date | None = None) -> tuple[Plan, Path |
     sicherung = _nummeriert(wurzel / ARCHIV_ORDNER / f"vor_umstellung_{heute.isoformat()}")
     sicherung.parent.mkdir(parents=True, exist_ok=True)
     _kopieren(config, sicherung / "config")
-    for u in plan.zu_tun:
-        _schreiben(config / u.name, u.neu)
+    for u in plan.zu_schreiben:
+        if u.loeschen:
+            (config / u.name).unlink()
+        else:
+            _schreiben(config / u.name, u.neu)
         _dateien.vergessen(config / u.name)
     bericht = _bericht_schreiben(plan, wurzel / NOTIZEN_ORDNER, heute, sicherung)
     return plan, sicherung, bericht
@@ -514,8 +623,11 @@ def probieren(wurzel: Path, ziel: Path, *, heute: date | None = None) -> tuple[P
     _kopieren(wurzel / "config", kopie)
     if plan.fehler:
         return plan, None
-    for u in plan.zu_tun:
-        _schreiben(kopie / u.name, u.neu)
+    for u in plan.zu_schreiben:
+        if u.loeschen:
+            (kopie / u.name).unlink()
+        else:
+            _schreiben(kopie / u.name, u.neu)
     return plan, _bericht_schreiben(plan, ziel, heute, None)
 
 
@@ -523,12 +635,19 @@ def zusammenfassung(plan: Plan, sicherung: Path | None, bericht: Path | None,
                     probe: Path | None = None) -> dict:
     """Was ein Lauf ergab, als Daten: fuer die Ausgabe von `finctl umstellen`."""
     dateien = []
-    for u in plan.zu_tun:
+    for u in plan.zu_schreiben:
+        if u.loeschen:
+            continue
         weg = sum(s.zeilen for s in u.weggefallen)
         dateien.append({"name": u.name, "kommentare": u.zeilen_vorher, "weggefallen": weg,
                         "in_notizen": u.zeilen_vorher - weg, "umbenannt": u.umbenannt,
                         "lagen": u.zaehlung()})
-    return {"dateien": dateien, "fehler": plan.fehler, "probe": str(probe) if probe else None,
+    paare = [{"basis": z.basis, "seite": z.seite, "ueberschrieben": len(z.ueberschrieben),
+              "notizen_zusammen": z.notizen, "budgets": z.budgets, "aus_seite": z.aus_seite,
+              "ungelesen": z.ungelesen}
+             for z in plan.zusammenlegungen]
+    return {"dateien": dateien, "paare": paare, "zu_tun": bool(plan.zu_tun),
+            "fehler": plan.fehler, "probe": str(probe) if probe else None,
             "sicherung": str(sicherung) if sicherung else None,
             "bericht": str(bericht) if bericht else None,
             "unberuehrt": plan.unberuehrt}
@@ -557,10 +676,13 @@ def bericht_text(plan: Plan, heute: date, sicherung: Path | None) -> str:
          f"Stand {heute.isoformat()}. Datenordner: `{plan.config.parent}`.", ""]
     if sicherung is not None:
         z += [f"Gesichert vor der Umstellung: `{sicherung}`.", ""]
-    zu_tun = plan.zu_tun
+    zu_tun = [u for u in plan.zu_schreiben if u.stuecke or u.umbenannt]
+    paare = plan.zusammenlegungen
     z += [f"- umgewandelt: {len(zu_tun)} Dateien",
-          f"- unveraendert: {len(plan.umwandlungen) - len(zu_tun)} Dateien",
+          f"- zusammengelegt: {len(paare)} Paare, die Seitendatei ist entfernt",
+          f"- unveraendert: {len(plan.umwandlungen) - len(plan.zu_schreiben)} Dateien",
           f"- ohne Seite, nicht angefasst: {', '.join(plan.unberuehrt) or '–'}", ""]
+    z += _paare_text(paare)
     z += ["## Kommentarzeilen je Datei und Lage", "",
           "| Datei | Zeilen | " + " | ".join(LAGEN) + " | in Notizen | weggefallen | umbenannt |",
           "|---|---:|" + "---:|" * len(LAGEN) + "---:|---:|---|"]
@@ -592,6 +714,27 @@ def bericht_text(plan: Plan, heute: date, sicherung: Path | None) -> str:
     return "\n".join(z).rstrip() + "\n"
 
 
+def _liste(titel: str, posten: list[str]) -> list[str]:
+    return [f"- {titel}: " + ", ".join(f"`{p}`" for p in posten)] if posten else []
+
+
+def _paare_text(paare: list[Zusammenlegung]) -> list[str]:
+    """Was beim Zusammenlegen geschah, je Paar."""
+    z: list[str] = []
+    for p in paare:
+        z += [f"## Zusammengelegt: `{p.seite}` in `{p.basis}`", ""]
+        z.append(f"- Basiswerte, die die Seite ueberschrieben hatte und die jetzt in einer "
+                 f"Notiz stehen: {len(p.ueberschrieben)}")
+        z += [f"  - `{ort}`: {wert}" for ort, wert in p.ueberschrieben]
+        z += _liste("Notizen, die zusammentrafen (Basis zuerst)", p.notizen)
+        z += _liste("Budgets aus der Seite", p.budgets)
+        z += _liste("Was die Seite brachte", p.aus_seite)
+        z += _liste("Felder der Seite, die kein Leser je las (nicht uebernommen, in der "
+                    "Sicherung)", p.ungelesen)
+        z.append("")
+    return z
+
+
 def _weggefallen_text(zu_tun: list[Umwandlung]) -> list[str]:
     z = []
     for u in zu_tun:
@@ -609,9 +752,12 @@ def _weggefallen_text(zu_tun: list[Umwandlung]) -> list[str]:
 def _bericht_schreiben(plan: Plan, ordner: Path, heute: date, sicherung: Path | None) -> Path:
     ordner.mkdir(parents=True, exist_ok=True)
     pfad = ordner / f"umstellung_{heute.isoformat()}.md"
+    if sicherung is not None:
+        # Ein echter Lauf ueberschreibt nie den Bericht eines frueheren am selben Tag.
+        pfad = _nummeriert(pfad)
     pfad.write_text(bericht_text(plan, heute, sicherung), encoding="utf-8")
     return pfad
 
 
-__all__ = ["AlteFormError", "Plan", "Umwandlung", "alte_form", "ausfuehren", "planen",
-           "probieren", "pruefen_neu_schreiben", "umwandeln", "zusammenfassung"]
+__all__ = ["AlteFormError", "Plan", "Umwandlung", "ausfuehren", "halt_wenn_offen", "planen",
+           "probieren", "umwandeln", "zusammenfassung"]

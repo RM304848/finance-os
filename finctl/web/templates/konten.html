@@ -128,7 +128,6 @@
   <tr id="panel" class="panel" hidden><td colspan="9">
     <div class="panel-inhalt">
     <p class="muted" style="margin:0 0 .5rem"><strong id="f-titel"></strong>
-      <span class="pill eigen" id="f-eigen" hidden>eigen</span>
       <span id="f-status"></span></p>
     <div class="regeln">
       <label id="f-floor-label">Untergrenze €
@@ -149,7 +148,7 @@
         <input type="checkbox" id="f-loanfloor" onchange="sperren()"> Untergrenze aus Kreditrate</label>
     </div>
     <label style="display:block;margin:.5rem 0 0">Zweck
-      <input id="f-note" maxlength="200" style="width:100%"
+      <input id="f-note" maxlength="{{ regel_notiz_max }}" style="width:100%"
              placeholder="wofür dieses Konto da ist"></label>
     <p class="zeilen-knoepfe">
       <button type="button" onclick="regelSpeichern()">Speichern</button>
@@ -179,9 +178,7 @@
      blieben davon neunzig Pixel, und die Zeile wurde fuenf Zeilen hoch. #}
   <tr class="unterzeile klappbar" id="u-{{ v.id }}"
       onclick="oeffne('{{ v.id }}')" style="cursor:pointer">
-    <td colspan="9" class="muted klein">{{ v.role_note or '—' }}
-      {%- if v.regel_eigen %} <span class="pill eigen"
-        title="Abweichend von config/forecast.yaml: {{ v.regel_eigen|join(', ') }}">eigen</span>{% endif %}</td>
+    <td colspan="9" class="muted klein">{{ v.role_note or '—' }}</td>
   </tr>
   {% endfor %}
 </table>
@@ -327,10 +324,6 @@ function oeffne(id){
   if(!v) return;
   const r = v.regel || {};
   feld('titel').textContent = id;
-  feld('eigen').hidden = !(v.regel_eigen || []).length;
-  if(!feld('eigen').hidden){
-    feld('eigen').title = 'Abweichend von config/forecast.yaml: ' + v.regel_eigen.join(', ');
-  }
   feld('status').innerHTML = status(v);
   feld('floor').value = centsAlsText(v.dispo_threshold_cents || 0);
   feld('ceil').value = r.ceiling_cents ? centsAlsText(r.ceiling_cents) : '';
@@ -400,8 +393,7 @@ async function regelSpeichern(){
 </script>
 {% import "_konfig.html" as kf %}
 {{ kf.fuss([
-  ('config/forecast.yaml', 'Rolle, Budget und Mindestniveau je Konto — mit der Begründung.'),
-  ('config/forecast_custom.yaml', 'Die Kontenregeln, die auf dieser Seite gesetzt wurden.'),
+  ('config/forecast.yaml', 'Rolle, Budget und Mindestniveau je Konto — mit der Notiz, die sagt, warum.'),
   ('config/abos.yaml', 'Abos mit Termin, die der Auszug nicht zeigt — Vorräte, Amazon, neuer Zahlweg.'),
   ('config/settings_custom.yaml', 'Mindestniveaus, die von dieser Seite aus gesetzt wurden.'),
   ('config/assumptions.yaml', 'Gehaltsuntergrenze, Inflation, Objektertrag.'),

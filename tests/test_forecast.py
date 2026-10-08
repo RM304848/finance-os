@@ -164,16 +164,16 @@ def test_only_the_operating_account_sweeps(tmp_path):
     # Ein Konto, das VOR dem Betriebskonto einsortiert wird und selbst ein
     # Ziel erklaert -- genau der Fall, der die Auswahl vorher kippte.
     anderes = next(k for k in sorted(regeln) if k < betrieb)
-    eigen = {"account_roles": {**{k: dict(v or {}) for k, v in regeln.items()},
-                               anderes: {**dict(regeln[anderes] or {}),
-                                         "sweep_to": betrieb, "ceiling_cents": 5000}}}
+    geaendert = {**{k: dict(v or {}) for k, v in regeln.items()},
+                 anderes: {**dict(regeln[anderes] or {}),
+                           "sweep_to": betrieb, "ceiling_cents": 5000}}
     db = sqlite3.connect("data/finance.db")
     db.row_factory = sqlite3.Row
     try:
         from finctl.forecast import konten as fk
 
         echt = fk.forecast_config
-        fk.forecast_config = lambda: kr.zusammenfuehren(echt(), eigen)
+        fk.forecast_config = lambda: kr.aus_spec({**echt(), "account_roles": geaendert})
         try:
             views = {v["id"]: v for v in ops.household_accounts(db, months=12)}
         finally:
@@ -191,10 +191,9 @@ def test_only_the_operating_account_sweeps(tmp_path):
 def test_saving_a_non_operating_account_drops_its_sweep_target():
     """Das Abraeumziel ist auf /konten nur fuer das Betriebskonto offen.
 
-    Stand an einem anderen Konto noch eines in forecast_custom.yaml, war es
+    Stand an einem anderen Konto noch eines in forecast.yaml, war es
     gesperrt und liess sich nicht mehr loeschen -- obwohl es nichts rechnete.
     """
-    from pathlib import Path
 
     from finctl import kontenregeln as kr
 
@@ -204,16 +203,13 @@ def test_saving_a_non_operating_account_drops_its_sweep_target():
     if konto is None:
         pytest.skip("kein Konto ausser dem Betriebskonto")
     ziel = next(k for k in regeln if k != konto)
-    pfad = kr.CONFIG_DIR / kr.EIGEN
-    vorher = pfad.read_bytes() if pfad.exists() else None
+    pfad = kr.CONFIG_DIR / kr.DATEI
+    vorher = pfad.read_bytes()
     try:
         kr.setzen(konto, {"sweep_to": ziel})
-        assert "sweep_to" not in (kr.overlay()["account_roles"].get(konto) or {})
+        assert "sweep_to" not in (kr.wirksam()["account_roles"].get(konto) or {})
     finally:
-        if vorher is None:
-            Path(pfad).unlink(missing_ok=True)
-        else:
-            pfad.write_bytes(vorher)
+        pfad.write_bytes(vorher)
 
 
 def test_the_ceiling_lies_above_the_floor():

@@ -690,17 +690,16 @@ def abgeleitete_posten(conn, account: str, fcfg: dict,
 
 
 def forecast_config() -> dict:
-    """config/forecast.yaml, mit den Kontenregeln von der Kontenseite darueber.
+    """config/forecast.yaml mit den Kontenregeln, gelesen.
 
     Eine Stelle, weil die Regeln an sechs Punkten gelesen werden -- Rolle,
-    Untergrenze, Deckel, Abraeumen, Auffuellen, Budget. Ein Overlay, das nur
-    an einem davon ankommt, aendert die Anzeige, ohne die Rechnung zu aendern.
+    Untergrenze, Deckel, Abraeumen, Auffuellen, Budget. Die Kontenseite schreibt
+    in dieselbe Datei.
     """
     from finctl import kontenregeln as _kr
 
     pfad = CONFIG_DIR / "forecast.yaml"
-    basis = (yaml_lesen(pfad) or {}) if pfad.exists() else {}
-    return _kr.zusammenfuehren(basis)
+    return _kr.aus_spec((yaml_lesen(pfad) or {}) if pfad.exists() else {})
 
 
 def account_forecast(conn, account: str, *, months: int = HORIZON_DEFAULT,

@@ -123,13 +123,14 @@ letzten Änderung), nicht als Kommentar. Eine Einstellung ohne Kennung und eine 
 tragen ihre Notiz unter `notizen:` ganz unten, mit dem Schlüsselpfad (`kapital.rendite_depot_pa`)
 oder `bereich` als Ort. Eine Notiz ohne Datum stammt aus der Zeit vor den Notizen.
 Dateien, die noch Kommentare tragen, stellt `finctl umstellen` um; `--probe <Ordner>`
-zeigt vorher, wo jeder Kommentar landet, und schreibt nichts in den Datenordner.
+zeigt vorher, wo jeder Kommentar landet, und schreibt nichts in den Datenordner. Dazu legt der
+Befehl zusammen, was die Oberfläche bisher in einer zweiten Datei (`*_custom.yaml`) ablegte:
+Es gibt dann eine Datei je Sache, und die App hält an, solange eine Umstellung aussteht.
 
 | Datei | Wofür | Auch im Frontend? |
 |---|---|---|
 | `rules.yaml` | Der Regelsatz | teilweise („Regel ändern") |
-| `taxonomy.yaml` | Kategorien, Steuerpositionen, Merkmale `fix` und `einmalig` | Kategorien: ja |
-| `taxonomy_custom.yaml` | Im Dashboard angelegte Kategorien | ja |
+| `taxonomy.yaml` | Kategorien, Steuerpositionen, Merkmale `fix` und `einmalig`; auch was im Dashboard angelegt wurde | Kategorien: ja |
 | `taxonomy_migrations.yaml` | Umbenennungen und Zusammenlegungen | ja |
 | `overrides.yaml` | Deine Handkorrekturen (automatisch geschrieben) | ja |
 | `reihen_custom.yaml` | Takt einer Reihe, einmalig gesetzte Buchungen, zusammengeführte Schreibweisen | ja (/reihen) |

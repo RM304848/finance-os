@@ -154,21 +154,11 @@ def test_a_block_style_category_is_edited_too(tmp_path):
     assert yaml.safe_load(pfad.read_text(encoding="utf-8")) == _mit_merkmal(ALT)
 
 
-def test_a_file_with_comments_stops_the_follow_up_before_it_writes(tmp_path):
-    """Ein Neuschreiben verwuerfe die Kommentare, die noch nicht Notizen sind (Schritt 5).
-
-    Die App haelt an und nennt den Befehl; die Datei bleibt, wie sie war.
-    """
-    from finctl.umstellen import AlteFormError
-
-    pfad = _taxonomie(tmp_path, ALT_MIT_KOMMENTAR)
-    with pytest.raises(AlteFormError, match="finctl umstellen"):
-        nf.taxonomie(tmp_path / "config")
-    assert pfad.read_text(encoding="utf-8") == ALT_MIT_KOMMENTAR
-
-
 def test_a_file_with_comments_that_needs_nothing_is_left_alone(tmp_path):
-    """Hat die Datei das Merkmal, gibt es nichts zu schreiben -- und nichts anzuhalten."""
+    """Hat die Datei das Merkmal, gibt es nichts zu schreiben.
+
+    Angehalten wird an den Stellen, die es rufen, nicht hier (`test_umstellen.py`).
+    """
     text = ALT_MIT_KOMMENTAR.replace("{name: Kaufnebenkosten}",
                                      "{name: Kaufnebenkosten, einmalig: true}")
     pfad = _taxonomie(tmp_path, text)
@@ -283,7 +273,6 @@ def _block(c) -> dict[tuple[str, str], int]:
 
 def test_an_old_household_is_brought_forward_and_counts_the_same(tmp_path, monkeypatch):
     """Eine Anschaffung zaehlt im Block `einmalig`, wie vor der Nachfuehrung nicht."""
-    monkeypatch.setattr(tx, "CUSTOM_PATH", tmp_path / "keine_custom.yaml")
     pfad = _alt(tmp_path)
     c = connect(pfad)
 
@@ -303,7 +292,6 @@ def test_an_old_household_is_brought_forward_and_counts_the_same(tmp_path, monke
 
 
 def test_a_ledger_that_already_has_the_rows_is_not_reloaded(tmp_path, monkeypatch):
-    monkeypatch.setattr(tx, "CUSTOM_PATH", tmp_path / "keine_custom.yaml")
     pfad = init_db(tmp_path / "t.db")
     c = connect(pfad)
     spec = _taxonomie(tmp_path, NEU)
@@ -330,9 +318,9 @@ def test_a_ledger_without_schema_is_left_to_init(tmp_path):
 def test_a_command_that_needs_the_ledger_brings_the_household_forward(tmp_path, monkeypatch):
     from finctl import cli
 
-    monkeypatch.setattr(tx, "CUSTOM_PATH", tmp_path / "keine_custom.yaml")
     pfad = _alt(tmp_path)
     monkeypatch.setattr(cli, "DB_PATH", pfad)
+    monkeypatch.setattr(cli, "CONFIG_DIR", tmp_path / "config")
     monkeypatch.setattr(nf, "CONFIG_DIR", tmp_path / "config")
     lauf = CliRunner().invoke(cli.app, ["status", "--json"])
     assert lauf.exit_code == 0, lauf.output
@@ -343,7 +331,6 @@ def test_a_command_that_needs_the_ledger_brings_the_household_forward(tmp_path, 
 def test_init_reports_what_it_brought_forward(tmp_path, monkeypatch):
     from finctl import cli, overlays
 
-    monkeypatch.setattr(tx, "CUSTOM_PATH", tmp_path / "keine_custom.yaml")
     pfad = _alt(tmp_path)
     monkeypatch.setattr(cli, "DB_PATH", pfad)
     monkeypatch.setattr(cli, "CONFIG_DIR", tmp_path / "config")
@@ -365,7 +352,6 @@ def test_the_app_brings_the_household_forward_when_it_starts_and_not_when_it_is_
     from finctl import pfade
     from finctl.web import server
 
-    monkeypatch.setattr(tx, "CUSTOM_PATH", tmp_path / "keine_custom.yaml")
     pfad = _alt(tmp_path)
     monkeypatch.setattr(pfade, "DB_PATH", pfad)
     monkeypatch.setattr(nf, "CONFIG_DIR", tmp_path / "config")

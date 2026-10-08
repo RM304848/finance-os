@@ -2,14 +2,14 @@ as_of: {M}-01
 balances:
   - account_id: giro
     kind: giro
-    note: Betriebskonto. Gehalt rein, Fixkosten raus.
+    notiz: Betriebskonto. Gehalt rein, Fixkosten raus.
   - account_id: tagesgeld
     kind: tagesgeld
   - account_id: alltag
     kind: giro
   - account_id: ratenkonto
     kind: giro
-    note: Fuehrt nur die Rate fuer Wohnung Nord aus.
+    notiz: Fuehrt nur die Rate fuer Wohnung Nord aus.
   - account_id: depot
     name: Depot
     cents: 1850000
@@ -22,7 +22,7 @@ balances:
     as_of: {M-1}-15
     kind: depot
     realised_cents: 250000
-    note: Verkauft und als Null gefuehrt statt geloescht.
+    notiz: Verkauft und als Null gefuehrt statt geloescht.
   - account_id: krypto
     name: Kryptoboerse
     cents: null
@@ -38,7 +38,7 @@ balances:
     rueckkauf_cents: 1150000
     rueckkauf_as_of: {M-5}-01
     eingezahlt_cents: 1000000
-    note: Beitrag 150 im Monat.
+    notiz: Beitrag 150 im Monat.
   - account_id: police-b
     name: Kapitalpolice B
     cents: 800000
@@ -51,4 +51,4 @@ balances:
 obligations:
   - name: Treuhand
     cents: 300000
-    note: Liegt im Tagesgeld und gehoert jemand anderem.
+    notiz: Liegt im Tagesgeld und gehoert jemand anderem.

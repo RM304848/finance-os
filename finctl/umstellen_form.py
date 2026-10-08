@@ -53,6 +53,11 @@ class Datei:
     #: den Text vor `overrides:` als Kopf behalten.
     notizen_zuerst: bool = False
 
+    @property
+    def alte_namen(self) -> frozenset[str]:
+        """Alle Feldnamen, die in dieser Datei eine Notiz unter anderem Namen sind."""
+        return frozenset(n for b in self.behaelter for n in (*b.alt, *(e[1] for e in b.elemente)))
+
 
 #: Dateien, die niemand in der Oberflaeche bearbeitet. Ihre Kommentare beschreiben die
 #: Form der Datei und bleiben (Entscheidung 7).

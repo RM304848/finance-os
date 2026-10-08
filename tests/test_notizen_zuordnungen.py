@@ -46,33 +46,27 @@ def test_forecast_overrides_and_ends_ignore_a_note():
 
 
 def test_a_budget_per_account_is_not_an_account_called_note():
-    basis = {"account_roles": {"giro": {"role": "operating"}},
-             "account_budgets": {"tag": 50_000, **FALSCH}}
-    eigen = {"account_roles": {"giro": {"floor_cents": 1}, **FALSCH},
-             "account_budgets": {"karte": 20_000, "notiz": "auch hier nicht"}}
-    sauber = kontenregeln.zusammenfuehren(
-        {"account_roles": {"giro": {"role": "operating"}}, "account_budgets": {"tag": 50_000}},
-        {"account_roles": {"giro": {"floor_cents": 1}}, "account_budgets": {"karte": 20_000}})
-    assert kontenregeln.zusammenfuehren(basis, eigen) == sauber
-    assert sauber["account_budgets"] == {"tag": 50_000, "karte": 20_000}
+    spec = {"account_roles": {"giro": {"role": "operating", "notiz": "Warum"}, **FALSCH},
+            "account_budgets": {"tag": 50_000, **FALSCH}}
+    gelesen = kontenregeln.aus_spec(spec)
+    assert gelesen["account_budgets"] == {"tag": 50_000}
+    assert set(gelesen["account_roles"]) == {"giro"}
 
 
-def test_the_overlay_of_the_account_rules_drops_a_note_in_its_mappings(tmp_path, monkeypatch):
+def test_the_account_rules_drop_a_note_in_their_mappings(tmp_path, monkeypatch):
     monkeypatch.setattr(kontenregeln, "CONFIG_DIR", tmp_path)
-    _datei(tmp_path / "forecast_custom.yaml", {
+    _datei(tmp_path / "forecast.yaml", {
         "account_roles": {"giro": {"floor_cents": 1}, **FALSCH},
         "account_budgets": {"tag": 5, **FALSCH}})
-    assert kontenregeln.overlay() == {"account_roles": {"giro": {"floor_cents": 1}},
-                                      "account_budgets": {"tag": 5}}
+    gelesen = kontenregeln.wirksam()
+    assert gelesen["account_roles"] == {"giro": {"floor_cents": 1}}
+    assert gelesen["account_budgets"] == {"tag": 5}
 
 
-def test_a_category_leaf_called_note_is_no_category(tmp_path, monkeypatch):
-    eigen = _datei(tmp_path / "taxonomy_custom.yaml", {
-        "management": {"alltag": {"children": {"essen": "Essen", **FALSCH}}}})
-    monkeypatch.setattr(tx, "CUSTOM_PATH", eigen)
+def test_a_category_leaf_called_note_is_no_category(tmp_path):
     basis = _datei(tmp_path / "taxonomy.yaml", {"management": {
         "alltag": {"name": "Alltag", "kind": "expense",
-                   "children": {"markt": "Markt", "notiz": "gehoert nicht hierher"}}}})
+                   "children": {"markt": "Markt", "essen": "Essen", **FALSCH}}}})
     c = connect(init_db(tmp_path / "t.db"))
     tx.load_into_db(c, basis)
     ids = {r[0] for r in c.execute("SELECT id FROM mgmt_categories")}
@@ -125,7 +119,7 @@ def test_the_places_where_a_user_names_a_key_refuse_the_words_of_a_note(wort):
                              "account_type": "giro", "ingest_mode": "summary"}, set())
     assert any("reserviert" in f for f in fehler)
     with pytest.raises(ValueError, match="reserviert"):
-        tx.save_custom("management", "alltag", wort, "Name", path=Path("/nicht/geschrieben"))
+        tx.save("management", "alltag", wort, "Name", path=Path("/nicht/geschrieben"))
     from finctl import abos, kredite
 
     with pytest.raises(ValueError, match="Kennung"):

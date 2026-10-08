@@ -18,21 +18,24 @@ account_roles:
     floor_cents: 150000
     ceiling_cents: 700000
     sweep_to: tagesgeld
-    note: Betriebskonto. Alles ueber dem Deckel gehoert aufs Tagesgeld.
+    notiz: Betriebskonto. Alles ueber dem Deckel gehoert aufs Tagesgeld.
   alltag:
     role: consumption
     auffuellen: false
     floor_cents: 20000
-    note: Karte fuer den Alltag.
+    notiz: |-
+      Karte fuer den Alltag.
+
+      Karte fuer den Alltag, auf der Seite geaendert.
   tagesgeld:
     role: savings
     floor_cents: 0
     auffuellen: false
-    note: Sammelt Liquiditaet und verzinst sie.
+    notiz: Sammelt Liquiditaet und verzinst sie.
   ratenkonto:
     role: servicing
     floor_from_loan: "001"
-    note: Fuehrt nur die Rate von 001 aus.
+    notiz: Fuehrt nur die Rate von 001 aus.
 enden: {}
 cashflow_ohne_objekt:
   klammer: ferienhaus

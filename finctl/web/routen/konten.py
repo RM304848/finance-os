@@ -145,14 +145,11 @@ def konten(request: Request, months: int = 12, konto: str = ""):
         from finctl import kontenregeln as _krk
         from finctl.forecast import ohne_objekt as _ob
 
-        # Ueber kontenregeln, nicht an der Basisdatei vorbei: sonst kaeme eine
-        # Aenderung aus forecast_custom.yaml hier nie an.
         ohne_objekt = _ob.kennzahl(c, views, _krk.wirksam())
     finally:
         c.close()
 
-    # Je Konto, was gilt und was ohne Overlay gaelte -- dieselbe Anzeige wie
-    # bei den Bestaenden: geaendert, und daneben steht, wovon.
+    # Je Konto, was gilt.
     from finctl import kontenregeln as _kr
 
     regeln = _kr.wirksam()
@@ -160,9 +157,6 @@ def konten(request: Request, months: int = 12, konto: str = ""):
         rolle = dict((regeln.get("account_roles") or {}).get(v["id"]) or {})
         rolle["budget_cents"] = (regeln.get("account_budgets") or {}).get(v["id"])
         v["regel"] = rolle
-        v["regel_basis"] = _kr.basiswerte(v["id"])
-        v["regel_eigen"] = sorted(f for f, w in rolle.items()
-                                  if w != v["regel_basis"].get(f))
     rollen_namen = ["operating", "consumption", "budget", "servicing", "savings",
                     "durchlaufend"]
 
@@ -176,7 +170,6 @@ def konten(request: Request, months: int = 12, konto: str = ""):
                      "dispo_threshold_cents": v.get("dispo_threshold_cents"),
                      "ceiling_cents": v.get("ceiling_cents"),
                      "regel": v.get("regel") or {},
-                     "regel_eigen": v.get("regel_eigen") or [],
                      "breach_months": v.get("breach_months") or [],
                      "over_ceiling_months": v.get("over_ceiling_months") or [],
                      "idle_cents": v.get("idle_cents") or 0}
@@ -216,6 +209,7 @@ def konten(request: Request, months: int = 12, konto: str = ""):
         # gewesen, ohne dass jemand die Datei anfasst.
         "horizont_jahr": _dtm.date.today().year + ops.HORIZON_LONG // 12,
         "horizon_long": ops.HORIZON_LONG, "horizon_default": ops.HORIZON_DEFAULT,
+        "regel_notiz_max": REGEL_NOTIZ_MAX,
         "months": months})
 
 
@@ -318,6 +312,13 @@ async def api_floor(account_id: str, request: Request):
     return {"ok": True, "cents": cents}
 
 
+#: Die Notiz einer Konto-Regel ist oft die Begruendung aus der Zeit der Kommentare, mehrere
+#: Absaetze lang, und dazu kommt, was `finctl umstellen` aus zwei Dateien zusammenlegt. Mit
+#: NOTIZ_MAX schnitt jedes Speichern sie nach 200 Zeichen ab -- auch ein Speichern ohne
+#: Aenderung. Die Grenze schuetzt nur vor einer Eingabe ohne Ende.
+REGEL_NOTIZ_MAX = 20_000
+
+
 @router.post("/api/konto/{account_id}")
 async def api_konto(account_id: str, request: Request):
     """Die Kontenregeln eines Kontos setzen: Zweck, Rolle, Grenzen, Budget.
@@ -325,7 +326,7 @@ async def api_konto(account_id: str, request: Request):
     Sie sind keine Prognoseannahme, sondern die Regel, wie Geld zwischen den
     eigenen Konten wandert -- deshalb stehen sie hier und nicht auf
     /annahmen. Die Untergrenze bleibt in `settings`, weil sie dort schon von
-    /api/floor gepflegt wird; alles andere geht nach forecast_custom.yaml.
+    /api/floor gepflegt wird; alles andere geht nach forecast.yaml.
     """
     from finctl import kontenregeln as _kr
 
@@ -347,7 +348,8 @@ async def api_konto(account_id: str, request: Request):
         elif art == "schalter":
             felder[feld] = None if wert is None else bool(wert)
         else:
-            felder[feld] = (str(wert).strip()[:NOTIZ_MAX] or None)
+            grenze = REGEL_NOTIZ_MAX if feld == "note" else NOTIZ_MAX
+            felder[feld] = (str(wert).strip()[:grenze] or None)
     if "budget_cents" in body:
         felder["budget_cents"] = (None if body["budget_cents"] in (None, "")
                                   else int(body["budget_cents"]))

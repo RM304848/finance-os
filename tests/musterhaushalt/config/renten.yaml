@@ -5,7 +5,7 @@ renten:
     kaufkraft: heute
     cents: 180000
     stand: {M-2}-01
-    herleitung: Renteninformation, heutige Kaufkraft.
+    notiz: Renteninformation, heutige Kaufkraft.
   - id: police-a
     name: Fondspolice A
     art: kapital
@@ -17,7 +17,7 @@ renten:
     beitrag: vers-police-a
     pruefwert: {satz: 0.06, cents: 9500000, zum: 2050-08}
     stand: null
-    herleitung: Policenwert plus Beitrag, vorsichtig verzinst.
+    notiz: Policenwert plus Beitrag, vorsichtig verzinst.
   - id: police-b
     name: Kapitalpolice B
     art: kapital
@@ -27,4 +27,4 @@ renten:
     konto: police-b
     kosten_pa: 0.005
     stand: null
-    herleitung: Ablaufleistung laut Standmitteilung.
+    notiz: Ablaufleistung laut Standmitteilung.

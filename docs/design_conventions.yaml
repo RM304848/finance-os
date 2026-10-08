@@ -156,11 +156,18 @@ regeln:
 
   - id: nur-abweichungen-speichern
     regel: >
-      Was eine Seite speichert, landet in der *_custom.yaml neben der von Hand
-      geschriebenen Datei -- und nur, was von ihr abweicht.
+      Eine Datei, die noch ein Paar ist, schreibt die Seite in die *_custom.yaml
+      neben der von Hand geschriebenen Datei -- und nur, was von ihr abweicht.
+      Eine Datei, die schon eine ist (Stand N.3a: `forecast.yaml` und
+      `taxonomy.yaml`), schreibt die Seite ganz: den ganzen Eintrag samt Notiz.
+      Speichern ohne Aenderung aendert dort kein Byte, und was die Seite
+      zeigt, kommt aus dieser einen Datei -- kein "eigen", kein "Basis ...".
     warum: >
       /abos schrieb das ganze Abo; danach stand der alte Betrag in der Kopie,
-      und eine Korrektur in abos.yaml kam nicht mehr an.
+      und eine Korrektur in abos.yaml kam nicht mehr an. Seit die Begruendung
+      als Notiz im Eintrag steht (ADR 0001), gibt es keinen Grund fuer zwei
+      Dateien mehr: `finctl umstellen` legt die Paare zusammen, Bereich fuer
+      Bereich (Schritt 5, N.3), und diese Regel verschwindet mit dem letzten.
 
   - id: auszug-ist-nicht-editierbar
     regel: >
@@ -818,8 +825,8 @@ regeln:
     pruefung:
       art: konfig_fuss
       handbuch_woerter_max: 200
-      darf_fehlen: [settings_custom.yaml, properties_custom.yaml, taxonomy_custom.yaml,
-                    prognosebasis_custom.yaml, forecast_custom.yaml,
+      darf_fehlen: [settings_custom.yaml, properties_custom.yaml,
+                    prognosebasis_custom.yaml,
                     loans_custom.yaml, balances_custom.yaml, ziele_custom.yaml,
                     abos_custom.yaml, rules_custom.yaml, strom.yaml, energie.yaml,
                     geteilt_custom.yaml, versicherungen_custom.yaml,

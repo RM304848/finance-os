@@ -89,7 +89,7 @@ async def api_category(request: Request):
             full = f"{parent}/{leaf}"
             if c.execute("SELECT 1 FROM mgmt_categories WHERE id=?", (full,)).fetchone():
                 return JSONResponse({"error": f"{full} already exists"}, status_code=400)
-            tx.save_custom("management", parent, leaf, label)
+            tx.save("management", parent, leaf, label)
             apply_now(c)
             return {"ok": True, "id": full}
 
@@ -98,7 +98,7 @@ async def api_category(request: Request):
             if not cid or not label:
                 return JSONResponse({"error": "id and name required"}, status_code=400)
             parent, leaf = cid.split("/", 1)
-            tx.save_custom("management", parent, leaf, label)
+            tx.save("management", parent, leaf, label)
             apply_now(c)
             new = c.execute("SELECT name FROM mgmt_categories WHERE id = ?",
                             (cid,)).fetchone()
@@ -135,7 +135,7 @@ async def api_category(request: Request):
                     "rules": using}, status_code=409)
             parent, leaf = cid.split("/", 1)
             tx.add_migration(cid, target)
-            tx.save_custom("management", parent, leaf, None, remove=True)
+            tx.save("management", parent, leaf, None, remove=True)
             moved = apply_now(c)
             return {"ok": True, "migrated_to": target, "moved_splits": moved}
 
@@ -163,7 +163,7 @@ async def api_category(request: Request):
                              f"auf einen Fremdschlüsselfehler laufen.",
                     "rules": using}, status_code=409)
             parent, leaf = cid.split("/", 1)
-            tx.save_custom("management", parent, leaf, None, remove=True)
+            tx.save("management", parent, leaf, None, remove=True)
             apply_now(c)
             c.execute("DELETE FROM mgmt_categories WHERE id = ?", (cid,))
             c.commit()

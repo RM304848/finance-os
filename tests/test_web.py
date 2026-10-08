@@ -1778,9 +1778,8 @@ def test_an_account_rule_set_on_the_page_moves_the_forecast():
 
     if not Path("data/finance.db").exists():
         pytest.skip("no ledger present")
-    pfad = Path("config/forecast_custom.yaml")
-    vorher_datei = pfad.read_bytes() if pfad.exists() else None
-    basis_datei = Path("config/forecast.yaml").read_bytes()
+    pfad = Path("config/forecast.yaml")
+    vorher_datei = pfad.read_bytes()
 
     def sicht(konto):
         db = sqlite3.connect("data/finance.db")
@@ -1793,7 +1792,7 @@ def test_an_account_rule_set_on_the_page_moves_the_forecast():
 
     betrieb = next(k for k, v in (_kr.wirksam().get("account_roles") or {}).items()
                    if (v or {}).get("role") == "operating")
-    vorher_eigen = set(_kr.overlay()["account_roles"].get(betrieb) or {})
+    vorher_spec = yaml.safe_load(vorher_datei)
     vorher = sicht(betrieb)
     deckel = vorher["ceiling_cents"]
     try:
@@ -1805,38 +1804,36 @@ def test_an_account_rule_set_on_the_page_moves_the_forecast():
         assert nachher["ceiling_cents"] == deckel - 500000
         assert nachher["sweep_total_cents"] > vorher["sweep_total_cents"]
 
-        # Und nur DIESE Abweichung kommt dazu -- was vorher schon eigen war,
-        # bleibt; die Basisdatei bleibt unberührt.
-        eigen = yaml.safe_load(pfad.read_text(encoding="utf-8")) or {}
-        assert set(eigen["account_roles"][betrieb]) == vorher_eigen | {"ceiling_cents"}
-        assert Path("config/forecast.yaml").read_bytes() == basis_datei
+        # Die Seite schreibt den Eintrag des Kontos in die eine Datei; sonst ändert sich
+        # darin nichts, auch keine Notiz.
+        spec = yaml.safe_load(pfad.read_text(encoding="utf-8"))
+        assert spec["account_roles"][betrieb] == {
+            **vorher_spec["account_roles"][betrieb], "ceiling_cents": deckel - 500000}
+        assert {k: v for k, v in spec["account_roles"].items() if k != betrieb} == {
+            k: v for k, v in vorher_spec["account_roles"].items() if k != betrieb}
+        assert {k: v for k, v in spec.items() if k != "account_roles"} == {
+            k: v for k, v in vorher_spec.items() if k != "account_roles"}
 
-        # Zurück auf den Basiswert heisst: kein Eintrag mehr, und ohne jede
-        # Abweichung verschwindet die Datei -- eine leere Hülle behauptet,
-        # hier sei etwas gesetzt.
+        # Zurück auf den alten Wert heisst: die Datei sagt wieder dasselbe.
         client.post(f"/api/konto/{betrieb}", json={"ceiling_cents": int(deckel)})
-        eigen = (yaml.safe_load(pfad.read_text(encoding="utf-8")) or {}) if pfad.exists() else {}
-        assert set((eigen.get("account_roles") or {}).get(betrieb) or {}) == vorher_eigen
+        assert yaml.safe_load(pfad.read_text(encoding="utf-8")) == vorher_spec
         assert sicht(betrieb)["sweep_total_cents"] == vorher["sweep_total_cents"]
 
-        # Speichern ohne Änderung schreibt nichts: der Zweck aus der
-        # Basisdatei endet auf einem Zeilenumbruch, das Formular nicht, und
-        # ungetrimmt wäre jeder Klick eine Abweichung.
+        # Speichern ohne Änderung schreibt nichts: Die Notiz endet auf einem Zeilenumbruch,
+        # das Formular nicht, und der Standard eines Schalters steht nicht in der Datei.
         regel = (_kr.wirksam().get("account_roles") or {}).get(betrieb) or {}
+        vorher_bytes = pfad.read_bytes()
         client.post(f"/api/konto/{betrieb}",
                     json={"note": regel.get("note", ""), "role": regel.get("role"),
                           "auffuellen": regel.get("auffuellen", True),
                           "floor_from_loan": bool(regel.get("floor_from_loan")),
                           "ceiling_cents": regel.get("ceiling_cents"),
                           "sweep_to": regel.get("sweep_to"),
-                          "budget_cents": _kr.basiswerte(betrieb).get("budget_cents")})
-        eigen = (yaml.safe_load(pfad.read_text(encoding="utf-8")) or {}) if pfad.exists() else {}
-        assert set((eigen.get("account_roles") or {}).get(betrieb) or {}) == vorher_eigen
+                          "budget_cents": regel.get("budget_cents")
+                          or (_kr.wirksam().get("account_budgets") or {}).get(betrieb)})
+        assert pfad.read_bytes() == vorher_bytes
     finally:
-        if vorher_datei is None:
-            pfad.unlink(missing_ok=True)
-        else:
-            pfad.write_bytes(vorher_datei)
+        pfad.write_bytes(vorher_datei)
 
 
 def test_the_long_horizon_says_where_measurement_ends():

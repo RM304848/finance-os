@@ -1,5 +1,9 @@
 """Load the management and tax taxonomies from config/taxonomy.yaml.
 
+One file. The dashboard writes its changes there, into the entry they belong to, and the
+reasoning for a category stands next to it as a note (`finctl/notizen.py`). Until step 5
+the changes went to a second file, `taxonomy_custom.yaml`; `finctl umstellen` merged both.
+
 Both trees are exactly two levels deep. That is a deliberate constraint rather
 than an incidental one: deeper trees make rules fiddly to write and reports
 awkward to read, and the free-tag axis already absorbs the long tail.
@@ -11,20 +15,18 @@ one object's cost cannot be filed under another object's category.
 
 from __future__ import annotations
 
+import copy
 import sqlite3
 from pathlib import Path
 
 import yaml
 
 from finctl import notizen as _notizen
+from finctl.dateien import yaml_lesen, yaml_schreiben
 from finctl.pfade import CONFIG_DIR
 
 TAXONOMY_PATH = CONFIG_DIR / "taxonomy.yaml"
 MIGRATIONS_PATH = CONFIG_DIR / "taxonomy_migrations.yaml"
-# Categories added or renamed from the dashboard. A separate file because
-# taxonomy.yaml carries the reasoning in comments and a YAML writer drops
-# every one of them.
-CUSTOM_PATH = CONFIG_DIR / "taxonomy_custom.yaml"
 
 
 def apply_migrations(conn: sqlite3.Connection,
@@ -121,53 +123,41 @@ def _ohne_notizen(spec: dict) -> dict:
     return spec
 
 
+def aus_spec(spec: dict) -> dict:
+    """A loaded taxonomy as the loader sees it: leaves without notes."""
+    return _ohne_notizen(copy.deepcopy(spec or {}))
+
+
 def load_spec(path: Path = TAXONOMY_PATH) -> dict:
-    spec = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    if not CUSTOM_PATH.exists():
-        return _ohne_notizen(spec)
-    custom = yaml.safe_load(CUSTOM_PATH.read_text(encoding="utf-8")) or {}
-
-    for axis in ("management", "tax"):
-        for parent, node in (custom.get(axis) or {}).items():
-            base = spec.setdefault(axis, {}).setdefault(
-                parent, {"name": node.get("name", parent), "kind": node.get("kind", "expense"),
-                         "children": {}})
-            if node.get("name"):
-                base["name"] = node["name"]
-            base.setdefault("children", {}).update(node.get("children") or {})
-    return _ohne_notizen(spec)
+    return aus_spec(yaml_lesen(path))
 
 
-#: Der Text, den die App ueber `taxonomy_custom.yaml` schreibt (`finctl/umstellen.py` kennt ihn).
-CUSTOM_KOPF = (
-    "# Categories added or renamed from the dashboard.\n"
-    "#\n"
-    "# Merged on top of taxonomy.yaml, which stays the documented base with\n"
-    "# its reasoning intact -- a YAML writer would strip every comment there.\n"
-    "# Safe to edit by hand or to keep in git.\n\n")
+def save(axis: str, parent: str, leaf: str, label, *,
+         remove: bool = False, path: Path = TAXONOMY_PATH) -> None:
+    """Record a dashboard category change in taxonomy.yaml, in the entry it belongs to.
 
-
-def save_custom(axis: str, parent: str, leaf: str, label, *,
-                remove: bool = False, path: Path = CUSTOM_PATH) -> None:
-    """Record a dashboard category change alongside the declared taxonomy."""
+    A leaf that has more than a name (`{name: ..., tax: ..., fix: true}`) keeps the rest
+    when it is renamed. A parent with a note stays, with or without leaves.
+    """
     for name in (parent, leaf):
         _notizen.kennung_pruefen(name, "Kategorie")
-    spec = {}
-    if path.exists():
-        spec = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    node = spec.setdefault(axis, {}).setdefault(parent, {"children": {}})
-    children = node.setdefault("children", {})
+    spec = (yaml_lesen(path) or {}) if path.exists() else {}
+    baum = spec.setdefault(axis, {})
+    node = baum.get(parent)
+    if node is None:
+        if remove:
+            return
+        node = baum[parent] = {"name": parent, "kind": "expense", "children": {}}
+    children = node.get("children")
+    if not isinstance(children, dict):
+        children = node["children"] = {}
     if remove:
         children.pop(leaf, None)
-        # Ein Oberbegriff mit Notiz bleibt, auch ohne Blatt.
-        if not children and _notizen.NOTIZ not in node:
-            spec[axis].pop(parent, None)
+    elif isinstance(children.get(leaf), dict):
+        children[leaf] = {**children[leaf], "name": label}
     else:
         children[leaf] = label
-    path.write_text(
-        CUSTOM_KOPF
-        + yaml.safe_dump(spec, allow_unicode=True, sort_keys=False),
-        encoding="utf-8")
+    yaml_schreiben(path, spec)
 
 
 def add_migration(old: str, new: str, path: Path = MIGRATIONS_PATH) -> None:
