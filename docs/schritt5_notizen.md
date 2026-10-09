@@ -809,6 +809,21 @@ Sechs Teilschritte, N.3a bis N.3f, in der Reihenfolge der Tabelle unter N.0.
 `settings_custom.yaml` kommt zuletzt, weil seine Werte in zwei fremde Dateien
 gehen.
 
+**N.3b beginnt mit den Notizfeldern** (Befund bei der Abnahme von N.3a), auf
+allen Seiten, die eine Notiz eines Eintrags bearbeiten:
+- `/konten`, `/renten`, `/ziele` (Bearbeiten und Neu), `/reihen` und `/abos`
+  (auch für Versicherungen).
+- Jede Notiz bearbeitet die Seite in einer `<textarea>`, die
+  Zeilenumbrüche behält.
+- Kein `maxlength` und keine Kürzung auf dem Server unter dem, was eine aus
+  Kommentaren entstandene Notiz lang ist. Das gilt auch für Verpflichtung,
+  Reihe und Bestand (N.3a, Punkt 1).
+- Ein Browsertest je Seite: Eine mehrzeilige Notiz öffnen und ohne Änderung
+  speichern lässt die Datei Byte für Byte gleich. Eine Zeile ändern behält
+  die übrigen Zeilenumbrüche und setzt das Datum.
+- Wie die Notiz aussieht und wo sie steht, bleibt Schritt 6. Hier geht es nur
+  darum, dass Speichern sie nicht beschädigt.
+
 Je Bereich:
 - `finctl umstellen` legt das Paar zusammen. Die `_custom`-Datei geht in die
   Sicherung und verschwindet aus `config/`.
@@ -837,6 +852,8 @@ nur zwei Arten von Zeilen:
   Notiz schon zeigt. Das sind etwa ein Basiswert nach Nummer 7 oder zwei
   zusammengelegte Notizen. (Die Zahlenebene zählt auch Ziffern im Text; siehe
   die Abnahme von N.2, Punkt 1.)
+- Die Zahl im Fuß „Konfiguration — n Dateien“ einer Seite, die eine
+  Seitendatei weniger nennt (Abnahme N.3a).
 
 `hauptbuch/` und `ableitung/` sind gleich, und kein Betrag ändert sich.
 Legt ein Paar Notizen aus beiden Dateien zusammen, steht die der Basis
@@ -879,6 +896,44 @@ Die Referenz schreibt Opus danach neu.
 - *Kommen dazu* (Zahlenebene, 31 Zeilen): 30 auf `/konten`, eine auf `/kategorien`. Jede der 30 steht als Text in einer Notiz einer Konto-Regel, die `/konten` zeigt: dort steht jetzt die Notiz der Basis mit der der Seite dahinter und bei einem Konto der alte Wert der Rolle. Die eine auf `/kategorien` ist die Zahl im Fuss (4 statt 5 Dateien).
 - *Eine dritte Art, die die Fertig-wenn-Zeile nicht nennt:* die Zeile im Fuss der Seiten, die eine entfernte Datei nannte. Sie ist die einzige Zahl, die auf `/kategorien` anders ist; kein Betrag aendert sich.
 - Die 79 neuen Textzeilen und die 14 weggefallenen stehen in `notizen/N.3a_pruefen_unterschiede.md` der Entwicklungskopie, der Bericht der Umstellung in `notizen/umstellung_2026-10-08_2.md`.
+
+**Abgenommen am 09.10.2026 (Opus), Referenz neu geschrieben.**
+
+Nachgeprüft an der Entwicklungskopie:
+- Die Seitendateien sind weg. Ein zweiter Lauf meldet „Nichts umzustellen“.
+- `pruefen --nur-zahlen` meldet dieselben zwei Seiten. Die Ausgabe liegt in
+  `notizen/N.3a_referenz_vor_neuschreiben.txt`.
+- Danach habe ich die Referenz neu geschrieben, Stichtag 2026-10-02.
+  `pruefen` meldet „Gleich“.
+
+Zu den Abweichungen:
+- **Fuß der Seiten:** Seine Zahl nennt die Dateien der Seite. Das ist eine
+  dritte erlaubte Art von Zeile und steht jetzt in der Fertig-wenn-Zeile
+  von N.3.
+- **Punkte 2 bis 8:** angenommen.
+  - Punkt 5: Löschen entfernt jetzt wirklich, und es gilt wie vorher erst nach
+    der Prüfung auf Regeln und der Umleitung der Buchungen.
+  - Punkt 3: Das hätte N.2 melden müssen. Gut, dass der Halt es zeigt.
+- **Punkt 1 (Kürzung auf 200 Zeichen):** angenommen. Er gehört aber zu einem
+  größeren Befund, siehe den nächsten Absatz.
+
+**Befund bei der Abnahme: Ein einzeiliges Feld zerstört eine mehrzeilige
+Notiz.**
+- **Ursache:** Die Notiz bearbeiten die Seiten in einem `<input>`. Der Browser
+  entfernt beim Setzen des Werts jeden Zeilenumbruch. Beim Speichern kommt
+  deshalb ein anderer Text an.
+- **Folge:** `notizen.fortschreiben` hält ihn für geändert. Die Notiz steht
+  danach in einer Zeile und trägt das heutige Datum, obwohl niemand sie
+  geändert hat.
+- **Seit wann:** Seit N.2 sind Notizen mehrzeilig, weil sie aus
+  Kommentarblöcken entstehen.
+- **Betroffen:** `/konten` (Zweck), `/renten`, `/ziele`, `/reihen` und `/abos`
+  (Warum, dort zusätzlich `maxlength="200"`).
+- **Nicht betroffen:** Notizen an einer Buchung (`/regeln`, Aufteilen). Sie
+  sind keine Notiz eines Eintrags.
+
+Der Server-Test „Speichern ohne Änderung“ sieht das nicht, weil er den Text
+unverändert schickt. → **N.3b, als Erstes.**
 
 ### N.4 Den Umstieg proben (gleich)
 
