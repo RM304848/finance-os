@@ -636,3 +636,417 @@ def test_comments_of_a_pension_pair_become_notes_before_the_two_are_merged(tmp_p
     [rente] = _gelesen(config, "renten.yaml")["renten"]
     assert rente["notiz"].startswith("Aus dem Schreiben.\n\nIm Abschluss.")
     assert rente["cents"] == 200
+
+
+# ================================================= N.3c: loans und properties (Kredite, Objekte)
+
+
+KREDITE_PAAR = _paar("loans.yaml")
+OBJEKTE_PAAR = _paar("properties.yaml")
+
+
+def _segment(von: date, bis: date, satz: float, rate: int, art: str = "actual") -> dict:
+    return {"start": von, "end": bis, "annual_rate_pct": satz, "annuity_cents": rate,
+            "basis": art}
+
+
+KREDITE = {
+    "loans": [
+        {"id": "alt-a", "name": "Darlehen A", "lender": "Bank A", "property_id": "haus-a",
+         "servicing_account_id": "giro", "principal_cents": 10_000_000,
+         "start_date": date(2020, 1, 1), "payment_cents": 50_000,
+         "opening_balance_cents": 8_000_000, "opening_balance_as_of": date(2024, 1, 1),
+         "segments": [_segment(date(2024, 1, 1), date(2030, 12, 31), 2.0, 50_000)],
+         "zinsbindung_end": date(2030, 12, 31),
+         # Das `anschluss` der Datei liest die Prognose.
+         "anschluss": {"zins_pct": 3.5, "tilgung_pct": 2.0, "basis": "assumption"},
+         "notiz": "Vertrag der Bank A.", "notiz_vom": "2026-05-01",
+         "open": ["Anschluss klaeren"]},
+        {"id": "alt-b", "name": "Darlehen B", "lender": "Bank B", "property_id": "haus-b",
+         "servicing_account_id": "giro", "principal_cents": 6_000_000,
+         "start_date": date(2021, 1, 1), "payment_cents": 30_000,
+         "opening_balance_cents": 5_000_000, "opening_balance_as_of": date(2024, 1, 1),
+         "segments": [_segment(date(2024, 1, 1), date(2040, 12, 31), 3.0, 30_000)],
+         "zinsbindung_ende": date(2032, 6, 30)},
+        {"id": "vorlage-c", "name": "Neubau (Vorlage)", "szenario": "kauf", "status": "geplant",
+         "servicing_account_id": "giro", "principal_cents": 30_000_000,
+         "start_date": date(2031, 1, 1), "payment_cents": 140_000,
+         "opening_balance_cents": 30_000_000, "opening_balance_as_of": date(2031, 1, 1),
+         "segments": [_segment(date(2031, 1, 1), date(2061, 1, 1), 3.8, 140_000, "annahme")]},
+        {"id": "weg-d", "name": "Wird ausgeblendet", "lender": "Bank D",
+         "servicing_account_id": "giro", "principal_cents": 1_000_000,
+         "start_date": date(2022, 1, 1), "payment_cents": 10_000,
+         "opening_balance_cents": 900_000, "opening_balance_as_of": date(2024, 1, 1),
+         "segments": [_segment(date(2024, 1, 1), date(2030, 1, 1), 1.0, 10_000)],
+         "notiz": "Warum der Kredit da war."},
+    ],
+    "notizen": {"bereich": {"notiz": "Die Kredite des Haushalts."}},
+}
+KREDITE_SEITE = {
+    "kredite": {
+        "alt-a": {"payment_cents": 55_000, "notiz": "Auf der Seite geaendert."},
+        "weg-d": {"entfernt": True},
+        "neu-e": {"name": "Ratenkredit E", "lender": "Bank E", "status": "active",
+                  "servicing_account_id": "giro", "opening_balance_cents": 480_000,
+                  "opening_balance_as_of": "2026-01-01", "payment_cents": 15_000,
+                  "segments": [{"start": "2026-01-01", "end": "2029-01-01",
+                                "annual_rate_pct": 6.0, "annuity_cents": 15_000,
+                                "opening_balance_cents": 480_000, "basis": "assumption"}],
+                  "notiz": "Auf der Seite angelegt.", "notiz_vom": "2026-09-09"},
+        "nie-da": {"entfernt": True, "notiz": "Stand nur in der Seite."},
+    },
+    "vorlagen": {
+        "vorlage-c": {"principal_cents": 32_000_000, "annual_rate_pct": 4.4,
+                      "start": "2031-07-01", "ende": "2061-07-01"},
+        "alt-a": {"principal_cents": 1},
+        "kein-kredit": {"principal_cents": 2},
+    },
+    "anschluss": {
+        "alt-a": {"zins_pct": 4.0, "tilgung_pct": 2.5, "basis": "assumption",
+                  "ab": "2031-01-01"},
+        "neu-e": {"zins_pct": 5.0, "tilgung_pct": 3.0, "basis": "assumption"},
+        "weg-d": {"zins_pct": 9.0, "tilgung_pct": 9.0, "basis": "assumption"},
+    },
+    "notizen": {"bereich": {"notiz": "Von der Seite eingetragen."}},
+}
+
+
+def _kredit(neu: dict, kennung: str) -> dict:
+    return next(k for k in neu["loans"] if k["id"] == kennung)
+
+
+def test_the_page_wins_per_loan_field_and_what_it_created_joins_the_list():
+    neu, gelegt = _legen(KREDITE_PAAR, KREDITE, KREDITE_SEITE)
+    assert [k["id"] for k in neu["loans"]] == ["alt-a", "alt-b", "vorlage-c", "neu-e"]
+    alt_a = _kredit(neu, "alt-a")
+    assert alt_a["payment_cents"] == 55_000
+    # Was die Seite nicht nennt, bleibt, auch die offenen Punkte.
+    assert alt_a["open"] == ["Anschluss klaeren"] and alt_a["principal_cents"] == 10_000_000
+    assert _kredit(neu, "neu-e")["segments"][0]["annual_rate_pct"] == 6.0
+    assert "neu-e (Kredit, in der Seite angelegt)" in gelegt.aus_seite
+    assert neu["notizen"]["bereich"]["notiz"].startswith("Die Kredite des Haushalts.")
+
+
+def test_the_merged_loan_file_reads_like_both_files_did():
+    neu, _ = _legen(KREDITE_PAAR, KREDITE, KREDITE_SEITE)
+    assert KREDITE_PAAR.alt(KREDITE, KREDITE_SEITE) == KREDITE_PAAR.neu(neu)
+
+
+def test_a_template_stays_a_template_on_the_loan_and_only_a_base_loan_gets_one():
+    """`vorlagen.<id>` steht danach am Kredit unter `vorlage` und gilt wie vorher."""
+    neu, gelegt = _legen(KREDITE_PAAR, KREDITE, KREDITE_SEITE)
+    assert _kredit(neu, "vorlage-c")["vorlage"]["principal_cents"] == 32_000_000
+    # Die Konditionen des Eintrags bleiben darunter stehen.
+    assert _kredit(neu, "vorlage-c")["principal_cents"] == 30_000_000
+    assert "vorlage-c (Vorlage, jetzt am Kredit)" in gelegt.aus_seite
+    # Ein Kredit ohne Klammer las der alte Leser nie mit einer Vorlage; sie geht trotzdem mit.
+    assert _kredit(neu, "alt-a")["vorlage"] == {"principal_cents": 1}
+    assert "vorlagen.kein-kredit (kein Kredit der Basis dazu)" in gelegt.ungelesen
+    assert not any("vorlage" in k for k in _kredit(neu, "neu-e"))
+
+
+def test_a_follow_up_of_the_page_gets_its_own_key_and_never_replaces_the_one_of_the_file():
+    neu, gelegt = _legen(KREDITE_PAAR, KREDITE, KREDITE_SEITE)
+    alt_a = _kredit(neu, "alt-a")
+    assert alt_a["anschluss"] == KREDITE["loans"][0]["anschluss"]
+    assert alt_a["anschluss_eingegeben"]["zins_pct"] == 4.0
+    assert _kredit(neu, "neu-e")["anschluss_eingegeben"]["zins_pct"] == 5.0
+    assert "anschluss" not in _kredit(neu, "neu-e")
+    # Von einem Kredit, der ausgeblendet war, sah die Seite nichts.
+    assert "anschluss.weg-d (kein Kredit dazu)" in gelegt.ungelesen
+
+
+def test_a_hidden_loan_is_gone_and_its_note_stays_with_the_area():
+    neu, gelegt = _legen(KREDITE_PAAR, KREDITE, KREDITE_SEITE)
+    assert "weg-d" not in [k["id"] for k in neu["loans"]]
+    assert sorted(gelegt.ausgeblendet) == ["nie-da", "weg-d"]
+    bereich = neu["notizen"]["bereich"]["notiz"]
+    assert "Warum der Kredit da war." in bereich and "Stand nur in der Seite." in bereich
+    assert "Von der Seite eingetragen." in bereich
+
+
+def test_a_loan_value_the_page_replaced_stays_in_the_note_and_the_notes_meet_base_first():
+    neu, gelegt = _legen(KREDITE_PAAR, KREDITE, KREDITE_SEITE)
+    notiz = _kredit(neu, "alt-a")["notiz"]
+    assert notiz.startswith("Vertrag der Bank A.\n\nAuf der Seite geaendert.")
+    assert "Bis zur Umstellung stand in der Datei: `payment_cents`: 50000." in notiz
+    assert ("alt-a.payment_cents", "50000") in gelegt.ueberschrieben
+    assert "alt-a" in gelegt.notizen
+    # Der Vorlagenkredit behielt seine Konditionen: nichts ueberschrieben.
+    assert not any(k.startswith("vorlage-c") for k, _ in gelegt.ueberschrieben)
+
+
+def test_what_the_old_reader_ignored_of_the_page_is_reported():
+    _, gelegt = _legen(KREDITE_PAAR, KREDITE, {**KREDITE_SEITE, "erfunden": {"x": 1}})
+    assert "erfunden (Schluessel der Seite, den kein Leser kannte)" in gelegt.ungelesen
+
+
+def test_a_loan_the_page_has_and_the_base_lacks_may_carry_its_own_follow_up_and_no_template():
+    seite = {"kredite": {"neu-f": {"name": "F", "szenario": "kauf"}},
+             "vorlagen": {"neu-f": {"principal_cents": 5}},
+             "anschluss": {"neu-f": {"zins_pct": 3.0, "tilgung_pct": 2.0}}}
+    neu, gelegt = _legen(KREDITE_PAAR, KREDITE, seite)
+    f = _kredit(neu, "neu-f")
+    assert "vorlage" not in f and f["anschluss_eingegeben"]["zins_pct"] == 3.0
+    assert "vorlagen.neu-f (kein Kredit der Basis dazu)" in gelegt.ungelesen
+
+
+def test_a_follow_up_the_page_entered_changes_no_number_the_forecast_reads(tmp_path, monkeypatch):
+    """Das `anschluss` der Datei geht in die Prognose, `anschluss_eingegeben` nie."""
+    from finctl.forecast import jahre
+    from finctl.realestate.loan import lade_kredite, segments_from
+
+    monkeypatch.setattr(jahre, "CONFIG_DIR", tmp_path)
+
+    def plaene(spec: dict) -> dict:
+        (tmp_path / "loans.yaml").write_text(yaml_text(spec), encoding="utf-8")
+        return {str(k["id"]): [(p.month, p.payment_cents, p.interest_cents)
+                               for p in s.payments]
+                for k, s in jahre._tilgungsplaene(None)}
+
+    neu, _ = _legen(KREDITE_PAAR, KREDITE, KREDITE_SEITE)
+    ohne_eingabe = copy_ohne(neu, "anschluss_eingegeben")
+    mit = plaene(neu)
+    assert mit == plaene(ohne_eingabe)
+    # Das Gegenstueck: nimmt man das `anschluss` der Datei, aendert sich die Prognose.
+    ohne_anschluss = copy_ohne(neu, "anschluss")
+    assert plaene(ohne_anschluss)["alt-a"] != mit["alt-a"]
+    # Und die Zeilen der Kredite tragen die Eingabe der Seite, damit /kredite sie findet.
+    (tmp_path / "loans.yaml").write_text(yaml_text(neu), encoding="utf-8")
+    [a] = [k for k in lade_kredite(tmp_path) if k["id"] == "alt-a"]
+    assert a["anschluss_eingegeben"]["zins_pct"] == 4.0
+    assert segments_from(a)[-1].annual_rate_pct == 3.5
+
+
+def copy_ohne(spec: dict, feld: str) -> dict:
+    """Die Kreditdatei ohne dieses Feld an den Krediten."""
+    import copy
+
+    kopie = copy.deepcopy(spec)
+    for kredit in kopie["loans"]:
+        kredit.pop(feld, None)
+    return kopie
+
+
+def test_the_deadline_list_sees_a_follow_up_entered_on_the_page(tmp_path, monkeypatch):
+    """`fristen` fragte `anschluss.<id>` der Seitendatei; jetzt fragt es den Kredit."""
+    from finctl import fristen, module
+    from finctl import kredite as kr
+
+    monkeypatch.setattr(module, "seite_an", lambda pfad: pfad == "/kredite")
+    monkeypatch.setattr("finctl.pfade.CONFIG_DIR", tmp_path)
+    spiel = {"loans": [{"id": "k1", "name": "K1", "status": "active",
+                        "zinsbindung_end": date(2027, 6, 30),
+                        "segments": [_segment(date(2024, 1, 1), date(2027, 6, 30), 2.0, 500)]},
+                       {"id": "k2", "name": "K2", "status": "active",
+                        "zinsbindung_end": date(2028, 6, 30),
+                        "segments": [_segment(date(2024, 1, 1), date(2028, 6, 30), 2.0, 500)],
+                        kr.ANSCHLUSS: {"zins_pct": 4.0, "tilgung_pct": 2.0}}]}
+    (tmp_path / "loans.yaml").write_text(yaml_text(spiel), encoding="utf-8")
+    tun = {f.uid: f.tun for f in fristen.alle(date(2026, 10, 9))}
+    assert tun["zinsbindung-k1"].startswith("Angebote")
+    assert tun["zinsbindung-k2"].startswith("Anschluss steht")
+
+
+# --------------------------------------------------------------------------- Objekte
+
+
+def _objekt(neu: dict, kennung: str) -> dict:
+    return next(o for o in neu["properties"] if o["id"] == kennung)
+
+
+OBJEKTE = {
+    "properties": [
+        {"id": "haus-a", "name": "Haus A", "status": "rented", "acquired_on": date(2019, 3, 1),
+         "afa_rate_pct": 2.0, "equity_cents": 5_000_000,
+         "notiz": "Kaufvertrag.", "notiz_vom": "2026-04-01", "open": ["Dach pruefen"],
+         "prognose": {"miete_monatlich_cents": 100_000, "kosten_monatlich_cents": 30_000,
+                      "ab": "2026-01", "bis": "2030-06", "saison": [1.0] * 12}},
+        {"id": "haus-b", "name": "Haus B", "status": "construction",
+         "notiz": "Im Bau."},
+        {"id": "haus-c", "name": "Wird ausgeblendet", "status": "rented",
+         "notiz": "Warum das Objekt da war."},
+    ],
+    "notizen": {"bereich": {"notiz": "Die Objekte des Haushalts."}},
+}
+OBJEKTE_SEITE = {
+    "objekte": {
+        "haus-a": {"equity_cents": 6_000_000, "purchase_price_cents": 40_000_000,
+                   "afa_start": "2019-04-01",
+                   "prognose": {"miete_monatlich_cents": 110_000, "bis": "2031-12"},
+                   "notiz": "Auf der Seite geaendert."},
+        "haus-b": {"prognose": {"miete_monatlich_cents": 70_000}},
+        "haus-c": {"entfernt": True},
+        "haus-d": {"name": "Haus D", "status": "construction", "notiz": "Auf der Seite angelegt."},
+        "nie-da": {"entfernt": True, "notiz": "Stand nur in der Seite."},
+    },
+    "notizen": {"bereich": {"notiz": "Von der Seite eingetragen."}},
+}
+
+
+def test_the_page_wins_per_property_field_and_the_forecast_per_subfield():
+    neu, gelegt = _legen(OBJEKTE_PAAR, OBJEKTE, OBJEKTE_SEITE)
+    assert [o["id"] for o in neu["properties"]] == ["haus-a", "haus-b", "haus-d"]
+    a = _objekt(neu, "haus-a")
+    assert (a["equity_cents"], a["purchase_price_cents"], a["afa_start"]) == (
+        6_000_000, 40_000_000, "2019-04-01")
+    assert a["open"] == ["Dach pruefen"] and a["afa_rate_pct"] == 2.0
+    # Wer nur die Miete tippte, behielt Kosten, Beginn, Ende und Saison der Basis.
+    assert a["prognose"] == {"miete_monatlich_cents": 110_000, "kosten_monatlich_cents": 30_000,
+                             "ab": "2026-01", "bis": "2031-12", "saison": [1.0] * 12}
+    # Ein Objekt ohne Prognose bekommt die der Seite.
+    assert _objekt(neu, "haus-b")["prognose"] == {"miete_monatlich_cents": 70_000}
+    assert "haus-d (Objekt, in der Seite angelegt)" in gelegt.aus_seite
+    assert "haus-a.purchase_price_cents (Feld, nur in der Seite)" in gelegt.aus_seite
+    assert "haus-b.prognose.miete_monatlich_cents (Feld, nur in der Seite)" in gelegt.aus_seite
+
+
+def test_the_merged_property_file_reads_like_both_files_did():
+    neu, _ = _legen(OBJEKTE_PAAR, OBJEKTE, OBJEKTE_SEITE)
+    assert OBJEKTE_PAAR.alt(OBJEKTE, OBJEKTE_SEITE) == OBJEKTE_PAAR.neu(neu)
+
+
+def test_a_property_value_the_page_replaced_stays_in_the_note_with_the_forecast_subfield():
+    neu, gelegt = _legen(OBJEKTE_PAAR, OBJEKTE, OBJEKTE_SEITE)
+    notiz = _objekt(neu, "haus-a")["notiz"]
+    assert notiz.startswith("Kaufvertrag.\n\nAuf der Seite geaendert.")
+    assert "`equity_cents`: 5000000" in notiz
+    assert "`prognose.miete_monatlich_cents`: 100000" in notiz
+    # Eine einzige Aufzaehlung, nicht zwei Saetze.
+    assert notiz.count("Bis zur Umstellung stand in der Datei") == 1
+    assert {"haus-a.equity_cents", "haus-a.prognose.miete_monatlich_cents",
+            "haus-a.prognose.bis"} == {o for o, _ in gelegt.ueberschrieben}
+
+
+def test_a_hidden_property_is_gone_and_its_note_stays_with_the_area():
+    neu, gelegt = _legen(OBJEKTE_PAAR, OBJEKTE, OBJEKTE_SEITE)
+    assert "haus-c" not in [o["id"] for o in neu["properties"]]
+    assert sorted(gelegt.ausgeblendet) == ["haus-c", "nie-da"]
+    bereich = neu["notizen"]["bereich"]["notiz"]
+    assert "Warum das Objekt da war." in bereich and "Stand nur in der Seite." in bereich
+
+
+def test_the_property_numbers_reach_the_table_as_before(tmp_path):
+    """`init` spiegelt die Zahlen der Datei; vorher kamen sie aus dem Overlay."""
+    from finctl import objekte
+    from finctl.ledger.db import connect, init_db
+
+    neu, _ = _legen(OBJEKTE_PAAR, OBJEKTE, OBJEKTE_SEITE)
+    neu["properties"][0]["sold_on"] = date(2031, 1, 1)
+    neu["properties"][1]["equity_cents"] = None
+    (tmp_path / "properties.yaml").write_text(yaml_text(neu), encoding="utf-8")
+    db = tmp_path / "t.db"
+    init_db(db)
+    c = connect(db)
+    try:
+        for kennung in ("haus-a", "haus-b"):
+            c.execute("INSERT INTO properties (id, name, equity_cents, status) "
+                      "VALUES (?, ?, 77, 'rented')", (kennung, kennung))
+        objekte.in_db(c, tmp_path)
+        a = dict(c.execute("SELECT * FROM properties WHERE id = 'haus-a'").fetchone())
+        b = dict(c.execute("SELECT * FROM properties WHERE id = 'haus-b'").fetchone())
+    finally:
+        c.close()
+    assert (a["purchase_price_cents"], a["equity_cents"], a["afa_start"], a["afa_rate_pct"]) == (
+        40_000_000, 6_000_000, "2019-04-01", 2.0)
+    assert (a["acquired_on"], a["sold_on"]) == ("2019-03-01", "2031-01-01")
+    # Was die Datei nicht sagt (`null`), laesst die Zeile, wie sie ist.
+    assert b["equity_cents"] == 77
+
+
+# ------------------------------------------------------------- der Lauf
+
+
+def _kredite_und_objekte(tmp_path: Path) -> Path:
+    config = _config(tmp_path, **{
+        "loans.yaml": KREDITE, "loans_custom.yaml": KREDITE_SEITE,
+        "properties.yaml": OBJEKTE, "properties_custom.yaml": OBJEKTE_SEITE})
+    return config.parent
+
+
+def test_the_run_merges_loans_and_properties_and_a_second_run_does_nothing(tmp_path):
+    wurzel = _kredite_und_objekte(tmp_path)
+    seiten = ("loans_custom.yaml", "properties_custom.yaml")
+    vorher = {n: (wurzel / "config" / n).read_bytes() for n in seiten}
+    plan, sicherung, bericht = umstellen.ausfuehren(wurzel, heute=HEUTE)
+
+    assert not plan.fehler, plan.fehler
+    assert sorted(p.name for p in (wurzel / "config").iterdir()) == [
+        "loans.yaml", "properties.yaml"]
+    assert {n: (sicherung / "config" / n).read_bytes() for n in vorher} == vorher
+    text = bericht.read_text(encoding="utf-8")
+    assert "Zusammengelegt: `loans_custom.yaml` in `loans.yaml`" in text
+    assert "Zusammengelegt: `properties_custom.yaml` in `properties.yaml`" in text
+    assert "`weg-d`" in text and "`haus-c`" in text
+
+    summe = _pruefsumme(wurzel)
+    plan, sicherung, bericht = umstellen.ausfuehren(wurzel, heute=HEUTE)
+    assert not plan.zu_tun and sicherung is None and bericht is None
+    assert _pruefsumme(wurzel) == summe
+
+
+def test_the_app_stops_while_a_loan_or_property_page_file_is_still_there(tmp_path):
+    config = _config(tmp_path, **{"loans.yaml": KREDITE, "loans_custom.yaml": KREDITE_SEITE})
+    assert umstellen.planen(config).offen
+    with pytest.raises(umstellen.AlteFormError, match=r"loans_custom\.yaml"):
+        umstellen.halt_wenn_offen(config)
+
+
+@pytest.mark.parametrize("name", ["loans", "properties"])
+def test_a_data_folder_with_only_the_page_file_gets_it_as_the_base_file_for_these_too(
+        tmp_path, name):
+    seite = {"loans": {"kredite": {"k1": {"name": "K1", "notiz": "Nur die Seite."}},
+                       "anschluss": {"k1": {"zins_pct": 3.0, "tilgung_pct": 2.0}}},
+             "properties": {"objekte": {"o1": {"name": "O1", "status": "rented"}}}}[name]
+    config = _config(tmp_path, **{f"{name}_custom.yaml": seite})
+    plan, _, _ = umstellen.ausfuehren(config.parent, heute=HEUTE)
+    assert not plan.fehler, plan.fehler
+    assert sorted(p.name for p in config.iterdir()) == [f"{name}.yaml"]
+    assert not umstellen.planen(config).offen
+    if name == "loans":
+        [k] = _gelesen(config, "loans.yaml")["loans"]
+        assert k["id"] == "k1" and k["anschluss_eingegeben"]["zins_pct"] == 3.0
+
+
+@pytest.mark.parametrize("name", ["loans", "properties"])
+def test_a_data_folder_with_only_the_base_file_has_nothing_to_do_for_these_too(tmp_path, name):
+    config = _config(tmp_path, **{f"{name}.yaml": {"loans": KREDITE, "properties": OBJEKTE}[name]})
+    assert not umstellen.planen(config).offen
+
+
+def test_comments_of_a_loan_pair_become_notes_before_the_two_are_merged(tmp_path):
+    config = _config(tmp_path, **{
+        "loans.yaml": "loans:\n  - id: k1\n    name: K1\n    # Aus dem Vertrag.\n"
+                      "    payment_cents: 100\n",
+        "loans_custom.yaml": "kredite:\n  k1:\n    # Auf der Seite.\n    payment_cents: 200\n"})
+    umstellen.ausfuehren(config.parent, heute=HEUTE)
+    [kredit] = _gelesen(config, "loans.yaml")["loans"]
+    assert kredit["notiz"].startswith("Aus dem Vertrag.\n\nAuf der Seite.")
+    assert kredit["payment_cents"] == 200
+
+
+# ------------------------------------ Leser und Schreiber: nur noch eine Datei
+
+
+def test_the_loan_and_property_readers_and_writers_know_only_the_one_file(tmp_path):
+    from finctl import kredite, objekte
+    from finctl.realestate.loan import lade_kredite
+
+    (tmp_path / "loans.yaml").write_text(yaml_text(KREDITE), encoding="utf-8")
+    (tmp_path / "loans_custom.yaml").write_text(yaml_text(KREDITE_SEITE), encoding="utf-8")
+    (tmp_path / "properties.yaml").write_text(yaml_text(OBJEKTE), encoding="utf-8")
+    (tmp_path / "properties_custom.yaml").write_text(yaml_text(OBJEKTE_SEITE), encoding="utf-8")
+    seite_k = (tmp_path / "loans_custom.yaml").read_bytes()
+    seite_o = (tmp_path / "properties_custom.yaml").read_bytes()
+
+    kredite_ids = [k["id"] for k in lade_kredite(tmp_path)]
+    assert kredite_ids == ["alt-a", "alt-b", "vorlage-c", "weg-d"]
+    assert next(k["payment_cents"] for k in lade_kredite(tmp_path)) == 50_000
+    assert sorted(objekte.vorhandene(tmp_path)) == ["haus-a", "haus-b", "haus-c"]
+
+    kredite.an_kredit_setzen("alt-b", kredite.ANSCHLUSS, {"zins_pct": 3.0}, tmp_path)
+    objekte.felder_setzen("haus-b", {"equity_cents": 1}, tmp_path)
+    objekte.prognose_setzen("haus-a", {"miete_monatlich_cents": 1}, tmp_path)
+    assert (tmp_path / "loans_custom.yaml").read_bytes() == seite_k
+    assert (tmp_path / "properties_custom.yaml").read_bytes() == seite_o
+    assert _gelesen(tmp_path, "loans.yaml")["loans"][1]["anschluss_eingegeben"] == {"zins_pct": 3.0}

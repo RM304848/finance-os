@@ -41,6 +41,7 @@ properties:
     address: "Kuestenweg 1, Beispielland"
     acquired_on: null
     status: construction
+    afa_start: '{J+1}-05-01'
     tenure: leasehold
     lease_term_years: 25
     terminal_value_cents: 0

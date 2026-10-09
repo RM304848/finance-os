@@ -13,7 +13,6 @@ import datetime as _dtm
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
-from finctl.dateien import schreiben_wenn_geaendert, yaml_lesen
 from finctl.web.basis import (
     CONFIG_DIR,
     TEMPLATES,
@@ -23,31 +22,6 @@ from finctl.web.basis import (
 from finctl.web.verkauf import _verkaeufe_aus_plan
 
 router = APIRouter()
-
-#: Die Texte, die die App ueber `loans_custom.yaml` schreibt (`finctl/umstellen.py`
-#: kennt sie): der erste, wenn die Seite Anschlusskonditionen speichert, der zweite
-#: beim Speichern der Vorlagen.
-ANSCHLUSS_KOPF = (
-    "# Anschlusskonditionen, im Dashboard gesetzt.\n"
-    "#\n"
-    "# Zins und anfängliche Tilgung in Prozent, so wie eine Bank ein\n"
-    "# Annuitätendarlehen anbietet. Die Rate folgt daraus, und die\n"
-    "# LAUFZEIT ebenfalls -- sie ist ein Ergebnis dieser beiden Zahlen und\n"
-    "# keine dritte Eingabe. Ein zusätzlich eingetipptes Enddatum könnte\n"
-    "# der Rechnung nur widersprechen.\n\n")
-VORLAGEN_KOPF = (
-    "# Im Dashboard gesetzte Kreditkonditionen.\n"
-    "#\n"
-    "# `anschluss`: Anschlusskonditionen zu den echten Verträgen -- Zins und\n"
-    "# anfängliche Tilgung in Prozent, so wie eine Bank ein\n"
-    "# Annuitätendarlehen anbietet. Die Rate folgt daraus, und die LAUFZEIT\n"
-    "# ebenfalls; sie ist ein Ergebnis dieser beiden Zahlen und keine dritte\n"
-    "# Eingabe.\n"
-    "#\n"
-    "# `vorlagen`: die Grundkonditionen der Szenario-Kredite. Nur diese sind\n"
-    "# änderbar. loans.yaml bleibt unangetastet, weil dort 136 Zeilen\n"
-    "# Herleitung stehen -- ein YAML-Schreiber wirft jede davon weg.\n\n")
-
 
 def _als_datum(wert):
     """Ein Datum aus der YAML kommt als Text oder schon als date an.
@@ -337,13 +311,11 @@ def kredite(request: Request):
     a command.
     """
 
+    from finctl import kredite as _kr
     from finctl.forecast import szenarien as _szm
     from finctl.realestate.loan import amortise, opening_balance_cents, segments_from
     from finctl.realestate.loan import lade_kredite as _lade
 
-    custom = CONFIG_DIR / "loans_custom.yaml"
-    follow = ((yaml_lesen(custom) or {}).get("anschluss")
-              or {}) if custom.exists() else {}
     want = request.query_params.get("jahr") or ""
 
     c = conn()
@@ -356,7 +328,7 @@ def kredite(request: Request):
 
     loans = []
     for roh in _lade(CONFIG_DIR):
-        entered = follow.get(str(roh["id"]))
+        entered = roh.get(_kr.ANSCHLUSS)
         loan, entered = (_mit_eingetragener_kondition(roh, entered) if entered
                          else (roh, None))
         try:
@@ -429,20 +401,19 @@ async def api_kredit_anschluss(request: Request):
     the date as well would let someone enter a combination that cannot repay
     by the date they typed, and the schedule would then quietly disagree with
     the form.
+
+    Gespeichert wird am Kredit unter `anschluss_eingegeben`, nicht unter
+    `anschluss`: Das eine rechnet die Seite durch, das andere die Prognose.
     """
-    import yaml as _y
+    from finctl import kredite as _kr
 
     body = lies_texte(await request.json(), {"zins_pct": "zahl", "tilgung_pct": "zahl"})
     loan_id = str(body.get("id") or "").strip()
     if not loan_id:
         return JSONResponse({"error": "Kredit fehlt"}, status_code=400)
 
-    path = CONFIG_DIR / "loans_custom.yaml"
-    spec = (yaml_lesen(path) or {}) if path.exists() else {}
-    entries = spec.get("anschluss") or {}
-
     if body.get("entfernen"):
-        entries.pop(loan_id, None)
+        eintrag = None
     else:
         try:
             zins = float(body["zins_pct"])
@@ -454,13 +425,14 @@ async def api_kredit_anschluss(request: Request):
             return JSONResponse(
                 {"error": "Tilgung muss über null liegen, sonst wird der Kredit nie "
                           "getilgt und der Plan läuft ins Leere."}, status_code=400)
-        entry = {"zins_pct": zins, "tilgung_pct": tilgung, "basis": "assumption"}
+        eintrag = {"zins_pct": zins, "tilgung_pct": tilgung, "basis": "assumption"}
         if (body.get("ab") or "").strip():
-            entry["ab"] = str(body["ab"]).strip()
-        entries[loan_id] = entry
+            eintrag["ab"] = str(body["ab"]).strip()
 
-    schreiben_wenn_geaendert(path, ANSCHLUSS_KOPF
-        + _y.safe_dump({**spec, "anschluss": entries}, allow_unicode=True, sort_keys=True))
+    try:
+        _kr.an_kredit_setzen(loan_id, _kr.ANSCHLUSS, eintrag)
+    except ValueError as fehler:
+        return JSONResponse({"error": str(fehler)}, status_code=404)
     return {"ok": True}
 
 
@@ -468,39 +440,32 @@ async def api_kredit_anschluss(request: Request):
 async def api_kredit_vorlage(request: Request):
     """Grundkonditionen eines Vorlagenkredits setzen.
 
-    NUR fuer Kredite, die an einer Klammer haengen. Die drei echten Vertraege
-    sind aus Unterlagen rekonstruiert, teils rueckwaerts aus beobachteten
-    Zahlungen -- sie hier ueberschreibbar zu machen hiesse, eine Tatsache
-    durch eine Eingabe ersetzen zu koennen.
+    NUR fuer Kredite, die an einer Klammer haengen. Die echten Vertraege sind
+    aus Unterlagen rekonstruiert, teils rueckwaerts aus beobachteten Zahlungen
+    -- sie hier ueberschreibbar zu machen hiesse, eine Tatsache durch eine
+    Eingabe ersetzen zu koennen.
 
-    Geschrieben wird in loans_custom.yaml, nicht in loans.yaml: dort stehen
-    136 Zeilen Herleitung, und ein YAML-Schreiber wirft jede davon weg.
+    Gespeichert wird am Kredit unter `vorlage`; die Konditionen des Eintrags
+    bleiben darunter stehen, und `entfernen` stellt sie wieder her.
     """
-    import yaml as _y
-
+    from finctl import kredite as _kr
     from finctl.realestate.loan import an_szenario_gebunden, annuitaet_fuer_monate, monate_zwischen
 
     body = lies_texte(await request.json(), {
         "principal_cents": "betrag", "annual_rate_pct": "zahl", "annuitaet_cents": "betrag"})
     lid = str(body.get("id") or "").strip()
-    basis = CONFIG_DIR / "loans.yaml"
-    spec = (yaml_lesen(basis) or {}) if basis.exists() else {}
-    loan = next((x for x in spec.get("loans") or [] if str(x.get("id")) == lid), None)
+    loan = _kr.eintrag(_kr.lesen(), lid)
     if loan is None:
         return JSONResponse({"error": "unbekannter Kredit"}, status_code=404)
     if not an_szenario_gebunden(loan):
         return JSONResponse(
-            {"error": "Nur Vorlagen sind änderbar. Die drei Verträge stehen in "
+            {"error": "Nur Vorlagen sind änderbar. Die Verträge stehen in "
                       "loans.yaml mit ihrer Herleitung -- was dort steht, ist "
                       "aus Unterlagen belegt und keine Eingabe."},
             status_code=400)
 
-    path = CONFIG_DIR / "loans_custom.yaml"
-    spec_c = (yaml_lesen(path) or {}) if path.exists() else {}
-    vorlagen = spec_c.get("vorlagen") or {}
-
     if body.get("entfernen"):
-        vorlagen.pop(lid, None)
+        eintrag = None
     else:
         try:
             betrag = int(body["principal_cents"])
@@ -524,12 +489,8 @@ async def api_kredit_vorlage(request: Request):
         if body.get("annuitaet_cents") and int(body["annuitaet_cents"]) != annuitaet_fuer_monate(
                 betrag, zins, monate_zwischen(von, bis)):
             eintrag["annuitaet_cents"] = int(body["annuitaet_cents"])
-        vorlagen[lid] = eintrag
 
-    spec_c["vorlagen"] = vorlagen
-    spec_c.setdefault("anschluss", {})
-    schreiben_wenn_geaendert(path, VORLAGEN_KOPF
-        + _y.safe_dump(spec_c, allow_unicode=True, sort_keys=True))
+    _kr.an_kredit_setzen(lid, _kr.VORLAGE, eintrag)
     gerechnet = (annuitaet_fuer_monate(int(body["principal_cents"]),
                                        float(body["annual_rate_pct"]),
                                        monate_zwischen(von, bis))

@@ -21,7 +21,6 @@ from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 
-from finctl import notizen as _notizen
 from finctl.dateien import yaml_lesen
 from finctl.pfade import CONFIG_DIR
 
@@ -119,38 +118,31 @@ def mit_vorlage(loan: dict, vorlage: dict) -> dict:
 
 
 def lade_kredite(config_dir: Path | str = CONFIG_DIR) -> list[dict]:
-    """Alle Kredite, Vorlagen mit ihren im Dashboard gesetzten Konditionen.
+    """Alle Kredite aus `loans.yaml`, Vorlagen mit ihren gesetzten Konditionen.
 
     Eine Stelle statt sechs: loans.yaml wurde an sechs Orten eingelesen, und
-    eine Ueberschreibung, die nur an fuenfen ankommt, ist schlimmer als gar
-    keine -- die Prognose rechnete dann mit anderen Zahlen als die Seite, auf
-    der man sie eingetragen hat.
+    eine Aenderung, die nur an fuenfen ankommt, ist schlimmer als gar keine --
+    die Prognose rechnete dann mit anderen Zahlen als die Seite, auf der man
+    sie eingetragen hat.
     """
-    basis = Path(config_dir) / "loans.yaml"
-    spec = (yaml_lesen(basis) or {}) if basis.exists() else {}
-    eigen = Path(config_dir) / "loans_custom.yaml"
-    roh = (yaml_lesen(eigen) or {}) if eigen.exists() else {}
-    vorlagen = roh.get("vorlagen") or {}
-    # Was auf /kredite angelegt oder entfernt wurde. `entfernt: true` blendet
-    # einen Kredit der Basisdatei aus, ohne deren Begruendung zu loeschen --
-    # und ohne die zu loeschen, die ein anderer Nutzer nie haben wollte.
-    eigene = dict(_notizen.ohne(roh.get("kredite")))
+    datei = Path(config_dir) / "loans.yaml"
+    return aus_spec((yaml_lesen(datei) or {}) if datei.exists() else {})
+
+
+def aus_spec(spec: dict) -> list[dict]:
+    """Die Kredite einer gelesenen `loans.yaml`.
+
+    Ein Kredit an einer Klammer traegt seine Grundkonditionen unter `vorlage`
+    (gesetzt auf /kredite); sie ersetzen hier die des Eintrags (`mit_vorlage`).
+    Die Anschlusskondition, die /kredite probeweise eintraegt, steht unter
+    `anschluss_eingegeben` und geht nie in die Prognose: `segments_from` liest
+    allein `anschluss`.
+    """
     out = []
     for loan in spec.get("loans") or []:
-        kennung = str(loan.get("id"))
-        felder = eigene.pop(kennung, None)
-        if (felder or {}).get("entfernt"):
-            continue
-        if felder:
-            # Die Notiz gilt als Paar: Text und Datum aus derselben Datei.
-            loan = _notizen.in_zeile({**loan, **felder}, _notizen.lesen(felder, loan))
         if an_szenario_gebunden(loan):
-            loan = mit_vorlage(loan, vorlagen.get(kennung) or {})
+            loan = mit_vorlage(loan, loan.get("vorlage") or {})
         out.append(loan)
-    # Was nur in der eigenen Datei steht, gibt es trotzdem.
-    for kennung, felder in eigene.items():
-        if not (felder or {}).get("entfernt"):
-            out.append({**felder, "id": kennung})
     return out
 
 

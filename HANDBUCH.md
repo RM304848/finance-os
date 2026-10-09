@@ -135,8 +135,8 @@ Es gibt dann eine Datei je Sache, und die App hält an, solange eine Umstellung 
 | `overrides.yaml` | Deine Handkorrekturen (automatisch geschrieben) | ja |
 | `reihen_custom.yaml` | Takt einer Reihe, einmalig gesetzte Buchungen, zusammengeführte Schreibweisen | ja (/reihen) |
 | `accounts.yaml` | Konten, IBANs, Dispo-Grenzen | Dispo: ja |
-| `properties.yaml` | Objekte, AfA, Kaufdaten | teilweise |
-| `loans.yaml` | Darlehen und Zinsbindungssegmente | nein |
+| `properties.yaml` | Objekte, AfA, Kaufdaten, Prognose; auch was im Dashboard angelegt oder eingetragen wurde | teilweise |
+| `loans.yaml` | Darlehen und Zinsbindungssegmente; auch was auf /kredite angelegt oder eingetragen wurde | teilweise |
 | `planned.yaml` | Datierte künftige Posten | ja (Reiter Planung) |
 | `szenarien.yaml` | Klammern: Verpflichtungen und Pläne | ja (Reiter Planung) |
 | **`assumptions.yaml`** | **Alle Annahmen: Inflation, Rendite, Gehaltsfloor** | teilweise |
@@ -827,8 +827,8 @@ Anschlussfinanzierung nebeneinander.
 - **Neues Annuitätendarlehen** legt einen Kredit mit einem Segment an: Restschuld, Zins,
   Rate, Laufzeit. Ein Immobiliendarlehen entsteht hier nicht — dessen Zinsbindung und Anschluss
   stehen in `loans.yaml`.
-- **Entfernen** blendet einen Kredit aus jeder Prognose aus. Was aus `loans.yaml` kommt,
-  wird nur ausgeblendet, damit die Begründung dort bleibt.
+- **Entfernen** nimmt einen Kredit samt seiner Notiz aus `loans.yaml` und damit aus jeder
+  Prognose.
 - **laut Plan** ist der Tilgungsplan über das ganze Jahr, auch die Monate, die noch
   kommen; **gebucht** kommt aus dem Ledger. Weichen sie ab, ist entweder der Plan falsch
   oder die Buchung — zum Beispiel eine Rate, die vollständig als Tilgung gebucht wurde
@@ -840,7 +840,8 @@ Anschlussfinanzierung nebeneinander.
   Tilgung, das Laufzeitende aus beiden.
 - **Echte Verträge sind nicht editierbar**, Vorlagen schon. Ein Vertrag ist aus Unterlagen
   rekonstruiert; ihn überschreibbar zu machen hieße, eine Tatsache durch eine Eingabe zu
-  ersetzen. Vorlagen speichern nach `config/loans_custom.yaml`.
+  ersetzen. Vorlage und Anschlusskondition speichern am Kredit in `config/loans.yaml`; die
+  Anschlusskondition rechnet nur diese Seite, die Prognose liest allein `anschluss`.
 
 ### /steuer
 

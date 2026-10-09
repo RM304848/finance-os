@@ -2,9 +2,9 @@
 
 Der Grund fuers Entfernen steht in `docs/Generalization_plan.md`: Wer dieses
 Werkzeug uebernimmt, erbt sonst fremde Wohnungen in seiner
-Vermoegensrechnung. Die Basisdatei traegt zu jedem Objekt seine Herleitung --
-AfA-Basis aus der Feststellung, Anschaffungsdatum aus dem Notarvertrag --,
-und die darf ein Klick nicht loeschen.
+Vermoegensrechnung. Seit Schritt 5 (N.3c) steht jedes Objekt mit seiner
+Herleitung als Notiz in `properties.yaml` -- eine Datei, die die Seite ganz liest
+und ganz schreibt.
 
 Alle Objekte hier sind erfunden.
 """
@@ -15,60 +15,66 @@ import yaml
 
 from finctl import objekte
 
-BASIS = """# Die Begruendung, die bleiben muss.
-properties:
-  - id: altbau
-    name: Altbau Musterstadt
-    address: "Musterweg 1"
-    acquired_on: 2019-03-01
-    status: rented
-    # Herleitung, die kein Klick loeschen darf.
-    afa_base_cents: 20000000
-"""
+ALTBAU = {
+    "id": "altbau", "name": "Altbau Musterstadt", "address": "Musterweg 1",
+    "acquired_on": "2019-03-01", "status": "rented", "afa_base_cents": 20000000,
+    "notiz": "Herleitung, die kein Klick loeschen darf.\n\nZweiter Absatz.",
+    "notiz_vom": "2026-03-01",
+}
+BEREICH = {"bereich": {"notiz": "Alle Objekte des Haushalts."}}
 
 
 def _config(tmp_path):
-    (tmp_path / "properties.yaml").write_text(BASIS, encoding="utf-8")
+    (tmp_path / "properties.yaml").write_text(
+        yaml.safe_dump({"properties": [dict(ALTBAU)], "notizen": BEREICH}, allow_unicode=True),
+        encoding="utf-8")
     return tmp_path
 
 
-def _eigene(tmp_path) -> dict:
-    pfad = tmp_path / "properties_custom.yaml"
-    if not pfad.exists():
-        return {}
-    return (yaml.safe_load(pfad.read_text(encoding="utf-8")) or {}).get("objekte") or {}
+def _datei(tmp_path) -> dict:
+    return yaml.safe_load((tmp_path / "properties.yaml").read_text(encoding="utf-8"))
 
 
 # ------------------------------------------------------------------- anlegen
 
-def test_a_new_property_lands_in_the_overlay_not_the_base_file(tmp_path):
+def test_a_new_property_stands_behind_the_others_and_keeps_every_note(tmp_path):
     cfg = _config(tmp_path)
     objekte.anlegen({"id": "neubau", "name": "Neubau Beispiel",
                      "status": "rented"}, cfg)
 
-    assert "# Die Begruendung, die bleiben muss." in \
-        (cfg / "properties.yaml").read_text(encoding="utf-8")
-    assert _eigene(cfg)["neubau"]["name"] == "Neubau Beispiel"
+    datei = _datei(cfg)
+    assert [p["id"] for p in datei["properties"]] == ["altbau", "neubau"]
+    assert datei["properties"][0] == ALTBAU
+    assert datei["properties"][1]["name"] == "Neubau Beispiel"
+    assert datei["notizen"] == BEREICH
     assert set(objekte.vorhandene(cfg)) == {"altbau", "neubau"}
+    assert not (cfg / "properties_custom.yaml").exists()
 
 
-def test_the_register_merges_field_by_field(tmp_path):
-    """Das Overlay ueberschreibt EINZELNE Felder.
-
-    Nur den Namen zu aendern darf nicht die AfA-Basis aus der Basisdatei
-    mitnehmen -- die steht dort mit ihrer Herleitung.
-    """
+def test_a_field_set_on_the_page_lands_on_the_property_and_nothing_else_changes(tmp_path):
+    """Eine Zahl von /immobilie steht am Eintrag, neben der AfA-Basis und der Notiz."""
     cfg = _config(tmp_path)
-    objekte.anlegen({"id": "zweitwohnung", "name": "Zweitwohnung",
-                     "status": "owner_occupied"}, cfg)
-    eigene = _eigene(cfg)
-    eigene["altbau"] = {"name": "Altbau, umbenannt"}
-    (cfg / "properties_custom.yaml").write_text(
-        yaml.safe_dump({"objekte": eigene}, allow_unicode=True), encoding="utf-8")
-
+    assert objekte.felder_setzen("altbau", {"purchase_price_cents": 25000000,
+                                            "afa_start": "2019-04-01"}, cfg)
     altbau = objekte.vorhandene(cfg)["altbau"]
-    assert altbau["name"] == "Altbau, umbenannt"
-    assert altbau["afa_base_cents"] == 20000000      # aus der Basisdatei
+    assert altbau["purchase_price_cents"] == 25000000
+    assert altbau["afa_base_cents"] == 20000000
+    assert (altbau["notiz"], altbau["notiz_vom"]) == (ALTBAU["notiz"], ALTBAU["notiz_vom"])
+    # Ein leeres Feld nimmt die Angabe heraus; dasselbe noch einmal aendert nichts.
+    assert objekte.felder_setzen("altbau", {"purchase_price_cents": ""}, cfg)
+    assert "purchase_price_cents" not in objekte.vorhandene(cfg)["altbau"]
+    assert not objekte.felder_setzen("altbau", {"purchase_price_cents": ""}, cfg)
+
+
+def test_a_field_for_a_property_that_is_not_in_the_file_is_refused(tmp_path):
+    """Sonst entstuende ein Eintrag ohne Namen, an dem `init` scheitert."""
+    import pytest
+
+    cfg = _config(tmp_path)
+    vorher = (cfg / "properties.yaml").read_bytes()
+    with pytest.raises(ValueError, match="Kein Objekt"):
+        objekte.felder_setzen("erfunden", {"equity_cents": 100}, cfg)
+    assert (cfg / "properties.yaml").read_bytes() == vorher
 
 
 # ------------------------------------------------------------------- pruefen
@@ -113,24 +119,21 @@ def test_an_unknown_status_is_refused(tmp_path):
 
 # ------------------------------------------------------------------ entfernen
 
-def test_removing_a_base_property_hides_it_without_touching_the_file(tmp_path):
+def test_removing_a_property_takes_it_out_of_the_file_with_its_note(tmp_path):
     cfg = _config(tmp_path)
     objekte.entfernen("altbau", cfg)
 
-    assert "# Die Begruendung, die bleiben muss." in \
-        (cfg / "properties.yaml").read_text(encoding="utf-8")
-    assert _eigene(cfg)["altbau"] == {"entfernt": True}
     assert "altbau" not in objekte.vorhandene(cfg)
+    assert _datei(cfg)["properties"] == []
+    assert _datei(cfg)["notizen"] == BEREICH
 
 
-def test_removing_an_own_property_deletes_the_entry(tmp_path):
-    """Was diese Seite angelegt hat, loescht sie auch -- ein `entfernt: true`
-    auf einen Eintrag, den nur sie kennt, waere Ballast."""
+def test_removing_an_own_property_leaves_no_trace(tmp_path):
     cfg = _config(tmp_path)
     objekte.anlegen({"id": "neubau", "name": "Neubau", "status": "construction"}, cfg)
     objekte.entfernen("neubau", cfg)
 
-    assert "neubau" not in _eigene(cfg)
+    assert [p["id"] for p in _datei(cfg)["properties"]] == ["altbau"]
     assert set(objekte.vorhandene(cfg)) == {"altbau"}
 
 

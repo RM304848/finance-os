@@ -6,15 +6,15 @@ eine Anfangsrestschuld rueckwaerts gerechnet wurde. Die andere schreibt das
 Dashboard, und sie enthaelt nur Zahlen. Beim Lesen gewinnt die zweite; die
 erste wird nie angefasst, sonst waere die Begruendung beim ersten Klick weg.
 
-`balances.yaml` / `balances_custom.yaml`, `goals.yaml` / `ziele_custom.yaml`,
-`loans.yaml` / `loans_custom.yaml` --
-dreimal dasselbe, jedesmal neu geschrieben. Hier steht es einmal.
+`balances.yaml` / `balances_custom.yaml`, `goals.yaml` / `ziele_custom.yaml` --
+zweimal dasselbe, jedesmal neu geschrieben. Hier steht es einmal. (Schritt 5 legt
+die Paare Bereich fuer Bereich zusammen; `loans` und `properties` sind seit N.3c je
+eine Datei und stehen nicht mehr hier.)
 
-Drei Stellen hatten es NICHT und schrieben direkt in die Datenbank: die
-Objektdaten (Kaufpreis, Eigenkapital, Verkaufspreis), die Kontountergrenzen
-und die Gehaltsuntergrenze. Datenbank weg hiess: diese Zahlen weg, obwohl
-jede YAML und jeder Kontoauszug noch dalag. Genau die Zahlen, die man nicht
-aus einem Auszug zurueckgewinnen kann, weil sie nirgends gebucht sind.
+Die Kontountergrenzen und die Gehaltsuntergrenze schrieben direkt in die
+Datenbank. Datenbank weg hiess: diese Zahlen weg, obwohl jede YAML und jeder
+Kontoauszug noch dalag. Genau die Zahlen, die man nicht aus einem Auszug
+zurueckgewinnen kann, weil sie nirgends gebucht sind.
 """
 
 from __future__ import annotations
@@ -62,20 +62,6 @@ EINSTELLUNGEN_KOPF = """# Im Dashboard gesetzte Stellschrauben.
 
 """
 
-OBJEKTE_KOPF = """# Im Dashboard erfasste Objektdaten.
-#
-# Ueberschreibt config/properties.yaml je Objekt. Dort stehen die Fakten mit
-# ihrer Herleitung -- AfA-Basis aus der Feststellung, Anschaffungsdatum aus
-# dem Notarvertrag --, hier stehen die Zahlen, die in keiner Unterlage stehen
-# und die nur der Eigentuemer kennt: was er gezahlt hat, was er einsetzt, was
-# er beim Verkauf erwartet.
-#
-# Ohne diese Datei laegen sie ausschliesslich in der Datenbank. Die laesst
-# sich aus Auszuegen wiederherstellen -- diese Zahlen nicht, denn sie sind
-# nirgends gebucht.
-
-"""
-
 
 def einstellungen() -> dict[str, Any]:
     # Die Schluessel sind die Einstellungen selbst: eine Notiz gehoert nicht hierher.
@@ -91,31 +77,13 @@ def einstellung_setzen(key: str, value: Any) -> None:
     schreiben("settings_custom.yaml", "einstellungen", daten, EINSTELLUNGEN_KOPF)
 
 
-def objekte() -> dict[str, dict]:
-    return lesen("properties_custom.yaml", "objekte")
-
-
-def objekt_setzen(property_id: str, felder: dict[str, Any]) -> None:
-    daten = objekte()
-    eintrag = dict(daten.get(property_id) or {})
-    for k, v in felder.items():
-        if v in (None, ""):
-            eintrag.pop(k, None)
-        else:
-            eintrag[k] = v
-    if eintrag:
-        daten[property_id] = eintrag
-    else:
-        daten.pop(property_id, None)
-    schreiben("properties_custom.yaml", "objekte", daten, OBJEKTE_KOPF)
-
-
 def anwenden(conn) -> None:
-    """Die Overlays in die Datenbank spiegeln.
+    """Die Einstellungen aus `settings_custom.yaml` in die Datenbank spiegeln.
 
     Beim `init` aufgerufen, damit eine frisch gebaute Datenbank denselben
     Stand hat wie die verlorene. Die Datenbank bleibt damit das, was sie sein
-    soll: eine ableitbare Sicht, keine Ablage.
+    soll: eine ableitbare Sicht, keine Ablage. (Die Zahlen der Objekte spiegelt
+    `objekte.in_db`.)
     """
     from finctl.ledger.db import now_iso
 
@@ -125,16 +93,6 @@ def anwenden(conn) -> None:
             "ON CONFLICT(key) DO UPDATE SET value = excluded.value, "
             "updated_at = excluded.updated_at",
             (str(key), str(value), now_iso()))
-    erlaubt = {"purchase_price_cents", "incidental_costs_cents", "equity_cents",
-               "land_share_pct", "afa_rate_pct", "afa_start", "acquired_on",
-               "planned_sale_on", "sale_price_cents", "sold_on"}
-    for pid, felder in objekte().items():
-        setzbar = {k: v for k, v in felder.items() if k in erlaubt}
-        if not setzbar:
-            continue
-        zuweisung = ", ".join(f"{k} = ?" for k in setzbar)
-        conn.execute(f"UPDATE properties SET {zuweisung} WHERE id = ?",
-                     (*setzbar.values(), pid))
     conn.commit()
 
 

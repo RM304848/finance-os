@@ -16,7 +16,7 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
-from finctl import bestaende, kontenregeln, overlays, renten
+from finctl import bestaende, kontenregeln, kredite, objekte, overlays, renten
 from finctl.web.routen import konten as konten_seite
 from finctl.web.routen import kredite as kredite_seite
 from finctl.web.routen import planung as planung_seite
@@ -43,7 +43,7 @@ def config(tmp_path, monkeypatch) -> Path:
     ordner = tmp_path / "config"
     ordner.mkdir()
     for modul in (bestaende, kontenregeln, overlays, renten, konten_seite, kredite_seite,
-                  ziele_seite):
+                  ziele_seite, kredite, objekte):
         monkeypatch.setattr(modul, "CONFIG_DIR", ordner)
     monkeypatch.setattr(planung_seite, "SZENARIEN_PATH", ordner / "szenarien.yaml")
     return ordner
@@ -217,18 +217,46 @@ def test_a_bracket_keeps_its_note_when_it_is_switched(config):
 
 def test_the_follow_up_terms_of_a_loan_do_not_cost_the_other_entries(config):
     """Der Anschluss schrieb `loans_custom.yaml` nur mit sich selbst: Die Kredite der
-    Seite, die Vorlagen und die Notizen waren danach weg."""
-    eigen = _datei(config / "loans_custom.yaml", {
-        "kredite": {"kredit-b": {"name": "Kredit B", "notiz": "Eigener"}},
-        "vorlagen": {"kredit-c": {"principal_cents": 100_000}}, "notizen": BEREICH})
+    Seite, die Vorlagen und die Notizen waren danach weg. Seit N.3c schreibt er den
+    Kredit in `loans.yaml`, und alles andere bleibt."""
+    datei = _datei(config / "loans.yaml", {
+        "loans": [{"id": "kredit-a", "name": "Kredit A", "notiz": "Mit Datum",
+                   "notiz_vom": "2026-02-01"},
+                  {"id": "kredit-b", "name": "Kredit B", "notiz": "Ohne Datum",
+                   "anschluss": {"zins_pct": 3.0, "tilgung_pct": 1.0}},
+                  {"id": "kredit-c", "name": "Kredit C", "szenario": "kauf",
+                   "vorlage": {"principal_cents": 100_000}}],
+        "notizen": BEREICH})
     antwort = client.post("/api/kredit-anschluss", json={
         "id": "kredit-a", "zins_pct": 4.0, "tilgung_pct": 2.0})
     assert antwort.json()["ok"]
-    gespeichert = _gelesen(eigen)
-    assert gespeichert["kredite"]["kredit-b"]["notiz"] == "Eigener"
-    assert gespeichert["vorlagen"] == {"kredit-c": {"principal_cents": 100_000}}
+    gespeichert = _gelesen(datei)
+    je_id = {k["id"]: k for k in gespeichert["loans"]}
+    assert (je_id["kredit-a"]["notiz"], je_id["kredit-a"]["notiz_vom"]) == (
+        "Mit Datum", "2026-02-01")
+    assert je_id["kredit-a"]["anschluss_eingegeben"]["zins_pct"] == 4.0
+    # Das `anschluss` der Datei, das die Prognose liest, bleibt, wie es war.
+    assert je_id["kredit-b"]["anschluss"] == {"zins_pct": 3.0, "tilgung_pct": 1.0}
+    assert "anschluss_eingegeben" not in je_id["kredit-b"]
+    assert "anschluss" not in je_id["kredit-a"]
+    assert je_id["kredit-c"]["vorlage"] == {"principal_cents": 100_000}
     assert gespeichert["notizen"] == BEREICH
-    assert gespeichert["anschluss"]["kredit-a"]["zins_pct"] == 4.0
+    assert not (config / "loans_custom.yaml").exists()
+
+    # Entfernen nimmt die Kondition wieder heraus; die Notiz bleibt.
+    weg = client.post("/api/kredit-anschluss", json={"id": "kredit-a", "entfernen": True})
+    assert weg.json()["ok"]
+    assert "anschluss_eingegeben" not in _gelesen(datei)["loans"][0]
+    assert _gelesen(datei)["loans"][0]["notiz"] == "Mit Datum"
+
+
+def test_a_follow_up_for_a_loan_that_does_not_exist_is_refused(config):
+    datei = _datei(config / "loans.yaml", {"loans": [{"id": "kredit-a", "name": "Kredit A"}]})
+    vorher = datei.read_bytes()
+    antwort = client.post("/api/kredit-anschluss", json={
+        "id": "erfunden", "zins_pct": 4.0, "tilgung_pct": 2.0})
+    assert antwort.status_code == 404 and "Kein Kredit" in antwort.json()["error"]
+    assert datei.read_bytes() == vorher
 
 
 # ------------------------------------------------------------------ Rente

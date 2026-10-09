@@ -303,63 +303,77 @@ def test_an_account_cannot_be_called_like_a_field_of_a_note(config):
 
 
 def _kredite(config: Path):
-    _datei(config / "loans.yaml", {"loans": [
-        {"id": "kredit-a", "name": "Kredit A", "notiz": "Aus der Basis",
-         "notiz_vom": "2026-02-01"}]})
-    return _datei(config / "loans_custom.yaml", {
-        "kredite": {"kredit-a": {"notiz": "Von der Seite"},
-                    "kredit-b": {"name": "Kredit B", "notiz": "Eigener",
-                                 "notiz_vom": "2026-03-03"}},
+    return _datei(config / "loans.yaml", {
+        "loans": [{"id": "kredit-a", "name": "Kredit A", "notiz": "Mit Datum",
+                   "notiz_vom": "2026-02-01"},
+                  {"id": "kredit-b", "name": "Kredit B", "notiz": "Ohne Datum"}],
         "notizen": BEREICH})
 
 
-def test_a_loan_reads_the_note_from_the_file_that_says_it(config):
+def test_a_loan_reads_its_note_from_the_one_file(config):
     from finctl.realestate.loan import lade_kredite
 
     _kredite(config)
     k = {x["id"]: x for x in lade_kredite(config)}
-    assert (k["kredit-a"]["notiz"], "notiz_vom" in k["kredit-a"]) == ("Von der Seite", False)
-    assert (k["kredit-b"]["notiz"], k["kredit-b"]["notiz_vom"]) == ("Eigener", "2026-03-03")
+    assert (k["kredit-a"]["notiz"], k["kredit-a"]["notiz_vom"]) == ("Mit Datum", "2026-02-01")
+    assert (k["kredit-b"]["notiz"], "notiz_vom" in k["kredit-b"]) == ("Ohne Datum", False)
 
 
 def test_creating_and_removing_a_loan_keeps_the_notes_of_the_others(config):
     from finctl import kredite
 
-    eigen = _kredite(config)
-    neu = kredite.ratenkredit({
+    datei = _kredite(config)
+    kredite.anlegen({
         "id": "kredit-c", "name": "Kredit C", "lender": "Bank", "servicing_account_id": "giro",
         "start": "2026-01-01", "ende": "2028-01-01", "opening_balance_cents": 1_000_000,
-        "annual_rate_pct": 4.0, "annuity_cents": 50_000})
-    kredite.anlegen({**neu, "annuity_cents": 50_000, "annual_rate_pct": 4.0,
-                     "opening_balance_cents": 1_000_000, "start": "2026-01-01",
-                     "ende": "2028-01-01"}, config)
-    gespeichert = _gelesen(eigen)
-    assert gespeichert["kredite"]["kredit-b"]["notiz"] == "Eigener"
-    assert gespeichert["kredite"]["kredit-a"]["notiz"] == "Von der Seite"
+        "annual_rate_pct": 4.0, "annuity_cents": 50_000}, config)
+    gespeichert = _gelesen(datei)
+    je_id = {k["id"]: k for k in gespeichert["loans"]}
+    assert (je_id["kredit-a"]["notiz"], je_id["kredit-a"]["notiz_vom"]) == (
+        "Mit Datum", "2026-02-01")
+    assert "notiz_vom" not in je_id["kredit-b"]
     assert gespeichert["notizen"] == BEREICH
     kredite.entfernen("kredit-c", config)
-    assert _gelesen(eigen)["kredite"]["kredit-b"]["notiz_vom"] == "2026-03-03"
+    assert _gelesen(datei)["loans"][0]["notiz_vom"] == "2026-02-01"
+
+
+def test_the_conditions_a_page_sets_keep_the_note_of_the_loan(config):
+    from finctl import kredite
+
+    datei = _kredite(config)
+    kredite.an_kredit_setzen("kredit-b", kredite.ANSCHLUSS,
+                             {"zins_pct": 4.0, "tilgung_pct": 2.0}, config)
+    gespeichert = _gelesen(datei)
+    kredit_b = gespeichert["loans"][1]
+    assert kredit_b["notiz"] == "Ohne Datum" and "notiz_vom" not in kredit_b
+    assert kredit_b["anschluss_eingegeben"] == {"zins_pct": 4.0, "tilgung_pct": 2.0}
+    assert gespeichert["notizen"] == BEREICH
 
 
 # ----------------------------------------------------------------- Objekt
 
 
 def test_a_property_keeps_its_note_through_every_page_that_writes_it(config):
-    _datei(config / "properties.yaml", {"properties": [
-        {"id": "haus-a", "name": "Haus A", "status": "vermietet",
-         "notiz": "Aus der Basis", "notiz_vom": "2026-02-01"}]})
-    eigen = _datei(config / "properties_custom.yaml", {
-        "objekte": {"haus-a": {"notiz": "Von der Seite"}}, "notizen": BEREICH})
+    datei = _datei(config / "properties.yaml", {
+        "properties": [{"id": "haus-a", "name": "Haus A", "status": "vermietet",
+                        "notiz": "Mit Datum", "notiz_vom": "2026-02-01"},
+                       {"id": "haus-c", "name": "Haus C", "status": "vermietet",
+                        "notiz": "Ohne Datum"}],
+        "notizen": BEREICH})
     haus = objekte.vorhandene(config)["haus-a"]
-    assert (haus["notiz"], "notiz_vom" in haus) == ("Von der Seite", False)
+    assert (haus["notiz"], haus["notiz_vom"]) == ("Mit Datum", "2026-02-01")
 
     objekte.prognose_setzen("haus-a", {"miete_monatlich_cents": 100_000}, config)
     objekte.anlegen({"id": "haus-b", "name": "Haus B", "status": "rented"}, config)
-    overlays.objekt_setzen("haus-a", {"purchase_price_cents": 5_000_000})
-    gespeichert = _gelesen(eigen)
-    assert gespeichert["objekte"]["haus-a"]["notiz"] == "Von der Seite"
+    objekte.felder_setzen("haus-a", {"purchase_price_cents": 5_000_000}, config)
+    objekte.felder_setzen("haus-c", {"equity_cents": 1_000_000}, config)
+    gespeichert = _gelesen(datei)
+    je_id = {p["id"]: p for p in gespeichert["properties"]}
+    assert (je_id["haus-a"]["notiz"], je_id["haus-a"]["notiz_vom"]) == ("Mit Datum", "2026-02-01")
+    assert je_id["haus-a"]["purchase_price_cents"] == 5_000_000
+    assert je_id["haus-a"]["prognose"] == {"miete_monatlich_cents": 100_000}
+    assert je_id["haus-c"]["notiz"] == "Ohne Datum" and "notiz_vom" not in je_id["haus-c"]
     assert gespeichert["notizen"] == BEREICH
-    assert gespeichert["objekte"]["haus-a"]["purchase_price_cents"] == 5_000_000
 
 
 # ------------------------------------------------------------------ Regel

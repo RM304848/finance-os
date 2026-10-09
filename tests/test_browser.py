@@ -533,7 +533,8 @@ def test_objekt_betraege_und_prozent_vom_feld_bis_in_die_datei(seite, config, ad
     seite.locator("#incidental").fill("")
     seite.locator("#land").fill("22,5")
     _speichern_und_warten(seite, seite.locator("button[onclick='savep()']"))
-    objekt = next(iter(_yaml("properties_custom.yaml")["objekte"].values()))
+    kennung = _adresse("{objekt}")
+    objekt = next(p for p in _yaml("properties.yaml")["properties"] if str(p["id"]) == kennung)
     assert objekt["purchase_price_cents"] == 25000000
     assert objekt["equity_cents"] == 5000050
     assert objekt["land_share_pct"] == 22.5
@@ -565,7 +566,8 @@ def test_kredit_anschluss_liest_prozent_als_text(seite, config, adresse):
     seite.locator(f"#a-tilg-{kennung}").fill("2")
     _speichern_und_warten(
         seite, seite.locator(f"button[onclick^=\"anschluss(this, '{kennung}'\"]"))
-    eintrag = _yaml("loans_custom.yaml")["anschluss"][kennung]
+    kredit = next(k for k in _yaml("loans.yaml")["loans"] if str(k["id"]) == kennung)
+    eintrag = kredit["anschluss_eingegeben"]
     assert eintrag["zins_pct"] == 3.8 and eintrag["tilgung_pct"] == 2.0
 
 

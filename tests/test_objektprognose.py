@@ -20,8 +20,9 @@ BASIS = """properties:
   - id: altbau
     name: Altbau Musterstadt
     status: rented
+    notiz: Die Begruendung, die kein Klick loeschen darf.
+    notiz_vom: 2026-02-01
     prognose:
-      # Die Begruendung, die kein Klick loeschen darf.
       miete_monatlich_cents: 120000
       kosten_monatlich_cents: 30000
       ab: 2026-01
@@ -80,25 +81,42 @@ def test_a_scenario_changes_amounts_per_object_not_the_dates(tmp_path):
     assert altbau.bis == date(2030, 6, 1)
 
 
-def test_the_page_writes_only_what_differs(tmp_path):
-    """nur-abweichungen-speichern: der Wert der Basisdatei landet nicht als
-    Kopie im Overlay, sonst kaeme eine Korrektur dort nicht mehr an."""
+def test_the_page_writes_the_whole_entry_and_leaves_the_rest_of_it_alone(tmp_path):
+    """Eine Datei: Die Seite schreibt die Prognose in den Eintrag. Was sie nicht nennt
+    (die Saison, die Notiz), bleibt; ein leeres Feld nimmt die Angabe heraus."""
     cfg = _config(tmp_path)
     objekte.prognose_setzen("altbau", {"miete_monatlich_cents": 110000,
                                        "kosten_monatlich_cents": 30000,
                                        "ab": "2026-01", "bis": "2031-12"}, cfg)
-    roh = yaml.safe_load((cfg / "properties_custom.yaml").read_text(encoding="utf-8"))
-    assert roh["objekte"]["altbau"]["prognose"] == {"miete_monatlich_cents": 110000,
-                                                    "bis": "2031-12"}
+    roh = yaml.safe_load((cfg / "properties.yaml").read_text(encoding="utf-8"))
+    altbau_roh = roh["properties"][0]
+    assert altbau_roh["prognose"] == {"miete_monatlich_cents": 110000,
+                                      "kosten_monatlich_cents": 30000,
+                                      "ab": "2026-01", "bis": "2031-12"}
+    assert altbau_roh["notiz"] == "Die Begruendung, die kein Klick loeschen darf."
+    assert str(altbau_roh["notiz_vom"]) == "2026-02-01"
     altbau = objekte.prognosen(config_dir=cfg)[0]
-    # Feld fuer Feld gelegt: die Kosten kommen weiter aus der Basisdatei.
     assert (altbau.miete_cents, altbau.kosten_cents) == (110000, 30000)
     assert altbau.bis == date(2031, 12, 1)
-    # Zurueck auf die Vorgabe: das Overlay wird leer, die Basis bleibt.
+    # Ein leeres Feld: Die Angabe ist weg, nicht auf eine Vorgabe zurueck.
     objekte.prognose_setzen("altbau", {"miete_monatlich_cents": 120000, "bis": ""}, cfg)
-    roh = yaml.safe_load((cfg / "properties_custom.yaml").read_text(encoding="utf-8"))
-    assert "altbau" not in (roh["objekte"] or {})
-    assert "Die Begruendung" in (cfg / "properties.yaml").read_text(encoding="utf-8")
+    altbau = objekte.prognosen(config_dir=cfg)[0]
+    assert altbau.miete_cents == 120000 and altbau.bis is None
+    assert not (cfg / "properties_custom.yaml").exists()
+
+
+def test_saving_the_forecast_unchanged_changes_no_byte(tmp_path):
+    """Ein Monat steht als `2026-01` oder als Datum; die Seite zeigt `2026-01` und
+    schickt es zurueck. Das ist keine Aenderung."""
+    cfg = _config(tmp_path)
+    text = (cfg / "properties.yaml").read_text(encoding="utf-8")
+    (cfg / "properties.yaml").write_text(text.replace("ab: 2026-01", "ab: 2026-01-01"),
+                                         encoding="utf-8")
+    vorher = (cfg / "properties.yaml").read_bytes()
+    objekte.prognose_setzen("altbau", {"miete_monatlich_cents": 120000,
+                                       "kosten_monatlich_cents": 30000,
+                                       "ab": "2026-01", "bis": "2030-06"}, cfg)
+    assert (cfg / "properties.yaml").read_bytes() == vorher
 
 
 def test_a_forecast_can_be_started_from_the_page(tmp_path):

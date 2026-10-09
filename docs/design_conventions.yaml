@@ -158,9 +158,9 @@ regeln:
     regel: >
       Eine Datei, die noch ein Paar ist, schreibt die Seite in die *_custom.yaml
       neben der von Hand geschriebenen Datei -- und nur, was von ihr abweicht.
-      Eine Datei, die schon eine ist (Stand N.3b: `forecast.yaml`, `taxonomy.yaml`,
-      `renten.yaml`, `abos.yaml` und `versicherungen.yaml`), schreibt die Seite ganz: den
-      ganzen Eintrag samt Notiz.
+      Eine Datei, die schon eine ist (Stand N.3c: `forecast.yaml`, `taxonomy.yaml`,
+      `renten.yaml`, `abos.yaml`, `versicherungen.yaml`, `loans.yaml` und
+      `properties.yaml`), schreibt die Seite ganz: den ganzen Eintrag samt Notiz.
       Speichern ohne Aenderung aendert dort kein Byte, und was die Seite
       zeigt, kommt aus dieser einen Datei -- kein "eigen", kein "Basis ...".
     warum: >
@@ -845,9 +845,9 @@ regeln:
     pruefung:
       art: konfig_fuss
       handbuch_woerter_max: 200
-      darf_fehlen: [settings_custom.yaml, properties_custom.yaml,
+      darf_fehlen: [settings_custom.yaml,
                     prognosebasis_custom.yaml,
-                    loans_custom.yaml, balances_custom.yaml, ziele_custom.yaml,
+                    balances_custom.yaml, ziele_custom.yaml,
                     abos_custom.yaml, rules_custom.yaml, strom.yaml, energie.yaml,
                     geteilt_custom.yaml, versicherungen_custom.yaml,
                     accounts_custom.yaml, backup_custom.yaml, module_custom.yaml,

@@ -328,8 +328,7 @@ async function kreditEntfernen(id, name){
 </script>
 {% import "_konfig.html" as kf %}
 {{ kf.fuss([
-  ('config/loans.yaml', 'Die Kredite mit ihren Segmenten und der Herleitung.'),
-  ('config/loans_custom.yaml', 'Hier angelegte Kredite, Anschlusskonditionen und Vorlagen.'),
+  ('config/loans.yaml', 'Die Kredite mit ihren Segmenten und ihrer Notiz; hier angelegt, mit den Grundkonditionen einer Vorlage und der Anschlusskondition von dieser Seite.'),
   ('config/szenarien.yaml', 'Ob die Klammer eines Vorlagenkredits eingeschaltet ist.'),
   ('config/properties.yaml', 'Das Objekt hinter jedem Kredit.'),
   ('finctl/web/templates/kredite.html', 'Die Texte dieser Seite.'),

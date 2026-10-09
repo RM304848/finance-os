@@ -8,14 +8,19 @@ die ein Ratenkredit nicht braucht.
 ZWEI ARTEN, EIN SPEICHER. Ein RATENKREDIT ist mit neun Feldern beschrieben
 -- Restschuld, Zins, Rate, Laufzeit --, und daraus baut `segments_from` den
 Tilgungsplan, den die Prognose ohnehin rechnet. Ein IMMOBILIENDARLEHEN
-bleibt vorerst Handarbeit in der Basisdatei: sein Modell in ein Formular zu
+bleibt vorerst Handarbeit in der Datei: sein Modell in ein Formular zu
 pressen machte die Seite unbrauchbar, und bearbeiten laesst es sich auf
 /kredite schon.
 
+EINE DATEI. Seit Schritt 5 (N.3c) steht jeder Kredit nur in `loans.yaml`, samt
+seiner Notiz. Die Seite liest die Datei ganz und schreibt sie ganz
+(`dateien.yaml_schreiben`); was sie auf /kredite eintraegt, steht am Eintrag:
+`vorlage` (die Grundkonditionen eines Kredits an einer Klammer) und
+`anschluss_eingegeben` (die Anschlusskondition, die die Seite durchrechnet, ohne
+dass die Prognose sie nimmt).
+
 ENTFERNEN IST DER WICHTIGERE TEIL. Wer dieses Werkzeug uebernimmt, erbt
-sonst fremde Vertraege in seiner Prognose. `entfernt: true` blendet einen
-Eintrag der Basisdatei aus, ohne sie anzufassen -- dieselbe Mechanik, mit
-der `accounts_custom.yaml` ein Konto ausblendet.
+sonst fremde Vertraege in seiner Prognose.
 """
 
 from __future__ import annotations
@@ -24,34 +29,20 @@ import re
 from datetime import date
 from pathlib import Path
 
-import yaml
-
 from finctl import notizen as _notizen
-from finctl.dateien import schreiben_wenn_geaendert, yaml_lesen
+from finctl.dateien import yaml_lesen, yaml_schreiben
 from finctl.pfade import CONFIG_DIR
 
-BASIS = "loans.yaml"
-EIGEN = "loans_custom.yaml"
+DATEI = "loans.yaml"
 
-KOPF = """# Auf der Seite /kredite angelegt und geaendert.
-#
-# `kredite:` sind die Eintraege dieser Seite, je Kennung. Sie ueberschreiben
-# config/loans.yaml Feld fuer Feld; `entfernt: true` blendet einen Kredit der
-# Basisdatei aus, ohne deren Begruendung zu loeschen.
-#
-# `vorlagen:` sind die Konditionen szenariogebundener Kredite.
-#
-# Betraege in Cent, Zinssatz in Prozent je Jahr.
-
-"""
+#: Was die Seite /kredite an einem Kredit ablegt. Beides liest die Prognose nicht
+#: als Kondition des Vertrags: `vorlage` ersetzt nur die Grundkonditionen eines Kredits an
+#: einer Klammer (`realestate.loan.mit_vorlage`), `anschluss_eingegeben` steht neben dem
+#: `anschluss` des Eintrags und wird von keiner Prognose gelesen.
+VORLAGE = "vorlage"
+ANSCHLUSS = "anschluss_eingegeben"
 
 _ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,40}$")
-
-
-def _yaml(pfad: Path) -> dict:
-    if not pfad.exists():
-        return {}
-    return yaml_lesen(pfad) or {}
 
 
 def _tag(wert) -> date | None:
@@ -148,52 +139,66 @@ def pruefen(kredit: dict, vergeben: set[str]) -> list[str]:
 
 # ------------------------------------------------------------------ schreiben
 
-def _speichern(config_dir: Path, eigene: dict) -> None:
-    roh = _yaml(config_dir / EIGEN)
-    roh["kredite"] = eigene
+def lesen(config_dir: Path | None = None) -> dict:
+    """Die ganze `loans.yaml` als Zuordnung; leer, wo es sie nicht gibt."""
+    pfad = (config_dir or CONFIG_DIR) / DATEI
+    return (yaml_lesen(pfad) or {}) if pfad.exists() else {}
+
+
+def speichern(spec: dict, config_dir: Path | None = None) -> bool:
+    """Die ganze Datei schreiben, samt Notizen. `True`, wenn sie sich aenderte."""
+    config_dir = config_dir or CONFIG_DIR
     config_dir.mkdir(parents=True, exist_ok=True)
-    schreiben_wenn_geaendert(
-        config_dir / EIGEN, KOPF + yaml.safe_dump(roh, allow_unicode=True, sort_keys=True))
+    return yaml_schreiben(config_dir / DATEI, spec)
+
+
+def eintrag(spec: dict, kennung: str) -> dict | None:
+    """Der Eintrag eines Kredits in der gelesenen Datei (dieselbe Zuordnung, nicht eine Kopie)."""
+    return next((k for k in spec.get("loans") or []
+                 if isinstance(k, dict) and str(k.get("id")) == kennung), None)
 
 
 def anlegen(felder: dict, config_dir: Path | None = None) -> dict:
-    """Einen Ratenkredit anlegen. Die Basisdatei bleibt unangetastet."""
-    from finctl.realestate.loan import lade_kredite
-
+    """Einen Ratenkredit anlegen: ein neuer Eintrag hinter den vorhandenen."""
     config_dir = config_dir or CONFIG_DIR
     kredit = ratenkredit(felder)
-    fehler = pruefen(kredit, {str(k.get("id")) for k in lade_kredite(config_dir)})
+    spec = lesen(config_dir)
+    fehler = pruefen(kredit, {str(k.get("id")) for k in spec.get("loans") or []})
     if fehler:
         raise ValueError("; ".join(fehler))
 
-    eigene = dict(_yaml(config_dir / EIGEN).get("kredite") or {})
-    eigene[kredit["id"]] = {f: v for f, v in kredit.items()
-                            if f != "id" and v is not None}
-    _speichern(config_dir, eigene)
+    spec.setdefault("loans", []).append({f: v for f, v in kredit.items() if v is not None})
+    speichern(spec, config_dir)
     return kredit
 
 
 def entfernen(kennung: str, config_dir: Path | None = None) -> None:
-    """Einen Kredit ausblenden.
-
-    Wer hier selbst angelegt hat, bekommt den Eintrag geloescht. Wer einen
-    Kredit der Basisdatei entfernt, bekommt `entfernt: true` -- die Datei
-    traegt eine Begruendung, die niemand per Klick verlieren soll.
-    """
-    from finctl.realestate.loan import lade_kredite
-
+    """Einen Kredit aus der Datei nehmen -- mit seiner Notiz."""
     config_dir = config_dir or CONFIG_DIR
-    if kennung not in {str(k.get("id")) for k in lade_kredite(config_dir)}:
+    spec = lesen(config_dir)
+    if eintrag(spec, kennung) is None:
         raise ValueError(f"Kein Kredit „{kennung}“")
+    spec["loans"] = [k for k in spec["loans"]
+                     if not (isinstance(k, dict) and str(k.get("id")) == kennung)]
+    speichern(spec, config_dir)
 
-    aus_basis = kennung in {str(k.get("id"))
-                            for k in (_yaml(config_dir / BASIS).get("loans") or [])}
-    eigene = dict(_yaml(config_dir / EIGEN).get("kredite") or {})
-    if aus_basis:
-        eigene[kennung] = {"entfernt": True}
+
+def an_kredit_setzen(kennung: str, feld: str, wert: dict | None,
+                     config_dir: Path | None = None) -> bool:
+    """`vorlage` oder `anschluss_eingegeben` am Kredit setzen; `None` nimmt das Feld heraus.
+
+    `True`, wenn sich die Datei aenderte. Ein Kredit, den es nicht gibt, ist ein Fehler.
+    """
+    config_dir = config_dir or CONFIG_DIR
+    spec = lesen(config_dir)
+    kredit = eintrag(spec, kennung)
+    if kredit is None:
+        raise ValueError(f"Kein Kredit „{kennung}“")
+    if wert is None:
+        kredit.pop(feld, None)
     else:
-        eigene.pop(kennung, None)
-    _speichern(config_dir, eigene)
+        kredit[feld] = wert
+    return speichern(spec, config_dir)
 
 
 # ------------------------------------------------------------ Tilgungsplan
@@ -202,15 +207,13 @@ def tilgungsplan(loan_id: str) -> dict[str, tuple[int, int, str]]:
     """Monat -> (Zinsen, Tilgung, Grundlage) eines Kredits aus loans.yaml.
 
     Fuer die Aufteilung einer Rate, deren Bank Zins und Tilgung nicht
-    druckt (finctl/rules/categorize.py). Gelesen wird die Basisdatei, wie
-    die Aufteilung es immer tat.
+    druckt (finctl/rules/categorize.py). Gelesen wird die Datei, wie die
+    Aufteilung es immer tat -- ohne die Konditionen einer Vorlage.
     """
     from finctl.realestate.loan import amortise, opening_balance_cents, segments_from
 
     table: dict[str, tuple[int, int, str]] = {}
-    pfad = CONFIG_DIR / BASIS
-    spec = (yaml_lesen(pfad) or {}) if pfad.exists() else {}
-    for loan in spec.get("loans", []) or []:
+    for loan in lesen().get("loans", []) or []:
         if str(loan.get("id")) != loan_id or not loan.get("segments"):
             continue
         sched = amortise(loan_id, opening_balance_cents(loan), segments_from(loan))

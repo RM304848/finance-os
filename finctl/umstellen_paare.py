@@ -84,6 +84,9 @@ class Paar:
     neu: Lesen
     #: Die Schluessel oben in der Datei, unter denen Eintraege mit Notiz stehen.
     wurzeln: tuple[str, ...] = ()
+    #: Der Schluessel der Seitendatei, unter dem sie Eintraege der ersten Wurzel aenderte, wenn
+    #: er anders heisst als die Wurzel (`kredite` zu `loans`, `objekte` zu `properties`).
+    seitenwurzel: str = ""
     #: Der Schluessel der Seitendatei, unter dem sie Eintraege der ersten Wurzel anlegte, die
     #: es in der Basisdatei nicht gab (`neu:` bei den Renten). Sie stehen danach in der Wurzel.
     angelegt: str = ""
@@ -633,6 +636,246 @@ def _vertraege_neu(art: str):
     return neu
 
 
+# --------------------------------------------------------- loans <-> loans_custom
+
+#: Was die Seite `/kredite` an einem Kredit ablegte, und wo es danach steht. `vorlagen.<id>`
+#: ersetzte die Grundkonditionen eines Kredits an einer Klammer: Es steht danach am Kredit
+#: unter `vorlage`, und `lade_kredite` wendet es an wie vorher. `anschluss.<id>` las nur die
+#: Seite (und die Fristen), nie die Prognose: Es steht unter `anschluss_eingegeben`, nicht
+#: unter `anschluss`, das die Prognose liest.
+_KREDIT_VORLAGE = "vorlage"
+_KREDIT_ANSCHLUSS = "anschluss_eingegeben"
+
+#: Die Schluessel der Seitendatei, die der alte Leser kannte.
+_KREDIT_SEITE = ("kredite", "vorlagen", "anschluss", _n.BEREICHE)
+
+
+def _ueberschreiben(eintrag: dict, u: Any, bericht: Zusammenlegung, kennung: str, *,
+                    angelegt: bool = False, vorab: list[tuple[str, Any]] | None = None) -> None:
+    """Die Felder der Seite in den Eintrag, und was sie ersetzten, in seine Notiz.
+
+    Feld fuer Feld, wie der alte Leser `{**basis, **seite}` las. Ein Feld, das es in der Basis
+    nicht gab, steht danach da und im Bericht (nicht bei einem Eintrag, den es nur in der Seite
+    gab: dort ist alles neu); die Notiz der Seite kommt hinter die der Basis. `vorab` sind
+    ersetzte Werte, die der Aufrufer schon fand.
+    """
+    if not isinstance(u, dict):
+        return
+    alt: list[tuple[str, Any]] = list(vorab or [])
+    for feld, wert in u.items():
+        if feld in (_n.NOTIZ, _n.VOM, "entfernt", "id"):
+            continue
+        if feld not in eintrag:
+            if not angelegt:
+                bericht.aus_seite.append(f"{kennung}.{feld} (Feld, nur in der Seite)")
+        elif not _leer(eintrag[feld]) and not _gleich(eintrag[feld], wert):
+            alt.append((f"`{feld}`", eintrag[feld]))
+            bericht.ueberschrieben.append((f"{kennung}.{feld}", _wert(eintrag[feld])))
+        eintrag[feld] = wert
+    _notizen_legen(eintrag, u, kennung, bericht, [_stand_vorher(alt)] if alt else None)
+
+
+def _ausgeblendet(eintrag: dict, bericht: Zusammenlegung, zusatz: list[str]) -> None:
+    """Ein mit `entfernt: true` ausgeblendeter Eintrag steht nicht mehr da; seine Notiz schon."""
+    bericht.ausgeblendet.append(str(eintrag["id"]))
+    satz = _ausgeblendet_satz(eintrag)
+    if satz:
+        zusatz.append(satz)
+
+
+def _kredite_legen(basis: dict, seite: dict, bericht: Zusammenlegung) -> dict:
+    """Die Seite ersetzt je Kredit Feld fuer Feld; Vorlage und Anschluss gehen an den Kredit.
+
+    Ein Kredit nur in der Seite steht danach hinter denen der Basis, ein ausgeblendeter
+    steht in der Sicherung und mit seiner Notiz beim Bereich. Eine Vorlage gilt nur fuer
+    einen Kredit der Basis (wie der alte Leser sie las).
+    """
+    neu = copy.deepcopy(basis)
+    liste = _liste(neu, "loans")
+    eigen = _je_kennung(seite.get("kredite"))
+    vorlagen = _je_kennung(seite.get("vorlagen"))
+    anschluss = _je_kennung(seite.get("anschluss"))
+    behalten: list = []
+    zusatz: list[str] = []
+    aus_basis: set[str] = set()
+    for kredit in liste:
+        if not (isinstance(kredit, dict) and kredit.get("id")):
+            behalten.append(kredit)
+            continue
+        kennung = str(kredit["id"])
+        u = eigen.pop(kennung, None)
+        _ueberschreiben(kredit, u, bericht, kennung)
+        if isinstance(u, dict) and u.get("entfernt"):
+            _ausgeblendet(kredit, bericht, zusatz)
+            continue
+        aus_basis.add(kennung)
+        behalten.append(kredit)
+    for kennung, u in eigen.items():
+        kredit = {"id": kennung}
+        _ueberschreiben(kredit, u, bericht, kennung, angelegt=True)
+        if isinstance(u, dict) and u.get("entfernt"):
+            _ausgeblendet(kredit, bericht, zusatz)
+            continue
+        bericht.aus_seite.append(f"{kennung} (Kredit, in der Seite angelegt)")
+        behalten.append(kredit)
+    angelegt = {str(k["id"]) for k in behalten if isinstance(k, dict) and k.get("id")}
+    for kredit in behalten:
+        kennung = str(kredit["id"]) if isinstance(kredit, dict) and kredit.get("id") else ""
+        if kennung in aus_basis and vorlagen.get(kennung):
+            kredit[_KREDIT_VORLAGE] = vorlagen[kennung]
+            bericht.aus_seite.append(f"{kennung} (Vorlage, jetzt am Kredit)")
+        if kennung in angelegt and anschluss.get(kennung):
+            kredit[_KREDIT_ANSCHLUSS] = anschluss[kennung]
+            bericht.aus_seite.append(f"{kennung} (Anschlusskondition, jetzt am Kredit)")
+    bericht.ungelesen += [f"vorlagen.{k} (kein Kredit der Basis dazu)" for k, v in vorlagen.items()
+                          if v and k not in aus_basis]
+    bericht.ungelesen += [f"anschluss.{k} (kein Kredit dazu)" for k, v in anschluss.items()
+                          if v and k not in angelegt]
+    bericht.ungelesen += [f"{k} (Schluessel der Seite, den kein Leser kannte)" for k in seite
+                          if k not in _KREDIT_SEITE]
+    neu["loans"] = behalten
+    _bereiche_legen(neu, seite, bericht, {_n.BEREICH: zusatz})
+    return neu
+
+
+def _kredit_ohne_nebenwerte(kredit: dict) -> dict:
+    """Ein Kredit ohne Notiz und ohne das, was die Seite an ihn legt, fuer den Vergleich."""
+    weg = (*_NOTIZ_NAMEN, "entfernt", _KREDIT_VORLAGE, _KREDIT_ANSCHLUSS)
+    return {k: v for k, v in kredit.items() if k not in weg}
+
+
+def _kredite_alt(basis: dict, seite: dict) -> dict:
+    """`lade_kredite` und die Anschlusskonditionen, wie sie vor dem Zusammenlegen lasen."""
+    from finctl.realestate import loan as _loan
+
+    vorlagen = seite.get("vorlagen") or {}
+    eigene = dict(_n.ohne(seite.get("kredite")))
+    aus = []
+    for kredit in basis.get("loans") or []:
+        kennung = str(kredit.get("id"))
+        felder = eigene.pop(kennung, None)
+        if (felder or {}).get("entfernt"):
+            continue
+        if felder:
+            kredit = {**kredit, **felder}
+        if _loan.an_szenario_gebunden(kredit):
+            kredit = _loan.mit_vorlage(kredit, vorlagen.get(kennung) or {})
+        aus.append(kredit)
+    for kennung, felder in eigene.items():
+        if not (felder or {}).get("entfernt"):
+            aus.append({**felder, "id": kennung})
+    eingegeben = _je_kennung(seite.get("anschluss"))
+    return {"kredite": [_kredit_ohne_nebenwerte(k) for k in aus],
+            "anschluss": {str(k["id"]): eingegeben[str(k["id"])] for k in aus
+                          if eingegeben.get(str(k["id"]))}}
+
+
+def _kredite_neu(spec: dict) -> dict:
+    from finctl.realestate import loan as _loan
+
+    kredite = _loan.aus_spec(spec)
+    return {"kredite": [_kredit_ohne_nebenwerte(k) for k in kredite],
+            "anschluss": {str(k["id"]): k[_KREDIT_ANSCHLUSS] for k in kredite
+                          if k.get(_KREDIT_ANSCHLUSS)}}
+
+
+# ------------------------------------------------- properties <-> properties_custom
+
+
+def _objekt_ueberschreiben(objekt: dict, u: Any, bericht: Zusammenlegung, kennung: str, *,
+                           angelegt: bool = False) -> None:
+    """Wie `_ueberschreiben`, aber die Prognose Feld fuer Feld: `prognose.<feld>`.
+
+    Wer auf der Seite nur die Miete tippte, behielt das Ende der Laufzeit der Basis.
+    """
+    if not isinstance(u, dict):
+        return
+    alt: list[tuple[str, Any]] = []
+    if "prognose" in u:
+        prognose = u["prognose"] if isinstance(u["prognose"], dict) else {}
+        bisher = dict(objekt.get("prognose") or {})
+        for feld, wert in prognose.items():
+            if feld not in bisher:
+                if not angelegt:
+                    bericht.aus_seite.append(f"{kennung}.prognose.{feld} (Feld, nur in der Seite)")
+            elif not _leer(bisher[feld]) and not _gleich(bisher[feld], wert):
+                alt.append((f"`prognose.{feld}`", bisher[feld]))
+                bericht.ueberschrieben.append((f"{kennung}.prognose.{feld}", _wert(bisher[feld])))
+            bisher[feld] = wert
+        if bisher:
+            objekt["prognose"] = bisher
+    _ueberschreiben(objekt, {k: v for k, v in u.items() if k != "prognose"}, bericht, kennung,
+                    angelegt=angelegt, vorab=alt)
+
+
+def _objekte_legen(basis: dict, seite: dict, bericht: Zusammenlegung) -> dict:
+    """Die Seite ersetzt je Objekt Feld fuer Feld, die Prognose Unterfeld fuer Unterfeld.
+
+    Ein Objekt nur in der Seite steht danach hinter denen der Basis, ein ausgeblendetes
+    steht in der Sicherung und mit seiner Notiz beim Bereich.
+    """
+    neu = copy.deepcopy(basis)
+    liste = _liste(neu, "properties")
+    eigen = _je_kennung(seite.get("objekte"))
+    behalten: list = []
+    zusatz: list[str] = []
+    for objekt in liste:
+        if not (isinstance(objekt, dict) and objekt.get("id")):
+            behalten.append(objekt)
+            continue
+        kennung = str(objekt["id"])
+        u = eigen.pop(kennung, None)
+        _objekt_ueberschreiben(objekt, u, bericht, kennung)
+        if isinstance(u, dict) and u.get("entfernt"):
+            _ausgeblendet(objekt, bericht, zusatz)
+            continue
+        behalten.append(objekt)
+    for kennung, u in eigen.items():
+        objekt = {"id": kennung}
+        _objekt_ueberschreiben(objekt, u, bericht, kennung, angelegt=True)
+        if isinstance(u, dict) and u.get("entfernt"):
+            _ausgeblendet(objekt, bericht, zusatz)
+            continue
+        bericht.aus_seite.append(f"{kennung} (Objekt, in der Seite angelegt)")
+        behalten.append(objekt)
+    bericht.ungelesen += [f"{k} (Schluessel der Seite, den kein Leser kannte)" for k in seite
+                          if k not in ("objekte", _n.BEREICHE)]
+    neu["properties"] = behalten
+    _bereiche_legen(neu, seite, bericht, {_n.BEREICH: zusatz})
+    return neu
+
+
+def _objekt_ohne_nebenwerte(objekt: dict) -> dict:
+    """Ein Objekt ohne Notiz und ohne leere Prognose, fuer den Vergleich."""
+    aus = {k: v for k, v in objekt.items() if k not in (*_NOTIZ_NAMEN, "entfernt")}
+    if not aus.get("prognose"):
+        aus.pop("prognose", None)
+    return aus
+
+
+def _objekte_alt(basis: dict, seite: dict) -> list:
+    """`objekte.vorhandene`, wie es vor dem Zusammenlegen las, in der Reihenfolge der Objekte."""
+    aus = {str(p.get("id")): dict(p) for p in (basis.get("properties") or [])
+           if isinstance(p, dict) and p.get("id")}
+    for kennung, eintrag in _je_kennung(seite.get("objekte")).items():
+        eintrag = eintrag or {}
+        if eintrag.get("entfernt"):
+            aus.pop(kennung, None)
+            continue
+        grund = aus.get(kennung, {"id": kennung})
+        aus[kennung] = {**grund, **eintrag}
+        if "prognose" in eintrag:
+            aus[kennung]["prognose"] = {**(grund.get("prognose") or {}),
+                                        **(eintrag["prognose"] or {})}
+    return [(k, _objekt_ohne_nebenwerte(v)) for k, v in aus.items()]
+
+
+def _objekte_neu(spec: dict) -> list:
+    from finctl import objekte
+
+    return [(k, _objekt_ohne_nebenwerte(v)) for k, v in objekte.aus_spec(spec).items()]
+
+
 # --------------------------------------------------------------------- die Paare
 
 #: Die Paare, die `finctl umstellen` zusammenlegt. Jeder Teilschritt von N.3 nimmt seine
@@ -649,6 +892,10 @@ PAARE: tuple[Paar, ...] = (
     Paar("versicherungen.yaml", "versicherungen_custom.yaml", _vertraege_legen("versicherungen"),
          _vertraege_alt("versicherungen"), _vertraege_neu("versicherung"),
          wurzeln=("versicherungen",)),
+    Paar("loans.yaml", "loans_custom.yaml", _kredite_legen, _kredite_alt, _kredite_neu,
+         wurzeln=("loans",), seitenwurzel="kredite"),
+    Paar("properties.yaml", "properties_custom.yaml", _objekte_legen, _objekte_alt, _objekte_neu,
+         wurzeln=("properties",), seitenwurzel="objekte"),
 )
 
 
@@ -675,7 +922,7 @@ def _notizen_pruefen(paar: Paar, basis: dict, seite: dict, neu: dict) -> list[st
     for wurzel in paar.wurzeln:
         gilt_je = _je_kennung(neu.get(wurzel))
         basis_je = _je_kennung(basis.get(wurzel))
-        seite_je = _je_kennung(seite.get(wurzel))
+        seite_je = _je_kennung(seite.get(paar.seitenwurzel or wurzel))
         if paar.angelegt and wurzel == paar.wurzeln[0]:
             seite_je |= {k: v for k, v in _je_kennung(seite.get(paar.angelegt)).items()
                          if k not in seite_je}

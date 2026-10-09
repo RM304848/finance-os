@@ -1194,7 +1194,7 @@ def test_a_prolongation_without_repayment_is_refused():
 def test_a_prolongation_changes_the_payoff_date():
     from pathlib import Path
 
-    custom = Path("config/loans_custom.yaml")
+    custom = Path("config/loans.yaml")
     had = custom.read_text(encoding="utf-8") if custom.exists() else None
     try:
         before = client.get("/kredite").text
@@ -1255,7 +1255,7 @@ def test_a_prolongation_that_can_never_apply_says_so():
     """
     from pathlib import Path
 
-    custom = Path("config/loans_custom.yaml")
+    custom = Path("config/loans.yaml")
     had = custom.read_text(encoding="utf-8") if custom.exists() else None
     try:
         client.post("/api/kredit-anschluss", json={
@@ -1272,7 +1272,7 @@ def test_a_prolongation_that_can_never_apply_says_so():
 def test_a_prolongation_mirrors_the_same_metrics():
     from pathlib import Path
 
-    custom = Path("config/loans_custom.yaml")
+    custom = Path("config/loans.yaml")
     had = custom.read_text(encoding="utf-8") if custom.exists() else None
     try:
         client.post("/api/kredit-anschluss", json={
@@ -1342,7 +1342,7 @@ def test_the_reset_button_says_what_it_will_restore():
     """
     from pathlib import Path
 
-    custom = Path("config/loans_custom.yaml")
+    custom = Path("config/loans.yaml")
     had = custom.read_text(encoding="utf-8") if custom.exists() else None
     try:
         # Whitespace-normalised: the hint spans several template lines, so a
@@ -1397,7 +1397,7 @@ def test_a_prolongation_works_on_a_loan_whose_segment_outruns_its_fixed_rate():
     """
     from pathlib import Path
 
-    custom = Path("config/loans_custom.yaml")
+    custom = Path("config/loans.yaml")
     had = custom.read_text(encoding="utf-8") if custom.exists() else None
     kredit, anschluss = _bindung_im_abschnitt()
     try:
@@ -1423,7 +1423,7 @@ def test_both_columns_agree_on_the_payoff_date():
     import re
     from pathlib import Path
 
-    custom = Path("config/loans_custom.yaml")
+    custom = Path("config/loans.yaml")
     had = custom.read_text(encoding="utf-8") if custom.exists() else None
     kredit, _ = _bindung_im_abschnitt()
     try:
@@ -2355,9 +2355,8 @@ def test_only_a_template_loan_can_have_its_terms_overwritten():
     """
     from pathlib import Path
 
-    custom = Path("config/loans_custom.yaml")
-    had = custom.read_text(encoding="utf-8") if custom.exists() else None
-    basis_vorher = Path("config/loans.yaml").read_text(encoding="utf-8")
+    custom = Path("config/loans.yaml")
+    had = custom.read_text(encoding="utf-8")
     echte = [str(k["id"]) for k in _kredite() if k.get("status") != "geplant"]
     vorlage = next((str(k["id"]) for k in _kredite() if k.get("status") == "geplant"), None)
     if not echte or not vorlage:
@@ -2389,8 +2388,15 @@ def test_only_a_template_loan_can_have_its_terms_overwritten():
         # Eingabe: das Ende ist die Entscheidung, die Rate ihr Preis.
         assert sched.payoff_month().isoformat() == "2061-02-01"
 
-        # Und loans.yaml bleibt unangetastet, samt seiner Herleitungen.
-        assert Path("config/loans.yaml").read_text(encoding="utf-8") == basis_vorher
+        # Die Vorlage steht am Eintrag; seine Konditionen und seine Notiz bleiben darunter.
+        import yaml
+
+        vorher = next(x for x in yaml.safe_load(had)["loans"] if str(x["id"]) == vorlage)
+        nachher = next(x for x in yaml.safe_load(custom.read_text(encoding="utf-8"))["loans"]
+                       if str(x["id"]) == vorlage)
+        assert nachher.pop("vorlage")["principal_cents"] == 42_000_000
+        vorher.pop("vorlage", None)      # eine Vorlage, die schon dastand, wird ersetzt
+        assert nachher == vorher
     finally:
         client.post("/api/kredit-vorlage", json={"id": vorlage, "entfernen": True})
         if had is None:
@@ -2578,10 +2584,12 @@ def test_what_the_dashboard_writes_survives_a_rebuilt_database():
     LEERE Datenbank daraus wieder denselben Stand bekommt. Das ist die
     Eigenschaft, um die es geht.
     """
+    from finctl import objekte as obj
     from finctl import overlays as ov
     from finctl.web.server import conn
 
-    props_vorher, sets_vorher = ov.objekte(), ov.einstellungen()
+    props_vorher = (Path("config/properties.yaml")).read_text(encoding="utf-8")
+    sets_vorher = ov.einstellungen()
     konto = _rolle("operating")
     c = conn()
     try:
@@ -2596,7 +2604,7 @@ def test_what_the_dashboard_writes_survives_a_rebuilt_database():
                            json={"cents": 70_000}).status_code == 200
 
         # In der Datei, nicht nur in der Datenbank.
-        assert ov.objekte()[objekt]["sale_price_cents"] == 15_000_000
+        assert obj.vorhandene()[objekt]["sale_price_cents"] == 15_000_000
         assert ov.einstellungen()[f"floor_cents:{konto}"] == 70_000
 
         # Und jetzt der Punkt: alles aus der Datenbank raus, dann zurueck.
@@ -2605,6 +2613,7 @@ def test_what_the_dashboard_writes_survives_a_rebuilt_database():
         c.execute("DELETE FROM settings")
         c.commit()
         ov.anwenden(c)
+        obj.in_db(c)
 
         wieder = dict(c.execute(
             "SELECT sale_price_cents, purchase_price_cents FROM properties "
@@ -2614,8 +2623,7 @@ def test_what_the_dashboard_writes_survives_a_rebuilt_database():
         assert c.execute("SELECT value FROM settings WHERE key = ?",
                          (f"floor_cents:{konto}",)).fetchone()[0] == "70000"
     finally:
-        ov.schreiben("properties_custom.yaml", "objekte", props_vorher,
-                     ov.OBJEKTE_KOPF)
+        Path("config/properties.yaml").write_text(props_vorher, encoding="utf-8")
         ov.schreiben("settings_custom.yaml", "einstellungen", sets_vorher,
                      ov.EINSTELLUNGEN_KOPF)
         c.execute("DELETE FROM settings")
@@ -2624,6 +2632,7 @@ def test_what_the_dashboard_writes_survives_a_rebuilt_database():
                   (alt["sale_price_cents"], alt["purchase_price_cents"], objekt))
         c.commit()
         ov.anwenden(c)
+        obj.in_db(c)
         c.close()
 
 

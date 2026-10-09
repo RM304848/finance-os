@@ -296,10 +296,11 @@ def init(
                     (acct, as_of, int(bal["cents"])),
                 )
 
-        # Die Overlays zuletzt: sie sollen gewinnen, was immer die
-        # Basisdateien davor gesagt haben.
+        # Die gesetzten Werte zuletzt: Einstellungen und die Zahlen der Objekte
+        # sollen gewinnen, was immer die Zeilen davor gesagt haben.
         from finctl import overlays as _ov
         _ov.anwenden(conn)
+        _objekte.in_db(conn, CONFIG_DIR)
 
         from finctl.tax import taxonomy as _tx
         if (CONFIG_DIR / "taxonomy.yaml").exists():

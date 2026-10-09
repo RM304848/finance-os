@@ -21,7 +21,6 @@ import contextlib
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 
-from finctl.dateien import yaml_lesen
 from finctl.kalender import plus_monate
 from finctl.ledger.db import format_eur
 
@@ -141,13 +140,13 @@ def alle(heute: date) -> list[Frist]:
             out += aus_vertraegen(_ab.alle_vertraege(), heute)
     if _mod.seite_an("/kredite"):
 
+        from finctl.kredite import ANSCHLUSS
         from finctl.pfade import CONFIG_DIR
         from finctl.realestate.loan import lade_kredite
 
-        custom = CONFIG_DIR / "loans_custom.yaml"
-        roh = (yaml_lesen(custom) or {}) if custom.exists() else {}
-        eingetragen = {str(k) for k in roh.get("anschluss") or {}}
-        out += aus_krediten(lade_kredite(CONFIG_DIR), heute, eingetragen)
+        kredite = lade_kredite(CONFIG_DIR)
+        eingetragen = {str(k["id"]) for k in kredite if k.get(ANSCHLUSS)}
+        out += aus_krediten(kredite, heute, eingetragen)
     return sorted(out, key=lambda f: (f.datum, f.name))
 
 

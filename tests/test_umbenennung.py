@@ -70,13 +70,13 @@ def _laden(pfad: Path):
 def _kennungen(config: Path) -> dict[str, dict[str, str]]:
     """Was umbenannt wird: je Sorte {alt: Anzeigename (oder Kennung)}.
 
-    Kennungen und Anzeigenamen stehen in den Basisdateien und in den
-    `_custom`-Dateien; beide werden gelesen.
+    Kennungen und Anzeigenamen stehen in den Dateien der Sache (`accounts.yaml`,
+    `properties.yaml`, `loans.yaml`).
     """
     sorten: dict[str, dict[str, str]] = {"konto": {}, "objekt": {}, "kredit": {}}
     felder = (("konto", "accounts", ("accounts.yaml",), "display_name"),
-              ("objekt", "properties", ("properties.yaml", "properties_custom.yaml"), "name"),
-              ("kredit", "loans", ("loans.yaml", "loans_custom.yaml"), "name"))
+              ("objekt", "properties", ("properties.yaml",), "name"),
+              ("kredit", "loans", ("loans.yaml",), "name"))
     for sorte, wurzel, dateien, namensfeld in felder:
         for datei in dateien:
             for eintrag in _laden(config / datei).get(wurzel) or []:

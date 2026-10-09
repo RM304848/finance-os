@@ -3,8 +3,7 @@
 `config/properties.yaml` traegt zu jedem Objekt seine Herleitung: die
 AfA-Basis aus der Feststellungserklaerung, das Anschaffungsdatum aus dem
 Notarvertrag, bei einem Leasehold den Restwert null am Ende der Laufzeit.
-Dreissig Zeilen Begruendung je Eintrag, und genau deshalb schreibt diese
-Seite die Datei nicht neu.
+Dreissig Zeilen Begruendung je Eintrag, die als Notiz am Objekt stehen.
 
 DREI FELDER. Ein Objekt anzulegen heisst hier: ihm eine Kennung geben, damit
 Buchungen ihm zugeordnet werden koennen. Mehr nicht.
@@ -22,12 +21,10 @@ danach gefragt.
 
 ENTFERNEN IST DER WICHTIGERE TEIL, wie bei den Krediten. Wer dieses Werkzeug
 uebernimmt, erbt sonst fremde Wohnungen in seiner Vermoegensrechnung.
-`entfernt: true` blendet einen Eintrag der Basisdatei aus, ohne sie
-anzufassen.
 
-Geschrieben wird nach `properties_custom.yaml` unter `objekte:` -- dieselbe
-Stelle, an der /immobilie die getippten Zahlen ablegt. Zwei Schluessel fuer
-dasselbe Objekt waeren zwei Wahrheiten.
+EINE DATEI. Seit Schritt 5 (N.3c) steht jedes Objekt nur in `properties.yaml`,
+samt seiner Notiz -- auch die Zahlen, die /immobilie ablegt, und die Prognose.
+Die Seite liest die Datei ganz und schreibt sie ganz (`dateien.yaml_schreiben`).
 """
 
 from __future__ import annotations
@@ -37,14 +34,10 @@ from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
-import yaml
-
-from finctl import notizen as _notizen
-from finctl.dateien import schreiben_wenn_geaendert, yaml_lesen
+from finctl.dateien import yaml_lesen, yaml_schreiben
 from finctl.pfade import CONFIG_DIR
 
-BASIS = "properties.yaml"
-EIGEN = "properties_custom.yaml"
+DATEI = "properties.yaml"
 
 #: Was ein Objekt sein kann, und wie es auf der Seite heisst. Die Kennungen
 #: stehen so in der Datenbank und in properties.yaml; die Beschriftung ist
@@ -77,30 +70,20 @@ def objekt(felder: dict) -> dict:
     }
 
 
-def vorhandene(config_dir: Path | None = None) -> dict[str, dict]:
-    """Alle Objekte, Basis und Eigene zusammengelegt -- ohne die entfernten.
+def lesen(config_dir: Path | None = None) -> dict:
+    """Die ganze `properties.yaml` als Zuordnung; leer, wo es sie nicht gibt."""
+    return _yaml((config_dir or CONFIG_DIR) / DATEI)
 
-    Dieselbe Reihenfolge wie beim Lesen: die Basisdatei stellt, das Overlay
-    ueberschreibt Feld fuer Feld, `entfernt: true` blendet aus.
-    """
-    config_dir = config_dir or CONFIG_DIR
-    aus = {str(p.get("id")): dict(p)
-           for p in (_yaml(config_dir / BASIS).get("properties") or [])
-           if p.get("id")}
-    for kennung, eintrag in (_yaml(config_dir / EIGEN).get("objekte") or {}).items():
-        eintrag = eintrag or {}
-        if eintrag.get("entfernt"):
-            aus.pop(kennung, None)
-            continue
-        basis = aus.get(kennung, {"id": kennung})
-        # Die Notiz gilt als Paar: Text und Datum aus derselben Datei.
-        aus[kennung] = _notizen.in_zeile({**basis, **eintrag}, _notizen.lesen(eintrag, basis))
-        # Die Prognose Feld fuer Feld: wer auf der Seite nur die Miete tippt,
-        # soll das Ende der Laufzeit aus der Basisdatei behalten.
-        if "prognose" in eintrag:
-            aus[kennung]["prognose"] = {**(basis.get("prognose") or {}),
-                                        **(eintrag["prognose"] or {})}
-    return aus
+
+def aus_spec(spec: dict) -> dict[str, dict]:
+    """Alle Objekte einer gelesenen `properties.yaml`, nach Kennung."""
+    return {str(p.get("id")): dict(p) for p in (spec.get("properties") or [])
+            if isinstance(p, dict) and p.get("id")}
+
+
+def vorhandene(config_dir: Path | None = None) -> dict[str, dict]:
+    """Alle Objekte der Datei, nach Kennung."""
+    return aus_spec(lesen(config_dir))
 
 
 def pruefen(eintrag: dict, vergeben: set[str]) -> list[str]:
@@ -121,66 +104,88 @@ def pruefen(eintrag: dict, vergeben: set[str]) -> list[str]:
 
 # ------------------------------------------------------------------ schreiben
 
-KOPF = """# Im Dashboard erfasste Objektdaten.
-#
-# Ueberschreibt config/properties.yaml je Objekt. Dort stehen die Fakten mit
-# ihrer Herleitung -- AfA-Basis aus der Feststellung, Anschaffungsdatum aus
-# dem Notarvertrag --, hier stehen die Zahlen, die in keiner Unterlage stehen
-# und die nur der Eigentuemer kennt: was er gezahlt hat, was er einsetzt, was
-# er beim Verkauf erwartet. Dazu die auf /immobilien angelegten Objekte.
-#
-# `entfernt: true` blendet ein Objekt der Basisdatei aus, ohne deren
-# Begruendung zu loeschen.
-#
-# Ohne diese Datei laegen die getippten Zahlen ausschliesslich in der
-# Datenbank. Die laesst sich aus Auszuegen wiederherstellen -- diese Zahlen
-# nicht, denn sie sind nirgends gebucht.
-
-"""
-
-
-def _speichern(config_dir: Path, eigene: dict) -> None:
-    roh = _yaml(config_dir / EIGEN)
-    roh["objekte"] = eigene
+def speichern(spec: dict, config_dir: Path | None = None) -> bool:
+    """Die ganze Datei schreiben, samt Notizen. `True`, wenn sie sich aenderte."""
+    config_dir = config_dir or CONFIG_DIR
     config_dir.mkdir(parents=True, exist_ok=True)
-    schreiben_wenn_geaendert(
-        config_dir / EIGEN, KOPF + yaml.safe_dump(roh, allow_unicode=True, sort_keys=True))
+    return yaml_schreiben(config_dir / DATEI, spec)
+
+
+def _eintrag(spec: dict, kennung: str) -> dict | None:
+    """Der Eintrag eines Objekts in der gelesenen Datei (dieselbe Zuordnung, nicht eine Kopie)."""
+    return next((p for p in spec.get("properties") or []
+                 if isinstance(p, dict) and str(p.get("id")) == kennung), None)
 
 
 def anlegen(felder: dict, config_dir: Path | None = None) -> dict:
-    """Ein Objekt anlegen. Die Basisdatei bleibt unangetastet."""
+    """Ein Objekt anlegen: ein neuer Eintrag hinter den vorhandenen."""
     config_dir = config_dir or CONFIG_DIR
-    eintrag = objekt(felder)
-    fehler = pruefen(eintrag, set(vorhandene(config_dir)))
+    neu = objekt(felder)
+    spec = lesen(config_dir)
+    fehler = pruefen(neu, set(aus_spec(spec)))
     if fehler:
         raise ValueError("; ".join(fehler))
 
-    eigene = dict(_yaml(config_dir / EIGEN).get("objekte") or {})
-    eigene[eintrag["id"]] = {f: v for f, v in eintrag.items()
-                             if f != "id" and v is not None}
-    _speichern(config_dir, eigene)
-    return eintrag
+    spec.setdefault("properties", []).append({f: v for f, v in neu.items() if v is not None})
+    speichern(spec, config_dir)
+    return neu
 
 
 def entfernen(kennung: str, config_dir: Path | None = None) -> None:
-    """Ein Objekt ausblenden.
+    """Ein Objekt aus der Datei nehmen -- mit seiner Notiz."""
+    config_dir = config_dir or CONFIG_DIR
+    spec = lesen(config_dir)
+    if _eintrag(spec, kennung) is None:
+        raise ValueError(f"Kein Objekt „{kennung}“")
+    spec["properties"] = [p for p in spec["properties"]
+                          if not (isinstance(p, dict) and str(p.get("id")) == kennung)]
+    speichern(spec, config_dir)
 
-    Wer hier selbst angelegt hat, bekommt den Eintrag geloescht. Wer eines
-    der Basisdatei entfernt, bekommt `entfernt: true` -- die Datei traegt
-    eine Begruendung, die niemand per Klick verlieren soll.
+
+#: Die Felder eines Objekts, die `in_db` in die Tabelle `properties` spiegelt.
+DB_FELDER = frozenset({
+    "purchase_price_cents", "incidental_costs_cents", "equity_cents", "land_share_pct",
+    "afa_rate_pct", "afa_start", "acquired_on", "planned_sale_on", "sale_price_cents",
+    "sold_on"})
+
+
+def in_db(conn, config_dir: Path | None = None) -> None:
+    """Die Zahlen der Objekte aus `properties.yaml` in die Tabelle `properties` spiegeln.
+
+    Beim `init` aufgerufen, nachdem die Zeilen angelegt sind: Die Datei gewinnt, wo sie
+    etwas sagt (`init` kennt `sold_on` nicht und nimmt die uebrigen mit COALESCE). Die
+    Zahlen sind nirgends gebucht; ohne die Datei liessen sie sich nicht wiederherstellen.
+    """
+    for kennung, eintrag in vorhandene(config_dir).items():
+        setzbar = {k: (str(v) if hasattr(v, "isoformat") else v)
+                   for k, v in eintrag.items() if k in DB_FELDER and v is not None}
+        if setzbar:
+            zuweisung = ", ".join(f"{k} = ?" for k in setzbar)
+            conn.execute(f"UPDATE properties SET {zuweisung} WHERE id = ?",
+                         (*setzbar.values(), kennung))
+    conn.commit()
+
+
+def felder_setzen(kennung: str, felder: dict, config_dir: Path | None = None) -> bool:
+    """Zahlen und Daten, die /immobilie ablegt, am Objekt setzen.
+
+    `True`, wenn die Datei sich aenderte.
+
+    Ein leeres Feld (`None` oder Text ohne Inhalt) nimmt die Angabe heraus. Die Zahlen,
+    die nirgends gebucht sind -- was gezahlt wurde, was eingesetzt ist, was beim Verkauf
+    erwartet wird --, stehen so in der Datei und ueberstehen eine neu gebaute Datenbank.
     """
     config_dir = config_dir or CONFIG_DIR
-    if kennung not in vorhandene(config_dir):
-        raise ValueError(f"Kein Objekt „{kennung}“")
-
-    aus_basis = kennung in {str(p.get("id")) for p
-                            in (_yaml(config_dir / BASIS).get("properties") or [])}
-    eigene = dict(_yaml(config_dir / EIGEN).get("objekte") or {})
-    if aus_basis:
-        eigene[kennung] = {"entfernt": True}
-    else:
-        eigene.pop(kennung, None)
-    _speichern(config_dir, eigene)
+    spec = lesen(config_dir)
+    eintrag = _eintrag(spec, kennung)
+    if eintrag is None:
+        raise ValueError(f"Kein Objekt „{kennung}“ in {DATEI}")
+    for feld, wert in felder.items():
+        if wert in (None, ""):
+            eintrag.pop(feld, None)
+        else:
+            eintrag[feld] = wert
+    return speichern(spec, config_dir)
 
 
 # ------------------------------------------------------------------ Prognose
@@ -265,9 +270,9 @@ def prognosen(szenario: Path | str | None = None,
               config_dir: Path | None = None) -> list[Prognose]:
     """Alle Objekte mit Prognose, in der Reihenfolge der Konfiguration.
 
-    Basis `properties.yaml`, darueber was auf /immobilie/<id> getippt wurde
-    (`properties_custom.yaml`), darueber ein Szenario. Wer kein Objekt hat
-    oder keines mit Prognose, bekommt eine leere Liste -- der Normalfall.
+    Aus `properties.yaml` (auch was auf /immobilie/<id> getippt wurde), darueber ein
+    Szenario. Wer kein Objekt hat oder keines mit Prognose, bekommt eine leere
+    Liste -- der Normalfall.
     """
     anders = _szenario_objekte(szenario)
     aus = []
@@ -306,40 +311,31 @@ def prognose_setzen(kennung: str, felder: dict,
                     config_dir: Path | None = None) -> dict:
     """Die Prognose eines Objekts aus der Seite speichern.
 
-    Nach `properties_custom.yaml`, Feld fuer Feld ueber die Basisdatei gelegt.
-    Ein leeres Feld nimmt die Angabe aus dem Overlay heraus -- dann gilt
-    wieder, was in properties.yaml steht.
+    In den Eintrag des Objekts, Feld fuer Feld: Was die Seite nicht nennt, bleibt (auch die
+    Saison). Ein leeres Feld nimmt die Angabe heraus. Ein Wert, der dem entspricht, was
+    schon dasteht, aendert nichts -- ein Monat steht als `2026-09` oder als Datum.
     """
     config_dir = config_dir or CONFIG_DIR
-    if kennung not in vorhandene(config_dir):
+    spec = lesen(config_dir)
+    eintrag = _eintrag(spec, kennung)
+    if eintrag is None:
         raise ValueError(f"Kein Objekt „{kennung}“")
-    basis = next((dict(p.get("prognose") or {}) for p
-                  in (_yaml(config_dir / BASIS).get("properties") or [])
-                  if str(p.get("id")) == kennung), {})
-    eigene = dict(_yaml(config_dir / EIGEN).get("objekte") or {})
-    eintrag = dict(eigene.get(kennung) or {})
     prognose = dict(eintrag.get("prognose") or {})
     for feld in PROGNOSE_FELDER:
         if feld not in felder:
             continue
         wert = _prognosewert(feld, felder[feld])
-        # Nur was von der Basisdatei abweicht (nur-abweichungen-speichern):
-        # sonst stuende ihr Wert als Kopie hier, und eine Korrektur dort
-        # kaeme nicht mehr an.
-        vorgabe = basis.get(feld)
-        if feld in ("ab", "bis") and vorgabe:
-            vorgabe = als_monat(vorgabe).strftime("%Y-%m")
-        if wert is None or wert == vorgabe:
+        bisher = prognose.get(feld)
+        if feld in ("ab", "bis") and bisher:
+            bisher = als_monat(bisher).strftime("%Y-%m")
+        if wert is None:
             prognose.pop(feld, None)
-        else:
+        elif wert != bisher:
             prognose[feld] = wert
-    if prognose:
-        eintrag["prognose"] = prognose
-    else:
-        eintrag.pop("prognose", None)
-    if eintrag:
-        eigene[kennung] = eintrag
-    else:
-        eigene.pop(kennung, None)
-    _speichern(config_dir, eigene)
+    if prognose != (eintrag.get("prognose") or {}):
+        if prognose:
+            eintrag["prognose"] = prognose
+        else:
+            eintrag.pop("prognose", None)
+        speichern(spec, config_dir)
     return prognose

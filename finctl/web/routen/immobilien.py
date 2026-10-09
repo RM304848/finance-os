@@ -149,17 +149,20 @@ async def api_property(property_id: str, request: Request):
     # Erst in die Datei, dann in die Datenbank. Diese Zahlen -- was gezahlt
     # wurde, was eingesetzt ist, was beim Verkauf erwartet wird -- stehen in
     # keinem Kontoauszug und liessen sich aus keinem wiederherstellen.
-    from finctl import overlays as _ov
+    from finctl import objekte as _obj
     c = conn()
     try:
         # Was dem Stand gleicht, ist keine Entscheidung: die Felder zeigen 0,00,
-        # wo nichts eingetragen ist, und das als Eintrag abzulegen wuerde die
-        # Basisdatei uebertoenen.
+        # wo nichts eingetragen ist, und das als Eintrag abzulegen wuerde eine
+        # Angabe erfinden, die nie jemand gemacht hat.
         stand = c.execute("SELECT * FROM properties WHERE id = ?", (property_id,)).fetchone()
         geaendert = {f: body[f] for f in fields if f in body
                      and (stand is None or _anders(stand[f], body[f]))}
         if geaendert:
-            _ov.objekt_setzen(property_id, geaendert)
+            try:
+                _obj.felder_setzen(property_id, geaendert)
+            except ValueError as fehler:
+                return JSONResponse({"error": str(fehler)}, status_code=400)
         c.execute(f"UPDATE properties SET {', '.join(sets)} WHERE id = ?", args)
         c.commit()
     finally:
@@ -169,7 +172,7 @@ async def api_property(property_id: str, request: Request):
 
 @router.post("/api/objekt-prognose/{property_id}")
 async def api_objekt_prognose(property_id: str, request: Request):
-    """Was das Objekt kuenftig abwirft -- nach properties_custom.yaml.
+    """Was das Objekt kuenftig abwirft -- in properties.yaml, am Objekt.
 
     Nur die Datei, keine Datenbank: die Prognose ist eine Annahme, und die
     Jahresrechnung liest sie bei jedem Aufruf neu.

@@ -879,9 +879,7 @@ def _konstanten() -> dict[str, list[str]]:
     from finctl import (
         geteilt,
         konten,
-        kredite,
         module,
-        objekte,
         overlays,
         person,
         reihen,
@@ -893,15 +891,11 @@ def _konstanten() -> dict[str, list[str]]:
     from finctl.ingest import zuordnung
     from finctl.rules import categorize, regelwerk
     from finctl.web.routen import konten as seite_konten
-    from finctl.web.routen import kredite as seite_kredite
     from finctl.web.routen import planung, ziele
 
     return {
         "settings_custom.yaml": [overlays.EINSTELLUNGEN_KOPF],
-        "properties_custom.yaml": [overlays.OBJEKTE_KOPF, objekte.KOPF],
         "backup_custom.yaml": [overlays.SICHERUNG_KOPF],
-        "loans_custom.yaml": [kredite.KOPF, seite_kredite.ANSCHLUSS_KOPF,
-                              seite_kredite.VORLAGEN_KOPF],
         "accounts_custom.yaml": [konten.KOPF],
         "lebensplan_custom.yaml": [person.KOPF],
         "reihen_custom.yaml": [reihen.KOPF],
@@ -927,11 +921,11 @@ def test_the_heads_the_converter_knows_are_the_ones_the_code_writes():
     im Umwandler, und dieser Test verliert die Zeile des Schreibers (N.3, N.4).
     """
     konstanten = _konstanten()
-    # Die Schreiber dieser Dateien gibt es nicht mehr (N.3a, N.3b); der Umwandler erkennt
+    # Die Schreiber dieser Dateien gibt es nicht mehr (N.3a bis N.3c); der Umwandler erkennt
     # ihren Kopf weiter, denn eine Seitendatei in alter Form traegt ihn noch.
     assert set(KOEPFE) - set(konstanten) == {
         "forecast_custom.yaml", "taxonomy_custom.yaml", "renten_custom.yaml", "abos_custom.yaml",
-        "versicherungen_custom.yaml"}
+        "versicherungen_custom.yaml", "loans_custom.yaml", "properties_custom.yaml"}
     assert set(konstanten) <= set(KOEPFE)
     for datei, texte in konstanten.items():
         assert [t.strip("\n") for t in texte] == [t.strip("\n") for t in KOEPFE[datei]], datei

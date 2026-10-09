@@ -21,17 +21,25 @@ RATE = {"id": "ratenkredit", "name": "Möbel", "lender": "Beispielbank",
         "start": "2026-01-01", "ende": "2029-01-01"}
 
 
+GEERBT = {"id": "geerbt", "name": "Geerbt", "lender": "Fremdbank", "status": "active",
+          "notiz": "Warum dieser Kredit so gerechnet wird.\n\nZweiter Absatz.",
+          "notiz_vom": "2026-03-01"}
+
+
 @pytest.fixture
 def konfig(tmp_path):
-    """Eine Basisdatei mit einem Kredit und einer Begruendung darin."""
+    """Eine Datei mit einem Kredit und seiner Notiz, dazu die Notiz des Bereichs."""
     ordner = tmp_path / "config"
     ordner.mkdir()
-    (ordner / kredite.BASIS).write_text(
-        "# Warum dieser Kredit so gerechnet wird.\n"
-        + yaml.safe_dump({"loans": [{"id": "geerbt", "name": "Geerbt",
-                                     "lender": "Fremdbank", "status": "active"}]}),
+    (ordner / kredite.DATEI).write_text(
+        yaml.safe_dump({"loans": [GEERBT],
+                        "notizen": {"bereich": {"notiz": "Alle Kredite des Haushalts."}}}),
         encoding="utf-8")
     return ordner
+
+
+def _datei(konfig):
+    return yaml.safe_load((konfig / kredite.DATEI).read_text(encoding="utf-8"))
 
 
 def test_a_new_loan_is_a_loan_the_schedule_can_compute(konfig):
@@ -45,44 +53,62 @@ def test_a_new_loan_is_a_loan_the_schedule_can_compute(konfig):
     assert seg.opening_balance_cents == 480000
 
 
-def test_the_hand_written_file_is_never_rewritten(konfig):
-    vorher = (konfig / kredite.BASIS).read_text(encoding="utf-8")
+def test_a_new_loan_stands_behind_the_others_and_nothing_else_changes(konfig):
+    """Eine Datei: Der neue Kredit steht in `loans.yaml`, die Notizen bleiben."""
     kredite.anlegen(dict(RATE), konfig)
-    kredite.entfernen("geerbt", konfig)
-    assert (konfig / kredite.BASIS).read_text(encoding="utf-8") == vorher
+    datei = _datei(konfig)
+    assert [k["id"] for k in datei["loans"]] == ["geerbt", "ratenkredit"]
+    assert datei["loans"][0] == GEERBT
+    assert datei["notizen"]["bereich"]["notiz"] == "Alle Kredite des Haushalts."
+    assert not (konfig / "loans_custom.yaml").exists()
 
 
-def test_an_inherited_loan_can_be_removed(konfig):
-    """Der Punkt der ganzen Uebung: fremde Vertraege muessen weg koennen."""
+def test_removing_a_loan_takes_it_out_of_the_file_with_its_note(konfig):
+    """Der Punkt der ganzen Uebung: fremde Vertraege muessen weg koennen. Es gibt keine
+    Basisdatei mehr, die den Eintrag und seine Notiz behielte."""
     assert [k["id"] for k in lade_kredite(konfig)] == ["geerbt"]
     kredite.entfernen("geerbt", konfig)
     assert lade_kredite(konfig) == []
+    assert _datei(konfig)["notizen"]["bereich"]["notiz"] == "Alle Kredite des Haushalts."
 
 
 def test_removing_an_own_loan_leaves_no_trace(konfig):
-    """Was die Seite selbst angelegt hat, wird geloescht statt ausgeblendet --
-    ein `entfernt: true` auf einen Eintrag, den niemand begruendet hat, waere
-    nur Altpapier in der Datei."""
     kredite.anlegen(dict(RATE), konfig)
     kredite.entfernen("ratenkredit", konfig)
-    eigen = yaml.safe_load((konfig / kredite.EIGEN).read_text(encoding="utf-8"))
-    assert "ratenkredit" not in (eigen.get("kredite") or {})
+    assert [k["id"] for k in _datei(konfig)["loans"]] == ["geerbt"]
 
 
 def test_removing_what_is_not_there_is_refused(konfig):
+    vorher = (konfig / kredite.DATEI).read_text(encoding="utf-8")
     with pytest.raises(ValueError, match=r"Kein Kredit"):
         kredite.entfernen("erfunden", konfig)
+    assert (konfig / kredite.DATEI).read_text(encoding="utf-8") == vorher
 
 
-def test_the_scenario_templates_survive_a_write(konfig):
-    """`vorlagen:` steht in derselben Datei. Ein Schreiben, das sie verliert,
-    naehme szenariogebundenen Krediten ihre Konditionen."""
-    (konfig / kredite.EIGEN).write_text(
-        yaml.safe_dump({"vorlagen": {"900": {"annual_rate_pct": 4.5}}}),
-        encoding="utf-8")
+def test_the_conditions_set_on_the_page_survive_a_write(konfig):
+    """`vorlage` und `anschluss_eingegeben` stehen am Kredit. Ein Schreiben, das sie
+    verliert, naehme szenariogebundenen Krediten ihre Konditionen."""
+    kredite.an_kredit_setzen("geerbt", kredite.VORLAGE, {"annual_rate_pct": 4.5}, konfig)
+    kredite.an_kredit_setzen("geerbt", kredite.ANSCHLUSS,
+                             {"zins_pct": 4.0, "tilgung_pct": 2.0}, konfig)
     kredite.anlegen(dict(RATE), konfig)
-    eigen = yaml.safe_load((konfig / kredite.EIGEN).read_text(encoding="utf-8"))
-    assert eigen["vorlagen"]["900"]["annual_rate_pct"] == 4.5
+    geerbt = _datei(konfig)["loans"][0]
+    assert geerbt["vorlage"] == {"annual_rate_pct": 4.5}
+    assert geerbt["anschluss_eingegeben"] == {"zins_pct": 4.0, "tilgung_pct": 2.0}
+
+
+def test_a_condition_for_a_loan_that_does_not_exist_is_refused(konfig):
+    with pytest.raises(ValueError, match=r"Kein Kredit"):
+        kredite.an_kredit_setzen("erfunden", kredite.ANSCHLUSS, {"zins_pct": 4.0}, konfig)
+
+
+def test_saving_the_same_thing_again_changes_no_byte(konfig):
+    kredite.an_kredit_setzen("geerbt", kredite.ANSCHLUSS,
+                             {"zins_pct": 4.0, "tilgung_pct": 2.0}, konfig)
+    vorher = (konfig / kredite.DATEI).read_bytes()
+    assert not kredite.an_kredit_setzen("geerbt", kredite.ANSCHLUSS,
+                                        {"zins_pct": 4.0, "tilgung_pct": 2.0}, konfig)
+    assert (konfig / kredite.DATEI).read_bytes() == vorher
 
 
 @pytest.mark.parametrize("aenderung, wort", [
@@ -101,7 +127,7 @@ def test_the_scenario_templates_survive_a_write(konfig):
 def test_a_broken_loan_is_refused_with_a_reason(konfig, aenderung, wort):
     with pytest.raises(ValueError, match=wort):
         kredite.anlegen({**RATE, **aenderung}, konfig)
-    assert not (konfig / kredite.EIGEN).exists()
+    assert _datei(konfig)["loans"] == [GEERBT]
 
 
 def test_a_rate_below_the_monthly_interest_is_refused(konfig):

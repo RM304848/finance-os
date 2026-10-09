@@ -180,14 +180,16 @@ def test_rente_nimmt_betrag_und_kosten_als_text(monkeypatch):
 # ----------------------------------------------------------------- Kredite
 
 def test_kredit_anschluss_liest_prozent_als_text(tmp_path, monkeypatch):
-    from finctl.web.routen import kredite
+    from finctl import kredite
 
     monkeypatch.setattr(kredite, "CONFIG_DIR", tmp_path)
+    (tmp_path / "loans.yaml").write_text(
+        yaml.safe_dump({"loans": [{"id": "k1", "name": "K1"}]}), encoding="utf-8")
     antwort = client.post("/api/kredit-anschluss", json={
         "id": "k1", "zins_pct_text": "3,8", "tilgung_pct_text": "2"})
     assert antwort.status_code == 200
-    datei = (tmp_path / "loans_custom.yaml").read_text(encoding="utf-8")
-    eintrag = yaml.safe_load(datei)["anschluss"]["k1"]
+    datei = (tmp_path / "loans.yaml").read_text(encoding="utf-8")
+    eintrag = yaml.safe_load(datei)["loans"][0]["anschluss_eingegeben"]
     assert eintrag["zins_pct"] == 3.8 and eintrag["tilgung_pct"] == 2.0
     assert client.post("/api/kredit-anschluss", json={
         "id": "k1", "zins_pct_text": "3,8", "tilgung_pct_text": ""}).status_code == 400
@@ -196,10 +198,11 @@ def test_kredit_anschluss_liest_prozent_als_text(tmp_path, monkeypatch):
 # ------------------------------------------------------------- Immobilien
 
 def test_objekt_nimmt_betraege_und_prozent_als_text(monkeypatch):
-    from finctl import overlays
+    from finctl import objekte
 
     erhalten = {}
-    monkeypatch.setattr(overlays, "objekt_setzen", lambda pid, felder: erhalten.update(felder))
+    monkeypatch.setattr(objekte, "felder_setzen",
+                        lambda pid, felder, *a, **k: erhalten.update(felder))
     antwort = client.post("/api/property/unbekannt", json={
         "purchase_price_cents_text": "250.000", "equity_cents_text": "",
         "land_share_pct_text": "22,5", "afa_rate_pct_text": "2"})
