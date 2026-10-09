@@ -349,7 +349,12 @@ Arbeitsplan: `docs/schritt5_notizen.md` (N.0 bis N.4). Die Umwandlung ist
 ein Befehl, `finctl umstellen`, und derselbe Befehl stellt beim Umstieg den
 echten Datenordner um.
 
-### 5b. Ein Haushalt, zwei Zeitachsen (gewollt, noch zu planen)
+### 5b. Ein Haushalt, zwei Zeitachsen (gewollt)
+
+Arbeitsplan: `docs/schritt5b_zeitachsen.md` (E.0 bis E.8). Zinsen aus dem
+Kontostand und zwölf Monate Messfenster am 09.10.2026 entschieden. Offen ist
+noch, ob die Monatsrate in beiden Modellen die Zwölfmonatssumme durch zwölf
+ist (dort Entscheidung 6).
 
 Gefunden am 08.10.2026 bei der Frage, ob /ziele dieselben Daten sieht wie
 /konten. Beide beginnen beim selben Bestand. Das Monatsmodell (/konten) spart
