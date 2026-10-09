@@ -967,6 +967,33 @@ unverändert schickt. → **N.3b, als Erstes.**
 - *Zwei Arten von Zeilen, die die Fertig-wenn-Zeile nicht nennt, beide aus den Notizfeldern und nicht aus dem Zusammenlegen:* Auf `/renten` und `/ziele` steht die Notiz jetzt im Text der Seite, weil eine `<textarea>` ihren Inhalt als Text hat und ein `<input value>` nicht (auf `/ziele` zeigt die Seite die Notiz schon in der Kopfzeile des Ziels: 2 Zahlenzeilen, 3 Textzeilen; auf `/renten` die 26 Zahlenzeilen oben). Ich habe beide der Art 2 zugeschlagen, denn die Seite zeigt diese Notiz schon, nur an anderer Stelle. Dazu auf `/renten` drei neue Knoepfe „loeschen“ (Text ohne Ziffer).
 - Die Textunterschiede liegen in `notizen/N.3b_pruefen_unterschiede.md` der Entwicklungskopie, der Bericht der Umstellung in `notizen/umstellung_2026-10-09.md`.
 
+**Abgenommen am 09.10.2026 (Opus), Referenz neu geschrieben.**
+
+Nachgeprüft an der Entwicklungskopie:
+- Ein zweiter Lauf meldet „Nichts umzustellen“.
+- `pruefen --nur-zahlen` meldet dieselben zehn Seiten. Die neuen Zahlen stehen
+  im Text der Notizen von Renten. Die Ausgabe liegt in
+  `notizen/N.3b_referenz_vor_neuschreiben.txt`.
+- Danach habe ich die Referenz neu geschrieben. `pruefen` meldet „Gleich“.
+
+Entscheidungen:
+- **„löschen“ an jeder Rente:** angenommen, mit Rückfrage, auch bei der
+  gesetzlichen Rente. Eine Sperre für eine bestimmte Art wäre ein Einzelfall
+  im Code.
+- **Ausgeblendete Abos und Versicherungen fallen beim Umstellen aus der
+  Datei:** angenommen. Gelesen wird damit genau, was vorher galt. Der Bericht
+  nennt sie unter „ausgeblendet“, und die Sicherung behält sie. Beim Umstieg
+  zeigt die Probe des echten Ordners sie, bevor etwas geschrieben wird; das
+  steht in der Liste für den Umstieg.
+- **Inhalt der Notiz zählt als Text der Seite:** Seit sie in einem
+  `<textarea>` steht, zählt `/renten` und `/ziele` ihren Inhalt mit. Das ist
+  als Art 2 angenommen.
+- **Enter, verlorener Klick, Ziel nur in der Seitendatei:** angenommen. Der
+  letzte Punkt geht in N.3d.
+- **Sätze in Notizen über Seitendateien, die es nicht mehr gibt:** Das ist
+  Text des Haushalts, den die Umwandlung nicht umschreibt. Schritt 6 macht
+  Notizen sichtbar, dann fallen sie auf.
+
 ### N.4 Den Umstieg proben (gleich)
 
 - Eine frische Kopie aus `sicherung_vor_schritt5/` wird mit einem einzigen

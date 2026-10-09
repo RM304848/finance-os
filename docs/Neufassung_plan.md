@@ -469,6 +469,11 @@ beim Lesen. `/planung`, `/hochrechnung`, `/konten` und `/ziele` laden dann
 nicht. Bisher zählte sie still nichts. Eine solche Zeile bekommt ein Datum
 oder wird gelöscht.
 
+Im Bericht der Probe (`finctl umstellen --probe`) die Liste „ausgeblendet“
+ansehen (Schritt 5, N.3b). Ein Abo oder eine Versicherung, die auf der Seite
+ausgeblendet ist, steht nach dem Umstieg nicht mehr in der Datei, nur noch in
+der Sicherung. Ist einer davon noch gewollt, vorher wieder einblenden.
+
 Vor dem Umstieg die echte `loans_custom.yaml` prüfen (Schritt 5, N.1): Bis N.1
 schrieb `/api/kredit-anschluss` die Datei nur mit `anschluss` neu. Dabei gingen
 die auf `/kredite` angelegten Kredite und Vorlagen verloren. `basis` hat den
