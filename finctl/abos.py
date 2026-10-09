@@ -4,10 +4,9 @@ Der Kostenmedian stimmt im Jahresschnitt und ist in jedem einzelnen Monat
 falsch. Wann etwas abgeht, ist eine andere Frage als wieviel -- und es ist die
 Frage, die die Tabellenkalkulation vorher beantwortet hat.
 
-ZWEI DATEIEN, dasselbe Overlay-Muster wie ueberall: `config/abos.yaml` ist von
-Hand geschrieben und traegt die Begruendung, `config/abos_custom.yaml` schreibt
-die Seite `/abos`. Beim Lesen gewinnt die zweite, Feld fuer Feld; die erste
-wird nie angefasst, sonst waere die Begruendung beim ersten Klick weg.
+EINE DATEI je Art: `config/abos.yaml` (Versicherungen: `versicherungen.yaml`) haelt jeden
+Vertrag mit seiner Notiz, und die Seite `/vertraege` schreibt den ganzen Eintrag dorthin
+(Schritt 5, N.3b: davor lag alles, was die Seite aenderte, in einer `*_custom.yaml`).
 
 DER DOPPELZAEHL-SCHUTZ ist der eigentliche Inhalt. Ein Abo ERSETZT seine
 Buchungen in der Prognose, statt neben ihnen zu stehen. Welche das sind,
@@ -26,16 +25,13 @@ Namen einer Person, in der Kategorie des Abos, rund um den Zeitraum.
 from __future__ import annotations
 
 import itertools
-import os
 import re
 import sqlite3
 from datetime import date
 from pathlib import Path
 
-import yaml
-
 from finctl import notizen as _notizen
-from finctl.dateien import gleicher_inhalt, yaml_lesen
+from finctl.dateien import yaml_lesen, yaml_schreiben
 from finctl.ingest.base import normalize_counterparty
 from finctl.kalender import plus_monate
 from finctl.ledger.db import format_eur, parse_de_amount
@@ -44,62 +40,48 @@ from finctl.pfade import CONFIG_DIR
 # ZWEI ARTEN, EINE MASCHINE. Versicherungen verhalten sich wie Abos --
 # Termin, Takt, zugeordnete Buchungen ersetzen den Median, teilen --, stehen
 # aber auf einer eigenen Seite und in eigenen Dateien, wie vorher in der
-# Tabellenkalkulation. Je Art: Basisdatei, Seitendatei, Schluessel darin.
+# Tabellenkalkulation. Je Art: die Datei und der Schluessel darin.
 ARTEN = {
-    "abo": ("abos.yaml", "abos_custom.yaml", "abos"),
-    "versicherung": ("versicherungen.yaml", "versicherungen_custom.yaml",
-                     "versicherungen"),
+    "abo": ("abos.yaml", "abos"),
+    "versicherung": ("versicherungen.yaml", "versicherungen"),
 }
 
 
-def dateien(art: str = "abo") -> tuple[Path, Path]:
-    basis, custom, _ = ARTEN[art]
-    return CONFIG_DIR / basis, CONFIG_DIR / custom
+def datei(art: str = "abo") -> Path:
+    return CONFIG_DIR / ARTEN[art][0]
 
 
-#: Wie die Notiz eines Vertrags bisher hiess ("Warum" auf der Seite); `notiz` gilt vor
-#: ihm (`finctl/notizen.py`).
-NOTIZ_ALT = ("warum",)
+#: Die Felder, die die Seite schreibt und `normalisieren` kennt; `betrag` ist die Schreibweise
+#: in Euro, die von Hand geschriebene Dateien noch tragen.
+_FELDER = ("name", "kategorie", "konto", "betrag", "betrag_cents", "takt", "faellig",
+           "vorrat_bis", "gekuendigt_zum", "weg", "buchungen", "ignoriert", "geteilt")
 
 TAKTE = (1, 2, 3, 4, 6, 12)
 _ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,60}$")
 _MONAT = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 
-CUSTOM_KOPF = """# Auf der Seite /{seite} angelegt und geaendert.
-#
-# Ueberschreibt config/{basis} Feld fuer Feld, je Kennung. Dort steht,
-# WARUM ein Vertrag erklaert werden muss; hier steht, was im Frontend eingetragen
-# wurde: Betrag, Termin, Besetzung, Zeitraeume. `entfernt: true` blendet ein
-# Eintrag aus der Basisdatei aus, ohne deren Begruendung zu loeschen.
-#
-# Betraege in Cent. Monate als JJJJ-MM.
-
-"""
-
-
 # ------------------------------------------------------------------ laden
 
-def laden(basis: Path | None = None, custom: Path | None = None,
-          art: str = "abo") -> list[dict]:
-    """Beide Dateien, zusammengefuehrt und in eine Form gebracht."""
-    basis, custom = basis or dateien(art)[0], custom or dateien(art)[1]
-    grund = _roh_basis(basis, art)
-    eigen = _roh_custom(custom, art)
+def laden(pfad: Path | None = None, art: str = "abo") -> list[dict]:
+    """Die Vertraege der Datei, in eine Form gebracht."""
+    pfad = pfad or datei(art)
+    if not pfad.exists():
+        return []
+    return aus_spec(yaml_lesen(pfad) or {}, art)
+
+
+def aus_spec(spec: dict, art: str = "abo") -> list[dict]:
+    """Die Vertraege einer gelesenen Datei, geprueft."""
     out = []
-    ids = list(grund) + [k for k in eigen if k not in grund]
-    for abo_id in ids:
-        roh = {**grund.get(abo_id, {}), **eigen.get(abo_id, {}), "id": abo_id}
-        if roh.get("entfernt"):
+    for roh in spec.get(ARTEN[art][1]) or []:
+        if not isinstance(roh, dict) or not roh.get("id"):
             continue
-        # Die Notiz gilt als Paar: Text und Datum aus derselben Datei, die Seitendatei zuerst.
-        for name in (_notizen.NOTIZ, _notizen.VOM, *NOTIZ_ALT):
-            roh.pop(name, None)
-        roh.update(_notizen.lesen(eigen.get(abo_id), grund.get(abo_id), alt=NOTIZ_ALT).als_dict())
         a = normalisieren(roh)
-        a["herkunft"] = ("eigen" if abo_id not in grund
-                         else "geaendert" if abo_id in eigen else "basis")
         a["art"] = art
         out.append(a)
+    doppelt = sorted({a["id"] for a in out if sum(b["id"] == a["id"] for b in out) > 1})
+    if doppelt:
+        raise ValueError(f"Kennung doppelt in {ARTEN[art][0]}: {', '.join(doppelt)}")
     return out
 
 
@@ -115,20 +97,6 @@ def alle_vertraege() -> list[dict]:
     if doppelt:
         raise ValueError(f"Kennung in Abos und Versicherungen: {', '.join(doppelt)}")
     return out
-
-
-def _roh_basis(pfad: Path, art: str = "abo") -> dict[str, dict]:
-    if not pfad.exists():
-        return {}
-    spec = yaml_lesen(pfad) or {}
-    return {str(e["id"]): dict(e) for e in spec.get(ARTEN[art][2]) or [] if e.get("id")}
-
-
-def _roh_custom(pfad: Path, art: str = "abo") -> dict[str, dict]:
-    if not pfad.exists():
-        return {}
-    spec = yaml_lesen(pfad) or {}
-    return {str(k): dict(v or {}) for k, v in _notizen.ohne(spec.get(ARTEN[art][2])).items()}
 
 
 def normalisieren(roh: dict) -> dict:
@@ -168,7 +136,7 @@ def normalisieren(roh: dict) -> dict:
         "gekuendigt_zum": (_datum(roh["gekuendigt_zum"])
                            if roh.get("gekuendigt_zum") else None),
         "weg": roh.get("weg") or "",
-        "warum": _notizen.lesen(roh, alt=NOTIZ_ALT).text,
+        "warum": _notizen.lesen(roh).text,
         "buchungen": [str(h) for h in roh.get("buchungen") or [] if h],
         "ignoriert": [str(h) for h in roh.get("ignoriert") or [] if h],
         "geteilt": {
@@ -268,15 +236,28 @@ def _datum(wert) -> date:
 
 # -------------------------------------------------------------- schreiben
 
-def speichern(abo: dict, basis: Path | None = None, custom: Path | None = None,
-              art: str = "abo") -> dict:
+def _datei_lesen(pfad: Path, art: str) -> dict:
+    """Die Datei ganz, mit der Liste der Vertraege darin (die es geben darf, auch leer)."""
+    spec = (yaml_lesen(pfad) or {}) if pfad.exists() else {}
+    schluessel = ARTEN[art][1]
+    if spec.get(schluessel) is None:
+        spec[schluessel] = []
+    elif not isinstance(spec[schluessel], list):
+        raise ValueError(f"{ARTEN[art][0]}: `{schluessel}` ist keine Liste")
+    return spec
+
+
+def speichern(abo: dict, pfad: Path | None = None, art: str = "abo") -> dict:
     """Ein Abo aus dem Frontend ablegen.
 
     Geprueft wird VOR dem Schreiben, mit derselben Funktion, die beim Lesen
     prueft: was hier durchgeht, laesst sich auch wieder laden. Sonst koennte
     ein Klick die Datei so hinterlassen, dass keine Prognose mehr rechnet.
+
+    Der ganze Eintrag kommt in die Datei, mit seiner Notiz. Sagt er danach dasselbe wie vorher
+    -- auch wenn die Datei den Betrag noch in Euro fuehrt --, bleibt die Datei, wie sie ist.
     """
-    basis, custom = basis or dateien(art)[0], custom or dateien(art)[1]
+    pfad = pfad or datei(art)
     abo_id = str(abo.get("id") or "").strip()
     if not _ID.match(abo_id) or abo_id in _notizen.RESERVIERT:
         raise ValueError("Kennung nur aus Kleinbuchstaben, Ziffern und Bindestrich, "
@@ -305,38 +286,37 @@ def speichern(abo: dict, basis: Path | None = None, custom: Path | None = None,
         }
     eintrag = {k: v for k, v in eintrag.items() if v not in (None, "", [])}
     neu = normalisieren({**eintrag, "id": abo_id})     # wirft, wenn unvollstaendig
+    # Daten stehen in der Datei als Datum, wie von Hand geschrieben.
+    for feld in ("faellig", "vorrat_bis", "gekuendigt_zum"):
+        if feld in eintrag:
+            eintrag[feld] = neu[feld]
 
-    # NUR WAS VON DER BASIS ABWEICHT. Die Seite schickt immer das ganze Abo;
-    # alles davon abzulegen hiesse, jedes Feld der Basisdatei einzufrieren.
-    # Genau das ist passiert: nach einer Aenderung der Anteile stand der
-    # alte Betrag, das alte Konto und der alte Termin in der Kopie, und als
-    # Microsoft 365 und OneDrive in abos.yaml zusammengefuehrt wurden, kam
-    # davon nichts mehr an. Ein Feld, das der Basis gleicht, bleibt deshalb
-    # weg -- und folgt ihr, wenn sie sich aendert.
-    grund = _roh_basis(basis, art).get(abo_id)
-    alle = _roh_custom(custom, art)
-    if grund:
-        alt = normalisieren({**grund, "id": abo_id})
-        felder = {"betrag": "betrag_cents"}
-        eintrag = {k: v for k, v in eintrag.items()
-                   if neu[felder.get(k, k)] != alt[felder.get(k, k)]}
-        if "geteilt" not in eintrag and neu["geteilt"] != alt["geteilt"]:
-            eintrag["geteilt"] = {"besetzung": [], "zeitraeume": []}
-        for feld in ("buchungen", "ignoriert"):
-            if feld not in eintrag and set(neu[feld]) != set(alt[feld]):
-                eintrag[feld] = []
-    # Die Notiz bleibt, wie sie ist, solange der Text derselbe ist (Datumsregel); gleich
-    # der Basis ist keine Abweichung.
-    eigene_notiz = {n: alle[abo_id][n] for n in (_notizen.NOTIZ, _notizen.VOM, *NOTIZ_ALT)
-                    if n in alle.get(abo_id, {})}
-    _notizen.setzen(eigene_notiz, str(abo.get("warum") or ""), basis=grund, alt=NOTIZ_ALT)
-    eintrag.update(eigene_notiz)
-    if eintrag:
-        alle[abo_id] = eintrag
+    spec = _datei_lesen(pfad, art)
+    liste = spec[ARTEN[art][1]]
+    stelle = next((i for i, e in enumerate(liste) if str(e.get("id")) == abo_id), None)
+    bisher = liste[stelle] if stelle is not None else None
+    alt_notiz = _notizen.lesen(bisher) if bisher else _notizen.Notiz()
+    # Die Notiz vergleicht die Datumsregel; hier zaehlen die Felder des Vertrags.
+    gleich = bisher is not None and (
+        {k: v for k, v in normalisieren(bisher).items() if k != "warum"}
+        == {k: v for k, v in neu.items() if k != "warum"})
+
+    neuer = {"id": abo_id}
+    if bisher:
+        # Was die Seite nicht kennt, bleibt; was sie schreibt, ersetzt das Alte.
+        neuer |= {k: v for k, v in bisher.items() if k != "id" and k not in _FELDER
+                  and k not in (_notizen.NOTIZ, _notizen.VOM)}
+    neuer |= eintrag
+    notiz = _notizen.fortschreiben(alt_notiz, str(abo.get("warum") or ""))
+    neuer |= notiz.als_dict()
+    if gleich and notiz == alt_notiz:
+        return bisher
+    if stelle is None:
+        liste.append(neuer)
     else:
-        alle.pop(abo_id, None)
-    _schreiben(custom, alle, art)
-    return eintrag
+        liste[stelle] = neuer
+    _schreiben(pfad, spec)
+    return neuer
 
 
 def _person_yaml(p: dict) -> dict:
@@ -350,33 +330,18 @@ def _person_yaml(p: dict) -> dict:
     return out
 
 
-def entfernen(abo_id: str, basis: Path | None = None, custom: Path | None = None,
-              art: str = "abo") -> None:
-    """Ein Abo aus der Liste nehmen.
-
-    Stammt es aus der Basisdatei, wird es nur ausgeblendet: deren Begruendung
-    ist von Hand geschrieben und soll einen Fehlklick ueberleben.
-    """
-    basis, custom = basis or dateien(art)[0], custom or dateien(art)[1]
-    alle = _roh_custom(custom, art)
-    if abo_id in _roh_basis(basis, art):
-        alle[abo_id] = {"entfernt": True}
-    else:
-        alle.pop(abo_id, None)
-    _schreiben(custom, alle, art)
+def entfernen(abo_id: str, pfad: Path | None = None, art: str = "abo") -> None:
+    """Einen Vertrag aus der Datei nehmen."""
+    pfad = pfad or datei(art)
+    spec = _datei_lesen(pfad, art)
+    schluessel = ARTEN[art][1]
+    spec[schluessel] = [e for e in spec[schluessel] if str(e.get("id")) != abo_id]
+    _schreiben(pfad, spec)
 
 
-def _schreiben(pfad: Path, alle: dict, art: str = "abo") -> None:
-    # Erst in eine Nachbardatei, dann umbenennen: bricht der Schreibvorgang ab,
-    # bleibt die alte Datei ganz und nicht halb.
-    kopf = CUSTOM_KOPF.format(seite=ARTEN[art][2], basis=ARTEN[art][0])
-    text = kopf + yaml.safe_dump(_notizen.mit_bereichen({ARTEN[art][2]: alle}, pfad),
-                                 allow_unicode=True, sort_keys=False)
-    if gleicher_inhalt(pfad, text):
-        return
-    neu = pfad.with_suffix(pfad.suffix + ".neu")
-    neu.write_text(text, encoding="utf-8")
-    os.replace(neu, pfad)
+def _schreiben(pfad: Path, spec: dict) -> None:
+    """Die ganze Datei, mit allen Notizen; sie bleibt, wie sie ist, wenn sie dasselbe sagt."""
+    yaml_schreiben(pfad, spec)
 
 
 # --------------------------------------------------------------- Prognose

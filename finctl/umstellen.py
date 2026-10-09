@@ -644,7 +644,7 @@ def zusammenfassung(plan: Plan, sicherung: Path | None, bericht: Path | None,
                         "lagen": u.zaehlung()})
     paare = [{"basis": z.basis, "seite": z.seite, "ueberschrieben": len(z.ueberschrieben),
               "notizen_zusammen": z.notizen, "budgets": z.budgets, "aus_seite": z.aus_seite,
-              "ungelesen": z.ungelesen}
+              "ungelesen": z.ungelesen, "ausgeblendet": z.ausgeblendet}
              for z in plan.zusammenlegungen]
     return {"dateien": dateien, "paare": paare, "zu_tun": bool(plan.zu_tun),
             "fehler": plan.fehler, "probe": str(probe) if probe else None,
@@ -731,6 +731,8 @@ def _paare_text(paare: list[Zusammenlegung]) -> list[str]:
         z += _liste("Was die Seite brachte", p.aus_seite)
         z += _liste("Felder der Seite, die kein Leser je las (nicht uebernommen, in der "
                     "Sicherung)", p.ungelesen)
+        z += _liste("Ausgeblendet gewesen, jetzt nicht mehr in der Datei (nur in der Sicherung; "
+                    "die Notiz steht beim Bereich)", p.ausgeblendet)
         z.append("")
     return z
 

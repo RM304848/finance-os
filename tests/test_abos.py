@@ -4,6 +4,7 @@ import sqlite3
 from datetime import date
 
 import pytest
+import yaml
 
 from finctl import abos
 from finctl.forecast.engine import derive_recurring
@@ -313,7 +314,7 @@ def test_only_the_open_part_is_expected_in_the_forecast():
 # ------------------------------------------------------------ speichern
 
 def test_a_saved_subscription_can_be_loaded_again(tmp_path):
-    basis, custom = tmp_path / "abos.yaml", tmp_path / "abos_custom.yaml"
+    datei = tmp_path / "abos.yaml"
     abos.speichern({"id": "amazon-prime", "name": "Amazon Prime",
                     "kategorie": "abo/sonstiges", "konto": "trade-republic",
                     "betrag_cents": -8990, "takt": 12, "faellig": "2027-02-14",
@@ -325,62 +326,82 @@ def test_a_saved_subscription_can_be_loaded_again(tmp_path):
                                                 "personen": [{"name": "Mitnutzerin",
                                                               "anteil_cents": 4495,
                                                               "zahlungen": ["zahlung1"]}]}]}},
-                   basis=basis, custom=custom)
-    [prime] = abos.laden(basis=basis, custom=custom)
-    assert (prime["herkunft"], prime["betrag_cents"], prime["faellig"],
-            prime["buchungen"]) == ("eigen", -8990, date(2027, 2, 14), ["prime2026"])
+                   datei)
+    [prime] = abos.laden(datei)
+    assert (prime["betrag_cents"], prime["faellig"], prime["buchungen"]) == (
+        -8990, date(2027, 2, 14), ["prime2026"])
     assert prime["geteilt"]["besetzung"][0]["anteil_cents"] == 4495
     assert prime["ignoriert"] == ["falsch"]
     assert prime["geteilt"]["zeitraeume"][0]["personen"][0]["zahlungen"] == ["zahlung1"]
 
 
 def test_an_incomplete_subscription_is_refused_before_it_is_written(tmp_path):
-    custom = tmp_path / "abos_custom.yaml"
+    datei = tmp_path / "abos.yaml"
     with pytest.raises(ValueError):
         abos.speichern({"id": "kaputt", "name": "Kaputt", "kategorie": "abo/x",
-                        "konto": "a", "betrag_cents": -100, "takt": 12},
-                       basis=tmp_path / "abos.yaml", custom=custom)
-    assert not custom.exists()
+                        "konto": "a", "betrag_cents": -100, "takt": 12}, datei)
+    assert not datei.exists()
 
 
-def test_removing_a_documented_subscription_only_hides_it(tmp_path):
-    basis, custom = tmp_path / "abos.yaml", tmp_path / "abos_custom.yaml"
-    basis.write_text("abos:\n  - {id: onedrive, name: OneDrive, kategorie: abo/cloud, "
-                     "konto: a, betrag: -89.24, takt: 12, faellig: 2028-04-06}\n",
+MICROSOFT = ("abos:\n  - {id: m365, name: Microsoft 365, kategorie: abo/office, "
+             "konto: dkb-giro, betrag: -39.00, takt: 12, faellig: 2028-04-05, "
+             "notiz: Gekauft ueber einen Haendler.}\n")
+
+
+def test_removing_a_subscription_takes_it_out_of_the_file(tmp_path):
+    datei = tmp_path / "abos.yaml"
+    datei.write_text(MICROSOFT, encoding="utf-8")
+    abos.entfernen("m365", datei)
+    assert abos.laden(datei) == []
+    assert "m365" not in datei.read_text(encoding="utf-8")
+
+
+def test_saving_changes_the_whole_entry_and_keeps_note_and_other_entries(tmp_path):
+    datei = tmp_path / "abos.yaml"
+    datei.write_text(MICROSOFT + "notizen:\n  bereich:\n    notiz: Abos mit Termin.\n",
                      encoding="utf-8")
-    abos.entfernen("onedrive", basis=basis, custom=custom)
-    assert abos.laden(basis=basis, custom=custom) == []
-    assert "onedrive" in basis.read_text(encoding="utf-8")
-
-
-def test_saving_stores_only_what_differs_from_the_documented_entry(tmp_path):
-    """Sonst friert ein Klick jedes Feld der Basisdatei ein."""
-    basis, custom = tmp_path / "abos.yaml", tmp_path / "abos_custom.yaml"
-    basis.write_text("abos:\n  - {id: m365, name: Microsoft 365, kategorie: abo/office, "
-                     "konto: dkb-giro, betrag: -39.00, takt: 12, faellig: 2028-04-05}\n",
-                     encoding="utf-8")
-    [seite] = abos.laden(basis=basis, custom=custom)
+    [seite] = abos.laden(datei)
     seite["geteilt"] = {"besetzung": [{"name": "MBeisp", "anteil_cents": 3600}],
                         "zeitraeume": []}
-    seite["faellig"] = seite["faellig"].isoformat()
-    abos.speichern(seite, basis=basis, custom=custom)
-
-    basis.write_text(basis.read_text(encoding="utf-8").replace("-39.00", "-89.24"),
-                     encoding="utf-8")
-    [m365] = abos.laden(basis=basis, custom=custom)
-    assert m365["betrag_cents"] == -8924
+    abos.speichern(seite, datei)
+    roh = yaml.safe_load(datei.read_text(encoding="utf-8"))
+    [m365] = roh["abos"]
+    assert m365["betrag_cents"] == -3900 and "betrag" not in m365
+    assert m365["notiz"] == "Gekauft ueber einen Haendler."
+    assert roh["notizen"]["bereich"]["notiz"] == "Abos mit Termin."
+    [m365] = abos.laden(datei)
     assert m365["geteilt"]["besetzung"][0]["anteil_cents"] == 3600
 
 
-def test_saving_an_unchanged_documented_entry_leaves_no_copy(tmp_path):
-    basis, custom = tmp_path / "abos.yaml", tmp_path / "abos_custom.yaml"
-    basis.write_text("abos:\n  - {id: m365, name: Microsoft 365, kategorie: abo/office, "
-                     "konto: dkb-giro, betrag: -39.00, takt: 12, faellig: 2028-04-05}\n",
-                     encoding="utf-8")
-    [seite] = abos.laden(basis=basis, custom=custom)
+def test_saving_an_unchanged_entry_leaves_the_file_as_it_is(tmp_path):
+    """Auch wenn die Datei den Betrag noch in Euro fuehrt: Derselbe Vertrag ist keine Aenderung."""
+    datei = tmp_path / "abos.yaml"
+    datei.write_text(MICROSOFT, encoding="utf-8")
+    [seite] = abos.laden(datei)
     seite["faellig"] = seite["faellig"].isoformat()
-    abos.speichern(seite, basis=basis, custom=custom)
-    assert abos._roh_custom(custom) == {}
+    seite["warum"] = seite["warum"]
+    abos.speichern(seite, datei)
+    assert datei.read_text(encoding="utf-8") == MICROSOFT
+
+
+def test_insurances_live_in_their_own_file(tmp_path, monkeypatch):
+    """Dieselbe Maschine, eigene Datei: eine Versicherung ist kein Abo."""
+    monkeypatch.setattr(abos, "CONFIG_DIR", tmp_path)
+    abos.speichern(_vertrag("haftpflicht", buchungen=["phv2026"]), art="versicherung")
+    assert (tmp_path / "versicherungen.yaml").exists()
+    assert not (tmp_path / "abos.yaml").exists()
+    [phv] = abos.laden(art="versicherung")
+    assert (phv["art"], phv["buchungen"]) == ("versicherung", ["phv2026"])
+    assert abos.laden() == []
+    assert abos.ausschluesse(None, abos.alle_vertraege()) == [{"dedup_hashes": ["phv2026"]}]
+
+
+def test_one_id_in_one_file_twice_is_refused(tmp_path):
+    datei = tmp_path / "abos.yaml"
+    datei.write_text("abos:\n" + 2 * "  - {id: x, name: X, kategorie: abo/x, konto: a, "
+                     "betrag_cents: -100, takt: 12, faellig: 2027-01-01}\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="doppelt"):
+        abos.laden(datei)
 
 
 def test_a_running_share_counts_every_month_without_a_period():
@@ -402,18 +423,6 @@ def test_a_running_share_counts_every_month_without_a_period():
 def _vertrag(abo_id, **extra):
     return {"id": abo_id, "name": abo_id, "kategorie": "versicherung/phv", "konto": "a",
             "betrag_cents": -6000, "takt": 12, "faellig": "2027-01-15", **extra}
-
-
-def test_insurances_live_in_their_own_files(tmp_path, monkeypatch):
-    """Dieselbe Maschine, eigene Dateien: eine Versicherung ist kein Abo."""
-    monkeypatch.setattr(abos, "CONFIG_DIR", tmp_path)
-    abos.speichern(_vertrag("haftpflicht", buchungen=["phv2026"]), art="versicherung")
-    assert (tmp_path / "versicherungen_custom.yaml").exists()
-    assert not (tmp_path / "abos_custom.yaml").exists()
-    [phv] = abos.laden(art="versicherung")
-    assert (phv["art"], phv["buchungen"]) == ("versicherung", ["phv2026"])
-    assert abos.laden() == []
-    assert abos.ausschluesse(None, abos.alle_vertraege()) == [{"dedup_hashes": ["phv2026"]}]
 
 
 def test_one_id_in_both_kinds_is_refused(tmp_path, monkeypatch):

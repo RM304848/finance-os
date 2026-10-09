@@ -32,12 +32,6 @@ DB_PATH = _p.DB_PATH
 TEMPLATES = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 
 
-#: Wie lang eine Notiz im Dashboard werden darf. Ein Textfeld ohne Grenze
-#: fuellt sich, und die Prosa, die gerade aus den Vorlagen gefallen ist, waere
-#: an ihrer naechsten Stelle.
-NOTIZ_MAX = 200
-
-
 def lies_texte(body: dict, felder: dict[str, str]) -> dict:
     """Eingaben, die als Text kommen, vom Server lesen lassen.
 

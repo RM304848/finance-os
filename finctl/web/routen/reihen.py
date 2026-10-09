@@ -13,11 +13,12 @@ from collections import defaultdict
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
+from finctl import notizen as _notizen
 from finctl import reihen as _reihen
 from finctl.forecast import stichtag as _stichtag
 from finctl.forecast import takt as _takt
 from finctl.forecast import zusammenfuehren as _zusammen
-from finctl.web.basis import NOTIZ_MAX, TEMPLATES, categories, conn
+from finctl.web.basis import TEMPLATES, categories, conn
 
 router = APIRouter()
 
@@ -146,7 +147,6 @@ def reihen_seite(request: Request, zeige: str = ""):
         "vorschlaege": _vorschlaege(gefunden, namen), "takt_wahl": TAKT_WAHL, "zeige": zeige,
         "anzeigen": [("", "Feste Takte", zahl[""]), ("alle", "Alle", zahl["alle"])],
         "von": gefunden.von.isoformat(), "stichtag": gefunden.stichtag.isoformat(),
-        "notiz_max": NOTIZ_MAX,
     })
 
 
@@ -165,7 +165,7 @@ async def api_reihen_takt(request: Request):
         geschrieben = _reihen.festlegen(
             c, str(body.get("buchung") or ""),
             None if roh in (None, "") else _reihen.takt_lesen(roh),
-            None if notiz is None else str(notiz).strip()[:NOTIZ_MAX])
+            None if notiz is None else _notizen.eingabe(notiz))
     except ValueError as fehler:
         return _fehler(str(fehler))
     finally:

@@ -32,14 +32,12 @@
         oninput="renteGeaendert(this)"></td>
     <td class="aktionen"><button class="ghost" data-knopf onclick="renteSpeichern(this)"
         title="Denselben Betrag mit heutigem Datum ablegen">unverändert</button>
-      {%- if q.angelegt %} <button class="ghost" onclick="renteLoeschen(this)">löschen</button>
-      {%- elif q.eigen %} <button class="ghost" onclick="renteZurueck(this)"
-        title="Zurück auf renten.yaml">zurück</button>{% endif %}
+      <button class="ghost" onclick="renteLoeschen(this)">löschen</button>
       <span class="meldung fein"></span></td>
   </tr>
   <tr class="unterzeile" data-zu="{{ q.id }}"><td></td>
-    <td colspan="6"><input class="still" data-feld="notiz" value="{{ z.notiz|e }}" maxlength="2000"
-        placeholder="Notiz — woher kommt die Zahl?" oninput="renteGeaendert(this)"></td></tr>
+    <td colspan="6"><textarea class="still" data-feld="notiz" rows="1"
+        placeholder="Notiz — woher kommt die Zahl?" oninput="renteGeaendert(this)">{{ z.notiz|e }}</textarea></td></tr>
   {% if z.modell %}
   <tr class="unterzeile modell" data-modell="{{ q.id }}"><td></td>
     <td colspan="6" class="muted klein">{{ z.modell }}</td></tr>
@@ -75,10 +73,14 @@
 </details>
 
 <style>
-  table.renten input{width:100%;box-sizing:border-box}
+  table.renten input,table.renten textarea{width:100%;box-sizing:border-box}
   table.renten input.betrag{text-align:right}
   table.renten tr.unterzeile td{border-top:0;padding-top:0}
-  table.renten .still{border-color:transparent;background:transparent;font:inherit}
+  table.renten .still{border-color:transparent;background:transparent;font:inherit;line-height:1.35;
+    resize:none;overflow:hidden;max-height:calc(2.7em + .7rem)}
+  table.renten .still.lang{-webkit-mask-image:linear-gradient(#000 55%,transparent);
+    mask-image:linear-gradient(#000 55%,transparent)}
+  table.renten .still:focus{max-height:none;-webkit-mask-image:none;mask-image:none}
   table.renten .still:hover,table.renten .still:focus{border-color:var(--feldrand);background:var(--panel)}
 </style>
 <script>
@@ -91,7 +93,14 @@ function renteFeld(tr, name){
   const unter = document.querySelector(`tr.unterzeile[data-zu="${tr.dataset.key}"]`);
   return tr.querySelector(`[data-feld="${name}"]`) || unter.querySelector(`[data-feld="${name}"]`);
 }
+// Eine lange Notiz zeigt zwei Zeilen und oeffnet sich beim Klick.
+function renteHoehe(t){
+  t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px';
+  t.classList.toggle('lang', t.scrollHeight > t.clientHeight + 2);
+}
+document.querySelectorAll('table.renten textarea').forEach(renteHoehe);
 function renteGeaendert(el){
+  if (el.tagName === 'TEXTAREA') renteHoehe(el);
   const tr = renteZeile(el);
   const geaendert = new Set((tr.dataset.geaendert || '').split(' ').filter(Boolean));
   geaendert.add(el.dataset.feld);
@@ -135,7 +144,6 @@ function renteSpeichern(knopf){
   }
   renteSenden(knopf, body);
 }
-function renteZurueck(knopf){ renteSenden(knopf, {key: knopf.closest('tr').dataset.key, remove: true}); }
 function renteLoeschen(knopf){
   if (!confirm('Diese Rente löschen?')) return;
   renteSenden(knopf, {key: knopf.closest('tr').dataset.key, loeschen: true});
@@ -156,8 +164,7 @@ async function renteAnlegen(knopf){
 
 {% import "_konfig.html" as kf %}
 {{ kf.fuss([
-  ('config/renten.yaml', 'Rentenquellen mit Art, Beginn und Herleitung, von Hand gepflegt.'),
-  ('config/renten_custom.yaml', 'Was hier angelegt und geändert wurde.'),
+  ('config/renten.yaml', 'Rentenquellen mit Art, Betrag, Beginn, Stand und Notiz, hier angelegt und geändert.'),
   ('config/assumptions.yaml', 'Abzug auf Renten und die Kostenschwelle für Policen.'),
   ('finctl/web/templates/renten.html', 'Die Texte dieser Seite.'),
 ], handbuch='renten') }}

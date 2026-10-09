@@ -3,7 +3,7 @@
 Die eine Stelle dafuer. Der Monatsabschluss prueft nur, ob ein Schreiben aus
 diesem Jahr vorliegt, und fuehrt hierher -- zwei Felder fuer denselben Betrag
 laufen auseinander. Gespeichert wird ueber /api/rente und /api/rente-neu
-(routen/annahmen.py) nach renten_custom.yaml.
+(routen/annahmen.py) nach renten.yaml.
 """
 
 from __future__ import annotations

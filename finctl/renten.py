@@ -1,9 +1,9 @@
 """Was im Ruhestand hereinkommt: gesetzliche Rente, Fondsrenten, Policen.
 
-Jede Quelle steht in `config/renten.yaml` mit ihrer Herleitung. Betrag und
-Stand kommen aus einem Schreiben, das jedes Jahr neu kommt -- Renteninformation,
-Standmitteilung --, und werden im Monatsabschluss eingetragen. Das landet in
-`renten_custom.yaml` und gewinnt beim Lesen; nur was abweicht, steht dort.
+Jede Quelle steht in `config/renten.yaml`, mit ihrer Notiz. Betrag und Stand kommen
+aus einem Schreiben, das jedes Jahr neu kommt -- Renteninformation, Standmitteilung --,
+und werden auf /renten eingetragen; die Seite schreibt den ganzen Eintrag in dieselbe
+Datei (Schritt 5, N.3b: davor lagen sie in `renten_custom.yaml`).
 
 KAUFKRAFT. Die DRV nennt ihre Zahl in heutiger Kaufkraft ("ohne
 Rentenanpassungen"), eine Standmitteilung meist nominal. Beides wird so
@@ -22,26 +22,13 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-import yaml
-
 from finctl import notizen as _notizen
-from finctl.dateien import schreiben_wenn_geaendert, yaml_lesen
+from finctl.dateien import yaml_lesen, yaml_schreiben
 from finctl.pfade import CONFIG_DIR
 
 BASIS = "renten.yaml"
-EIGEN = "renten_custom.yaml"
 ARTEN = {"rente": "Monatsrente", "kapital": "Kapital"}
-#: Wie die Notiz einer Quelle bisher hiess; `notiz` gilt vor ihm (`finctl/notizen.py`).
-NOTIZ_ALT = ("herleitung",)
 KAUFKRAFT = ("heute", "nominal")
-
-KOPF = """# Im Monatsabschluss eingetragen: Betrag und Stand je Rentenquelle.
-#
-# `renten:` ueberschreibt config/renten.yaml je Quelle, wo die Herleitung
-# steht -- nur was davon abweicht. `neu:` sind Quellen, die im
-# Monatsabschluss angelegt wurden, immer nominal.
-
-"""
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,24 +56,14 @@ class Quelle:
     #: Bezug ab: ab wann gezahlt wird -- bei einer Police oft waehlbar (62
     #: oder 67). None heisst Rentenbeginn aus der Einrichtung.
     ab: date | None = None
-    basis_ab: date | None = None
     konto: str | None = None
     stand: date | None = None     # Datum des Schreibens
-    #: Was die Basisdatei dazu sagt: ihre `notiz`, sonst ihre `herleitung`. Die Belege auf
-    #: /annahmen zeigen es neben dem Betrag -- ohne die Notiz, die der Monatsabschluss traegt.
-    herleitung: str = ""
-    #: Die Notiz, die gilt: `notiz` aus renten_custom.yaml, sonst aus renten.yaml, sonst
-    #: die Herleitung dort. Das Datum gehoert zu dem Text, der gilt.
+    #: Die Notiz der Quelle und ihr Datum (`finctl/notizen.py`).
     notiz: str = ""
     notiz_vom: str = ""
-    eigen: bool = False           # im Monatsabschluss geaendert
-    basis_cents: int | None = None
     #: Effektivkosten der Police je Jahr, 0,013 fuer 1,3 % -- aus
     #: Standmitteilung oder Produktinformationsblatt. None: nicht bekannt.
     kosten_pa: float | None = None
-    #: Im Monatsabschluss angelegt, nicht in renten.yaml -- und deshalb dort
-    #: auch loeschbar.
-    angelegt: bool = False
     #: Kennung des Vertrags (abos*.yaml, versicherungen*.yaml), der die Police
     #: speist: Betrag und Takt stehen dort, nicht noch einmal hier.
     beitrag: str | None = None
@@ -126,24 +103,25 @@ def _datum(wert) -> date | None:
 
 
 def quellen(config_dir: Path | None = None) -> list[Quelle]:
-    """Alle Quellen, das Overlay Feld fuer Feld ueber der Basisdatei.
+    """Alle Quellen aus `renten.yaml`.
 
-    Dazu die im Monatsabschluss angelegten (`neu:` in renten_custom.yaml):
-    ein neuer Nutzer hat kein renten.yaml, und seine gesetzliche Rente muss
-    er trotzdem eintragen koennen.
+    Ein neuer Nutzer hat die Datei nicht, und seine gesetzliche Rente muss er trotzdem
+    eintragen koennen: Ohne Datei gibt es keine Quellen.
     """
     config_dir = config_dir or CONFIG_DIR
-    datei = _yaml(config_dir / EIGEN)
-    eigen = datei.get("renten") or {}
-    basis = [(roh, False) for roh in _yaml(config_dir / BASIS).get("renten") or []]
-    angelegt = [(roh, True) for roh in datei.get("neu") or []]
+    aus = aus_spec(_yaml(config_dir / BASIS))
+    _vertraege_pruefen(aus, config_dir)
+    return aus
+
+
+def aus_spec(spec: dict) -> list[Quelle]:
+    """Die Quellen einer gelesenen Datei."""
     aus = []
-    for roh, neu in basis + angelegt:
+    for roh in spec.get("renten") or []:
         kennung = str(roh.get("id") or "")
         if not kennung:
             continue
-        ueber = eigen.get(kennung) or {}
-        notiz = _notizen.lesen(ueber, roh, alt=NOTIZ_ALT)
+        notiz = _notizen.lesen(roh)
         art = str(roh.get("art") or "rente")
         kaufkraft = str(roh.get("kaufkraft") or "heute")
         if art not in ARTEN or kaufkraft not in KAUFKRAFT:
@@ -151,21 +129,14 @@ def quellen(config_dir: Path | None = None) -> list[Quelle]:
                              f"kaufkraft {KAUFKRAFT}")
         aus.append(Quelle(
             id=kennung, name=str(roh.get("name") or kennung), art=art,
-            cents=int(ueber.get("cents", roh.get("cents")) or 0),
-            kaufkraft=kaufkraft, ab=_datum(ueber.get("ab", roh.get("ab"))),
-            konto=roh.get("konto") or None,
-            stand=_datum(ueber.get("stand", roh.get("stand"))),
-            herleitung=_notizen.lesen(roh, alt=NOTIZ_ALT).text,
+            cents=int(roh.get("cents") or 0), kaufkraft=kaufkraft, ab=_datum(roh.get("ab")),
+            konto=roh.get("konto") or None, stand=_datum(roh.get("stand")),
             notiz=notiz.text, notiz_vom=notiz.vom,
-            eigen=bool(ueber) and not neu, basis_cents=roh.get("cents"),
-            basis_ab=_datum(roh.get("ab")),
-            kosten_pa=_zahl(ueber.get("kosten_pa", roh.get("kosten_pa"))),
-            angelegt=neu,
-            beitrag=str(ueber.get("beitrag", roh.get("beitrag")) or "").strip() or None,
-            pruefwert=_pruefwert(ueber.get("pruefwert", roh.get("pruefwert")), kennung),
-            **_modell({f: ueber.get(f, roh.get(f)) for f in MODELLFELDER}, roh, art,
-                      kaufkraft, int(ueber.get("cents", roh.get("cents")) or 0), kennung)))
-    _vertraege_pruefen(aus, config_dir)
+            kosten_pa=_zahl(roh.get("kosten_pa")),
+            beitrag=str(roh.get("beitrag") or "").strip() or None,
+            pruefwert=_pruefwert(roh.get("pruefwert"), kennung),
+            **_modell({f: roh.get(f) for f in MODELLFELDER}, roh, art, kaufkraft,
+                      int(roh.get("cents") or 0), kennung)))
     return aus
 
 
@@ -226,12 +197,12 @@ def _vertraege_pruefen(quellen_: list[Quelle], config_dir: Path) -> None:
         return
     from finctl import abos
 
-    bekannt = {v["id"] for art, (basis, eigen, _) in abos.ARTEN.items()
-               for v in abos.laden(config_dir / basis, config_dir / eigen, art)}
+    bekannt = {v["id"] for art, (datei, _) in abos.ARTEN.items()
+               for v in abos.laden(config_dir / datei, art)}
     for q in quellen_:
         if q.beitrag and q.beitrag not in bekannt:
             raise ValueError(f"renten.yaml, {q.id}: beitrag „{q.beitrag}“ ist kein Vertrag "
-                             "in abos*.yaml oder versicherungen*.yaml")
+                             "in abos.yaml oder versicherungen.yaml")
 
 
 def _zahl(wert) -> float | None:
@@ -359,38 +330,35 @@ def auszahlung_cents(q: Quelle, beginn: date,
     return round(_endwert(q, beginn, s, anteil_im_monat, gehalt_bis))
 
 
-def _betrag(wert, q: Quelle):
+def _betrag(wert):
     cents = int(wert)
     if cents < 0:
         raise ValueError("Betrag ohne Vorzeichen")
-    return None if cents == q.basis_cents else cents
+    return cents
 
 
-def _bezug_ab(wert, q: Quelle):
+def _bezug_ab(wert):
     ab = str(wert or "").strip()
     if ab and not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", ab):
         raise ValueError("Bezug ab als JJJJ-MM")
-    # Leer heisst: zurueck auf die Basisdatei -- dort leer bedeutet
-    # Rentenbeginn.
-    if not ab or (q.basis_ab and ab == q.basis_ab.strftime("%Y-%m")):
-        return None
-    return ab
+    # Leer heisst: kein eigener Beginn, es gilt der Rentenbeginn aus der Einrichtung.
+    return ab or None
 
 
-def _stand(wert, _q: Quelle):
+def _stand(wert):
     if not wert:
         return None
     stand = _datum(wert)
     if stand > date.today():
         raise ValueError("Stand liegt in der Zukunft")
-    return stand.isoformat()
+    return stand
 
 
-def _notiz(wert, _q: Quelle):
-    return str(wert or "").strip()[:2000] or None
+def _notiz(wert):
+    return _notizen.eingabe(wert) or None
 
 
-def _kosten(wert, q: Quelle):
+def _kosten(wert):
     """Effektivkosten als Anteil, 0 bis 10 %. Leer: nicht bekannt."""
     if wert in (None, ""):
         return None
@@ -400,45 +368,45 @@ def _kosten(wert, q: Quelle):
     return round(kosten, 5)
 
 
-#: Je Feld: wie es geprueft wird. None heisst "wie die Basisdatei" und nimmt
-#: das Feld aus dem Overlay (nur-abweichungen-speichern). Die Notiz folgt der
-#: Datumsregel und steht deshalb nicht hier (`setzen`).
+#: Je Feld: wie es geprueft wird. Ein leerer Wert nimmt das Feld aus dem Eintrag. Die Notiz
+#: folgt der Datumsregel und steht deshalb nicht hier (`setzen`).
 _FELDER = {"cents": _betrag, "ab": _bezug_ab, "stand": _stand, "kosten_pa": _kosten}
 
 
-def setzen(kennung: str, felder: dict, config_dir: Path | None = None) -> None:
-    """Aus dem Monatsabschluss: Betrag, Bezug ab, Stand und Notiz einer Quelle.
+def _spec(config_dir: Path) -> dict:
+    return _yaml(config_dir / BASIS)
 
-    `entfernen` nimmt die Quelle aus dem Overlay -- dann gilt wieder die
-    Basisdatei. Ein leerer Stand laesst den gespeicherten stehen.
+
+def _eintrag_zu(spec: dict, kennung: str) -> dict | None:
+    return next((e for e in spec.get("renten") or [] if str(e.get("id")) == kennung), None)
+
+
+def _feld_setzen(eintrag: dict, feld: str, wert) -> None:
+    """Das Feld setzen -- oder lassen, wenn die Datei schon dasselbe sagt (auch als Text)."""
+    if wert is None:
+        eintrag.pop(feld, None)
+    elif feld not in eintrag or str(eintrag[feld]) != str(wert):
+        eintrag[feld] = wert
+
+
+def setzen(kennung: str, felder: dict, config_dir: Path | None = None) -> None:
+    """Aus dem Monatsabschluss: Betrag, Bezug ab, Stand, Effektivkosten und Notiz einer Quelle.
+
+    Die Datei wird ganz gelesen und ganz geschrieben. Sagt sie danach dasselbe wie vorher,
+    bleibt sie, wie sie ist. Ein leerer Stand laesst den gespeicherten stehen.
     """
     config_dir = config_dir or CONFIG_DIR
-    basis = {q.id: q for q in quellen(config_dir)}
-    if kennung not in basis:
+    spec = _spec(config_dir)
+    eintrag = _eintrag_zu(spec, kennung)
+    if eintrag is None:
         raise ValueError(f"Keine Rentenquelle „{kennung}“")
-    roh = _yaml(config_dir / EIGEN)
-    eigen = dict(roh.get("renten") or {})
-    eintrag = {} if felder.get("entfernen") else dict(eigen.get(kennung) or {})
     for feld, pruefen in _FELDER.items():
         if feld not in felder or (feld == "stand" and not felder[feld]):
             continue
-        wert = pruefen(felder[feld], basis[kennung])
-        if wert is None:
-            eintrag.pop(feld, None)
-        else:
-            eintrag[feld] = wert
+        _feld_setzen(eintrag, feld, pruefen(felder[feld]))
     if "notiz" in felder:
-        roh_quellen = [*(_yaml(config_dir / BASIS).get("renten") or []),
-                       *(roh.get("neu") or [])]
-        grund = next((e for e in roh_quellen if str(e.get("id")) == kennung), {})
-        _notizen.setzen(eintrag, _notiz(felder["notiz"], basis[kennung]) or "",
-                        basis=grund, alt=NOTIZ_ALT)
-    if eintrag:
-        eigen[kennung] = eintrag
-    else:
-        eigen.pop(kennung, None)
-    roh["renten"] = eigen
-    _schreiben(config_dir, roh)
+        _notizen.setzen(eintrag, _notiz(felder["notiz"]) or "")
+    _schreiben(config_dir, spec)
 
 
 def _kennung(name: str, vergeben: set[str]) -> str:
@@ -468,32 +436,29 @@ def anlegen(felder: dict, config_dir: Path | None = None) -> str:
         raise ValueError(f"Art {', '.join(ARTEN)}")
     if felder.get("cents") in (None, ""):
         raise ValueError("Betrag fehlt")
-    vorlage = Quelle(id="", name=name, art=art, cents=0)
-    eintrag = {"id": _kennung(name, {q.id for q in quellen(config_dir)}),
+    spec = _spec(config_dir)
+    eintrag = {"id": _kennung(name, {q.id for q in aus_spec(spec)}),
                "name": name, "art": art, "kaufkraft": "nominal",
-               "cents": _betrag(felder["cents"], vorlage)}
+               "cents": _betrag(felder["cents"])}
     for feld, pruefen in (("ab", _bezug_ab), ("kosten_pa", _kosten)):
-        wert = pruefen(felder.get(feld), vorlage)
+        wert = pruefen(felder.get(feld))
         if wert is not None:
             eintrag[feld] = wert
-    roh = _yaml(config_dir / EIGEN)
-    roh["neu"] = [*(roh.get("neu") or []), eintrag]
-    _schreiben(config_dir, roh)
+    spec["renten"] = [*(spec.get("renten") or []), eintrag]
+    _schreiben(config_dir, spec)
     return eintrag["id"]
 
 
 def loeschen(kennung: str, config_dir: Path | None = None) -> None:
-    """Eine hier angelegte Quelle entfernen. Was in renten.yaml steht, bleibt."""
+    """Eine Quelle aus `renten.yaml` nehmen."""
     config_dir = config_dir or CONFIG_DIR
-    roh = _yaml(config_dir / EIGEN)
-    neu = roh.get("neu") or []
-    if not any(str(e.get("id")) == kennung for e in neu):
-        raise ValueError(f"„{kennung}“ steht in renten.yaml und bleibt dort")
-    roh["neu"] = [e for e in neu if str(e.get("id")) != kennung]
-    (roh.get("renten") or {}).pop(kennung, None)
-    _schreiben(config_dir, roh)
+    spec = _spec(config_dir)
+    if _eintrag_zu(spec, kennung) is None:
+        raise ValueError(f"Keine Rentenquelle „{kennung}“")
+    spec["renten"] = [e for e in spec["renten"] if str(e.get("id")) != kennung]
+    _schreiben(config_dir, spec)
 
 
-def _schreiben(config_dir: Path, roh: dict) -> None:
-    schreiben_wenn_geaendert(
-        config_dir / EIGEN, KOPF + yaml.safe_dump(roh, allow_unicode=True, sort_keys=True))
+def _schreiben(config_dir: Path, spec: dict) -> None:
+    """Die ganze Datei schreiben, mit allen Notizen; nur wenn sie etwas anderes sagt."""
+    yaml_schreiben(config_dir / BASIS, spec)

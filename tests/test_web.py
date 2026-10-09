@@ -3759,7 +3759,8 @@ def test_insurances_page_uses_the_contract_page_without_stock():
     assert "<h1>Verträge</h1>" in html
     assert 'href="/vertraege?ansicht=versicherungen" class="on"' in html
     assert 'const ART = "versicherung"' in html
-    assert "config/versicherungen_custom.yaml" in html
+    assert "config/versicherungen.yaml" in html
+    assert "versicherungen_custom" not in html
     assert 'href="/vertraege?ansicht=abos" class="on"' in client.get("/abos").text
 
 

@@ -15,7 +15,6 @@ from finctl.ledger import db as ledger
 from finctl.web import diagramm as _dg
 from finctl.web.basis import (
     CONFIG_DIR,
-    NOTIZ_MAX,
     TEMPLATES,
     conn,
     lies_texte,
@@ -209,7 +208,6 @@ def konten(request: Request, months: int = 12, konto: str = ""):
         # gewesen, ohne dass jemand die Datei anfasst.
         "horizont_jahr": _dtm.date.today().year + ops.HORIZON_LONG // 12,
         "horizon_long": ops.HORIZON_LONG, "horizon_default": ops.HORIZON_DEFAULT,
-        "regel_notiz_max": REGEL_NOTIZ_MAX,
         "months": months})
 
 
@@ -312,11 +310,9 @@ async def api_floor(account_id: str, request: Request):
     return {"ok": True, "cents": cents}
 
 
-#: Die Notiz einer Konto-Regel ist oft die Begruendung aus der Zeit der Kommentare, mehrere
-#: Absaetze lang, und dazu kommt, was `finctl umstellen` aus zwei Dateien zusammenlegt. Mit
-#: NOTIZ_MAX schnitt jedes Speichern sie nach 200 Zeichen ab -- auch ein Speichern ohne
-#: Aenderung. Die Grenze schuetzt nur vor einer Eingabe ohne Ende.
-REGEL_NOTIZ_MAX = 20_000
+#: Die Felder einer Konto-Regel, die keine Notiz sind (Rolle, Konto zum Abraeumen), sind
+#: Kennungen und bleiben kurz. Die Notiz hat ihre Grenze in `notizen.MAX`.
+FELD_MAX = 200
 
 
 @router.post("/api/konto/{account_id}")
@@ -348,8 +344,8 @@ async def api_konto(account_id: str, request: Request):
         elif art == "schalter":
             felder[feld] = None if wert is None else bool(wert)
         else:
-            grenze = REGEL_NOTIZ_MAX if feld == "note" else NOTIZ_MAX
-            felder[feld] = (str(wert).strip()[:grenze] or None)
+            text = _notizen.eingabe(wert) if feld == "note" else str(wert).strip()[:FELD_MAX]
+            felder[feld] = text or None
     if "budget_cents" in body:
         felder["budget_cents"] = (None if body["budget_cents"] in (None, "")
                                   else int(body["budget_cents"]))
@@ -530,11 +526,6 @@ def _overlay_schreiben(path, spec: dict) -> None:
         path, OVERLAY_KOPF + _y.safe_dump(spec, allow_unicode=True, sort_keys=True))
 
 
-#: Eine Bestandsnotiz ist oft die Begruendung aus balances.yaml, mehrere
-#: Absaetze lang. Mit NOTIZ_MAX schnitt das Speichern sie nach 200 Zeichen ab.
-BESTAND_NOTIZ_MAX = 2000
-
-
 def _leer_heisst_weg(entry: dict, feld: str, wert) -> None:
     """Ein leerer Wert nimmt das Feld aus dem Overlay, statt ihn leer zu speichern."""
     if wert in (None, ""):
@@ -552,7 +543,7 @@ def _bestand_eintrag(entry: dict, body: dict, basis: dict | None = None) -> dict
     Notiz, die dort schon steht, ist keine Aenderung.
     """
     if "note" in body:
-        _notizen.setzen(entry, str(body.get("note") or "").strip()[:BESTAND_NOTIZ_MAX],
+        _notizen.setzen(entry, _notizen.eingabe(body.get("note")),
                         basis=basis, alt=NOTIZ_ALT)
     if "cents" in body:
         if body.get("cents") in (None, ""):
@@ -698,7 +689,7 @@ async def api_verpflichtung(request: Request):
                 return JSONResponse({"error": "Betrag fehlt"}, status_code=400)
             eintrag["cents"] = int(body["cents"])
         if "note" in body:
-            _notizen.setzen(eintrag, str(body.get("note") or "").strip()[:NOTIZ_MAX],
+            _notizen.setzen(eintrag, _notizen.eingabe(body.get("note")),
                             basis=_best.basis_verpflichtung(_basis_lesen(), kennung),
                             alt=NOTIZ_ALT)
     eigene[kennung] = eintrag

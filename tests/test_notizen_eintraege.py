@@ -58,66 +58,67 @@ def config(tmp_path, monkeypatch) -> Path:
 # ------------------------------------------------------------------ Rente
 
 
-def _renten(config: Path) -> None:
-    _datei(config / "renten.yaml", {"renten": [
+def _renten(config: Path) -> Path:
+    return _datei(config / "renten.yaml", {"renten": [
         {"id": "gesetzlich", "name": "Gesetzliche Rente", "art": "rente",
-         "cents": 150_000, "stand": "2026-01-01", "herleitung": "Aus der Renteninformation"},
+         "cents": 150_000, "stand": "2026-01-01", "notiz": "Aus der Renteninformation"},
         {"id": "police", "name": "Police", "art": "kapital", "kaufkraft": "nominal",
-         "cents": 4_000_000, "notiz": "Aus der Basisdatei", "notiz_vom": "2026-02-01"}]})
+         "cents": 4_000_000, "notiz": "Aus der Datei", "notiz_vom": "2026-02-01"}],
+        "notizen": BEREICH})
 
 
-def test_a_pension_reads_the_note_from_both_files_and_the_derivation_as_a_last_resort(config):
+def test_a_pension_reads_its_note_and_the_date_that_belongs_to_the_text(config):
     _renten(config)
     q = {x.id: x for x in renten.quellen(config)}
-    # Ohne `notiz` gilt die Herleitung, ohne Datum.
     assert (q["gesetzlich"].notiz, q["gesetzlich"].notiz_vom) == ("Aus der Renteninformation", "")
-    # Eine Notiz in der Basisdatei wird gelesen (bisher nur die der Seite).
-    assert (q["police"].notiz, q["police"].notiz_vom) == ("Aus der Basisdatei", "2026-02-01")
-
-    _datei(config / "renten_custom.yaml", {"renten": {
-        "police": {"notiz": "Von der Seite"}, "gesetzlich": {"notiz": "Eigene"}}})
-    q = {x.id: x for x in renten.quellen(config)}
-    # Die Seite gewinnt, und das Datum der Basisdatei gehoert nicht zu ihrem Text.
-    assert (q["police"].notiz, q["police"].notiz_vom) == ("Von der Seite", "")
-    assert q["gesetzlich"].notiz == "Eigene" and q["gesetzlich"].herleitung
+    assert (q["police"].notiz, q["police"].notiz_vom) == ("Aus der Datei", "2026-02-01")
 
 
 def test_saving_a_pension_keeps_its_note_its_date_and_the_block(config):
-    _renten(config)
-    eigen = _datei(config / "renten_custom.yaml", {
-        "renten": {"police": {"notiz": "Ohne Datum", "ab": "2060-01"}}, "notizen": BEREICH})
+    datei = _renten(config)
     renten.setzen("police", {"cents": 4_100_000}, config)
-    police = _gelesen(eigen)["renten"]["police"]
-    assert (police["notiz"], police.get("notiz_vom"), police["cents"]) == (
-        "Ohne Datum", None, 4_100_000)
-    assert _gelesen(eigen)["notizen"] == BEREICH
+    police = _gelesen(datei)["renten"][1]
+    assert (police["notiz"], str(police["notiz_vom"]), police["cents"]) == (
+        "Aus der Datei", "2026-02-01", 4_100_000)
+    assert _gelesen(datei)["notizen"] == BEREICH
 
-    # Derselbe Text noch einmal: nichts aendert sich, auch kein Datum.
-    vorher = eigen.read_bytes()
-    renten.setzen("police", {"notiz": "Ohne Datum"}, config)
-    renten.setzen("police", {"notiz": "  Ohne Datum \n"}, config)
-    assert eigen.read_bytes() == vorher
-
-
-def test_a_pension_note_that_equals_the_base_note_is_no_deviation(config):
-    _renten(config)
+    # Derselbe Text noch einmal: nichts aendert sich, auch kein Datum, auch kein fehlendes.
+    vorher = datei.read_bytes()
+    renten.setzen("police", {"notiz": "Aus der Datei"}, config)
+    renten.setzen("police", {"notiz": "  Aus der Datei \n"}, config)
     renten.setzen("gesetzlich", {"notiz": "Aus der Renteninformation"}, config)
-    renten.setzen("police", {"notiz": "Aus der Basisdatei"}, config)
-    assert renten.quellen(config)[0].notiz == "Aus der Renteninformation"
-    eigen = config / "renten_custom.yaml"
-    assert not (_gelesen(eigen).get("renten") if eigen.exists() else None)
+    assert datei.read_bytes() == vorher
+    assert "notiz_vom" not in _gelesen(datei)["renten"][0]
 
 
-def test_a_changed_pension_note_gets_todays_date_and_empty_shows_the_base_again(config):
-    _renten(config)
+def test_a_changed_pension_note_gets_todays_date_and_empty_removes_it(config):
+    datei = _renten(config)
     renten.setzen("police", {"notiz": "Neu"}, config)
-    police = _gelesen(config / "renten_custom.yaml")["renten"]["police"]
-    assert (police["notiz"], police["notiz_vom"]) == ("Neu", HEUTE)
+    police = _gelesen(datei)["renten"][1]
+    assert (police["notiz"], str(police["notiz_vom"])) == ("Neu", HEUTE)
     assert {q.id: q.notiz_vom for q in renten.quellen(config)}["police"] == HEUTE
 
     renten.setzen("police", {"notiz": ""}, config)
-    q = {x.id: x for x in renten.quellen(config)}
-    assert (q["police"].notiz, q["police"].notiz_vom) == ("Aus der Basisdatei", "2026-02-01")
+    police = _gelesen(datei)["renten"][1]
+    assert "notiz" not in police and "notiz_vom" not in police
+
+
+def test_a_multi_line_pension_note_survives_with_every_line_break(config):
+    datei = _renten(config)
+    text = "Eins.\n\nZwei, nach einer Leerzeile.\n  Drei, eingerueckt."
+    renten.setzen("police", {"notiz": text}, config)
+    assert _gelesen(datei)["renten"][1]["notiz"] == text
+    assert {q.id: q.notiz for q in renten.quellen(config)}["police"] == text
+    vorher = datei.read_bytes()
+    renten.setzen("police", {"notiz": text}, config)
+    assert datei.read_bytes() == vorher
+
+
+def test_a_pension_note_is_not_cut_at_the_old_limits(config):
+    _renten(config)
+    lang = "Ein Absatz. " * 400                     # rund 4.800 Zeichen
+    renten.setzen("police", {"notiz": lang}, config)
+    assert {q.id: q.notiz for q in renten.quellen(config)}["police"] == lang.strip()
 
 
 # ------------------------------------------------------------ Konto-Regel
@@ -205,62 +206,65 @@ def _abo(kennung: str, **mehr) -> dict:
             "konto": "giro", "betrag_cents": -1_000, "takt": 1, "faellig": "2026-01-05", **mehr}
 
 
-def _abodateien(config: Path):
-    basis = _datei(config / "abos.yaml", {"abos": [
-        _abo("alt", warum="Alter Name"),
-        _abo("neu", notiz="Neuer Name", notiz_vom="2026-02-01", warum="Alter Name")]})
-    return basis, config / "abos_custom.yaml"
+def _abodatei(config: Path) -> Path:
+    return _datei(config / "abos.yaml", {"abos": [
+        _abo("alt", notiz="Alter Text"),
+        _abo("neu", notiz="Neuer Text", notiz_vom="2026-02-01")], "notizen": BEREICH})
 
 
-def test_a_contract_reads_the_note_before_its_old_name_and_the_page_still_calls_it_warum(config):
-    basis, eigen = _abodateien(config)
-    a = {x["id"]: x for x in abos.laden(basis, eigen)}
-    assert (a["alt"]["warum"], a["neu"]["warum"]) == ("Alter Name", "Neuer Name")
-
-    _datei(eigen, {"abos": {"neu": {"notiz": "Von der Seite"}, "alt": {"warum": "Eigen alt"}}})
-    a = {x["id"]: x for x in abos.laden(basis, eigen)}
-    assert (a["neu"]["warum"], a["alt"]["warum"]) == ("Von der Seite", "Eigen alt")
+def test_a_contract_reads_its_note_and_the_page_still_calls_it_warum(config):
+    datei = _abodatei(config)
+    a = {x["id"]: x for x in abos.laden(datei)}
+    assert (a["alt"]["warum"], a["neu"]["warum"]) == ("Alter Text", "Neuer Text")
 
 
 def test_saving_a_contract_keeps_the_note_the_date_and_the_block(config):
-    basis, eigen = _abodateien(config)
-    _datei(eigen, {"abos": {"alt": {"notiz": "Ohne Datum", "betrag_cents": -2_000}},
-                   "notizen": BEREICH})
+    datei = _abodatei(config)
     # Wie die Seite speichert: das ganze Abo, so wie sie es geladen hat.
-    seite = next(x for x in abos.laden(basis, eigen) if x["id"] == "alt")
-    abos.speichern({**seite, "takt": 3}, basis, eigen)
-    gespeichert = _gelesen(eigen)
-    assert gespeichert["abos"]["alt"]["notiz"] == "Ohne Datum"
-    assert "notiz_vom" not in gespeichert["abos"]["alt"]
+    seite = next(x for x in abos.laden(datei) if x["id"] == "alt")
+    abos.speichern({**seite, "takt": 3}, datei)
+    gespeichert = _gelesen(datei)
+    alt = next(e for e in gespeichert["abos"] if e["id"] == "alt")
+    assert (alt["notiz"], alt["takt"]) == ("Alter Text", 3)
+    assert "notiz_vom" not in alt
     assert gespeichert["notizen"] == BEREICH
+    # Der andere Eintrag bleibt, wie er war.
+    assert next(e for e in gespeichert["abos"] if e["id"] == "neu")["notiz_vom"] == "2026-02-01"
 
     # Speichern ohne Aenderung aendert nichts.
-    vorher = eigen.read_bytes()
-    seite = next(x for x in abos.laden(basis, eigen) if x["id"] == "alt")
-    abos.speichern(seite, basis, eigen)
-    assert eigen.read_bytes() == vorher
+    vorher = datei.read_bytes()
+    seite = next(x for x in abos.laden(datei) if x["id"] == "alt")
+    abos.speichern(seite, datei)
+    assert datei.read_bytes() == vorher
 
 
-def test_a_changed_contract_note_is_written_as_note_and_an_old_name_goes(config):
-    basis, eigen = _abodateien(config)
-    seite = next(x for x in abos.laden(basis, eigen) if x["id"] == "alt")
-    abos.speichern({**seite, "warum": "Neu"}, basis, eigen)
-    eintrag = _gelesen(eigen)["abos"]["alt"]
-    assert (eintrag["notiz"], eintrag["notiz_vom"], "warum" in eintrag) == ("Neu", HEUTE, False)
-    assert next(x for x in abos.laden(basis, eigen) if x["id"] == "alt")["warum"] == "Neu"
+def test_a_changed_contract_note_gets_todays_date(config):
+    datei = _abodatei(config)
+    seite = next(x for x in abos.laden(datei) if x["id"] == "alt")
+    abos.speichern({**seite, "warum": "Neu"}, datei)
+    eintrag = next(e for e in _gelesen(datei)["abos"] if e["id"] == "alt")
+    assert (eintrag["notiz"], str(eintrag["notiz_vom"])) == ("Neu", HEUTE)
+    assert "warum" not in eintrag
+    assert next(x for x in abos.laden(datei) if x["id"] == "alt")["warum"] == "Neu"
 
-    # Zurueck auf den Text der Basis: keine Abweichung mehr.
-    abos.speichern({**seite, "warum": "Alter Name"}, basis, eigen)
-    assert "alt" not in (_gelesen(eigen).get("abos") or {})
+
+def test_a_multi_line_contract_note_survives_with_every_line_break(config):
+    datei = _abodatei(config)
+    text = "Eins.\n\nZwei, nach einer Leerzeile.\n  Drei, eingerueckt."
+    seite = next(x for x in abos.laden(datei) if x["id"] == "alt")
+    abos.speichern({**seite, "warum": text}, datei)
+    assert next(x for x in abos.laden(datei) if x["id"] == "alt")["warum"] == text
+    vorher = datei.read_bytes()
+    abos.speichern({**seite, "warum": text}, datei)
+    assert datei.read_bytes() == vorher
 
 
 def test_an_insurance_is_the_same_machine(config):
-    basis = _datei(config / "versicherungen.yaml", {"versicherungen": [_abo("haus", warum="Alt")]})
-    eigen = config / "versicherungen_custom.yaml"
-    seite = abos.laden(basis, eigen, "versicherung")[0]
-    abos.speichern({**seite, "warum": "Neu"}, basis, eigen, "versicherung")
-    assert _gelesen(eigen)["versicherungen"]["haus"]["notiz"] == "Neu"
-    assert abos.laden(basis, eigen, "versicherung")[0]["warum"] == "Neu"
+    datei = _datei(config / "versicherungen.yaml", {"versicherungen": [_abo("haus", notiz="Alt")]})
+    seite = abos.laden(datei, "versicherung")[0]
+    abos.speichern({**seite, "warum": "Neu"}, datei, "versicherung")
+    assert _gelesen(datei)["versicherungen"][0]["notiz"] == "Neu"
+    assert abos.laden(datei, "versicherung")[0]["warum"] == "Neu"
 
 
 # ------------------------------------------------------------------ Konto

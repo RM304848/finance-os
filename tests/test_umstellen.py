@@ -732,23 +732,33 @@ def test_the_command_refuses_a_probe_folder_inside_the_data_folder(tmp_path, mon
 # Eine Erkennung: Was `finctl umstellen` finden wuerde, haelt die App an, und nur das.
 
 #: Die Form, in der die App nichts mehr zu melden hat.
+_ABO = ("  - id: a\n    name: A\n    kategorie: abo/x\n    konto: k\n    betrag_cents: -100\n"
+        "    takt: 12\n    faellig: 2027-01-01\n")
+
 UMGESTELLT = {
     "taxonomy.yaml": ("management:\n  immobilie:\n    name: Immobilie\n    kind: expense\n"
                       "    children:\n      kaufnebenkosten: {name: Kaufnebenkosten, "
                       "einmalig: true}\n"),
     "forecast.yaml": "account_roles:\n  giro: {role: operating}\n",
-    "abos.yaml": "abos:\n  - id: a\n    notiz: Weil.\n",
+    "abos.yaml": "abos:\n" + _ABO + "    notiz: Weil.\n",
+    "renten.yaml": "renten:\n  - id: r\n    name: R\n    cents: 100\n    notiz: Weil.\n",
     "server.yaml": "# Form der Datei: bleibt stehen.\nhost: x\n",
 }
 
 #: Was daraus eine Datei in alter Form macht: Datei -> neuer Inhalt.
 ALTE_FORM = {
-    "ein Kommentar": ("abos.yaml", "# Begruendung\nabos:\n  - id: a\n    notiz: Weil.\n"),
-    "ein alter Name": ("abos.yaml", "abos:\n  - id: a\n    warum: Weil.\n"),
+    "ein Kommentar": ("abos.yaml", "# Begruendung\nabos:\n" + _ABO + "    notiz: Weil.\n"),
+    "ein alter Name": ("abos.yaml", "abos:\n" + _ABO + "    warum: Weil.\n"),
     "forecast_custom.yaml": ("forecast_custom.yaml",
                              "account_roles:\n  giro: {ceiling_cents: 100000}\n"),
     "taxonomy_custom.yaml": ("taxonomy_custom.yaml",
                              "management:\n  immobilie:\n    children: {neu: Neu}\n"),
+    "renten_custom.yaml": ("renten_custom.yaml", "renten:\n  r: {cents: 200}\n"),
+    "abos_custom.yaml": ("abos_custom.yaml", "abos:\n  a: {takt: 3}\n"),
+    "versicherungen_custom.yaml": (
+        "versicherungen_custom.yaml",
+        ("versicherungen:\n  v:\n    name: V\n    kategorie: versicherung/x\n    konto: k\n"
+         "    betrag_cents: -100\n    takt: 12\n    faellig: 2027-01-01\n")),
 }
 
 
@@ -867,7 +877,6 @@ def test_files_without_a_page_and_the_head_of_the_app_are_no_reason_to_stop(tmp_
 
 def _konstanten() -> dict[str, list[str]]:
     from finctl import (
-        abos,
         geteilt,
         konten,
         kredite,
@@ -876,7 +885,6 @@ def _konstanten() -> dict[str, list[str]]:
         overlays,
         person,
         reihen,
-        renten,
         strom,
         zinssaetze,
     )
@@ -892,14 +900,10 @@ def _konstanten() -> dict[str, list[str]]:
         "settings_custom.yaml": [overlays.EINSTELLUNGEN_KOPF],
         "properties_custom.yaml": [overlays.OBJEKTE_KOPF, objekte.KOPF],
         "backup_custom.yaml": [overlays.SICHERUNG_KOPF],
-        "abos_custom.yaml": [abos.CUSTOM_KOPF.format(seite="abos", basis="abos.yaml")],
-        "versicherungen_custom.yaml": [abos.CUSTOM_KOPF.format(
-            seite="versicherungen", basis="versicherungen.yaml")],
         "loans_custom.yaml": [kredite.KOPF, seite_kredite.ANSCHLUSS_KOPF,
                               seite_kredite.VORLAGEN_KOPF],
         "accounts_custom.yaml": [konten.KOPF],
         "lebensplan_custom.yaml": [person.KOPF],
-        "renten_custom.yaml": [renten.KOPF],
         "reihen_custom.yaml": [reihen.KOPF],
         "zinssaetze_custom.yaml": [zinssaetze.KOPF],
         "module_custom.yaml": [module.KOPF],
@@ -923,9 +927,11 @@ def test_the_heads_the_converter_knows_are_the_ones_the_code_writes():
     im Umwandler, und dieser Test verliert die Zeile des Schreibers (N.3, N.4).
     """
     konstanten = _konstanten()
-    # Die Schreiber dieser beiden Dateien gibt es nicht mehr (N.3a); der Umwandler erkennt
+    # Die Schreiber dieser Dateien gibt es nicht mehr (N.3a, N.3b); der Umwandler erkennt
     # ihren Kopf weiter, denn eine Seitendatei in alter Form traegt ihn noch.
-    assert set(KOEPFE) - set(konstanten) == {"forecast_custom.yaml", "taxonomy_custom.yaml"}
+    assert set(KOEPFE) - set(konstanten) == {
+        "forecast_custom.yaml", "taxonomy_custom.yaml", "renten_custom.yaml", "abos_custom.yaml",
+        "versicherungen_custom.yaml"}
     assert set(konstanten) <= set(KOEPFE)
     for datei, texte in konstanten.items():
         assert [t.strip("\n") for t in texte] == [t.strip("\n") for t in KOEPFE[datei]], datei

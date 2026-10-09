@@ -70,7 +70,7 @@
         <option value="{{ wert }}" {{ 'selected' if z.takt == wert }}>{{ text }}</option>
         {% endfor %}
       </select></label>
-      <label>Notiz<input id="n-{{ z.id }}" maxlength="{{ notiz_max }}" value="{{ z.notiz }}"></label>
+      <label>Notiz<textarea id="n-{{ z.id }}" class="notizfeld" rows="3">{{ z.notiz }}</textarea></label>
     </div>
     <p class="zeilen-knoepfe">
       <button type="button" data-id="{{ z.id }}" data-buchung="{{ z.buchung }}"

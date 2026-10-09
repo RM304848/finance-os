@@ -92,7 +92,7 @@ def _vertragsseite(request: Request, art: str, ansicht: str, reiter: list[dict])
         "abos": daten, "fehler": fehler, "konten": konten,
         "kategorien": kategorien, "heute": heute.isoformat(),
         "art": art, "ansicht": ansicht, "reiter": reiter,
-        "dateien": [f"config/{d}" for d in _ab.ARTEN[art][:2]]})
+        "dateien": [f"config/{_ab.ARTEN[art][0]}"]})
 
 
 @router.get("/api/abos/buchungen")

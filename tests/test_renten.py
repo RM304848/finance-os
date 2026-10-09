@@ -1,5 +1,5 @@
-"""Rentenquellen: Herleitung in renten.yaml, Betrag und Stand aus dem
-Monatsabschluss. Alle Quellen hier sind erfunden."""
+"""Rentenquellen: eine Datei, `renten.yaml`, mit Notiz, Betrag und Stand je Quelle.
+Alle Quellen hier sind erfunden."""
 
 from __future__ import annotations
 
@@ -19,8 +19,7 @@ BASIS = """renten:
     cents: 150000
     ab: 2050-01
     stand: 2026-02-01
-    # Die Herleitung, die kein Klick loeschen darf.
-    herleitung: Renteninformation.
+    notiz: Die Herleitung, die kein Klick loeschen darf.
   - id: police
     name: Fondspolice
     art: kapital
@@ -51,18 +50,22 @@ def test_a_letter_is_current_in_its_year(tmp_path):
     assert not police.aktuell(date(2026, 9, 1))      # ohne Stand
 
 
-def test_the_monthly_close_writes_only_what_differs(tmp_path):
+def test_the_monthly_close_writes_the_whole_entry_into_the_one_file(tmp_path):
     cfg = _config(tmp_path)
-    renten.setzen("drv", {"cents": 150000, "stand": "2026-03-01"}, cfg)
-    roh = yaml.safe_load((cfg / "renten_custom.yaml").read_text(encoding="utf-8"))
-    assert roh["renten"] == {"drv": {"stand": "2026-03-01"}}
-    renten.setzen("drv", {"cents": 160000}, cfg)
+    vorher = (cfg / "renten.yaml").read_bytes()
+    # Dasselbe noch einmal: die Datei bleibt, wie sie ist -- auch wenn sie das Datum als
+    # Datum fuehrt und die Eingabe es als Text schickt.
+    renten.setzen("drv", {"cents": 150000, "stand": "2026-02-01"}, cfg)
+    assert (cfg / "renten.yaml").read_bytes() == vorher
+
+    renten.setzen("drv", {"cents": 160000, "stand": "2026-03-01"}, cfg)
     drv = renten.quellen(cfg)[0]
-    assert (drv.cents, drv.stand, drv.eigen) == (160000, date(2026, 3, 1), True)
-    renten.setzen("drv", {"entfernen": True}, cfg)
-    drv = renten.quellen(cfg)[0]
-    assert (drv.cents, drv.eigen) == (150000, False)
-    assert "Die Herleitung" in (cfg / "renten.yaml").read_text(encoding="utf-8")
+    assert (drv.cents, drv.stand) == (160000, date(2026, 3, 1))
+    assert "Die Herleitung" in drv.notiz
+    assert not (cfg / "renten_custom.yaml").exists()
+    roh = yaml.safe_load((cfg / "renten.yaml").read_text(encoding="utf-8"))
+    assert [e["id"] for e in roh["renten"]] == ["drv", "police"]
+    assert roh["renten"][1]["cents"] == 5000000          # die andere Quelle bleibt
 
 
 def test_without_its_own_date_a_pension_starts_with_retirement(tmp_path, monkeypatch):
@@ -102,7 +105,7 @@ def test_the_payout_start_is_chosen_in_the_monthly_close(tmp_path):
     renten.setzen("police", {"ab": "2050-02"}, cfg)
     assert renten.quellen(cfg)[1].ab == date(2050, 2, 1)
     renten.setzen("police", {"ab": ""}, cfg)
-    assert renten.quellen(cfg)[1].ab == date(2045, 6, 1)
+    assert renten.quellen(cfg)[1].ab is None
     with pytest.raises(ValueError):
         renten.setzen("police", {"ab": "62"}, cfg)
 
@@ -110,12 +113,13 @@ def test_the_payout_start_is_chosen_in_the_monthly_close(tmp_path):
 # -------------------------------------------------- anlegen, Effektivkosten
 
 def test_a_newcomer_creates_a_pension_without_any_file(tmp_path):
-    """Ohne renten.yaml: angelegt wird im Overlay, immer nominal."""
+    """Ohne renten.yaml legt die erste Rente die Datei an, immer nominal."""
     kennung = renten.anlegen({"name": "Gesetzliche Rente", "art": "rente",
                               "cents": 150_000}, tmp_path)
     [q] = renten.quellen(tmp_path)
-    assert (q.id, q.kaufkraft, q.cents, q.angelegt) == (kennung, "nominal", 150_000, True)
+    assert (q.id, q.kaufkraft, q.cents) == (kennung, "nominal", 150_000)
     assert kennung == "gesetzliche-rente"
+    assert (tmp_path / "renten.yaml").exists() and not (tmp_path / "renten_custom.yaml").exists()
 
 
 def test_a_created_pension_takes_amount_updates_and_can_be_deleted(tmp_path):
@@ -128,9 +132,12 @@ def test_a_created_pension_takes_amount_updates_and_can_be_deleted(tmp_path):
     assert renten.quellen(tmp_path) == []
 
 
-def test_a_pension_from_the_base_file_is_not_deleted_here(tmp_path):
-    with pytest.raises(ValueError):
-        renten.loeschen("drv", _config(tmp_path))
+def test_any_pension_can_be_taken_out_of_the_file_and_an_unknown_one_is_refused(tmp_path):
+    cfg = _config(tmp_path)
+    renten.loeschen("drv", cfg)
+    assert [q.id for q in renten.quellen(cfg)] == ["police"]
+    with pytest.raises(ValueError, match="Keine Rentenquelle"):
+        renten.loeschen("drv", cfg)
 
 
 def test_two_pensions_with_the_same_name_get_two_ids(tmp_path):
@@ -300,15 +307,6 @@ def test_the_contribution_names_a_contract_from_either_contract_file(tmp_path):
     assert q.beitrag == "abo-beitrag"
 
 
-def test_a_contract_that_only_the_page_file_knows_is_found(tmp_path):
-    (tmp_path / "versicherungen_custom.yaml").write_text(
-        "versicherungen:\n  eigen:\n    name: Eigener Beitrag\n"
-        "    kategorie: versicherung/rente\n    konto: giro\n    betrag_cents: -5000\n"
-        "    takt: 1\n    faellig: 2026-10-01\n", encoding="utf-8")
-    [q] = renten.quellen(_police(tmp_path, "    beitrag: eigen\n"))
-    assert q.beitrag == "eigen"
-
-
 def test_an_unknown_contract_is_an_error_not_a_silent_zero(tmp_path):
     (tmp_path / "versicherungen.yaml").write_text(VERTRAEGE, encoding="utf-8")
     with pytest.raises(ValueError, match=r"police.*gibt-es-nicht"):
@@ -349,14 +347,6 @@ def test_a_check_value_with_a_missing_or_wrong_field_is_an_error(tmp_path, pruef
     with pytest.raises(ValueError, match="pruefwert"):
         renten.quellen(_police(tmp_path, f"    pruefwert: {pruefwert}\n"))
 
-
-def test_the_overlay_may_replace_the_check_value_field_by_field(tmp_path):
-    cfg = _police(tmp_path, "    pruefwert: {satz: 0.06, cents: 1, zum: 2056-02}\n")
-    (cfg / "renten_custom.yaml").write_text(
-        "renten:\n  police:\n    pruefwert: {satz: 0.04, cents: 2, zum: 2057-02}\n",
-        encoding="utf-8")
-    [q] = renten.quellen(cfg)
-    assert (q.pruefwert.satz, q.pruefwert.cents) == (0.04, 2)
 
 
 # ---------------------------------------- betriebliche Altersvorsorge mit Modell
@@ -429,13 +419,12 @@ def test_the_model_refuses_a_pension_and_todays_money(tmp_path):
         _bav(tmp_path, cents=0)
 
 
-def test_the_overlay_may_carry_the_model_fields(tmp_path):
-    cfg = tmp_path
-    (cfg / "renten_custom.yaml").write_text(
-        "neu:\n- id: bav\n  name: Betriebsrente\n  art: kapital\n  kaufkraft: nominal\n"
+def test_a_source_created_on_the_page_carries_the_model_fields_like_any_other(tmp_path):
+    (tmp_path / "renten.yaml").write_text(
+        "renten:\n- id: bav\n  name: Betriebsrente\n  art: kapital\n  kaufkraft: nominal\n"
         "  cents: 30000000\n  ab: 2056-01\n  stand_cents: 4000000\n"
         "  stand_wert: '2026-01-01'\n  beitrag_ag_cents: 240000\n", encoding="utf-8")
-    [q] = renten.quellen(cfg)
+    [q] = renten.quellen(tmp_path)
     assert q.hat_modell and q.beitrag_ag_cents == 240_000
 
 

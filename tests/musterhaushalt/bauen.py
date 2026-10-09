@@ -248,11 +248,11 @@ def _vertrag_zuordnen(conn, ziel: Path) -> None:
         "SELECT t.dedup_hash FROM transactions t JOIN splits s ON s.transaction_id = t.id "
         "WHERE t.counterparty_norm = 'fondspoliceleben' "
         "AND s.mgmt_category_id = 'versicherung/rente' ORDER BY t.booking_date")]
-    pfad = ziel / "config" / "versicherungen_custom.yaml"
+    pfad = ziel / "config" / "versicherungen.yaml"
     zeilen = pfad.read_text(encoding="utf-8").splitlines(keepends=True)
-    start = next(i for i, z in enumerate(zeilen) if z.startswith("  vers-police-a:"))
+    start = next(i for i, z in enumerate(zeilen) if z.startswith("  - id: vers-police-a"))
     ende = next(i for i in range(start + 1, len(zeilen)) if zeilen[i].startswith("    faellig:"))
-    zeilen[ende + 1:ende + 1] = ["    buchungen:\n", *(f"    - {h}\n" for h in kennungen)]
+    zeilen[ende + 1:ende + 1] = ["    buchungen:\n", *(f"      - {h}\n" for h in kennungen)]
     pfad.write_text("".join(zeilen), encoding="utf-8")
 
 

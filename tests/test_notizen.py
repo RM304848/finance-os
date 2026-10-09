@@ -10,6 +10,7 @@ Alle Texte sind erfunden.
 from __future__ import annotations
 
 from datetime import date
+from pathlib import Path
 
 import pytest
 import yaml
@@ -224,3 +225,38 @@ def test_a_row_for_a_page_carries_the_note_that_applies_under_both_names():
     frei = {"name": "A"}
     notizen.in_zeile(frei, Notiz(), ("note",))
     assert frei == {"name": "A"}
+
+
+# ------------------------------------------------------------ eingabe: was eine Seite schickt
+
+
+def test_a_note_from_a_page_keeps_every_line_break_and_loses_only_its_border():
+    assert notizen.eingabe("  Eins.\n\nZwei.\n  Drei.\n ") == "Eins.\n\nZwei.\n  Drei."
+    assert notizen.eingabe("Eins.\r\n\r\nZwei.\rDrei.") == "Eins.\n\nZwei.\nDrei."
+    assert notizen.eingabe(None) == "" and notizen.eingabe("  ") == ""
+
+
+def test_a_note_is_cut_only_at_the_one_limit_against_input_without_end():
+    assert notizen.eingabe("x" * (notizen.MAX + 50)) == "x" * notizen.MAX
+    assert notizen.eingabe("x" * notizen.MAX) == "x" * notizen.MAX
+
+
+def test_the_limit_is_far_above_the_longest_note_a_household_has():
+    """Die Grenze schnitte sonst beim Speichern eine Begruendung ab, auch ohne Aenderung."""
+    laengste = 0
+
+    def gehe(wert):
+        nonlocal laengste
+        if isinstance(wert, dict):
+            if isinstance(wert.get(notizen.NOTIZ), str):
+                laengste = max(laengste, len(wert[notizen.NOTIZ]))
+            for v in wert.values():
+                gehe(v)
+        elif isinstance(wert, list):
+            for v in wert:
+                gehe(v)
+
+    for pfad in Path("config").glob("*.yaml"):
+        if pfad.name != "overrides.yaml":
+            gehe(yaml.safe_load(pfad.read_text(encoding="utf-8")))
+    assert 2 * max(laengste, 1_000) <= notizen.MAX

@@ -135,7 +135,8 @@
         value="{{ t.target|betrag if t.target else '' }}"></label>
       <label>Stichtag<input id="z-datum-{{ t.id }}" value="{{ t.due or '' }}"
         placeholder="2046-10-01"></label>
-      <label>Notiz — woher kommt die Zahl?<input id="z-notiz-{{ t.id }}" value="{{ t.notiz|e }}"></label>
+      <label>Notiz — woher kommt die Zahl?<textarea id="z-notiz-{{ t.id }}" class="notizfeld"
+        rows="3">{{ t.notiz|e }}</textarea></label>
     </div>
     {# Angeboten werden die ARTEN, nicht jede Position; einzelne Konten bleiben
        in goals.yaml moeglich und stehen dann nur als Beschriftung da. #}
@@ -176,7 +177,7 @@
       <label>Name<input id="n-name" placeholder="z.B. Depot gehebelt"></label>
       <label>Betrag (€)<input id="n-cents" class="betrag"></label>
       <label>Stichtag<input id="n-datum" placeholder="2035-12-31"></label>
-      <label>Notiz — woher kommt die Zahl?<input id="n-notiz"></label>
+      <label>Notiz — woher kommt die Zahl?<textarea id="n-notiz" class="notizfeld" rows="3"></textarea></label>
     </div>
     <div style="display:flex;flex-wrap:wrap;gap:.3rem 1rem;margin:.6rem 0 .2rem">
       {% for o in basis_arten %}

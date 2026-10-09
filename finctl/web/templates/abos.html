@@ -44,7 +44,6 @@
   <tr class="klappbar" onclick="location.hash='abo-{{ a.id }}';oeffne('{{ a.id }}')">
     <td>{{ a.name }}
       {%- if a.weg %} <span class="muted klein">· {{ a.weg }}</span>{% endif %}
-      {%- if a.herkunft == 'eigen' %} <span class="pill eigen">angelegt</span>{% endif %}
       {%- if a.gekuendigt_zum %} <span class="pill">gekündigt zum {{ a.gekuendigt_zum }}</span>{% endif %}
       {%- if not a.belege %} <span class="pill">keine Buchung zugeordnet</span>
       {%- elif a.preis %} <span class="neg klein">· letzter Beleg {{ a.preis.gebucht|euro }}</span>{% endif %}
@@ -143,8 +142,8 @@ function editor(box, st, info, neu){
   // Stand bisher in der Datei, wurde gespeichert und nie angezeigt. "Warum
   // habe ich das" ist genau die Frage, die man sich beim naechsten Termin
   // stellt -- und die kein Betrag beantwortet.
-  h += feld('Warum', `<input data-f="warum" maxlength="200" value="${esc(st.warum || '')}"
-    placeholder="wofür es da ist, seit wann, worüber gekauft">`);
+  h += feld('Warum', `<textarea data-f="warum" class="notizfeld" rows="3"
+    placeholder="wofür es da ist, seit wann, worüber gekauft">${esc(st.warum || '')}</textarea>`);
   h += `</div>`;
 
   // --------------------------------------------------------- Buchungen
@@ -185,7 +184,7 @@ function editor(box, st, info, neu){
   h += `<div style="margin-top:1rem;display:flex;gap:.5rem;align-items:center;flex-wrap:wrap">
     <button data-a="speichern">${neu ? 'Anlegen' : 'Speichern'}</button>
     ${neu ? '<button class="ghost" data-a="abbrechen">Abbrechen</button>'
-          : `<button class="ghost" data-a="entfernen">${info.herkunft === 'eigen' ? 'Löschen' : 'Ausblenden'}</button>`}
+          : `<button class="ghost" data-a="entfernen">Löschen</button>`}
     <span data-msg class="muted klein"></span></div>`;
 
   box.innerHTML = h;
@@ -482,7 +481,7 @@ function verdrahten(box, st, info, neu){
     if(a === 'speichern') return speichern(st, msg);
     if(a === 'abbrechen'){ document.getElementById('neu').innerHTML = ''; return; }
     if(a === 'entfernen'){
-      if(!confirm(info.herkunft === 'eigen' ? 'Löschen?' : 'Ausblenden? Die Begründung in der Basisdatei bleibt erhalten.')) return;
+      if(!confirm('Löschen?')) return;
       const r = await fetch(`/api/abos/${encodeURIComponent(st.id)}/entfernen?art=${ART}`, {method: 'POST'});
       if(r.ok) location.reload(); else msg.textContent = 'fehlgeschlagen';
     }
@@ -516,7 +515,7 @@ function neuesAbo(){
   const st = {id: '', name: '', kategorie: '', konto: KONTEN[0] ? KONTEN[0].id : '',
     betrag_cents: null, takt: 12, faellig: '', vorrat_bis: null, gekuendigt_zum: null,
     weg: '', warum: '', buchungen: [], geteilt: {besetzung: [], zeitraeume: []}};
-  const info = {herkunft: 'eigen', belege: [], vorschlaege: [], fruehere: [], quelle: {}};
+  const info = {belege: [], vorschlaege: [], fruehere: [], quelle: {}};
   const editorBox = document.getElementById('neu-editor');
   editor(editorBox, st, info, true);
   // Die erste zugeordnete Buchung füllt ein leeres Formular vor.
@@ -546,11 +545,10 @@ if(location.hash.startsWith('#abo-')) oeffne(location.hash.slice(5));
 {% include "_klappzustand.html" %}
 
 {% import "_konfig.html" as kf %}
-{% if art == 'versicherung' %}{% set basis, custom = 'config/versicherungen.yaml', 'config/versicherungen_custom.yaml' %}
-{% else %}{% set basis, custom = 'config/abos.yaml', 'config/abos_custom.yaml' %}{% endif %}
+{% if art == 'versicherung' %}{% set datei = 'config/versicherungen.yaml' %}
+{% else %}{% set datei = 'config/abos.yaml' %}{% endif %}
 {{ kf.fuss([
-  (basis, 'Verträge mit Begründung, von Hand geschrieben. Die Seite ändert diese Datei nie.'),
-  (custom, 'Was auf dieser Seite abweichend eingetragen wurde: Beträge, Termine, zugeordnete Buchungen, Besetzung, Zeiträume.'),
+  (datei, 'Die Verträge mit Notiz, Betrag, Termin, zugeordneten Buchungen, Besetzung und Zeiträumen, hier angelegt und geändert.'),
   ('finctl/abos.py', 'Wie Abos und Versicherungen ihre Buchungen in der Prognose ersetzen und wie Rückzahlungen zugeordnet werden.'),
   ('finctl/web/templates/abos.html', 'Die Texte dieser Seite.'),
 ], handbuch='vertraege') }}

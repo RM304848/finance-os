@@ -271,6 +271,9 @@ try {
   .zeilen-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.5rem;font-size:12px}
   .zeilen-form label{color:var(--muted);margin:0}
   .zeilen-form input,.zeilen-form select{width:100%}
+  /* Die Notiz eines Eintrags ist mehrzeilig und bleibt es: ein input nimmt jeden Zeilenumbruch. */
+  .notizfeld{width:100%;box-sizing:border-box;line-height:1.35;resize:vertical}
+  .zeilen-form label:has(.notizfeld){grid-column:1 / -1}
   .zeilen-knoepfe{display:flex;gap:.5rem;margin:.6rem 0 0;align-items:center;flex-wrap:wrap}
   .buchungen{margin-top:.8rem;border-top:1px solid var(--line);padding-top:.5rem;font-size:13px}
   .buchungen p{font-size:12px;margin:.2rem 0 .4rem}

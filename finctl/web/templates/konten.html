@@ -148,8 +148,8 @@
         <input type="checkbox" id="f-loanfloor" onchange="sperren()"> Untergrenze aus Kreditrate</label>
     </div>
     <label style="display:block;margin:.5rem 0 0">Zweck
-      <input id="f-note" maxlength="{{ regel_notiz_max }}" style="width:100%"
-             placeholder="wofür dieses Konto da ist"></label>
+      <textarea id="f-note" class="notizfeld" rows="3"
+                placeholder="wofür dieses Konto da ist"></textarea></label>
     <p class="zeilen-knoepfe">
       <button type="button" onclick="regelSpeichern()">Speichern</button>
       <button type="button" class="ghost" onclick="oeffne(offen)">Schließen</button>

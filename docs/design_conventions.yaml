@@ -158,8 +158,9 @@ regeln:
     regel: >
       Eine Datei, die noch ein Paar ist, schreibt die Seite in die *_custom.yaml
       neben der von Hand geschriebenen Datei -- und nur, was von ihr abweicht.
-      Eine Datei, die schon eine ist (Stand N.3a: `forecast.yaml` und
-      `taxonomy.yaml`), schreibt die Seite ganz: den ganzen Eintrag samt Notiz.
+      Eine Datei, die schon eine ist (Stand N.3b: `forecast.yaml`, `taxonomy.yaml`,
+      `renten.yaml`, `abos.yaml` und `versicherungen.yaml`), schreibt die Seite ganz: den
+      ganzen Eintrag samt Notiz.
       Speichern ohne Aenderung aendert dort kein Byte, und was die Seite
       zeigt, kommt aus dieser einen Datei -- kein "eigen", kein "Basis ...".
     warum: >
@@ -168,6 +169,25 @@ regeln:
       als Notiz im Eintrag steht (ADR 0001), gibt es keinen Grund fuer zwei
       Dateien mehr: `finctl umstellen` legt die Paare zusammen, Bereich fuer
       Bereich (Schritt 5, N.3), und diese Regel verschwindet mit dem letzten.
+
+  - id: notiz-mehrzeilig
+    regel: >
+      Die Notiz eines Eintrags -- Konto-Regel, Rente, Ziel, Reihe, Abo,
+      Versicherung, Bestand, Verpflichtung -- wird in einer `<textarea>`
+      bearbeitet, nie in einem `<input>`, und ohne `maxlength`. Der Server
+      kuerzt sie nicht unter `notizen.MAX`. Die Notiz an einer Buchung ist
+      keine Notiz eines Eintrags und davon ausgenommen.
+    warum: >
+      Ein `<input>` nimmt beim Setzen seines Werts jeden Zeilenumbruch. Ein
+      Speichern ohne Aenderung schickte dann einen anderen Text: Die Notiz
+      stand danach in einer Zeile und trug das heutige Datum, obwohl niemand
+      sie geaendert hatte. Und ein `maxlength` oder eine Kuerzung unter der
+      Laenge einer Notiz, die aus Kommentaren entstand, schnitt beim Speichern
+      eine Begruendung ab, auch ohne Aenderung.
+    pruefung:
+      art: vorlagen_verbieten
+      muster: ['<input[^>]*(?:id|data-f|data-feld)="[^"]*(?:notiz|warum)', '<textarea[^>]*maxlength']
+      ausnahmen: []
 
   - id: auszug-ist-nicht-editierbar
     regel: >

@@ -623,11 +623,11 @@ Gesetzliche Rente, Fondsrenten und Policen: was im Ruhestand hereinkommt.
   des Modells zum selben Datum, mit der Abweichung. Derselbe Satz steht im Rechenweg der
   Auszahlung auf [Hochrechnung](#hochrechnung).
 - **Betriebliche Altersvorsorge**, die nur der Arbeitgeber zahlt: Mit Stand, Datum und
-  Beitrag je Jahr (`renten_custom.yaml`) steht darunter der **Satz**, der zum Betrag führt,
+  Beitrag je Jahr steht darunter der **Satz**, der zum Betrag führt,
   der Prüfwert mit dem Satz, den die Mitteilung unterstellt, und die Auszahlung ohne und mit
   der Teilzeit aus den Annahmen.
-- Gespeichert in `renten_custom.yaml`; was in `renten.yaml` steht, bleibt dort und
-  lässt sich hier nicht löschen, nur zurücksetzen.
+- Gespeichert wird der ganze Eintrag in `renten.yaml`. Ein Klick auf „löschen" nimmt die
+  Quelle aus der Datei; ihre Notiz geht mit.
 
 ### /annahmen
 

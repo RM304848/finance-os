@@ -744,3 +744,264 @@ def test_reihen_vorschlag_fuehrt_erst_auf_den_klick_zusammen(seite, config, adre
     _speichern_und_warten(seite, knoepfe.first)
     assert _zusammen() == {alt: neu}
 
+
+
+# ------------------------------------------------------- Notizfelder (N.3b)
+#
+# Die Notiz eines Eintrags ist mehrzeilig, seit sie aus Kommentaren entsteht. Ein `<input>`
+# nahm beim Setzen seines Werts jeden Zeilenumbruch: Der Text, den die Seite beim Speichern
+# schickte, war ein anderer als der in der Datei, und die Notiz trug danach das heutige
+# Datum, obwohl niemand sie geaendert hatte. Der Server-Test "Speichern ohne Aenderung" sieht
+# das nicht, denn er schickt den Text unveraendert. Hier laeuft derselbe Weg im Browser.
+
+#: Mit Leerzeile, einer eingerueckten Zeile, Umlauten und Anfuehrungszeichen.
+NOTIZ = ('Erste Zeile.\n\nNach einer Leerzeile: ein Satz mit ä, ö und "Anführungszeichen".\n'
+         '  Eine eingerückte Zeile.\nLetzte Zeile.')
+NOTIZ_GEAENDERT = NOTIZ.replace("Erste Zeile.", "Geänderte erste Zeile.")
+ALTES_DATUM = "2020-01-01"
+
+
+def _mit_notiz(text: str) -> list[tuple[str, dict]]:
+    """Alle Eintraege in `config/`, deren Notiz genau dieser Text ist: (Datei, Eintrag)."""
+    import yaml
+
+    funde: list[tuple[str, dict]] = []
+
+    def gehe(wert, datei: str) -> None:
+        if isinstance(wert, dict):
+            if wert.get("notiz") == text:
+                funde.append((datei, wert))
+            for v in wert.values():
+                gehe(v, datei)
+        elif isinstance(wert, list):
+            for v in wert:
+                gehe(v, datei)
+
+    for pfad in sorted(Path("config").glob("*.yaml")):
+        if pfad.name != "overrides.yaml":
+            gehe(yaml.safe_load(pfad.read_text(encoding="utf-8")), pfad.name)
+    return funde
+
+
+def _datei_aendern(name: str, aendern) -> None:
+    """Eine Datei in `config/` lesen, mit `aendern(daten)` aendern und ganz schreiben."""
+    import yaml
+
+    from finctl import dateien
+
+    pfad = Path("config") / name
+    daten = (yaml.safe_load(pfad.read_text(encoding="utf-8")) or {}) if pfad.exists() else {}
+    aendern(daten)
+    dateien.yaml_schreiben(pfad, daten)
+
+
+def _notiz_legen(eintrag: dict) -> dict:
+    """Die Notiz in den Eintrag, wie `finctl umstellen` sie aus Kommentaren macht: ohne Datum."""
+    for name in ("notiz", "notiz_vom", "note", "warum", "herleitung"):
+        eintrag.pop(name, None)
+    eintrag["notiz"] = NOTIZ
+    return eintrag
+
+
+def _eine_notiz(text: str) -> dict:
+    gefunden = _mit_notiz(text)
+    assert len(gefunden) == 1, f"{len(gefunden)} Eintraege mit dieser Notiz: {gefunden}"
+    return gefunden[0][1]
+
+
+def _tippen_und_zuruecknehmen(feld) -> None:
+    """Ein Zeichen tippen und wieder loeschen: Das Feld gilt als bearbeitet, der Text bleibt."""
+    feld.focus()
+    feld.press_sequentially("x")
+    feld.press("Backspace")
+
+
+def _notiz_ablauf(seite, adresse, ziel, *, vorgeben, oeffnen, feld, speichern, unveraendert=None):
+    """Der Weg, den jede Seite mit einer mehrzeiligen Notiz gehen muss.
+
+    `vorgeben` legt die Notiz in die Datei, wie sie aus Kommentaren entstanden ist: mehrere
+    Absaetze, ohne Datum.
+
+    1. Die Seite oeffnen und ohne Aenderung speichern: die Dateien bleiben Byte fuer Byte,
+       und die Notiz bekommt kein Datum. Das ist der Fehler, den ein `<input>` verursachte:
+       Es entfernt beim Setzen des Werts jeden Zeilenumbruch, die Seite schickte einen anderen
+       Text, und die Notiz stand danach in einer Zeile mit dem Datum von heute.
+    2. Das Feld zeigt die Notiz mit allen Umbruechen. Eine Zeile aendern und speichern: Die
+       anderen Umbrueche bleiben, das Datum ist heute.
+    3. Wieder ohne Aenderung speichern: nichts aendert sich, auch das Datum nicht.
+    """
+    from datetime import date
+
+    vorgeben()
+    start = _dateien()
+    _neu_laden(seite, adresse, ziel)
+    oeffnen(seite)
+    if unveraendert is not None:
+        unveraendert(feld(seite))
+    speichern(seite)
+    assert _dateien() == start, "Speichern ohne Aenderung hat eine Datei veraendert"
+    assert "notiz_vom" not in _eine_notiz(NOTIZ)
+
+    _neu_laden(seite, adresse, ziel)
+    oeffnen(seite)
+    assert feld(seite).input_value() == NOTIZ
+    feld(seite).fill(NOTIZ_GEAENDERT)
+    speichern(seite)
+    assert _mit_notiz(NOTIZ) == []
+    assert str(_eine_notiz(NOTIZ_GEAENDERT)["notiz_vom"]) == date.today().isoformat()
+
+    gesehen = _dateien()
+    _neu_laden(seite, adresse, ziel)
+    oeffnen(seite)
+    if unveraendert is not None:
+        unveraendert(feld(seite))
+    speichern(seite)
+    assert _dateien() == gesehen, "Speichern ohne Aenderung hat eine Datei veraendert"
+
+
+def test_notiz_einer_kontenregel_ist_mehrzeilig(seite, config, adresse):
+    seite.goto_("/konten")
+    zeile = seite.locator("tr.hauptzeile").first
+    if zeile.count() == 0:
+        pytest.skip("/konten: kein Konto")
+    kennung = zeile.get_attribute("id").removeprefix("r-")
+    _notiz_ablauf(
+        seite, adresse, "/konten",
+        vorgeben=lambda: _datei_aendern("forecast.yaml", lambda d: _notiz_legen(
+            d.setdefault("account_roles", {}).setdefault(kennung, {}))),
+        # Nach dem Neuladen oeffnet die Seite die gemerkte Zeile selbst; ein Klick schlosse sie.
+        oeffnen=lambda s: None if s.locator("#f-note").is_visible()
+        else s.locator(f"#r-{kennung}").click(),
+        feld=lambda s: s.locator("#f-note"),
+        speichern=lambda s: _speichern_und_warten(
+            s, s.locator("button[onclick='regelSpeichern()']")))
+
+
+def test_notiz_einer_rente_ist_mehrzeilig(seite, config, adresse):
+    seite.goto_("/renten")
+    zeile = seite.locator("table.renten tr[data-key]").first
+    if zeile.count() == 0:
+        pytest.skip("/renten: keine Rente")
+    kennung = zeile.get_attribute("data-key")
+    _notiz_ablauf(
+        seite, adresse, "/renten",
+        vorgeben=lambda: _datei_aendern("renten.yaml", lambda d: _notiz_legen(
+            next(e for e in d["renten"] if e["id"] == kennung))),
+        oeffnen=lambda s: None,
+        feld=lambda s: s.locator(f"tr.unterzeile[data-zu='{kennung}'] [data-feld='notiz']"),
+        speichern=lambda s: _speichern_und_warten(
+            s, s.locator(f"#rente-{kennung} [data-knopf]")),
+        # Der Knopf "unveraendert" legt den Stand mit dem Datum von heute ab; hier geht
+        # es um die Notiz, die nur mitgeschickt wird, wenn ihr Feld bearbeitet wurde.
+        unveraendert=_tippen_und_zuruecknehmen)
+
+
+def test_notiz_eines_ziels_ist_mehrzeilig(seite, config, adresse):
+    seite.goto_("/ziele")
+    karte = seite.locator(".ziel-karte:has(.ziel-zeile)").first
+    if karte.count() == 0:
+        pytest.skip("/ziele: kein Ziel, das sich bearbeiten laesst")
+    kennung = karte.get_attribute("data-ziel")
+    name = seite.locator(f"#z-name-{kennung}").input_value()
+
+    def vorgeben():
+        def legen(d):
+            eintrag = _notiz_legen(d.setdefault("ziele", {}).setdefault(kennung, {}))
+            # Ein Ziel, das nur hier steht, bekommt beim Speichern seinen Namen eingetragen.
+            eintrag.setdefault("name", name)
+
+        _datei_aendern("ziele_custom.yaml", legen)
+
+    _notiz_ablauf(
+        seite, adresse, "/ziele",
+        vorgeben=vorgeben,
+        oeffnen=lambda s: s.locator(f"button[onclick=\"zielOeffnen('{kennung}')\"]").click(),
+        feld=lambda s: s.locator(f"#z-notiz-{kennung}"),
+        speichern=lambda s: _speichern_und_warten(
+            s, s.locator(f"#z-form-{kennung} button[onclick=\"speichern('{kennung}')\"]")))
+
+
+def test_notiz_eines_neuen_ziels_behaelt_ihre_umbrueche(seite, config, adresse):
+    from datetime import date
+
+    seite.goto_("/ziele")
+    seite.locator("#neues-ziel summary").click()
+    seite.locator("#n-name").fill("Probeziel")
+    seite.locator("#n-cents").fill("1.000,00")
+    seite.locator("#n-datum").fill("2040-12-31")
+    seite.locator("#n-notiz").fill(NOTIZ)
+    _speichern_und_warten(seite, seite.locator("#neues-ziel button[onclick='anlegen()']"))
+    assert str(_eine_notiz(NOTIZ)["notiz_vom"]) == date.today().isoformat()
+
+
+def test_notiz_einer_reihe_ist_mehrzeilig(seite, config, adresse):
+    seite.goto_("/reihen")
+    zeile = seite.locator("table.reihen tr.klappbar").first
+    if zeile.count() == 0:
+        pytest.skip("/reihen: keine Reihe mit festem Takt")
+    kennung = zeile.get_attribute("id")
+    buchung = seite.locator(f"#p-{kennung} button[data-buchung]").first.get_attribute(
+        "data-buchung")
+    panel = f"#p-{kennung}"
+
+    def vorgeben():
+        from finctl import reihen
+        from finctl.ledger import db
+
+        c = db.connect(DB)
+        try:
+            # Eine Notiz steht nur an einer festgelegten Reihe.
+            reihen.festlegen(c, buchung, 12, NOTIZ)
+        finally:
+            c.close()
+        _datei_aendern("reihen_custom.yaml", lambda d: [
+            e.pop("notiz_vom", None) for e in d.get("reihen") or []])
+
+    _notiz_ablauf(
+        seite, adresse, "/reihen",
+        vorgeben=vorgeben,
+        oeffnen=lambda s: s.locator(f"#{kennung}").click(),
+        feld=lambda s: s.locator(f"#n-{kennung}"),
+        speichern=lambda s: _speichern_und_warten(
+            s, s.locator(panel).get_by_role("button", name="Speichern", exact=True)))
+
+
+@pytest.mark.parametrize("ansicht", ["abos", "versicherungen"])
+def test_notiz_eines_vertrags_ist_mehrzeilig(seite, config, adresse, ansicht):
+    ziel = f"/vertraege?ansicht={ansicht}"
+    seite.goto(adresse + ziel)
+    zeile = seite.locator("table tr.klappbar").first
+    if zeile.count() == 0:
+        pytest.skip(f"{ziel}: kein Vertrag")
+    kennung = zeile.get_attribute("onclick").split("oeffne('")[1].split("'")[0]
+    box = f"#editor-{kennung}"
+    datei = "abos.yaml" if ansicht == "abos" else "versicherungen.yaml"
+    _notiz_ablauf(
+        seite, adresse, ziel,
+        vorgeben=lambda: _datei_aendern(datei, lambda d: _notiz_legen(
+            next(e for e in d[ansicht] if e["id"] == kennung))),
+        # Die Seite merkt, welcher Vertrag offen war; ein Klick auf den offenen schlosse ihn.
+        oeffnen=lambda s: None if s.locator(f"{box} [data-f='warum']").is_visible()
+        else s.locator(f"#abo-{kennung} summary").click(),
+        feld=lambda s: s.locator(f"{box} [data-f='warum']"),
+        speichern=lambda s: _speichern_und_warten(s, s.locator(f"{box} [data-a='speichern']")))
+
+
+def test_notiz_eines_bestands_ist_mehrzeilig(seite, config, adresse):
+    """Eine Verpflichtung hat auf keiner Seite ein Notizfeld (nur "streichen"); ihren Weg
+    ueber die Schnittstelle prueft `tests/test_notizen_seiten.py`."""
+    seite.goto_("/monatsabschluss")
+    treffer = seite.locator(
+        "table.staende tr[data-key]:not([data-api]):has(textarea[data-feld='notiz'])").first
+    if treffer.count() == 0:
+        pytest.skip("/monatsabschluss: keine Position mit Notiz")
+    kennung = treffer.get_attribute("data-key")
+    zeile_ = f"table.staende tr[data-key='{kennung}']"
+    _notiz_ablauf(
+        seite, adresse, "/monatsabschluss",
+        vorgeben=lambda: _datei_aendern("balances_custom.yaml", lambda d: _notiz_legen(
+            d.setdefault("overrides", {}).setdefault(kennung, {}))),
+        oeffnen=lambda s: None,
+        feld=lambda s: s.locator(f"{zeile_} textarea[data-feld='notiz']"),
+        speichern=lambda s: _speichern_und_warten(s, s.locator(f"{zeile_} [data-knopf]")),
+        unveraendert=_tippen_und_zuruecknehmen)

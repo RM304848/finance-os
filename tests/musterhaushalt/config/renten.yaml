@@ -13,11 +13,15 @@ renten:
     cents: 9000000
     ab: 2050-08
     konto: police-a
+    stand: null
     kosten_pa: 0.01
     beitrag: vers-police-a
     pruefwert: {satz: 0.06, cents: 9500000, zum: 2050-08}
-    stand: null
-    notiz: Policenwert plus Beitrag, vorsichtig verzinst.
+    notiz: |-
+      Policenwert plus Beitrag, vorsichtig verzinst.
+
+      Kosten und Pruefwert stehen so in der Standmitteilung.
+    notiz_vom: '{M-1}-15'
   - id: police-b
     name: Kapitalpolice B
     art: kapital
@@ -25,6 +29,16 @@ renten:
     cents: 2500000
     ab: 2040-06
     konto: police-b
-    kosten_pa: 0.005
     stand: null
+    kosten_pa: 0.005
     notiz: Ablaufleistung laut Standmitteilung.
+  - id: betriebliche-av
+    name: Betriebliche AV
+    art: kapital
+    kaufkraft: nominal
+    cents: 20000000
+    ab: 2055-08
+    pruefwert: {cents: 30000000, zum: 2055-08}
+    stand_cents: 2000000
+    stand_wert: '{M-1}-01'
+    beitrag_ag_cents: 240000

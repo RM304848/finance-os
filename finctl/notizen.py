@@ -51,6 +51,12 @@ BEREICH = "bereich"
 #: Was in keiner Kennung und in keinem Schluessel einer Datenzuordnung stehen darf.
 RESERVIERT = frozenset({NOTIZ, VOM, BEREICHE})
 
+#: Wie lang die Notiz eines Eintrags werden darf. Eine Notiz aus Kommentaren ist mehrere
+#: Absaetze lang, und `finctl umstellen` haengt zusammen, was zwei Dateien sagten. Die
+#: Grenze schuetzt nur vor einer Eingabe ohne Ende; jede Kuerzung darunter schnitte beim
+#: Speichern, auch ohne Aenderung, eine Begruendung ab.
+MAX = 20_000
+
 
 @dataclass(frozen=True, slots=True)
 class Notiz:
@@ -88,6 +94,15 @@ def _datum(wert: Any) -> str:
 
 def _text(wert: Any) -> str:
     return "" if wert is None else str(wert).strip()
+
+
+def eingabe(wert: Any) -> str:
+    """Der Text einer Notiz, wie eine Seite ihn schickt: Zeilenumbrueche als `\\n`, ohne Rand.
+
+    Die Zeilenumbrueche bleiben, denn `fortschreiben` haelt einen Text, in dem einer
+    fehlt, fuer einen anderen. Laenger als `MAX` wird er nicht.
+    """
+    return _text(wert).replace("\r\n", "\n").replace("\r", "\n")[:MAX]
 
 
 def _schicht(schicht: Mapping | None, alt: Sequence[str]) -> Notiz | None:

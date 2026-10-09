@@ -80,6 +80,9 @@
   table.staende input.betrag{text-align:right}
   table.staende input.alt{color:var(--bad)}
   /* Knoepfe untereinander, die Meldung darunter: so passt alles in eine schmale Spalte. */
+  /* Oben bleiben: Verliert die Notiz den Fokus, schrumpft die Zeile, und ein mittig
+     stehender Knopf rutscht dabei unter dem Zeiger weg, bevor der Klick ankommt. */
+  table.staende td.tun{vertical-align:top}
   table.staende td.tun button{display:block;width:100%}
   table.staende td.tun button[hidden]{display:none}
   table.staende td.tun button+button{margin-top:.3rem}
@@ -168,7 +171,7 @@
       {%- if p.zusatz and g.id != 'renten' %} <span class="muted fein">· {{ p.zusatz }}</span>{% endif %}</td>
     {% endif %}
     <td class="notiz">{% if bearbeiten and z.notiz and g.id != 'renten' %}<textarea class="still" data-feld="notiz" rows="1"
-        maxlength="2000" placeholder="Notiz — woher, wem gehört es?"
+        placeholder="Notiz — woher, wem gehört es?"
         oninput="standGeaendert(this)" onkeydown="standTaste(event)">{{ z.note }}</textarea>
       {%- else %}<span class="muted">{{ z.note }}</span>{% endif %}</td>
     <td class="tun">{% if g.id == 'renten' %}{% if seite_an("/renten") %}<a class="plain" href="/renten#rente-{{ z.key|e }}">pflegen →</a>{% endif %}
@@ -177,7 +180,7 @@
         {%- if z.auszug or p.erledigt or z.cents is none %} hidden{% endif %}
         title="Denselben Wert mit heutigem Datum ablegen">unverändert</button>
       {%- if z.eigen %} <button class="ghost" onclick="standZurueck(this)"
-        title="Zurück auf {{ 'renten.yaml' if g.id == 'renten' else 'balances.yaml' }}">zurück</button>{% endif %}
+        title="Zurück auf balances.yaml">zurück</button>{% endif %}
       <span class="meldung fein"></span>{% endif %}</td>
   </tr>
   {% if feld and g.id == 'jaehrlich' %}{% set r = z.rueckkauf %}
@@ -259,7 +262,10 @@ function standGeaendert(el){
   k.hidden = false; k.textContent = 'Speichern'; k.title = '';
 }
 function standTaste(e){
-  if (e.key === 'Enter'){ e.preventDefault(); standAblegen(standZeile(e.target).querySelector('[data-knopf]')); }
+  if (e.key !== 'Enter') return;
+  // In der Notiz ist Enter ein Zeilenumbruch; gespeichert wird mit Strg oder Cmd dazu.
+  if (e.target.tagName === 'TEXTAREA' && !(e.ctrlKey || e.metaKey)) return;
+  e.preventDefault(); standAblegen(standZeile(e.target).querySelector('[data-knopf]'));
 }
 // Nur was geaendert wurde, geht an den Server (nur-abweichungen-speichern).
 function standKoerper(tr){
@@ -579,8 +585,7 @@ function wirkungZeigen(id){
 {{ kf.fuss([
   ('config/balances.yaml', 'Die Stände, deren Alter hier geprüft wird.'),
   ('config/balances_custom.yaml', 'Was an Werten und Notizen hier geändert wurde.'),
-  ('config/renten.yaml', 'Rentenquellen mit Art, Beginn und Herleitung.'),
-  ('config/renten_custom.yaml', 'Betrag und Stand der Renten, gepflegt auf /renten.'),
+  ('config/renten.yaml', 'Rentenquellen mit Art, Beginn, Betrag, Stand und Notiz, gepflegt auf /renten.'),
   ('config/accounts.yaml', 'Welche Konten einen Auszug liefern müssen.'),
   ('config/backup.yaml', 'Wohin das Backup schreibt und wie viele Stände bleiben.'),
   ('config/szenarien.yaml', 'Welche Pläne eingeschaltet sind.'),

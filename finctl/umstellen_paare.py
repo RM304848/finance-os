@@ -28,6 +28,7 @@ from __future__ import annotations
 import copy
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Any
 
 import yaml
@@ -60,6 +61,9 @@ class Zusammenlegung:
     aus_seite: list[str] = field(default_factory=list)
     #: Felder der Seitendatei, die kein Leser je las; sie kommen nicht in die neue Datei.
     ungelesen: list[str] = field(default_factory=list)
+    #: Eintraege der Basis, die die Seite mit `entfernt: true` ausgeblendet hatte. Sie stehen
+    #: nicht in der neuen Datei, nur in der Sicherung.
+    ausgeblendet: list[str] = field(default_factory=list)
     fehler: list[str] = field(default_factory=list)
 
 
@@ -80,6 +84,9 @@ class Paar:
     neu: Lesen
     #: Die Schluessel oben in der Datei, unter denen Eintraege mit Notiz stehen.
     wurzeln: tuple[str, ...] = ()
+    #: Der Schluessel der Seitendatei, unter dem sie Eintraege der ersten Wurzel anlegte, die
+    #: es in der Basisdatei nicht gab (`neu:` bei den Renten). Sie stehen danach in der Wurzel.
+    angelegt: str = ""
     #: Wo die Basisdatei fehlt, gilt diese Datei der Startvorlagen (`finctl/vorgaben/`) als
     #: Basis, denn so liest es die App: `init` legt sie an, wenn sie fehlt.
     vorlage: str = ""
@@ -349,6 +356,283 @@ def _taxonomie_neu(spec: dict) -> dict:
     return _taxonomie_ohne_notizen(taxonomy.aus_spec(spec))
 
 
+# ----------------------------------------------------- Eintraege nach Kennung
+
+
+def _je_kennung(wert: Any) -> dict[str, Any]:
+    """Die Eintraege eines Behaelters nach Kennung: eine Liste mit `id` oder eine Zuordnung."""
+    if isinstance(wert, list):
+        return {str(e["id"]): e for e in wert if isinstance(e, dict) and e.get("id")}
+    if isinstance(wert, Mapping):
+        return {str(k): v for k, v in _n.ohne(wert).items()}
+    return {}
+
+
+def _leer(wert: Any) -> bool:
+    """Sagt der Wert nichts: kein Wert, ein leerer Text, eine leere Liste, nur Leeres darin?"""
+    if isinstance(wert, Mapping):
+        return all(_leer(v) for v in wert.values())
+    return wert is None or wert == "" or wert == []
+
+
+def _gleich(a: Any, b: Any) -> bool:
+    """Derselbe Wert, auch wenn einer als Datum und einer als Text in der Datei steht."""
+    return a == b or str(a) == str(b)
+
+
+def _liste(spec: dict, schluessel: str) -> list:
+    liste = spec.get(schluessel)
+    if liste is None:
+        return []
+    if not isinstance(liste, list):
+        raise TypeError(f"`{schluessel}` ist keine Liste")
+    return liste
+
+
+# ------------------------------------------------------------- renten <-> renten_custom
+
+#: Was der alte Leser aus der Seite nahm (`renten.quellen` bis N.3b): `renten.<id>`, Feld fuer
+#: Feld. Alles andere an einem Eintrag der Seite las er nie.
+_RENTEN_FELDER = ("cents", "ab", "stand", "kosten_pa", "beitrag", "pruefwert",
+                  "stand_cents", "stand_wert", "beitrag_ag_cents")
+
+
+def _datum(wert: Any) -> str | None:
+    """Ein Datum als JJJJ-MM-TT: wie der alte Leser `JJJJ-MM` zum Ersten des Monats machte."""
+    if not wert:
+        return None
+    if isinstance(wert, date):
+        return wert.isoformat()
+    text = str(wert)
+    return date.fromisoformat(text + "-01" if len(text) == 7 else text[:10]).isoformat()
+
+
+def _zahl(wert: Any) -> float | None:
+    return None if wert in (None, "") else float(wert)
+
+
+def _ganz(wert: Any) -> int | None:
+    return None if wert in (None, "") else int(wert)
+
+
+def _renten_werte(d: Mapping) -> dict:
+    """Was eine Rentenquelle wirksam sagt, in einer Form, in der sich zwei Leser vergleichen."""
+    pruef = d.get("pruefwert")
+    return {
+        "id": str(d["id"]), "name": str(d.get("name") or d["id"]),
+        "art": str(d.get("art") or "rente"), "kaufkraft": str(d.get("kaufkraft") or "heute"),
+        "cents": int(d.get("cents") or 0), "ab": _datum(d.get("ab")),
+        "konto": d.get("konto") or None, "stand": _datum(d.get("stand")),
+        "kosten_pa": _zahl(d.get("kosten_pa")),
+        "beitrag": str(d.get("beitrag") or "").strip() or None,
+        "pruefwert": None if not pruef else {
+            "satz": _zahl(pruef.get("satz")), "cents": int(pruef["cents"]),
+            "zum": _datum(pruef["zum"])},
+        "stand_cents": _ganz(d.get("stand_cents")), "stand_wert": _datum(d.get("stand_wert")),
+        "beitrag_ag_cents": _ganz(d.get("beitrag_ag_cents")),
+    }
+
+
+#: Die Reihenfolge der Felder einer Quelle, wie sie in der Datei von Hand stehen.
+_RENTEN_REIHE = ("id", "name", "art", "kaufkraft", "cents", "ab", "konto", "stand", "kosten_pa",
+                 "beitrag", "pruefwert", "stand_cents", "stand_wert", "beitrag_ag_cents")
+
+
+def _in_reihe(eintrag: dict) -> dict:
+    """Die Felder einer in der Seite angelegten Quelle in der Reihenfolge der Datei."""
+    return {**{k: eintrag[k] for k in _RENTEN_REIHE if k in eintrag},
+            **{k: v for k, v in eintrag.items() if k not in _RENTEN_REIHE}}
+
+
+def _renten_legen(basis: dict, seite: dict, bericht: Zusammenlegung) -> dict:
+    """Die Seite ersetzt je Quelle Feld fuer Feld; `neu:` sind danach Quellen wie die anderen.
+
+    Die Notiz der Basis steht zuerst, die der Seite dahinter, und ein Wert der Basis, den die
+    Seite ueberschrieb, steht am Ende der Notiz.
+    """
+    neu = copy.deepcopy(basis)
+    liste = _liste(neu, "renten")
+    vorhanden = set(_je_kennung(liste))
+    angelegt: set[str] = set()
+    for eintrag in seite.get("neu") or []:
+        if not isinstance(eintrag, dict) or not eintrag.get("id"):
+            bericht.ungelesen.append("neu (ein Eintrag ohne Kennung)")
+            continue
+        kennung = str(eintrag["id"])
+        if kennung in vorhanden:
+            raise ValueError(f"neu.{kennung}: die Kennung steht schon in {bericht.basis}")
+        liste.append(copy.deepcopy(eintrag))
+        vorhanden.add(kennung)
+        angelegt.add(kennung)
+        bericht.aus_seite.append(f"{kennung} (Quelle, in der Seite angelegt)")
+    eigen = _je_kennung(seite.get("renten"))
+    for kennung, eintrag in _je_kennung(liste).items():
+        u = eigen.get(kennung)
+        if u is None:
+            continue
+        u = u if isinstance(u, dict) else {}
+        alt: list[tuple[str, Any]] = []
+        for feld in _RENTEN_FELDER:
+            if feld not in u:
+                continue
+            if not _leer(eintrag.get(feld)) and not _gleich(eintrag[feld], u[feld]):
+                alt.append((f"`{feld}`", eintrag[feld]))
+                bericht.ueberschrieben.append((f"{kennung}.{feld}", _wert(eintrag[feld])))
+            eintrag[feld] = u[feld]
+        bericht.ungelesen += [f"renten.{kennung}.{feld}" for feld in u
+                              if feld not in _RENTEN_FELDER and feld not in _NOTIZ_NAMEN]
+        _notizen_legen(eintrag, u, kennung, bericht, [_stand_vorher(alt)] if alt else None)
+    liste[:] = [_in_reihe(e) if str(e.get("id")) in angelegt else e for e in liste]
+    # Ein Eintrag der Seite ohne Quelle las der alte Leser nie. Seine Notiz geht nicht verloren.
+    ohne_quelle = [k for k in eigen if k not in vorhanden]
+    bericht.ungelesen += [f"renten.{k} (keine Quelle dazu)" for k in ohne_quelle]
+    zusatz = [f"Zu `renten.{k}` (keine Quelle dazu): {_n.lesen(eigen[k]).text}"
+              for k in ohne_quelle if _n.lesen(eigen[k]).text]
+    neu["renten"] = liste
+    _bereiche_legen(neu, seite, bericht, {_n.BEREICH: zusatz})
+    return neu
+
+
+def _renten_alt(basis: dict, seite: dict) -> list[dict]:
+    """`renten.quellen`, wie es vor dem Zusammenlegen las, ohne Notizen."""
+    eigen = _je_kennung(seite.get("renten"))
+    aus = []
+    for roh in [*(basis.get("renten") or []), *(seite.get("neu") or [])]:
+        if not isinstance(roh, dict) or not roh.get("id"):
+            continue
+        ueber = eigen.get(str(roh["id"])) or {}
+        aus.append(_renten_werte({**roh, **{f: ueber.get(f, roh.get(f)) for f in _RENTEN_FELDER}}))
+    return aus
+
+
+def _renten_neu(spec: dict) -> list[dict]:
+    from finctl import renten
+
+    return [_renten_werte({
+        "id": q.id, "name": q.name, "art": q.art, "kaufkraft": q.kaufkraft, "cents": q.cents,
+        "ab": q.ab, "konto": q.konto, "stand": q.stand, "kosten_pa": q.kosten_pa,
+        "beitrag": q.beitrag,
+        "pruefwert": None if q.pruefwert is None else {
+            "satz": q.pruefwert.satz, "cents": q.pruefwert.cents, "zum": q.pruefwert.zum},
+        "stand_cents": q.stand_cents, "stand_wert": q.stand_wert,
+        "beitrag_ag_cents": q.beitrag_ag_cents}) for q in renten.aus_spec(spec)]
+
+
+# ------------------------------------------- abos / versicherungen <-> ihre Seitendateien
+
+#: Was der alte Leser aus der Seite nahm: jedes Feld, das `abos.normalisieren` kennt, dazu
+#: `entfernt`. Alles andere las er nie.
+_VERTRAG_FELDER = ("name", "kategorie", "konto", "betrag", "betrag_cents", "takt", "faellig",
+                   "vorrat_bis", "gekuendigt_zum", "weg", "buchungen", "ignoriert", "geteilt")
+
+
+def _vertraege_legen(schluessel: str):
+    def legen(basis: dict, seite: dict, bericht: Zusammenlegung) -> dict:
+        """Die Seite ersetzt je Kennung Feld fuer Feld; `entfernt: true` nimmt den Eintrag heraus.
+
+        Ein Eintrag, den es nur in der Seite gab, steht danach hinter denen der Basis. Ein
+        ausgeblendeter Eintrag steht in der Sicherung, nicht in der neuen Datei.
+        """
+        neu = copy.deepcopy(basis)
+        liste = _liste(neu, schluessel)
+        eigen = _je_kennung(seite.get(schluessel))
+        gesehen = set(_je_kennung(liste))
+        for kennung, u in eigen.items():
+            if kennung in gesehen:
+                continue
+            if isinstance(u, dict) and u.get("entfernt"):
+                bericht.ausgeblendet.append(kennung)
+                continue
+            liste.append({"id": kennung})
+            bericht.aus_seite.append(f"{kennung} (Vertrag, in der Seite angelegt)")
+        behalten = []
+        zusatz: list[str] = []
+        for eintrag in liste:
+            if isinstance(eintrag, dict) and eintrag.get("id"):
+                _vertrag_ueberschreiben(eintrag, eigen.get(str(eintrag["id"])), bericht)
+                if eintrag.pop("entfernt", None):
+                    bericht.ausgeblendet.append(str(eintrag["id"]))
+                    zusatz.append(_ausgeblendet_satz(eintrag))
+                    continue
+            behalten.append(eintrag)
+        neu[schluessel] = behalten
+        _bereiche_legen(neu, seite, bericht, {_n.BEREICH: [s for s in zusatz if s]})
+        return neu
+
+    return legen
+
+
+def _ausgeblendet_satz(eintrag: dict) -> str:
+    """Die Begruendung eines ausgeblendeten Vertrags geht in die Notiz des Bereichs."""
+    notiz = _n.lesen(eintrag).text
+    if not notiz:
+        return ""
+    name = f" ({eintrag['name']})" if eintrag.get("name") else ""
+    return f"Ausgeblendet bis zur Umstellung: `{eintrag['id']}`{name}. {notiz}"
+
+
+def _vertrag_ueberschreiben(eintrag: dict, u: Any, bericht: Zusammenlegung) -> None:
+    """Die Felder der Seite in den Eintrag, und was sie von der Basis ersetzten, in die Notiz."""
+    if u is None:
+        return
+    from finctl import abos
+
+    u = u if isinstance(u, dict) else {}
+    kennung = str(eintrag["id"])
+    alt: list[tuple[str, Any]] = []
+    if "entfernt" in u:
+        eintrag["entfernt"] = u["entfernt"]
+    for feld in _VERTRAG_FELDER:
+        if feld not in u or (feld == "betrag_cents" and u[feld] is None):
+            continue
+        vorher = eintrag.get(feld)
+        if feld == "betrag_cents" and "betrag" in eintrag:
+            # Der Betrag stand in der Basis als Euro, die Seite schrieb Cent: derselbe Wert.
+            betrag = eintrag.pop("betrag")
+            vorher = None if _leer(betrag) else abos._cents(betrag)
+        if not _leer(vorher) and not _gleich(vorher, u[feld]):
+            alt.append((f"`{feld}`", vorher))
+            bericht.ueberschrieben.append((f"{kennung}.{feld}", _wert(vorher)))
+        if _leer(u[feld]):
+            eintrag.pop(feld, None)
+        else:
+            eintrag[feld] = u[feld]
+    bericht.ungelesen += [f"{kennung}.{feld}" for feld in u
+                          if feld not in (*_VERTRAG_FELDER, "entfernt")
+                          and feld not in _NOTIZ_NAMEN]
+    _notizen_legen(eintrag, u, kennung, bericht, [_stand_vorher(alt)] if alt else None)
+
+
+def _vertraege_alt(schluessel: str):
+    def alt(basis: dict, seite: dict) -> list[dict]:
+        """`abos.laden`, wie es vor dem Zusammenlegen las, ohne Notizen und ohne Herkunft."""
+        from finctl import abos
+
+        grund = _je_kennung(basis.get(schluessel))
+        eigen = _je_kennung(seite.get(schluessel))
+        aus = []
+        for kennung in [*grund, *(k for k in eigen if k not in grund)]:
+            roh = {**(grund.get(kennung) or {}), **(eigen.get(kennung) or {}), "id": kennung}
+            if roh.get("entfernt"):
+                continue
+            for name in (*_NOTIZ_NAMEN, "warum"):
+                roh.pop(name, None)
+            aus.append({k: v for k, v in abos.normalisieren(roh).items() if k != "warum"})
+        return aus
+
+    return alt
+
+
+def _vertraege_neu(art: str):
+    def neu(spec: dict) -> list[dict]:
+        from finctl import abos
+
+        return [{k: v for k, v in a.items() if k not in ("warum", "art")}
+                for a in abos.aus_spec(spec, art)]
+
+    return neu
+
+
 # --------------------------------------------------------------------- die Paare
 
 #: Die Paare, die `finctl umstellen` zusammenlegt. Jeder Teilschritt von N.3 nimmt seine
@@ -358,6 +642,13 @@ PAARE: tuple[Paar, ...] = (
          wurzeln=("account_roles",)),
     Paar("taxonomy.yaml", "taxonomy_custom.yaml", _taxonomie_legen, _taxonomie_alt,
          _taxonomie_neu, wurzeln=ACHSEN, vorlage="taxonomy.yaml"),
+    Paar("renten.yaml", "renten_custom.yaml", _renten_legen, _renten_alt, _renten_neu,
+         wurzeln=("renten",), angelegt="neu"),
+    Paar("abos.yaml", "abos_custom.yaml", _vertraege_legen("abos"), _vertraege_alt("abos"),
+         _vertraege_neu("abo"), wurzeln=("abos",)),
+    Paar("versicherungen.yaml", "versicherungen_custom.yaml", _vertraege_legen("versicherungen"),
+         _vertraege_alt("versicherungen"), _vertraege_neu("versicherung"),
+         wurzeln=("versicherungen",)),
 )
 
 
@@ -382,10 +673,17 @@ def _notizen_pruefen(paar: Paar, basis: dict, seite: dict, neu: dict) -> list[st
     """Steht der Text beider Notizen in der Notiz, die danach gilt?"""
     fehler = []
     for wurzel in paar.wurzeln:
-        for key, s_eintrag in _n.ohne(seite.get(wurzel)).items():
-            gilt = _n.lesen((neu.get(wurzel) or {}).get(key)).text
-            for woher, eintrag in (("Basis", (basis.get(wurzel) or {}).get(key)),
-                                   ("Seite", s_eintrag)):
+        gilt_je = _je_kennung(neu.get(wurzel))
+        basis_je = _je_kennung(basis.get(wurzel))
+        seite_je = _je_kennung(seite.get(wurzel))
+        if paar.angelegt and wurzel == paar.wurzeln[0]:
+            seite_je |= {k: v for k, v in _je_kennung(seite.get(paar.angelegt)).items()
+                         if k not in seite_je}
+        bereich = _n.lesen((neu.get(_n.BEREICHE) or {}).get(_n.BEREICH)).text
+        for key in {*basis_je, *seite_je}:
+            # Ein ausgeblendeter Eintrag ist nicht mehr da; seine Notiz steht beim Bereich.
+            gilt = (_n.lesen(gilt_je[key]).text if key in gilt_je else bereich)
+            for woher, eintrag in (("Basis", basis_je.get(key)), ("Seite", seite_je.get(key))):
                 text = _n.lesen(eintrag).text
                 if text and text not in gilt:
                     fehler.append(f"{paar.basis}: die Notiz der {woher} zu {wurzel}.{key} "

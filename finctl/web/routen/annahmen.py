@@ -76,7 +76,7 @@ def _renten() -> list[tuple]:
             _renten.ARTEN[q.art] + (f" ab {wann.strftime('%Y-%m')}" if wann else ""),
             "heutige Kaufkraft" if q.kaufkraft == "heute" else "nominal",
             f"Stand {q.stand.isoformat()}" if q.stand else "ohne Stand",
-            q.herleitung) if t)
+            q.notiz) if t)
         aus.append((q.name, q.cents, "euro/Monat" if q.art == "rente" else "euro", text))
     return aus
 
@@ -544,7 +544,7 @@ async def api_zinssatz_loeschen(request: Request):
 
 @router.post("/api/rente")
 async def api_rente(request: Request):
-    """Betrag, Stand und Notiz einer Rentenquelle aus dem Monatsabschluss.
+    """Betrag, Stand und Notiz einer Rentenquelle.
 
     Dieselbe Form wie /api/bestand, damit die Tabelle dort beide Arten von
     Zeilen gleich speichert.
@@ -556,7 +556,7 @@ async def api_rente(request: Request):
         raise ledger.EingabeError("Betrag fehlt.", "cents")
     if "kosten_pa_text" in body and body["kosten_pa"] is None:
         body["kosten_pa"] = ""          # leer heisst "nicht bekannt"
-    felder = {"entfernen": bool(body.get("remove"))}
+    felder = {}
     if "cents" in body:
         felder["cents"] = body["cents"]
     if body.get("as_of"):

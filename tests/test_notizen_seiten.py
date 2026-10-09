@@ -235,15 +235,57 @@ def test_the_follow_up_terms_of_a_loan_do_not_cost_the_other_entries(config):
 
 
 def test_the_pension_page_saves_a_note_with_a_date_and_keeps_an_undated_one(config):
-    _datei(config / "renten.yaml", {"renten": [
+    datei = _datei(config / "renten.yaml", {"renten": [
         {"id": "gesetzlich", "name": "Gesetzliche Rente", "art": "rente", "cents": 150_000,
-         "stand": "2026-01-01", "herleitung": "Aus der Renteninformation"}]})
-    eigen = config / "renten_custom.yaml"
+         "stand": "2026-01-01", "notiz": "Aus der Renteninformation"}]})
     assert client.post("/api/rente", json={"key": "gesetzlich", "note": "Eigene"}).json()["ok"]
-    r = _gelesen(eigen)["renten"]["gesetzlich"]
-    assert (r["notiz"], r["notiz_vom"]) == ("Eigene", HEUTE)
+    r = _gelesen(datei)["renten"][0]
+    assert (r["notiz"], str(r["notiz_vom"])) == ("Eigene", HEUTE)
 
-    _datei(eigen, {"renten": {"gesetzlich": {"notiz": "Ohne Datum"}}, "notizen": BEREICH})
-    vorher = eigen.read_bytes()
+    _datei(datei, {"renten": [{"id": "gesetzlich", "name": "Gesetzliche Rente", "art": "rente",
+                               "cents": 150_000, "notiz": "Ohne Datum"}], "notizen": BEREICH})
+    vorher = datei.read_bytes()
     client.post("/api/rente", json={"key": "gesetzlich", "note": "Ohne Datum"})
+    assert datei.read_bytes() == vorher
+    assert not (config / "renten_custom.yaml").exists()
+
+
+# ------------------------------------------------- Laenge und Umbrueche der Notizen
+
+#: Mehrere Absaetze, rund 4.800 Zeichen: laenger als jede Grenze, die eine Seite je hatte.
+LANG = "\n\n".join(f"Absatz {i}: " + "Begruendung. " * 30 for i in range(12)).strip()
+
+
+def test_a_long_multi_line_note_is_kept_whole_by_every_page_that_saves_one(config):
+    assert len(LANG) > 4_000
+    eigen = _bestaende(config)
+    # Bestand
+    assert client.post("/api/bestand", json={"key": "Depot A", "note": LANG}).json()["ok"]
+    assert _gelesen(eigen)["overrides"]["Depot A"]["notiz"] == LANG
+    # Verpflichtung
+    assert client.post("/api/verpflichtung", json={"name": "Darlehen X", "note": LANG}).json()["ok"]
+    assert _gelesen(eigen)["verpflichtungen"]["darlehen-x"]["notiz"] == LANG
+    # Konto-Regel
+    from finctl.web.basis import conn
+
+    c = conn()
+    try:
+        konto = c.execute("SELECT id FROM accounts ORDER BY id LIMIT 1").fetchone()[0]
+    finally:
+        c.close()
+    assert client.post(f"/api/konto/{konto}", json={"note": LANG}).json()["ok"]
+    assert _gelesen(config / "forecast.yaml")["account_roles"][konto]["notiz"] == LANG
+    # Rente
+    _datei(config / "renten.yaml", {"renten": [
+        {"id": "gesetzlich", "name": "Gesetzliche Rente", "art": "rente", "cents": 150_000}]})
+    assert client.post("/api/rente", json={"key": "gesetzlich", "note": LANG}).json()["ok"]
+    assert _gelesen(config / "renten.yaml")["renten"][0]["notiz"] == LANG
+
+
+def test_a_note_sent_with_windows_line_breaks_is_the_same_note(config):
+    """Ein Browser schickt `\\n`; wer `\\r\\n` schickt, aendert damit nichts an der Notiz."""
+    eigen = _bestaende(config)
+    client.post("/api/bestand", json={"key": "Depot A", "note": "Eins.\n\nZwei."})
+    vorher = eigen.read_bytes()
+    client.post("/api/bestand", json={"key": "Depot A", "note": "Eins.\r\n\r\nZwei."})
     assert eigen.read_bytes() == vorher

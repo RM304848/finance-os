@@ -394,3 +394,245 @@ def test_a_second_run_on_the_same_day_keeps_the_first_report(tmp_path):
     assert zweiter != erster and zweiter.name == "umstellung_2026-10-08_2.md"
     assert erster.read_text(encoding="utf-8") == text
     assert sicherung.name == "vor_umstellung_2026-10-08_2"
+
+
+# =============================================================== N.3b: renten, abos, versicherungen
+
+
+def _paar(basis: str) -> paare.Paar:
+    return next(p for p in paare.PAARE if p.basis == basis)
+
+
+RENTEN_PAAR = _paar("renten.yaml")
+ABOS_PAAR = _paar("abos.yaml")
+VERSICHERUNGEN_PAAR = _paar("versicherungen.yaml")
+
+RENTEN = {
+    "renten": [
+        {"id": "gesetzlich", "name": "Gesetzliche Rente", "art": "rente", "kaufkraft": "heute",
+         "cents": 150_000, "stand": None, "notiz": "Renteninformation.",
+         "notiz_vom": "2026-09-01"},
+        {"id": "police-a", "name": "Police A", "art": "kapital", "kaufkraft": "heute",
+         "cents": 9_000_000, "ab": "2050-08", "konto": "police-a", "stand": None,
+         "notiz": "Herleitung der Basis."},
+        {"id": "police-b", "name": "Police B", "art": "kapital", "kaufkraft": "heute",
+         "cents": 2_500_000, "ab": "2040-06", "stand": None},
+    ],
+    "notizen": {"bereich": {"notiz": "Was im Ruhestand hereinkommt."}},
+}
+RENTEN_SEITE = {
+    "renten": {
+        "gesetzlich": {"cents": 160_000, "stand": "2026-09-30"},
+        "police-a": {"kosten_pa": 0.01, "ab": "2051-01", "notiz": "Im Monatsabschluss gesetzt.",
+                     "notiz_vom": "2026-10-02"},
+        "police-b": {"name": "Anderer Name"},
+        "ohne-quelle": {"cents": 1},
+    },
+    "neu": [{"id": "bav", "name": "Betriebliche AV", "art": "kapital", "kaufkraft": "nominal",
+             "ab": "2055-08", "cents": 20_000_000, "stand_cents": 2_000_000,
+             "stand_wert": "2026-09-01", "beitrag_ag_cents": 240_000,
+             "notiz": "Nur der Arbeitgeber zahlt."}],
+    "notizen": {"bereich": {"notiz": "Im Monatsabschluss eingetragen."}},
+}
+
+
+def test_the_page_wins_per_pension_field_and_what_it_created_joins_the_list():
+    neu, gelegt = _legen(RENTEN_PAAR, RENTEN, RENTEN_SEITE)
+    je = {e["id"]: e for e in neu["renten"]}
+    assert [e["id"] for e in neu["renten"]] == ["gesetzlich", "police-a", "police-b", "bav"]
+    assert (je["gesetzlich"]["cents"], je["gesetzlich"]["stand"]) == (160_000, "2026-09-30")
+    assert (je["police-a"]["ab"], je["police-a"]["kosten_pa"]) == ("2051-01", 0.01)
+    assert je["bav"]["stand_cents"] == 2_000_000 and "neu" not in neu
+    assert gelegt.aus_seite == ["bav (Quelle, in der Seite angelegt)"]
+
+
+def test_the_merged_pension_file_reads_like_both_files_did():
+    neu, _ = _legen(RENTEN_PAAR, RENTEN, RENTEN_SEITE)
+    assert RENTEN_PAAR.alt(RENTEN, RENTEN_SEITE) == RENTEN_PAAR.neu(neu)
+
+
+def test_only_a_base_value_that_was_really_replaced_counts_as_overridden():
+    """Ein leerer Wert der Basis (`stand: null`) ist kein Wert, den die Seite ueberschrieb."""
+    neu, gelegt = _legen(RENTEN_PAAR, RENTEN, RENTEN_SEITE)
+    assert gelegt.ueberschrieben == [("gesetzlich.cents", "150000"), ("police-a.ab", "2050-08")]
+    je = {e["id"]: e for e in neu["renten"]}
+    assert "`cents`: 150000" in je["gesetzlich"]["notiz"]
+    assert "stand" not in je["gesetzlich"]["notiz"].replace("Bis zur Umstellung stand", "")
+
+
+def test_the_note_of_the_base_comes_first_then_the_one_of_the_page():
+    neu, gelegt = _legen(RENTEN_PAAR, RENTEN, RENTEN_SEITE)
+    police = {e["id"]: e for e in neu["renten"]}["police-a"]
+    assert police["notiz"] == ("Herleitung der Basis.\n\nIm Monatsabschluss gesetzt.\n\n"
+                               "Bis zur Umstellung stand in der Datei: `ab`: 2050-08.")
+    assert str(police["notiz_vom"]) == "2026-10-02"
+    assert "police-a" in gelegt.notizen and "notizen.bereich" in gelegt.notizen
+    assert neu["notizen"]["bereich"]["notiz"] == (
+        "Was im Ruhestand hereinkommt.\n\nIm Monatsabschluss eingetragen.")
+
+
+def test_a_pension_field_or_entry_no_reader_ever_took_is_reported():
+    neu, gelegt = _legen(RENTEN_PAAR, RENTEN, RENTEN_SEITE)
+    assert sorted(gelegt.ungelesen) == ["renten.ohne-quelle (keine Quelle dazu)",
+                                        "renten.police-b.name"]
+    assert {e["id"]: e for e in neu["renten"]}["police-b"]["name"] == "Police B"
+
+
+def test_a_created_pension_with_the_id_of_a_base_one_is_a_failed_check():
+    gelegt = paare.zusammenlegen(RENTEN_PAAR, RENTEN, {"neu": [{"id": "gesetzlich"}]})
+    assert gelegt.fehler and "steht schon in" in gelegt.fehler[0]
+
+
+def test_a_pension_setting_of_the_page_can_empty_a_value_of_the_base():
+    seite = {"renten": {"police-a": {"ab": None}}}
+    neu, _ = _legen(RENTEN_PAAR, RENTEN, seite)
+    assert RENTEN_PAAR.alt(RENTEN, seite) == RENTEN_PAAR.neu(neu)
+    assert RENTEN_PAAR.neu(neu)[1]["ab"] is None
+
+
+# ---------------------------------------------------------------- abos und versicherungen
+
+ABOS = {
+    "abos": [
+        {"id": "video", "name": "Videodienst", "kategorie": "abo/video", "konto": "alltag",
+         "betrag": -99.99, "takt": 12, "faellig": date(2027, 3, 10), "weg": "direkt",
+         "notiz": "Ein Jahresabo."},
+        {"id": "office", "name": "Office", "kategorie": "abo/office", "konto": "alltag",
+         "betrag": -69.0, "takt": 12, "faellig": date(2027, 11, 1),
+         "vorrat_bis": date(2027, 11, 1), "notiz": "Beim Haendler gekauft."},
+        {"id": "altes", "name": "Altes Abo", "kategorie": "abo/x", "konto": "alltag",
+         "betrag": -5.0, "takt": 1, "faellig": date(2026, 12, 1), "notiz": "Gekuendigt."},
+    ],
+    "notizen": {"bereich": {"notiz": "Abos mit Termin."}},
+}
+ABOS_SEITE = {
+    "abos": {
+        "video": {"betrag_cents": -12_000, "buchungen": ["h1", "h2"], "notiz": "Preis erhoeht.",
+                  "notiz_vom": "2026-10-01"},
+        "office": {"geteilt": {"besetzung": [{"name": "Mitnutzer", "anteil_cents": 1500}],
+                               "zeitraeume": []}},
+        "altes": {"entfernt": True},
+        "streaming": {"name": "Streaming", "kategorie": "abo/y", "konto": "alltag",
+                      "betrag_cents": -500, "takt": 1, "faellig": "2026-12-15",
+                      "buchungen": [], "ignoriert": [], "geteilt": None,
+                      "unbekannt": 1},
+        "weg-damit": {"entfernt": True},
+    },
+}
+
+
+def test_the_page_wins_per_contract_field_and_a_hidden_entry_is_gone():
+    neu, gelegt = _legen(ABOS_PAAR, ABOS, ABOS_SEITE)
+    je = {e["id"]: e for e in neu["abos"]}
+    assert list(je) == ["video", "office", "streaming"]
+    assert "betrag" not in je["video"] and je["video"]["betrag_cents"] == -12_000
+    assert je["video"]["buchungen"] == ["h1", "h2"]
+    assert je["office"]["geteilt"]["besetzung"][0]["name"] == "Mitnutzer"
+    assert gelegt.ausgeblendet == ["weg-damit", "altes"]
+    # Ein Eintrag, der nur in der Seite stand und ausgeblendet war, kommt gar nicht erst vor.
+    assert "weg-damit" not in je and gelegt.aus_seite == [
+        "streaming (Vertrag, in der Seite angelegt)"]
+    # Die Begruendung des ausgeblendeten steht danach bei der Notiz des Bereichs.
+    assert neu["notizen"]["bereich"]["notiz"] == (
+        "Abos mit Termin.\n\nAusgeblendet bis zur Umstellung: `altes` (Altes Abo). Gekuendigt.")
+    # Leere Felder der Seite stehen nicht in der Datei.
+    assert set(je["streaming"]) == {"id", "name", "kategorie", "konto", "betrag_cents", "takt",
+                                    "faellig", "notiz"} - {"notiz"}
+
+
+def test_the_merged_contract_file_reads_like_both_files_did():
+    neu, _ = _legen(ABOS_PAAR, ABOS, ABOS_SEITE)
+    assert ABOS_PAAR.alt(ABOS, ABOS_SEITE) == ABOS_PAAR.neu(neu)
+    assert [a["id"] for a in ABOS_PAAR.neu(neu)] == ["video", "office", "streaming"]
+
+
+def test_a_contract_value_the_page_replaced_stays_in_the_note_of_the_base_first():
+    neu, gelegt = _legen(ABOS_PAAR, ABOS, ABOS_SEITE)
+    video = {e["id"]: e for e in neu["abos"]}["video"]
+    assert video["notiz"] == ("Ein Jahresabo.\n\nPreis erhoeht.\n\nBis zur Umstellung stand "
+                              "in der Datei: `betrag_cents`: -9999.")
+    assert str(video["notiz_vom"]) == "2026-10-01"
+    assert ("video.betrag_cents", "-9999") in gelegt.ueberschrieben
+    assert gelegt.notizen == ["video"]
+    assert gelegt.ungelesen == ["streaming.unbekannt"]
+
+
+def test_insurances_are_merged_by_the_same_machine():
+    basis = {"versicherungen": [
+        {"id": "haftpflicht", "name": "Haftpflicht", "kategorie": "versicherung/phv",
+         "konto": "alltag", "betrag": -6.0, "takt": 12, "faellig": date(2027, 1, 15)}]}
+    seite = {"versicherungen": {"haftpflicht": {"faellig": "2028-01-15", "buchungen": ["x"]}}}
+    neu, _ = _legen(VERSICHERUNGEN_PAAR, basis, seite)
+    [eintrag] = neu["versicherungen"]
+    assert (str(eintrag["faellig"]), eintrag["buchungen"]) == ("2028-01-15", ["x"])
+    assert VERSICHERUNGEN_PAAR.alt(basis, seite) == VERSICHERUNGEN_PAAR.neu(neu)
+    assert [a["id"] for a in VERSICHERUNGEN_PAAR.neu(neu)] == ["haftpflicht"]
+
+
+# ---------------------------------------------------------- im Datenordner: der Lauf
+
+def _drei_paare(tmp_path: Path) -> Path:
+    config = _config(tmp_path, **{
+        "renten.yaml": RENTEN, "renten_custom.yaml": RENTEN_SEITE,
+        "abos.yaml": ABOS, "abos_custom.yaml": ABOS_SEITE,
+        "versicherungen.yaml": {"versicherungen": []},
+        "versicherungen_custom.yaml": {"versicherungen": {"phv": {
+            "name": "Haftpflicht", "kategorie": "versicherung/phv", "konto": "alltag",
+            "betrag_cents": -600, "takt": 12, "faellig": "2027-01-15"}}}})
+    return config.parent
+
+
+def test_the_run_merges_pensions_contracts_and_insurances_and_a_second_run_does_nothing(tmp_path):
+    wurzel = _drei_paare(tmp_path)
+    seiten = ("renten_custom.yaml", "abos_custom.yaml", "versicherungen_custom.yaml")
+    vorher = {n: (wurzel / "config" / n).read_bytes() for n in seiten}
+    plan, sicherung, bericht = umstellen.ausfuehren(wurzel, heute=HEUTE)
+
+    assert not plan.fehler, plan.fehler
+    assert sorted(p.name for p in (wurzel / "config").iterdir()) == [
+        "abos.yaml", "renten.yaml", "versicherungen.yaml"]
+    assert {n: (sicherung / "config" / n).read_bytes() for n in vorher} == vorher
+    text = bericht.read_text(encoding="utf-8")
+    for seite, basis in zip(seiten, ("renten", "abos", "versicherungen"), strict=True):
+        assert f"Zusammengelegt: `{seite}` in `{basis}.yaml`" in text
+    assert "Ausgeblendet" in text and "`altes`" in text
+
+    summe = _pruefsumme(wurzel)
+    plan, sicherung, bericht = umstellen.ausfuehren(wurzel, heute=HEUTE)
+    assert not plan.zu_tun and sicherung is None and bericht is None
+    assert _pruefsumme(wurzel) == summe
+
+
+@pytest.mark.parametrize("name", ["renten", "abos", "versicherungen"])
+def test_a_data_folder_with_only_the_page_file_gets_it_as_the_base_file(tmp_path, name):
+    inhalt = {"renten": RENTEN_SEITE, "abos": {"abos": {
+                  "video": {"name": "Videodienst", "kategorie": "abo/video", "konto": "alltag",
+                            "betrag_cents": -12_000, "takt": 12, "faellig": "2027-03-10",
+                            "notiz": "Preis erhoeht."},
+                  "altes": {"entfernt": True}}},
+              "versicherungen": {"versicherungen": {"phv": {
+                  "name": "Haftpflicht", "kategorie": "versicherung/phv", "konto": "alltag",
+                  "betrag_cents": -600, "takt": 12, "faellig": "2027-01-15"}}}}[name]
+    config = _config(tmp_path, **{f"{name}_custom.yaml": inhalt})
+    plan, _, _ = umstellen.ausfuehren(config.parent, heute=HEUTE)
+    assert not plan.fehler, plan.fehler
+    assert sorted(p.name for p in config.iterdir()) == [f"{name}.yaml"]
+    assert not umstellen.planen(config).offen
+
+
+@pytest.mark.parametrize("name", ["renten", "abos", "versicherungen"])
+def test_a_data_folder_with_only_the_base_file_has_nothing_to_do_for_these_either(tmp_path, name):
+    inhalt = {"renten": RENTEN, "abos": ABOS, "versicherungen": {"versicherungen": []}}[name]
+    config = _config(tmp_path, **{f"{name}.yaml": inhalt})
+    assert not umstellen.planen(config).offen
+
+
+def test_comments_of_a_pension_pair_become_notes_before_the_two_are_merged(tmp_path):
+    config = _config(tmp_path, **{
+        "renten.yaml": "renten:\n  - id: gesetzlich\n    name: Rente\n    cents: 100\n"
+                       "    # Aus dem Schreiben.\n    stand: null\n",
+        "renten_custom.yaml": "renten:\n  gesetzlich:\n    # Im Abschluss.\n    cents: 200\n"})
+    umstellen.ausfuehren(config.parent, heute=HEUTE)
+    [rente] = _gelesen(config, "renten.yaml")["renten"]
+    assert rente["notiz"].startswith("Aus dem Schreiben.\n\nIm Abschluss.")
+    assert rente["cents"] == 200
