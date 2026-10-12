@@ -413,6 +413,10 @@ Server fertige Stücke aus denselben Jinja-Vorlagen, die auch die Seite
 rendern. Das ist der größte Abbau an Skript, und die Browserprobe prüft
 danach nur noch „Text hin, Antwort zeigen“.
 
+**Entfernen nennt die Notiz.** Seit Schritt 5 nimmt „entfernen“ oder
+„löschen“ einen Eintrag samt Notiz aus der Datei (Renten, Abos, Kredite,
+Objekte). Sobald die Notiz sichtbar ist, sagt die Rückfrage, dass sie mitgeht.
+
 Kleine Umbenennungen dürfen schon mit den Schritten davor kommen; hier wird
 der Rest erledigt.
 
@@ -470,9 +474,14 @@ nicht. Bisher zählte sie still nichts. Eine solche Zeile bekommt ein Datum
 oder wird gelöscht.
 
 Im Bericht der Probe (`finctl umstellen --probe`) die Liste „ausgeblendet“
-ansehen (Schritt 5, N.3b). Ein Abo oder eine Versicherung, die auf der Seite
-ausgeblendet ist, steht nach dem Umstieg nicht mehr in der Datei, nur noch in
-der Sicherung. Ist einer davon noch gewollt, vorher wieder einblenden.
+ansehen (Schritt 5, N.3b und N.3c). Ein Abo, eine Versicherung, ein Kredit oder
+ein Objekt, das auf der Seite ausgeblendet ist, steht nach dem Umstieg nicht
+mehr in der Datei, nur noch in der Sicherung. Ist einer davon noch gewollt,
+vorher wieder einblenden. Im selben Bericht „kein Leser kannte“ ansehen:
+Vorlagen und Anschlusskonditionen zu einem Kredit, den es nicht gibt, gehen
+nicht mit. Ein Objekt, das nur in `properties_custom.yaml` steht, hat keinen
+Namen; daran scheitert `finctl init` schon heute. Es bekommt vorher einen
+Eintrag in `properties.yaml` oder wird gelöscht.
 
 Vor dem Umstieg die echte `loans_custom.yaml` prüfen (Schritt 5, N.1): Bis N.1
 schrieb `/api/kredit-anschluss` die Datei nur mit `anschluss` neu. Dabei gingen

@@ -1022,6 +1022,46 @@ Entscheidungen:
 
 **Tests.** `tests/test_umstellen_paare.py` (Abschnitt N.3c): das Paar je Feld, die Vorlage am Kredit, `anschluss` und `anschluss_eingegeben` getrennt, die Prognose je Unterfeld, ausgeblendete Eintraege, die Notiz mit dem ersetzten Wert, „liest sich wie beide Dateien“ (`alt` gegen `neu`), der Lauf mit zweitem Lauf, nur Basis, nur Seite, Kommentare in beiden, die Fristen, die Tabelle `properties`, und: Leser und Schreiber lassen eine stehengebliebene Seitendatei unberuehrt. Ersetzt sind die Tests der alten Form in `test_kredite_anlegen.py`, `test_objekte_anlegen.py`, `test_objektprognose.py`, `test_notizen_eintraege.py`, `test_notizen_seiten.py`, `test_server_rechnet.py`, `test_web.py`, `test_browser.py`, `test_umbenennung.py` und `test_umstellen.py` (die Koepfe von `loans_custom` und `properties_custom` stehen nur noch im Umwandler).
 
+**Abgenommen am 12.10.2026 (Opus), Referenz neu geschrieben.**
+
+Nachgeprüft an der Entwicklungskopie:
+- Ein zweiter Lauf meldet „Nichts umzustellen“. `loans_custom.yaml` und
+  `properties_custom.yaml` sind weg; gegenüber der Sicherung kamen genau die
+  Vorlage am Kredit an der Klammer und `afa_start` am Objekt im Bau dazu.
+- `pruefen --nur-zahlen` meldet dieselben sechs Seiten. Jede Zahlenzeile ist
+  die Zahl im Fuß, eine weniger (Art 3); `hauptbuch/` und `ableitung/` sind
+  gleich. Die Ausgabe liegt in `notizen/N.3c_referenz_vor_neuschreiben.txt`.
+- Die Tests der Paare, der Kredite, Objekte, Notizen, `test_module`,
+  `test_leck` und `test_namen` sind auf beiden Daten grün. Der Test zur
+  Anschlusskondition rechnet die Tilgungspläne der Prognose mit und ohne
+  `anschluss_eingegeben` und mit und ohne `anschluss`.
+- Danach habe ich die Referenz neu geschrieben. `pruefen` meldet „Gleich“.
+
+Entscheidungen zu den Abweichungen:
+1. **`vorlage` bleibt ein eigener Schlüssel am Kredit:** bestätigt. Gelesen
+   wird genau, was vorher galt, und die Tabelle `loans` bleibt gleich.
+   Eingebacken wäre die Vorlage eine Tatsache geworden, die keine ist.
+2. **`anschluss_eingegeben`:** bestätigt, ebenso die 404 für einen Kredit,
+   den es nicht gibt. Ob die Eingabe in die Prognose gehört, bleibt die
+   Frage für später (N.0, Abnahme Nummer 4).
+3. **400 für ein Objekt ohne Eintrag:** bestätigt.
+4. **Entfernen löscht den Eintrag samt Notiz:** angenommen, wie bei den
+   Renten in N.3b. Die Rückfrage bleibt, wie sie ist: Solange die Notiz nicht
+   sichtbar ist, sagt ein Hinweis auf sie wenig, und Renten und Abos nennen
+   sie auch nicht. Schritt 6 nennt die Notiz in jeder Rückfrage zum Entfernen;
+   das steht im Gesamtplan.
+5. **Ein leeres Feld der Objektprognose löscht die Angabe:** angenommen.
+   Ohne Basis gibt es keinen Wert, der wieder gelten könnte.
+6. **Andere Leser von `loans.yaml` sehen, was die Seite schrieb:** gewollt;
+   so soll es mit einer Datei sein. Für den echten Ordner kann das die Tabelle
+   `loans` ändern, wenn dort Kredite auf `/kredite` angelegt sind. N.4 zeigt
+   es an der Probe.
+7. **`objekte.in_db` statt `overlays.anwenden`:** angenommen, die Grenze
+   zwischen Kern und Modul gilt vor.
+8. **`Paar.seitenwurzel`:** angenommen.
+9. **Umstieg:** Die Punkte stehen jetzt in der Liste für den Umstieg im
+   Gesamtplan, neben den ausgeblendeten Abos aus N.3b.
+
 ### N.4 Den Umstieg proben (gleich)
 
 - Eine frische Kopie aus `sicherung_vor_schritt5/` wird mit einem einzigen
