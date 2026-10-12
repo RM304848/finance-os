@@ -481,7 +481,11 @@ vorher wieder einblenden. Im selben Bericht „kein Leser kannte“ ansehen:
 Vorlagen und Anschlusskonditionen zu einem Kredit, den es nicht gibt, gehen
 nicht mit. Ein Objekt, das nur in `properties_custom.yaml` steht, hat keinen
 Namen; daran scheitert `finctl init` schon heute. Es bekommt vorher einen
-Eintrag in `properties.yaml` oder wird gelöscht.
+Eintrag in `properties.yaml` oder wird gelöscht. Ebenso (N.3d): gelöschte
+Ziele und gestrichene Verpflichtungen fallen aus der Datei. Ein Stand, den
+die Seite für ein Konto mit Auszug trug, galt nie und steht danach nur in der
+Notiz. Ein Stand zu einer Position, die `balances.yaml` nicht hat, steht unter
+„kein Leser kannte“.
 
 Vor dem Umstieg die echte `loans_custom.yaml` prüfen (Schritt 5, N.1): Bis N.1
 schrieb `/api/kredit-anschluss` die Datei nur mit `anschluss` neu. Dabei gingen

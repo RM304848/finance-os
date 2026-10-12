@@ -151,6 +151,13 @@ Grund hat, gilt:
   - Die Steuer auf Erträge (`jahre._steuer_auf`).
 - Auf welches Konto die Miete eines Objekts mit Prognose landet: Steht es am
   Objekt, an seinem Kredit oder nirgends?
+- Der Anfangsstand eines Kontos ohne Auszug. Das Monatsmodell nimmt ihn aus
+  `balance_snapshots` (`source='manual'`). Die Zeilen schreibt `finctl init`
+  aus `balances.yaml`, und zwar nur Positionen mit dem Datum der Datei oder
+  ohne eigenes (Schritt 5, Abnahme N.3d). Ein Stand, den die Seite später
+  einträgt, kommt dort nicht an. Woher nimmt das Jahresmodell denselben
+  Stand? Ob jede Position unter ihrem eigenen Datum in die Tabelle gehört,
+  entscheidet dieser Schritt.
 - Die Blöcke für den Paritätstest. Welche Größe des Monatsmodells, über alle
   Konten summiert, entspricht welchem Block der Jahresrechnung vor der
   Kaskade? Umbuchungen zwischen eigenen Konten heben sich auf.

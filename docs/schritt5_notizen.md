@@ -1111,6 +1111,51 @@ Eine Zeile, die in keine der drei Arten passt, gibt es nicht. Auf `/ziele` ist d
 
 **Tests.** `tests/test_umstellen_paare.py` (Abschnitt N.3d): je Paar das Zusammenlegen je Feld; Kennung und Name eines Ziels nur der Seite; „liest sich wie beide Dateien“; ersetzte Basiswerte in der Notiz, die Notizen Basis zuerst; `reihenfolge` und Reihenfolge von `progress`; ausgeblendete Ziele und gestrichene Verpflichtungen beim Bereich; die Vorgabe des Notgroschens bleibt Lesen; Konto mit Auszug (Wert nur in der Notiz, Zahl bleibt der Auszug); Verpflichtungen (umbenannt, doppelt, neu); `verlauf`; der Lauf mit zweitem Lauf, nur Basis, nur Seite, Kommentare in beiden; der abweichende Kopf; ein Lauf, in dem ein Zusammenleger etwas verliert, schreibt nichts; Leser und Schreiber lassen eine stehengebliebene Seitendatei unberuehrt; Speichern ohne Aenderung schreibt nach dem Umwandeln kein Byte (Ziele mit und ohne Namen, Bestand); `finctl init`. Ersetzt sind die Tests der alten Form in `test_web.py`, `test_ziele.py`, `test_ziele_seite.py`, `test_notizen_eintraege.py`, `test_notizen_seiten.py`, `test_stichtag_verlauf.py`, `test_notfallwert.py`, `test_rueckkauf.py`, `test_wirkung.py`, `test_wirkung_seite.py`, `test_umstellen.py` und `test_browser.py`.
 
+**Abgenommen am 12.10.2026 (Opus), Referenz neu geschrieben.**
+
+Nachgeprüft an der Entwicklungskopie:
+- Ein zweiter Lauf meldet „Nichts umzustellen“. `balances_custom.yaml` und
+  `ziele_custom.yaml` sind weg.
+- Gegen die Sicherung gelesen: Jeder Wert der Seitendatei steht an seiner
+  Position in `balances.yaml`, jeder andere Wert der Basis ist unverändert,
+  die Folge der Positionen auch. Die gestrichene Verpflichtung fehlt, ihre
+  Notiz steht beim Bereich. `goals.yaml` hat die drei Ziele mit Namen.
+- `pruefen --nur-zahlen` meldet dieselben fünf Seiten. Was auf `/bestaende`
+  dazukommt, sind Ziffern aus den Notizen der Positionen (Art 2); dazu der
+  Fuß (Art 3) und auf `/ziele` die Notiz des ersten Ziels (Art 2).
+  `hauptbuch/` und `ableitung/` sind gleich. Die Ausgabe liegt in
+  `notizen/N.3d_referenz_vor_neuschreiben.txt`.
+- Die Tests der Paare, Ziele, Bestände, Notizen, Rückkaufswerte, des
+  Verlaufs, `test_module`, `test_leck`, `test_namen`, `test_lint` und
+  `test_design` sind auf beiden Daten grün.
+- Danach habe ich die Referenz neu geschrieben. `pruefen` meldet „Gleich“.
+
+Entscheidungen zu den Abweichungen:
+1. **Der tote Zweig in `r/planung.py`:** entfernen, in N.3e. `test_referenz`
+   bleibt dabei gleich.
+2. **`finctl init` und `balance_snapshots`:** Sonnets Regel gilt. Der
+   Schnappschuss des Tages der Datei sind die Positionen mit diesem Datum
+   oder ohne eigenes. Das ist gleich für alles, was es gibt. In der
+   Entwicklungskopie hat nur ein bekanntes Konto keinen Auszug, und dessen
+   Basiswert war leer. Ob ein Stand der Seite unter seinem eigenen Datum in
+   die Tabelle gehört, ist eine gewollte Frage. Die Tabelle ist der
+   Anfangsstand des Monatsmodells, deshalb steht sie in Schritt 5b, E.0.
+3. **404 für eine Position, die es nicht gibt; „zurück“ fällt weg:**
+   bestätigt.
+4. **Streichen und Löschen nehmen die Notiz mit:** angenommen. Der neue Satz
+   bei der Verbindlichkeit bleibt. Bei den Zielen kommt er mit Schritt 6.
+5. **Eine ausgeblendete Notiz kommt wieder:** angenommen. Nichts geht
+   verloren (Entscheidung 3), und eine Notiz, die wieder dasteht, löscht der
+   Haushalt mit einem Klick. N.4 entfernt `ausblenden` und, nach N.3e,
+   `basis=`.
+6. **Name eines Ziels nur aus der Seite:** angenommen.
+7. **`Paar.kontext` braucht `ingest_mode`:** angenommen. N.3e legt
+   `accounts` zusammen und muss `_konto_modi` dabei mitnehmen.
+8. **Die Kennung einer Verpflichtung folgt dem Namen:** angenommen.
+9. **Datum als Text und als Datum:** lassen. Beide Formen lesen sich gleich;
+   die Dateiformen räumt Schritt 8 auf.
+10. **Umstieg:** Die Punkte stehen in der Liste im Gesamtplan.
+
 ### N.4 Den Umstieg proben (gleich)
 
 - Eine frische Kopie aus `sicherung_vor_schritt5/` wird mit einem einzigen
