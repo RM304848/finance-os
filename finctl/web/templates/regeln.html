@@ -97,8 +97,7 @@ const REGELN = {{ formwerte|tojson }};
 const VORLAGE = {{ vorlage|tojson }};
 const CATS = {{ categories|tojson }};
 const TAXES = {{ tax_categories|tojson }};
-const HERKUNFT = {basis: 'aus config/rules.yaml', geaendert: 'aus config/rules.yaml, hier geändert',
-                  eigen: 'hier angelegt', allgemein: 'mitgeliefert, gilt nach den eigenen'};
+const HERKUNFT = {basis: 'aus config/rules.yaml', allgemein: 'mitgeliefert, gilt nach den eigenen'};
 async function grundschichtSpeichern(knopf){
   const r = await fetch('/api/regeln/grundschicht', {method: 'POST',
     headers: {'Content-Type': 'application/json'},
@@ -333,8 +332,7 @@ async function vsUebernehmen(knopf){
 
 {% import "_konfig.html" as kf %}
 {{ kf.fuss([
-  ('config/rules_custom.yaml', 'Was auf dieser Seite angelegt, geändert oder gelöscht wurde.'),
-  ('config/rules.yaml', 'Die von Hand geschriebenen Regeln samt Begründung.'),
+  ('config/rules.yaml', 'Die Regeln samt Notiz; auch was auf dieser Seite angelegt, geändert oder gelöscht wurde.'),
   ('config/overrides.yaml', 'Eigene Entscheidungen — sie stehen über jeder Regel.'),
   ('finctl/web/templates/regeln.html', 'Die Texte dieser Seite.'),
 ], handbuch='regeln') }}

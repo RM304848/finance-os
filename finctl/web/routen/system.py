@@ -81,10 +81,10 @@ async def api_backup_ziel_setzen(request: Request):
     hiesse, den Nutzer in dem Glauben zu lassen, er sei gesichert -- und das
     faellt erst in dem Moment auf, in dem es darauf ankommt.
 
-    Geschrieben wird nach backup_custom.yaml, nicht nach backup.yaml: dort
-    steht, was das Archiv enthaelt und warum zwoelf Staende bleiben.
+    Geschrieben wird `backup.yaml`, ganz: Ziel und Anzahl, mit der Notiz dazu
+    (warum zwoelf Staende bleiben, was das Archiv enthaelt).
     """
-    from finctl import ops, overlays
+    from finctl import ops
 
     body = {}
     with contextlib.suppress(Exception):
@@ -110,5 +110,5 @@ async def api_backup_ziel_setzen(request: Request):
                 status_code=400)
         felder["keep"] = anzahl
 
-    overlays.sicherung_setzen(felder)
+    ops.backup_setzen(felder)
     return ops.sicherungsstand()

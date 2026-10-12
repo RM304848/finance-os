@@ -24,7 +24,7 @@ from pathlib import Path
 from finctl import pfade as _p
 
 # Die Kontoprognose steht in finctl/forecast/konten.py.
-from finctl.dateien import yaml_lesen
+from finctl.dateien import yaml_lesen, yaml_schreiben
 from finctl.forecast.konten import (  # noqa: F401 -- weitergereicht, siehe dort
     HORIZON_DEFAULT,
     HORIZON_LONG,
@@ -185,15 +185,10 @@ def backup_settings() -> tuple[Path, int]:
     vor einem Ordner, den man nie gesehen hat.
     """
 
-    from finctl import overlays
-
     path = CONFIG_DIR / "backup.yaml"
     spec = {}
     if path.exists():
         spec = yaml_lesen(path) or {}
-    # Was im Dashboard gesetzt wurde, gewinnt -- aber die Basisdatei behaelt
-    # ihre Kommentare, statt beim ersten Klick ueberschrieben zu werden.
-    spec = {**spec, **overlays.sicherung()}
     directory = spec.get("directory")
     if not directory:
         raise KeinBackupZielError(
@@ -202,6 +197,31 @@ def backup_settings() -> tuple[Path, int]:
             f"ein USB-Stick. Ohne Ziel wuerde die Sicherung irgendwohin "
             f"laufen, und im Ernstfall faende sie niemand wieder.")
     return Path(directory).expanduser(), int(spec.get("keep", STAENDE))
+
+
+def backup_setzen(felder: dict) -> None:
+    """Von /einrichtung: Ziel und Anzahl in `backup.yaml`. Die Datei wird ganz geschrieben, mit
+    ihren Notizen; ein leerer Wert nimmt die Angabe heraus.
+
+    Sagt die Datei danach dasselbe, bleibt sie, wie sie ist: auch ein Ziel, das die Seite als
+    ausgeschriebenen Pfad zeigt (`~` ist dort schon aufgeloest) und die Datei mit `~` fuehrt.
+    """
+    pfad = CONFIG_DIR / "backup.yaml"
+    gelesen = yaml_lesen(pfad) if pfad.exists() else None
+    spec = gelesen if isinstance(gelesen, dict) else {}
+    for schluessel, wert in felder.items():
+        if wert in (None, ""):
+            spec.pop(schluessel, None)
+        elif schluessel == "directory" and _gleiches_ziel(spec.get(schluessel), wert):
+            continue
+        else:
+            spec[schluessel] = wert
+    if pfad.exists() or spec:
+        yaml_schreiben(pfad, spec)
+
+
+def _gleiches_ziel(bisher, neu) -> bool:
+    return bool(bisher) and Path(str(bisher)).expanduser() == Path(str(neu)).expanduser()
 
 
 def restore(archive: Path | str, to: Path | str) -> dict:

@@ -305,6 +305,49 @@ def test_speichern_ohne_aenderung_aendert_keine_datei(seite, config, adresse, pf
     assert not geaendert, f"{ziel}: Speichern ohne Aenderung schrieb:\n  " + "\n  ".join(geaendert)
 
 
+def test_einrichtung_speichert_sicherungsziel_und_person_ganz_und_ohne_aenderung_nichts(
+        seite, config, adresse, tmp_path):
+    """`backup.yaml` und `lebensplan.yaml` sind je eine Datei (N.3e). Die Seite schreibt sie ganz,
+    mit den Notizen, und ein Speichern ohne Aenderung aendert kein Byte: auch nicht, wenn die
+    Seite das Ziel anders zeigt, als die Datei es traegt, oder das Geburtsdatum als Text schickt.
+    """
+    from finctl import dateien
+
+    ziel = tmp_path / "ziel"
+    ziel.mkdir()
+    _datei_aendern("backup.yaml", lambda d: d.update(
+        directory=str(ziel), keep=4,
+        notizen={"keep": {"notiz": "Vier Staende, weil es reicht."}}))
+    _datei_aendern("lebensplan.yaml", lambda d: d.setdefault("person", {}).update(
+        birth_date="1980-07-15", krankenversicherung="gesetzlich"))
+    vorher = _dateien()
+    _neu_laden(seite, adresse, "/einrichtung")
+    seite.evaluate("document.querySelectorAll('details').forEach(d => d.open = true)")
+
+    seite.get_by_role("button", name="Prüfen und speichern").click()
+    _ruhig()
+    seite.locator("button[onclick^='personSpeichern']").click()
+    _ruhig()
+    assert _dateien() == vorher, "Speichern ohne Aenderung hat eine Datei veraendert"
+
+    seite.locator("#ziel-keep").fill("5")
+    seite.get_by_role("button", name="Prüfen und speichern").click()
+    assert _bis(lambda: _yaml("backup.yaml").get("keep") == 5)
+    spec = _yaml("backup.yaml")
+    assert (spec["directory"], spec["notizen"]["keep"]["notiz"]) == (
+        str(ziel), "Vier Staende, weil es reicht.")
+    assert not (Path("config") / "backup_custom.yaml").exists()
+
+    seite.locator("#p-rente").fill("65")
+    seite.locator("button[onclick^='personSpeichern']").click()
+    assert _bis(lambda: (_yaml("lebensplan.yaml").get("schwellen") or {}).get(
+        "grv_ab_alter") == 65)
+    leben = _yaml("lebensplan.yaml")
+    assert str(leben["person"]["birth_date"]) == "1980-07-15"
+    assert dateien.yaml_text(leben)           # und bleibt eine Datei, die sich schreiben laesst
+    assert not (Path("config") / "lebensplan_custom.yaml").exists()
+
+
 def test_monatsabschluss_schreibt_den_verlauf_einmal_und_beim_selben_stand_nicht_neu(
         seite, config, adresse):
     """Auf /monatsabschluss heisst der Knopf erst "Speichern", wenn jemand tippt; der

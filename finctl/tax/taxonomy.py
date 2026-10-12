@@ -183,8 +183,8 @@ def rules_referencing(category_id: str, path: Path | None = None) -> list[str]:
     once already: the splits migrate, then the next categorize puts them
     straight back through a rule still naming the old id.
 
-    Reads the merged rulebook, including what /regeln changed -- a rule edited
-    there points wherever its copy says, not where rules.yaml says.
+    Reads rules.yaml, which /regeln writes whole, and the shipped general rules
+    where the layer is switched on.
     """
     from finctl.rules.engine import rohe_regeln
 

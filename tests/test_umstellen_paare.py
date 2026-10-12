@@ -1573,3 +1573,599 @@ def test_a_goals_or_balances_merge_that_loses_something_is_a_failed_check_too():
         gelegt = paare.zusammenlegen(kaputt, basis, seite)
         assert any("liest sich nicht" in f for f in gelegt.fehler), paar.basis
         assert gelegt.neu is None
+
+
+# ==================================================================== N.3e
+#
+# rules, accounts, lebensplan und backup. Keine dieser Seitendateien gibt es in der
+# Entwicklungskopie; geprueft wird an erfundenen Ordnern, die in allen Teilen Eintraege haben:
+# ueberschriebene Werte, Eintraege nur in der Seite, ausgeblendete, Notizen und Kommentare in
+# beiden Dateien.
+
+REGELN_PAAR = next(p for p in paare.PAARE if p.basis == "rules.yaml")
+KONTEN_PAAR = next(p for p in paare.PAARE if p.basis == "accounts.yaml")
+LEBEN_PAAR = next(p for p in paare.PAARE if p.basis == "lebensplan.yaml")
+SICHERUNG_PAAR = next(p for p in paare.PAARE if p.basis == "backup.yaml")
+
+REGELN = {
+    "allgemeine_regeln": True,
+    "rules": [
+        {"id": "alpha", "name": "Alpha", "priority": 10,
+         "match": {"text": ["Alpha"], "sign": "-"},
+         "set": {"mgmt": "konsum/a", "note": "Text an der Buchung"},
+         "notiz": "Warum alpha.", "notiz_vom": "2026-02-01"},
+        {"id": "beta", "name": "Beta", "priority": 20, "match": {"text": ["Beta"]},
+         "set": {"mgmt": "konsum/b"}, "notiz": "Warum beta."},
+        # Eine eigene Regel mit der Kennung einer mitgelieferten verdeckt diese.
+        {"id": "allg-finanzamt", "name": "Eigenes Finanzamt", "priority": 5,
+         "match": {"text": ["Fiskus"]}, "set": {"mgmt": "steuern/einkommensteuer"}},
+    ],
+    "notizen": {"bereich": {"notiz": "Regeln des Haushalts."}},
+}
+REGELN_SEITE = {
+    "regeln": {
+        # `match` ersetzt die Seite als Ganzes, den Namen und alles andere Feld fuer Feld.
+        "alpha": {"match": {"text": ["Alpha", "Alfa"]}, "notiz": "Von der Seite."},
+        "beta": {"entfernt": True, "notiz": "Beta war falsch."},
+        "delta": {"name": "Delta", "priority": 40, "match": {"text": ["Delta"]},
+                  "set": {"mgmt": "konsum/d"}, "notiz": "Nur auf der Seite."},
+        "allg-supermarkt": {"name": "Meine Laeden", "set": {"mgmt": "konsum/laeden"}},
+        "allg-gehalt": {"entfernt": True, "notiz": "Zahlt anders."},
+        "allg-finanzamt": {"entfernt": True},
+    },
+    "notizen": {"bereich": {"notiz": "Von der Seite, fuer alle."}},
+}
+
+
+def _regel_ids(spec: dict) -> list[str]:
+    return [r["id"] for r in spec["rules"]]
+
+
+def test_rules_the_page_replaces_match_and_set_whole_and_every_other_field_alone():
+    neu, _ = _legen(REGELN_PAAR, REGELN, REGELN_SEITE)
+    alpha = next(r for r in neu["rules"] if r["id"] == "alpha")
+    assert alpha["match"] == {"text": ["Alpha", "Alfa"]}           # `sign` ist weg: als Ganzes
+    assert alpha["set"] == REGELN["rules"][0]["set"]               # die Seite sagte nichts dazu
+    assert (alpha["name"], alpha["priority"]) == ("Alpha", 10)
+    # Die Regel nur der Seite steht hinter denen der Basis, in der Reihenfolge der Datei.
+    delta = next(r for r in neu["rules"] if r["id"] == "delta")
+    assert list(delta) == ["id", "name", "priority", "match", "set", "notiz"]
+    assert _regel_ids(neu)[:2] == ["alpha", "delta"]
+
+
+def test_rules_the_merged_file_reads_like_both_files_did():
+    for an in (True, False):
+        basis = {**REGELN, "allgemeine_regeln": an}
+        neu, _ = _legen(REGELN_PAAR, basis, REGELN_SEITE)
+        assert REGELN_PAAR.alt(basis, REGELN_SEITE) == REGELN_PAAR.neu(neu), an
+
+
+def test_rules_a_hidden_rule_is_gone_and_its_note_stays_with_the_area():
+    neu, gelegt = _legen(REGELN_PAAR, REGELN, REGELN_SEITE)
+    assert "beta" not in _regel_ids(neu)
+    bereich = neu["notizen"]["bereich"]["notiz"]
+    assert "Regeln des Haushalts." in bereich and "Von der Seite, fuer alle." in bereich
+    assert "Ausgeblendet bis zur Umstellung: `beta` (Beta). Warum beta." in bereich
+    assert "Beta war falsch." in bereich
+    assert "beta" in gelegt.ausgeblendet
+
+
+def test_rules_a_general_rule_the_page_changed_stands_whole_and_holds_instead_of_the_shipped_one():
+    from finctl.rules import engine
+
+    neu, gelegt = _legen(REGELN_PAAR, REGELN, REGELN_SEITE)
+    [regel] = [r for r in neu["rules"] if r["id"] == "allg-supermarkt"]
+    mitgeliefert = next(r for r in engine.grundschicht() if r["id"] == "allg-supermarkt")
+    assert regel["name"] == "Meine Laeden" and regel["set"] == {"mgmt": "konsum/laeden"}
+    # Was die Seite nicht nannte, kommt aus der mitgelieferten Regel, auch die Prioritaet, die galt.
+    assert regel["match"] == mitgeliefert["match"] and regel["priority"] == mitgeliefert["priority"]
+    assert regel["provenance"] == "allgemein"
+    assert "Bis zur Umstellung stand in den mitgelieferten Regeln: `name`: Supermarkt" in regel[
+        "notiz"]
+    gilt = [r for r in engine.rohe_aus_spec(neu) if r["id"] == "allg-supermarkt"]
+    assert [(r["name"], r["herkunft"]) for r in gilt] == [("Meine Laeden", "basis")]
+    assert ("allg-supermarkt.set", "{mgmt: lebensmittel/supermarkt}") in gelegt.ueberschrieben
+
+
+def test_rules_a_general_rule_the_page_hid_stays_hidden_even_behind_an_own_rule_with_its_id():
+    from finctl.rules import engine
+
+    neu, _ = _legen(REGELN_PAAR, REGELN, REGELN_SEITE)
+    assert neu["allgemeine_regeln_aus"] == ["allg-finanzamt", "allg-gehalt"]
+    ids = {r["id"] for r in engine.rohe_aus_spec(neu)}
+    # Die eigene Regel "allg-finanzamt" fiel weg, die mitgelieferte kommt nicht zurueck.
+    assert not ids & {"allg-finanzamt", "allg-gehalt", "beta"}
+    # Und die Schluessel stehen hinter `allgemeine_regeln`, vor den Regeln.
+    assert list(neu)[:3] == ["allgemeine_regeln", "allgemeine_regeln_aus", "rules"]
+
+
+def test_rules_a_hidden_general_rule_stays_hidden_when_the_layer_is_switched_on_later():
+    from finctl.rules import engine
+
+    basis = {**REGELN, "allgemeine_regeln": False}
+    neu, _ = _legen(REGELN_PAAR, basis, REGELN_SEITE)
+    assert "allg-gehalt" in neu["allgemeine_regeln_aus"]
+    an = engine.rohe_aus_spec({**neu, "allgemeine_regeln": True})
+    assert "allg-gehalt" not in {r["id"] for r in an}
+
+
+def test_rules_two_notes_become_one_with_the_base_first_and_the_old_value_at_the_end():
+    neu, _ = _legen(REGELN_PAAR, REGELN, REGELN_SEITE)
+    alpha = next(r for r in neu["rules"] if r["id"] == "alpha")
+    assert alpha["notiz"] == ("Warum alpha.\n\nVon der Seite.\n\nBis zur Umstellung stand in der "
+                              "Datei: `match`: {sign: '-', text: [Alpha]}.")
+    assert alpha["notiz_vom"] == "2026-02-01"          # das spaetere; die Seite hatte keins
+
+
+def test_rules_a_page_field_the_old_reader_never_read_is_reported():
+    _, gelegt = _legen(REGELN_PAAR, REGELN, {"regeln": {}, "version": 3})
+    assert any("version" in u for u in gelegt.ungelesen)
+
+
+def test_rules_a_missing_base_is_the_template_the_app_would_have_copied(tmp_path):
+    config = _config(tmp_path, **{"rules_custom.yaml": REGELN_SEITE})
+    umstellen.ausfuehren(config.parent, heute=HEUTE)
+    spec = _gelesen(config, "rules.yaml")
+    assert spec["allgemeine_regeln"] is True
+    assert "delta" in _regel_ids(spec) and "beta" not in _regel_ids(spec)
+
+
+def test_rules_the_two_writers_that_change_the_file_as_text_before_write_only_rules_yaml(tmp_path):
+    from finctl.rules import engine
+
+    config = _config(tmp_path, **{"rules.yaml": REGELN, "rules_custom.yaml": REGELN_SEITE})
+    umstellen.ausfuehren(config.parent, heute=HEUTE)
+    pfad = config / "rules.yaml"
+    assert engine.repoint_rule("delta", "mgmt", "konsum/e", pfad)
+    assert not engine.repoint_rule("gibt-es-nicht", "mgmt", "konsum/e", pfad)
+    assert not engine.repoint_rule("delta", "tax", "x/y", pfad)       # kein solches Feld
+    engine.grundschicht_setzen(False, pfad)
+    spec = _gelesen(config, "rules.yaml")
+    assert spec["allgemeine_regeln"] is False
+    assert spec["allgemeine_regeln_aus"] == ["allg-finanzamt", "allg-gehalt"]
+    assert next(r for r in spec["rules"] if r["id"] == "delta")["set"] == {"mgmt": "konsum/e"}
+    assert next(r for r in spec["rules"] if r["id"] == "delta")["notiz"] == "Nur auf der Seite."
+    assert sorted(p.name for p in config.iterdir()) == ["rules.yaml"]
+
+
+# ---------------------------------------------------------------- accounts
+
+KONTEN = {"accounts": [
+    {"id": "giro-a", "display_name": "Giro A", "institution": "Bank A", "account_type": "giro",
+     "ingest_mode": "parsed", "parser_profile": "profil-a", "notiz": "Betriebskonto.",
+     "notiz_vom": "2026-03-01"},
+    {"id": "tag-a", "display_name": "Tagesgeld A", "institution": "Bank A",
+     "account_type": "tagesgeld", "ingest_mode": "summary", "notiz": "Ruecklage."},
+    {"id": "alt-a", "display_name": "Altes Konto", "institution": "Bank C", "account_type": "giro",
+     "ingest_mode": "summary", "notiz": "Aufgeloest."},
+], "notizen": {"bereich": {"notiz": "Konten des Haushalts."}}}
+KONTEN_SEITE = {"accounts": {
+    "tag-a": {"display_name": "Tagesgeld A neu", "dispo_threshold_cents": 0,
+              "notiz": "Von der Seite."},
+    "alt-a": {"entfernt": True, "notiz": "Und gekuendigt."},
+    "neu-a": {"statement_folder": "neu-a", "institution": "Bank B", "id": "neu-a",
+              "display_name": "Neu A", "account_type": "tagesgeld", "ingest_mode": "summary",
+              "notiz": "Nur auf der Seite."},
+    "giro-a": {"ingest_mode": "summary"},
+}, "notizen": {"bereich": {"notiz": "Seite."}}}
+
+
+def test_accounts_the_page_replaces_field_by_field_and_an_account_only_it_had_stands_behind():
+    neu, _ = _legen(KONTEN_PAAR, KONTEN, KONTEN_SEITE)
+    je_id = {k["id"]: k for k in neu["accounts"]}
+    assert [k["id"] for k in neu["accounts"]] == ["giro-a", "tag-a", "neu-a"]
+    assert (je_id["tag-a"]["display_name"], je_id["tag-a"]["institution"]) == (
+        "Tagesgeld A neu", "Bank A")
+    assert je_id["tag-a"]["dispo_threshold_cents"] == 0
+    assert je_id["giro-a"]["ingest_mode"] == "summary"
+    assert je_id["giro-a"]["parser_profile"] == "profil-a"        # was die Seite nicht nannte
+    # Die Felder eines Kontos der Seite stehen in der Reihenfolge, in der die App sie schreibt.
+    from finctl import konten
+
+    assert [k for k in je_id["neu-a"] if k != "notiz"] == [
+        f for f in konten.FELDER if f in je_id["neu-a"]]
+
+
+def test_accounts_the_merged_file_reads_like_both_files_did():
+    neu, _ = _legen(KONTEN_PAAR, KONTEN, KONTEN_SEITE)
+    assert KONTEN_PAAR.alt(KONTEN, KONTEN_SEITE) == KONTEN_PAAR.neu(neu)
+    assert [k["id"] for k in KONTEN_PAAR.neu(neu)] == ["giro-a", "tag-a", "neu-a"]
+
+
+def test_accounts_a_hidden_account_is_gone_and_its_note_stays_with_the_area():
+    neu, gelegt = _legen(KONTEN_PAAR, KONTEN, KONTEN_SEITE)
+    assert "alt-a" not in [k["id"] for k in neu["accounts"]]
+    bereich = neu["notizen"]["bereich"]["notiz"]
+    assert "Ausgeblendet bis zur Umstellung: `alt-a` (Altes Konto). Aufgeloest." in bereich
+    assert "Und gekuendigt." in bereich and "Konten des Haushalts." in bereich
+    assert gelegt.ausgeblendet == ["alt-a"]
+
+
+def test_accounts_two_notes_meet_base_first_and_the_replaced_value_stays_in_the_note():
+    neu, gelegt = _legen(KONTEN_PAAR, KONTEN, KONTEN_SEITE)
+    je_id = {k["id"]: k for k in neu["accounts"]}
+    assert je_id["tag-a"]["notiz"] == (
+        "Ruecklage.\n\nVon der Seite.\n\nBis zur Umstellung stand in der Datei: "
+        "`display_name`: Tagesgeld A.")
+    assert je_id["giro-a"]["notiz"].startswith("Betriebskonto.")
+    assert "`ingest_mode`: parsed" in je_id["giro-a"]["notiz"]
+    assert je_id["giro-a"]["notiz_vom"] == "2026-03-01"
+    assert ("giro-a.ingest_mode", "parsed") in gelegt.ueberschrieben
+
+
+def test_accounts_a_page_only_account_without_a_base_file_gives_the_base_file(tmp_path):
+    config = _config(tmp_path, **{"accounts_custom.yaml": KONTEN_SEITE})
+    plan, _, _ = umstellen.ausfuehren(config.parent, heute=HEUTE)
+    assert not plan.fehler, plan.fehler
+    assert [k["id"] for k in _gelesen(config, "accounts.yaml")["accounts"]] == ["tag-a", "neu-a",
+                                                                                "giro-a"]
+    assert sorted(p.name for p in config.iterdir()) == ["accounts.yaml"]
+
+
+def test_accounts_the_account_modes_the_balances_merge_asks_for_survive_the_merge(tmp_path):
+    """`Paar.kontext` liest vor und nach dem Lauf dasselbe: wer einen Auszug hat."""
+    config = _config(tmp_path, **{
+        "accounts.yaml": KONTEN, "accounts_custom.yaml": KONTEN_SEITE,
+        "balances.yaml": {"balances": [
+            {"account_id": "giro-a", "cents": 1_000_000, "as_of": "2026-09-30"},
+            {"account_id": "tag-a", "cents": 2_000_000, "as_of": "2026-09-30"}]},
+        "balances_custom.yaml": {"overrides": {"giro-a": {"cents": 1_100_000},
+                                               "tag-a": {"cents": 2_100_000}}}})
+    # Die Seite machte aus dem Konto mit Auszug eines ohne: Davor las es `parsed`, danach nicht.
+    assert paare._konto_modi(config) == set()
+    config2 = _config(tmp_path / "zwei", **{
+        "accounts.yaml": {"accounts": [dict(KONTEN["accounts"][1], ingest_mode="parsed"),
+                                       dict(KONTEN["accounts"][0], ingest_mode="summary")]},
+        "accounts_custom.yaml": {"accounts": {"tag-a": {"ingest_mode": "parsed"}}},
+        "balances.yaml": {"balances": [
+            {"account_id": "giro-a", "cents": 1_000_000, "as_of": "2026-09-30"},
+            {"account_id": "tag-a", "cents": 2_000_000, "as_of": "2026-09-30"}]},
+        "balances_custom.yaml": {"overrides": {"giro-a": {"cents": 1_100_000},
+                                               "tag-a": {"cents": 2_100_000, "notiz": "x"}}}})
+    vorher = paare._konto_modi(config2)
+    assert vorher == {"tag-a"}
+    plan, _, _ = umstellen.ausfuehren(config2.parent, heute=HEUTE)
+    assert not plan.fehler, plan.fehler
+    # Das Konto mit Auszug behielt seinen Wert aus der Datei, den der Seite nur in der Notiz.
+    positionen = {p["account_id"]: p for p in _gelesen(config2, "balances.yaml")["balances"]}
+    assert positionen["giro-a"]["cents"] == 1_100_000
+    assert positionen["tag-a"]["cents"] == 2_000_000 and "2100000" in positionen["tag-a"]["notiz"]
+    # Nach dem Lauf gibt es nur noch eine Datei, und sie sagt dasselbe.
+    assert paare._konto_modi(config2) == vorher
+    assert not (config2 / "accounts_custom.yaml").exists()
+
+
+def test_accounts_what_the_page_creates_goes_into_the_one_file_and_reads_back(tmp_path):
+    from finctl import konten
+
+    config = _config(tmp_path, **{"accounts.yaml": KONTEN, "accounts_custom.yaml": KONTEN_SEITE})
+    umstellen.ausfuehren(config.parent, heute=HEUTE)
+    db = sqlite3.connect(":memory:")
+    db.executescript(Path("finctl/ledger/schema.sql").read_text(encoding="utf-8"))
+    konten.anlegen(db, {"id": "extra", "display_name": "Extra", "institution": "Bank D",
+                        "account_type": "giro", "ingest_mode": "summary"}, config,
+                   tmp_path / "statements")
+    spec = _gelesen(config, "accounts.yaml")
+    assert [k["id"] for k in spec["accounts"]] == ["giro-a", "tag-a", "neu-a", "extra"]
+    assert spec["accounts"][0]["notiz"].startswith("Betriebskonto.")
+    assert [k["id"] for k in konten.laden(config)] == ["giro-a", "tag-a", "neu-a", "extra"]
+
+
+# ---------------------------------------------------------------- lebensplan
+
+LEBEN = {
+    "person": {"birth_date": date(1980, 7, 15), "krankenversicherung": "gesetzlich",
+               "birth_year": 1980},
+    "schwellen": {"grv_ab_alter": 67, "private_rente_ab_alter": 62},
+    "erwerbseinkommen": {"netto_100_monatlich_cents": 300_000},
+    "notizen": {"person.birth_date": {"notiz": "Aus der Urkunde.", "notiz_vom": "2026-01-01"},
+                "bereich": {"notiz": "Wer plant."}},
+}
+LEBEN_SEITE = {
+    "person": {"geburtsdatum": "1981-08-16", "krankenversicherung": "privat",
+               "rente_ab_alter": 65},
+    "notizen": {"person.geburtsdatum": {"notiz": "Korrigiert.", "notiz_vom": "2026-09-01"},
+                "person.rente_ab_alter": {"notiz": "Teilrente moeglich."},
+                "bereich": {"notiz": "Auf /einrichtung gesetzt."}},
+}
+
+
+def test_lebensplan_the_names_of_the_page_become_the_names_of_the_file():
+    neu, gelegt = _legen(LEBEN_PAAR, LEBEN, LEBEN_SEITE)
+    assert neu["person"]["birth_date"] == date(1981, 8, 16)
+    assert neu["person"]["krankenversicherung"] == "privat"
+    assert neu["schwellen"]["grv_ab_alter"] == 65
+    # Alles andere der Datei bleibt, wie es war.
+    assert neu["person"]["birth_year"] == 1980
+    assert neu["schwellen"]["private_rente_ab_alter"] == 62
+    assert neu["erwerbseinkommen"] == LEBEN["erwerbseinkommen"]
+    assert "geburtsdatum" not in neu["person"] and "rente_ab_alter" not in neu.get("person", {})
+    assert sorted(o for o, _ in gelegt.ueberschrieben) == [
+        "person.birth_date", "person.krankenversicherung", "schwellen.grv_ab_alter"]
+
+
+def test_lebensplan_every_reader_of_person_angaben_reads_what_it_read_before():
+    leer = {"person": {"geburtsdatum": "", "krankenversicherung": None, "rente_ab_alter": 0}}
+    for seite in (LEBEN_SEITE, {}, {"person": {"rente_ab_alter": 60}}, leer):
+        neu, _ = _legen(LEBEN_PAAR, LEBEN, seite)
+        assert LEBEN_PAAR.alt(LEBEN, seite) == LEBEN_PAAR.neu(neu), seite
+    from finctl import person
+
+    neu, _ = _legen(LEBEN_PAAR, LEBEN, LEBEN_SEITE)
+    assert person.aus_spec(neu) == {"geburtsdatum": date(1981, 8, 16),
+                                    "krankenversicherung": "privat", "rente_ab_alter": 65}
+    assert person.rentenbeginn_aus(person.aus_spec(neu)) == date(2046, 9, 1)
+
+
+def test_lebensplan_an_empty_value_of_the_page_does_not_override_as_before():
+    neu, gelegt = _legen(LEBEN_PAAR, LEBEN, {"person": {"geburtsdatum": "", "rente_ab_alter": 0}})
+    assert neu["person"]["birth_date"] == date(1980, 7, 15) and neu["schwellen"][
+        "grv_ab_alter"] == 67
+    assert gelegt.ueberschrieben == []
+
+
+def test_lebensplan_the_notes_follow_the_names_and_the_replaced_values_stand_in_them():
+    neu, _ = _legen(LEBEN_PAAR, LEBEN, LEBEN_SEITE)
+    n = neu["notizen"]
+    assert n["person.birth_date"]["notiz"] == (
+        "Aus der Urkunde.\n\nKorrigiert.\n\nBis zur Umstellung stand in der Datei: "
+        "`person.birth_date`: 1980-07-15.")
+    assert n["person.birth_date"]["notiz_vom"] == "2026-09-01"
+    assert n["schwellen.grv_ab_alter"]["notiz"] == (
+        "Teilrente moeglich.\n\nBis zur Umstellung stand in der Datei: "
+        "`schwellen.grv_ab_alter`: 67.")
+    assert n["person.krankenversicherung"]["notiz"] == (
+        "Bis zur Umstellung stand in der Datei: `person.krankenversicherung`: gesetzlich.")
+    assert n["bereich"]["notiz"] == "Wer plant.\n\nAuf /einrichtung gesetzt."
+    assert not any(ort.startswith("person.geburts") or ort.endswith("rente_ab_alter")
+                   for ort in n)
+
+
+def test_lebensplan_a_lost_note_is_a_failed_check_too(monkeypatch):
+    def verliert(basis, seite, bericht):
+        gelegt = paare._lebensplan_legen(basis, seite, bericht)
+        gelegt["notizen"].pop("schwellen.grv_ab_alter")
+        return gelegt
+
+    kaputt = paare.Paar(LEBEN_PAAR.basis, LEBEN_PAAR.seite, verliert, LEBEN_PAAR.alt,
+                        LEBEN_PAAR.neu, ort_neu=LEBEN_PAAR.ort_neu)
+    gelegt = paare.zusammenlegen(kaputt, LEBEN, LEBEN_SEITE)
+    assert any("steht nicht in der zusammengelegten" in f for f in gelegt.fehler)
+    assert gelegt.neu is None
+
+
+def test_lebensplan_without_a_base_file_the_template_is_the_base(tmp_path):
+    config = _config(tmp_path, **{"lebensplan_custom.yaml": LEBEN_SEITE})
+    plan, _, _ = umstellen.ausfuehren(config.parent, heute=HEUTE)
+    assert not plan.fehler, plan.fehler
+    spec = _gelesen(config, "lebensplan.yaml")
+    assert spec["person"]["birth_date"] == date(1981, 8, 16) and spec["schwellen"][
+        "grv_ab_alter"] == 65
+    assert "kapital" in spec                                  # aus der Vorlage
+    assert sorted(p.name for p in config.iterdir()) == ["lebensplan.yaml"]
+
+
+def test_lebensplan_the_page_writes_the_file_whole_after_the_merge(tmp_path):
+    from finctl import person
+
+    config = _config(tmp_path, **{"lebensplan.yaml": LEBEN, "lebensplan_custom.yaml": LEBEN_SEITE})
+    umstellen.ausfuehren(config.parent, heute=HEUTE)
+    vorher = (config / "lebensplan.yaml").read_bytes()
+    person.setzen({"geburtsdatum": "1981-08-16", "krankenversicherung": "privat",
+                   "rente_ab_alter": "65"}, config)
+    assert (config / "lebensplan.yaml").read_bytes() == vorher           # kein Byte
+    person.setzen({"rente_ab_alter": "63"}, config)
+    spec = _gelesen(config, "lebensplan.yaml")
+    assert spec["schwellen"]["grv_ab_alter"] == 63 and "person.birth_date" in spec["notizen"]
+    assert not (config / "lebensplan_custom.yaml").exists()
+
+
+# ------------------------------------------------------------------ backup
+
+SICHERUNG = {"directory": "~/alt", "keep": 12, "notizen": {
+    "keep": {"notiz": "Zwoelf Staende, weil ein Jahr reicht."}, "bereich": {"notiz": "Sicherung."}}}
+SICHERUNG_SEITE = {"backup": {"directory": "/ziel/neu", "keep": 3, "extra": "x"},
+                   "notizen": {"directory": {"notiz": "Neues Ziel."},
+                               "keep": {"notiz": "Auf drei gesetzt."}}}
+
+
+def test_backup_the_target_and_the_number_of_the_page_replace_those_of_the_file():
+    neu, gelegt = _legen(SICHERUNG_PAAR, SICHERUNG, SICHERUNG_SEITE)
+    assert (neu["directory"], neu["keep"]) == ("/ziel/neu", 3)
+    assert "extra" not in neu                      # der alte Leser las nur `directory` und `keep`
+    assert any("backup.extra" in u for u in gelegt.ungelesen)
+    assert SICHERUNG_PAAR.alt(SICHERUNG, SICHERUNG_SEITE) == SICHERUNG_PAAR.neu(neu)
+
+
+def test_backup_the_old_values_stand_in_the_notes_under_their_keys_and_the_notes_meet():
+    neu, _ = _legen(SICHERUNG_PAAR, SICHERUNG, SICHERUNG_SEITE)
+    n = neu["notizen"]
+    assert n["keep"]["notiz"] == ("Zwoelf Staende, weil ein Jahr reicht.\n\nAuf drei gesetzt.\n\n"
+                                  "Bis zur Umstellung stand in der Datei: `keep`: 12.")
+    assert n["directory"]["notiz"] == ("Neues Ziel.\n\nBis zur Umstellung stand in der Datei: "
+                                       "`directory`: ~/alt.")
+    assert n["bereich"]["notiz"] == "Sicherung."
+
+
+def test_backup_the_page_file_alone_becomes_the_file_and_the_base_alone_has_nothing_to_do(
+        tmp_path):
+    config = _config(tmp_path, **{"backup_custom.yaml": SICHERUNG_SEITE})
+    umstellen.ausfuehren(config.parent, heute=HEUTE)
+    spec = _gelesen(config, "backup.yaml")
+    assert (spec["directory"], spec["keep"]) == ("/ziel/neu", 3)
+    assert sorted(p.name for p in config.iterdir()) == ["backup.yaml"]
+    assert not umstellen.planen(_config(tmp_path / "x", **{"backup.yaml": SICHERUNG})).offen
+
+
+def test_backup_the_reader_and_the_writer_know_only_the_one_file(tmp_path, monkeypatch):
+    from finctl import ops
+
+    config = _config(tmp_path, **{"backup.yaml": SICHERUNG, "backup_custom.yaml": SICHERUNG_SEITE})
+    monkeypatch.setattr(ops, "CONFIG_DIR", config)
+    umstellen.ausfuehren(config.parent, heute=HEUTE)
+    assert ops.backup_settings() == (Path("/ziel/neu"), 3)
+    ops.backup_setzen({"directory": "/ziel/dritter"})
+    spec = _gelesen(config, "backup.yaml")
+    assert spec["directory"] == "/ziel/dritter" and spec["keep"] == 3
+    assert spec["notizen"]["keep"]["notiz"].startswith("Zwoelf Staende")
+    # Eine stehengebliebene Seitendatei aendert nichts mehr.
+    (config / "backup_custom.yaml").write_text("backup: {directory: /anders}\n", encoding="utf-8")
+    assert ops.backup_settings()[0] == Path("/ziel/dritter")
+
+
+# ------------------------------------------------------------- der Lauf, vier Paare
+
+
+def _alle_vier(tmp_path: Path) -> Path:
+    config = _config(tmp_path, **{
+        "rules.yaml": REGELN, "rules_custom.yaml": REGELN_SEITE,
+        "accounts.yaml": KONTEN, "accounts_custom.yaml": KONTEN_SEITE,
+        "lebensplan.yaml": LEBEN, "lebensplan_custom.yaml": LEBEN_SEITE,
+        "backup.yaml": SICHERUNG, "backup_custom.yaml": SICHERUNG_SEITE})
+    return config.parent
+
+
+SEITEN_E = ("rules_custom.yaml", "accounts_custom.yaml", "lebensplan_custom.yaml",
+            "backup_custom.yaml")
+
+
+def test_the_run_merges_the_four_pairs_and_a_second_run_does_nothing(tmp_path):
+    wurzel = _alle_vier(tmp_path)
+    vorher = {n: (wurzel / "config" / n).read_bytes() for n in SEITEN_E}
+    plan, sicherung, bericht = umstellen.ausfuehren(wurzel, heute=HEUTE)
+
+    assert not plan.fehler, plan.fehler
+    assert sorted(p.name for p in (wurzel / "config").iterdir()) == [
+        "accounts.yaml", "backup.yaml", "lebensplan.yaml", "rules.yaml"]
+    assert {n: (sicherung / "config" / n).read_bytes() for n in vorher} == vorher
+    text = bericht.read_text(encoding="utf-8")
+    for seite, basis in zip(SEITEN_E, ("rules", "accounts", "lebensplan", "backup"), strict=True):
+        assert f"Zusammengelegt: `{seite}` in `{basis}.yaml`" in text
+    assert "`alpha.match`" in text and "`person.birth_date`: 1980-07-15" in text
+
+    summe = _pruefsumme(wurzel)
+    plan, sicherung, bericht = umstellen.ausfuehren(wurzel, heute=HEUTE)
+    assert not plan.zu_tun and sicherung is None and bericht is None
+    assert _pruefsumme(wurzel) == summe
+
+
+def test_the_app_stops_while_a_page_file_of_one_of_the_four_is_still_there(tmp_path):
+    for name, basis, seite in (("a", "rules.yaml", "rules_custom.yaml"),
+                               ("b", "accounts.yaml", "accounts_custom.yaml"),
+                               ("c", "lebensplan.yaml", "lebensplan_custom.yaml"),
+                               ("d", "backup.yaml", "backup_custom.yaml")):
+        config = _config(tmp_path / name, **{basis: {"x": 1}, seite: {"x": 2}})
+        assert umstellen.planen(config).offen, seite
+        with pytest.raises(umstellen.AlteFormError, match=seite.replace(".", r"\.")):
+            umstellen.halt_wenn_offen(config)
+
+
+def test_the_probe_of_the_four_leaves_the_data_folder_alone_and_equals_the_real_run(tmp_path):
+    wurzel = _alle_vier(tmp_path)
+    vorher = _pruefsumme(wurzel)
+    probe = tmp_path / "Probe"
+    umstellen.probieren(wurzel, probe, heute=HEUTE)
+    assert _pruefsumme(wurzel) == vorher
+    assert sorted(p.name for p in (probe / "config").iterdir()) == [
+        "accounts.yaml", "backup.yaml", "lebensplan.yaml", "rules.yaml"]
+    umstellen.ausfuehren(wurzel, heute=HEUTE)
+    for name in ("rules.yaml", "accounts.yaml", "lebensplan.yaml", "backup.yaml"):
+        assert (probe / "config" / name).read_bytes() == (wurzel / "config" / name).read_bytes()
+
+
+def test_comments_of_both_files_of_the_four_become_notes_before_the_two_are_merged(tmp_path):
+    config = _config(tmp_path, **{
+        "rules.yaml": "# Kopf.\nrules:\n  # Warum alpha.\n  - id: alpha\n    name: A\n"
+                      "    match: {text: [A]}\n    set: {mgmt: a/b}\n",
+        "rules_custom.yaml": "# Von /regeln.\nregeln:\n  # Aus der Seite.\n  alpha: "
+                             "{priority: 5}\n",
+        "accounts.yaml": "# Kopf.\naccounts:\n  # Warum.\n  - id: g\n    display_name: G\n",
+        "accounts_custom.yaml": "# Von /konten.\naccounts:\n  # Aus der Seite.\n  g: "
+                                "{institution: B}\n",
+        "lebensplan.yaml": "# Kopf.\nperson:\n  # Aus der Urkunde.\n  birth_date: 1980-07-15\n",
+        "lebensplan_custom.yaml": "# Von /einrichtung.\n\nperson:\n  # Korrigiert.\n"
+                                  "  geburtsdatum: '1981-08-16'\n",
+        "backup.yaml": "# Kopf.\n# Warum zwoelf.\nkeep: 12\ndirectory: /alt\n",
+        "backup_custom.yaml": "# Von /system.\nbackup:\n  directory: /neu\n"})
+    plan, _, _ = umstellen.ausfuehren(config.parent, heute=HEUTE)
+    assert not plan.fehler, plan.fehler
+    alpha = _gelesen(config, "rules.yaml")["rules"][0]
+    assert alpha["notiz"].startswith("Warum alpha.\n\nAus der Seite.")
+    assert alpha["priority"] == 5
+    assert _gelesen(config, "accounts.yaml")["accounts"][0]["notiz"] == "Warum.\n\nAus der Seite."
+    leben = _gelesen(config, "lebensplan.yaml")
+    assert leben["person"]["birth_date"] == date(1981, 8, 16)
+    assert leben["notizen"]["person.birth_date"]["notiz"].startswith(
+        "Aus der Urkunde.\n\nKorrigiert.")
+    assert "Von /einrichtung." in leben["notizen"]["bereich"]["notiz"]
+    assert _gelesen(config, "backup.yaml")["directory"] == "/neu"
+    for name in ("rules.yaml", "accounts.yaml", "lebensplan.yaml", "backup.yaml"):
+        assert "# " not in (config / name).read_text(encoding="utf-8"), name
+
+
+def test_a_merge_of_the_four_that_loses_something_is_a_failed_check_and_writes_nothing(
+        tmp_path, monkeypatch):
+    def ohne_match(basis, seite, bericht):
+        gelegt = paare._regeln_legen(basis, seite, bericht)
+        gelegt["rules"][0].pop("match")
+        return gelegt
+
+    def ohne_ziel(basis, seite, bericht):
+        gelegt = paare._backup_legen(basis, seite, bericht)
+        gelegt.pop("directory")
+        return gelegt
+
+    def ohne_konto(basis, seite, bericht):
+        gelegt = paare._konten_legen(basis, seite, bericht)
+        gelegt["accounts"].pop()
+        return gelegt
+
+    def ohne_alter(basis, seite, bericht):
+        gelegt = paare._lebensplan_legen(basis, seite, bericht)
+        gelegt["schwellen"].pop("grv_ab_alter")
+        return gelegt
+
+    for paar, legen in ((REGELN_PAAR, ohne_match), (SICHERUNG_PAAR, ohne_ziel),
+                        (KONTEN_PAAR, ohne_konto), (LEBEN_PAAR, ohne_alter)):
+        kaputt = paare.Paar(paar.basis, paar.seite, legen, paar.alt, paar.neu,
+                            wurzeln=paar.wurzeln, seitenwurzel=paar.seitenwurzel,
+                            vorlage=paar.vorlage, ort_neu=paar.ort_neu)
+        monkeypatch.setattr(umstellen, "PAARE", (kaputt,))
+        wurzel = _alle_vier(tmp_path / paar.basis)
+        vorher = _pruefsumme(wurzel)
+        plan, sicherung, bericht = umstellen.ausfuehren(wurzel, heute=HEUTE)
+        assert plan.fehler and "liest sich nicht" in plan.fehler[0], paar.basis
+        assert sicherung is None and bericht is None and _pruefsumme(wurzel) == vorher
+
+
+def test_the_readers_and_writers_of_rules_accounts_and_lebensplan_know_only_the_one_file(
+        tmp_path):
+    """Eine Seitendatei, die nach der Umstellung stehen bliebe, gilt nicht mehr."""
+    from finctl import konten, person
+    from finctl.rules import engine
+    from finctl.rules import regelwerk as rw
+
+    config = _config(tmp_path, **{
+        "rules.yaml": REGELN, "rules_custom.yaml": REGELN_SEITE,
+        "accounts.yaml": KONTEN, "accounts_custom.yaml": KONTEN_SEITE,
+        "lebensplan.yaml": LEBEN, "lebensplan_custom.yaml": LEBEN_SEITE})
+    seiten = {n: (config / n).read_bytes() for n in SEITEN_E[:3]}
+
+    assert [r["id"] for r in engine.rohe_regeln(config / "rules.yaml")
+            if r["herkunft"] == "basis"] == ["alpha", "beta", "allg-finanzamt"]
+    assert [k["id"] for k in konten.laden(config)] == ["giro-a", "tag-a", "alt-a"]
+    assert person.angaben(config) == {"geburtsdatum": date(1980, 7, 15),
+                                      "krankenversicherung": "gesetzlich",
+                                      "rente_ab_alter": 67}
+
+    # Die Schreiber lassen die Seitendateien liegen.
+    e, _ = rw.entwurf({**rw.formwerte(rw.laden(config / "rules.yaml")[0]), "id": "alpha",
+                       "name": "Alpha 2"}, config / "rules.yaml")
+    rw.speichern(e, config / "rules.yaml")
+    person.setzen({"rente_ab_alter": "64"}, config)
+    db = sqlite3.connect(":memory:")
+    db.executescript(Path("finctl/ledger/schema.sql").read_text(encoding="utf-8"))
+    konten.anlegen(db, {"id": "extra", "display_name": "Extra", "institution": "Bank D",
+                        "account_type": "giro", "ingest_mode": "summary"}, config,
+                   tmp_path / "statements")
+    assert {n: (config / n).read_bytes() for n in SEITEN_E[:3]} == seiten

@@ -31,21 +31,19 @@ from typing import Any
 
 import yaml
 
-from finctl import notizen as _notizen
 from finctl.dateien import yaml_lesen, yaml_schreiben
 from finctl.ledger.db import now_iso
 from finctl.pfade import CONFIG_DIR
 
 RULES_PATH = CONFIG_DIR / "rules.yaml"
-# Was die Seite /regeln aendert, je Kennung nur die Abweichung. rules.yaml
-# traegt die Begruendung jeder Regel in Kommentaren, und ein YAML-Schreiber
-# wuerde jede davon loeschen -- dasselbe Overlay-Muster wie bei den Abos.
-RULES_CUSTOM_PATH = CONFIG_DIR / "rules_custom.yaml"
 #: Die mitgelieferten allgemeinen Regeln (finctl/vorgaben). Sie gelten nach
 #: allen eigenen: ihre Prioritaet wird um GRUNDSCHICHT_ABSTAND nach hinten
 #: gerueckt. Eingeschaltet mit `allgemeine_regeln: true` in rules.yaml -- die
-#: Startvorlage traegt das, ein aelterer Regelsatz nicht.
+#: Startvorlage traegt das, ein aelterer Regelsatz nicht. Welche davon der
+#: Haushalt ausgeblendet hat, steht dort unter `allgemeine_regeln_aus`; eine, die er
+#: geaendert hat, steht als ganze Regel in `rules` und gilt statt ihrer.
 GRUNDSCHICHT_ABSTAND = 10_000
+AUSGEBLENDET = "allgemeine_regeln_aus"
 
 MATCHERS = frozenset({
     "text", "text_all", "regex", "counterparty", "iban", "iban_is_own", "account",
@@ -114,17 +112,6 @@ def repoint_rule(rule_id: str, field: str, new_value: str,
     Returns False if the rule or the field is not found, so the caller can say
     so instead of silently doing nothing.
     """
-    # Hat die Seite /regeln die Aktionen dieser Regel schon ueberschrieben,
-    # gilt die Kopie -- eine Aenderung in rules.yaml kaeme dort nicht mehr an.
-    if path == RULES_PATH and RULES_CUSTOM_PATH.exists():
-        from finctl.rules import regelwerk
-        eigen = regelwerk.custom_lesen(RULES_CUSTOM_PATH)
-        eintrag = eigen.get(rule_id) or {}
-        if field in (eintrag.get("set") or {}):
-            eintrag["set"][field] = new_value
-            regelwerk.custom_schreiben(RULES_CUSTOM_PATH, eigen)
-            return True
-
     spec = yaml_lesen(path) or {}
     rule = next((e for e in spec.get("rules") or [] if str(e.get("id")) == rule_id), None)
     if rule is None:
@@ -138,67 +125,33 @@ def repoint_rule(rule_id: str, field: str, new_value: str,
     return False
 
 
-def rohe_regeln(path: Path | None = None,
-                custom_path: Path | None = None) -> list[dict]:
-    """Die Regeln als Eintraege, mit den Aenderungen von der Seite /regeln.
+def rohe_regeln(path: Path | None = None) -> list[dict]:
+    """Die Regeln als Eintraege: die aus rules.yaml, dahinter die Grundschicht.
 
-    Ohne Pfad: rules.yaml samt rules_custom.yaml. Mit ausdruecklichem Pfad nur
-    diese Datei, ausser custom_path ist mitgegeben -- ein Test mit eigener
-    Regeldatei soll nicht die Aenderungen des Eigentuemers mitlesen.
-
-    Ein Feld der Kopie ersetzt das gleichnamige der Basis (match und set als
-    Ganzes). Jeder Eintrag traegt `herkunft`: basis, allgemein (die
-    mitgelieferte Grundschicht), geaendert oder eigen.
+    Jeder Eintrag traegt `herkunft`: `basis` (die Datei) oder `allgemein` (die
+    mitgelieferte Grundschicht, wo sie eingeschaltet ist).
     """
-    if path is None:
-        path = RULES_PATH
-        if custom_path is None:
-            custom_path = RULES_CUSTOM_PATH
-    spec = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    eigen: dict[str, dict] = {}
-    if custom_path is not None and custom_path.exists():
-        roh = (yaml.safe_load(custom_path.read_text(encoding="utf-8")) or {}).get("regeln") or {}
-        eigen = {str(k): dict(v or {}) for k, v in _notizen.ohne(roh).items()}
+    path = path or RULES_PATH
+    return rohe_aus_spec(yaml.safe_load(path.read_text(encoding="utf-8")) or {})
 
-    schichten = [(spec.get("rules", []) or [], "basis")]
+
+def rohe_aus_spec(spec: dict) -> list[dict]:
+    """Dasselbe aus dem Inhalt der Datei: `Regelwerk.speichern` prueft damit, bevor es schreibt.
+
+    Eine Regel der Datei gilt vor einer Regel der Grundschicht mit derselben Kennung, und eine
+    Regel der Grundschicht, die der Haushalt ausgeblendet hat, kommt nicht dazu.
+    """
+    eigene = [e for e in spec.get("rules") or [] if isinstance(e, dict)]
+    out = [{**e, "herkunft": "basis"} for e in eigene]
     if spec.get("allgemeine_regeln"):
-        schichten.append((grundschicht(), "allgemein"))
-    out, basis_ids = _schichten(schichten, eigen)
-    for rule_id, entry in eigen.items():
-        if rule_id not in basis_ids and not entry.get("entfernt"):
-            out.append({**entry, "id": rule_id, "herkunft": "eigen"})
-    return out
-
-
-def _schichten(schichten: list[tuple[list[dict], str]],
-               eigen: dict[str, dict]) -> tuple[list[dict], set[str]]:
-    """Die Schichten der Reihe nach, jede mit den Aenderungen von /regeln."""
-    out: list[dict] = []
-    ids: set[str] = set()
-    for eintraege, herkunft in schichten:
-        for entry in eintraege:
-            rule_id = entry.get("id")
-            # Eine eigene mit derselben Kennung gewinnt; eine doppelte eigene
-            # faellt dagegen in regeln_aus laut auf.
-            if herkunft == "allgemein" and rule_id in ids:
+        gesehen = {e.get("id") for e in eigene}
+        aus = {str(k) for k in spec.get(AUSGEBLENDET) or []}
+        for e in grundschicht():
+            if e.get("id") in gesehen or str(e.get("id")) in aus:
                 continue
-            ids.add(rule_id)
-            zeile = _mit_aenderung(entry, eigen.get(rule_id), herkunft)
-            if zeile is not None:
-                out.append(zeile)
-    return out, ids
-
-
-def _mit_aenderung(entry: dict, aenderung: dict | None, herkunft: str) -> dict | None:
-    """Ein Eintrag mit der Aenderung von /regeln darueber -- oder None, wenn entfernt."""
-    if aenderung is None:
-        return {**entry, "herkunft": herkunft}
-    if aenderung.get("entfernt"):
-        return None
-    # Die Notiz gilt als Paar: Text und Datum aus derselben Datei.
-    return _notizen.in_zeile(
-        {**entry, **aenderung, "id": entry.get("id"), "herkunft": "geaendert"},
-        _notizen.lesen(aenderung, entry))
+            gesehen.add(e.get("id"))
+            out.append({**e, "herkunft": "allgemein"})
+    return out
 
 
 def grundschicht() -> list[dict]:
@@ -229,8 +182,8 @@ def grundschicht_setzen(an: bool, path: Path = RULES_PATH) -> None:
     yaml_schreiben(path, spec)
 
 
-def load_rules(path: Path | None = None, custom_path: Path | None = None) -> list[Rule]:
-    return regeln_aus(rohe_regeln(path, custom_path))
+def load_rules(path: Path | None = None) -> list[Rule]:
+    return regeln_aus(rohe_regeln(path))
 
 
 def regeln_aus(entries: list[dict]) -> list[Rule]:

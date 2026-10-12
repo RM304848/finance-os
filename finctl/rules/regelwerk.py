@@ -1,14 +1,17 @@
 """Regeln aus dem Dashboard pflegen.
 
-rules.yaml ist von Hand geschrieben und traegt die Begruendung jeder Regel in
-Kommentaren; ein YAML-Schreiber wuerde jede davon loeschen. Die Seite /regeln
-schreibt deshalb nach rules_custom.yaml, und nur, was von rules.yaml abweicht
--- dasselbe Muster wie bei den Abos. Zusammengefuehrt wird in
-`engine.rohe_regeln`, damit Kategorisierung und Seite dieselben Regeln sehen.
+`rules.yaml` ist die eine Datei der Regeln. Die Seite /regeln schreibt sie ganz: den Eintrag
+der Regel samt ihrer Notiz (Schritt 5, N.3e; vorher stand, was die Seite aenderte, in
+`rules_custom.yaml`, damit die Kommentare in `rules.yaml` den Klick ueberstanden).
 
 Die Seite bearbeitet die haeufigen Felder. Alles andere einer Regel -- any_of,
 transfer_account, Aufteilungen -- bleibt beim Speichern unangetastet stehen und
 wird angezeigt, nicht verworfen.
+
+Die mitgelieferte Grundschicht (`engine.grundschicht`) gehoert nicht in `rules.yaml`. Aendert
+der Haushalt eine ihrer Regeln, steht sie von da an als ganze Regel in der Datei und gilt
+statt der mitgelieferten; blendet er eine aus, steht ihre Kennung unter
+`allgemeine_regeln_aus`.
 """
 
 from __future__ import annotations
@@ -17,9 +20,8 @@ import re
 from pathlib import Path
 from typing import Any
 
-import yaml
-
 from finctl import notizen as _notizen
+from finctl.dateien import yaml_lesen, yaml_schreiben
 from finctl.rules import engine
 
 MATCH_FELDER = ("text", "text_all", "counterparty", "account", "sign",
@@ -32,38 +34,15 @@ OBEN = 1_000_000_000
 _ID = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 _DATUM = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
-KOPF = """# Auf der Seite /regeln angelegt und geaendert.
-#
-# Je Kennung nur, was von config/rules.yaml abweicht: ein Feld hier ersetzt das
-# gleichnamige dort (match und set als Ganzes). `entfernt: true` blendet eine
-# Regel aus rules.yaml aus. Kennungen, die es dort nicht gibt, sind eigene
-# Regeln. Von Hand bearbeiten geht; die Seite liest es genauso.
 
-"""
+def laden(basis: Path | None = None) -> list[dict]:
+    return engine.rohe_regeln(basis)
 
 
-def _pfade(basis: Path | None, custom: Path | None) -> tuple[Path, Path]:
-    if basis is None:
-        return engine.RULES_PATH, custom if custom is not None else engine.RULES_CUSTOM_PATH
-    return basis, custom
-
-
-def laden(basis: Path | None = None, custom: Path | None = None) -> list[dict]:
-    basis, custom = _pfade(basis, custom)
-    return engine.rohe_regeln(basis, custom)
-
-
-def custom_lesen(pfad: Path) -> dict[str, dict]:
-    if not pfad.exists():
-        return {}
-    roh = (yaml.safe_load(pfad.read_text(encoding="utf-8")) or {}).get("regeln") or {}
-    return {str(k): dict(v or {}) for k, v in _notizen.ohne(roh).items()}
-
-
-def custom_schreiben(pfad: Path, alle: dict[str, dict]) -> None:
-    pfad.write_text(KOPF + yaml.safe_dump(_notizen.mit_bereichen({"regeln": alle}, pfad),
-                                          allow_unicode=True, sort_keys=False),
-                    encoding="utf-8")
+def _spec(pfad: Path) -> dict:
+    """Die Datei, wie sie ist -- eine Zuordnung, auch wenn sie noch nicht da ist."""
+    gelesen = yaml_lesen(pfad) if pfad.exists() else None
+    return gelesen if isinstance(gelesen, dict) else {}
 
 
 # ------------------------------------------------------------------ pruefen
@@ -169,10 +148,9 @@ def neue_kennung(name: str, vorhanden: set[str]) -> str:
     return kennung
 
 
-def entwurf(f: dict, basis: Path | None = None,
-            custom: Path | None = None) -> tuple[dict, list[dict]]:
+def entwurf(f: dict, basis: Path | None = None) -> tuple[dict, list[dict]]:
     """Die Regel aus dem Formular und das ganze Regelwerk, wie es danach aussaehe."""
-    alle = laden(basis, custom)
+    alle = laden(basis)
     rid = str(f.get("id") or "").strip()
     if f.get("neu"):
         rid = neue_kennung(f.get("name"), {r["id"] for r in alle})
@@ -189,53 +167,86 @@ def entwurf(f: dict, basis: Path | None = None,
 
 # -------------------------------------------------------------- schreiben
 
-def speichern(e: dict, basis: Path | None = None, custom: Path | None = None) -> dict:
-    """Nur, was von rules.yaml abweicht; eine Regel wie in der Basis loescht die Kopie."""
-    basis, custom = _pfade(basis, custom)
+#: Was die Seite an einer Regel aendert; alles andere am Eintrag bleibt, wie es ist.
+_FELDER = ("name", "priority", "match", "set")
+
+
+def _eintrag_in(spec: dict, rid: str) -> dict | None:
+    return next((r for r in spec.get("rules") or []
+                 if isinstance(r, dict) and str(r.get("id")) == rid), None)
+
+
+def _grundschicht_regel(rid: str) -> dict | None:
+    """Die mitgelieferte Regel dieser Kennung, wo sie gilt: eingeschaltet und nicht ausgeblendet."""
+    return next((r for r in engine.grundschicht() if str(r.get("id")) == rid), None)
+
+
+def speichern(e: dict, basis: Path | None = None) -> dict:
+    """Die Regel in `rules.yaml` setzen, als ganzer Eintrag mit allem, was die Datei von ihr sagt.
+
+    Eine Regel, die es dort schon gibt, aendert nur, was sich vom Formular unterscheidet:
+    Speichern ohne Aenderung schreibt kein Byte. Eine Regel der Grundschicht, die zum ersten
+    Mal geaendert wird, kommt als ganze Regel in die Datei und gilt von da an statt der
+    mitgelieferten. Geprueft wird, was dann gilt, vor dem Schreiben.
+    """
+    basis = basis or engine.RULES_PATH
     pruefen(e)
     rid = e["id"]
-    grund = {r.get("id"): r for r in engine.rohe_regeln(basis, None)}
-    eintrag = {k: e[k] for k in ("name", "priority", "match", "set")
-               if e.get(k) not in (None, "", {})}
-    if rid in grund:
-        eintrag = {k: v for k, v in eintrag.items()
-                   if _norm(v, k) != _norm(grund[rid].get(k), k)}
-
-    vorher = custom.read_text(encoding="utf-8") if custom.exists() else None
-    alle = custom_lesen(custom)
-    # Die Notiz bleibt, wie sie ist, solange der Text derselbe ist (Datumsregel); gleich
-    # der Basis ist keine Abweichung. Die Seite aendert sie nicht, sie reicht sie durch.
-    eigene_notiz = {n: alle[rid][n] for n in (_notizen.NOTIZ, _notizen.VOM)
-                    if n in alle.get(rid, {})}
-    _notizen.setzen(eigene_notiz, str(e.get(_notizen.NOTIZ) or ""), basis=grund.get(rid))
-    eintrag.update(eigene_notiz)
-    if eintrag:
-        alle[rid] = eintrag
-    else:
-        alle.pop(rid, None)
-    custom_schreiben(custom, alle)
+    spec = _spec(basis)
+    eintrag = _eintrag_in(spec, rid)
+    vorhanden = eintrag is not None
+    mitgeliefert = False
+    if eintrag is None:
+        grund = _grundschicht_regel(rid) if _grundschicht_gilt(spec, rid) else None
+        mitgeliefert = grund is not None
+        eintrag = grund or {"id": rid}
+    geaendert = False
+    for feld in _FELDER:
+        wert = e.get(feld)
+        if wert in (None, "", {}):
+            geaendert |= eintrag.pop(feld, None) is not None
+        elif _norm(wert, feld) != _norm(eintrag.get(feld), feld):
+            eintrag[feld] = wert
+            geaendert = True
+    # Die Notiz bleibt, wie sie ist, solange der Text derselbe ist (Datumsregel). Die Seite
+    # aendert sie nicht, sie reicht sie durch.
+    if _notizen.NOTIZ in e:
+        geaendert |= _notizen.setzen(eintrag, str(e[_notizen.NOTIZ] or ""))
+    if not geaendert and (vorhanden or mitgeliefert):
+        return eintrag
+    if not vorhanden:
+        spec.setdefault("rules", []).append(eintrag)
     try:
-        engine.load_rules(basis, custom)
+        engine.regeln_aus(engine.rohe_aus_spec(spec))
     except (ValueError, OSError) as fehler:
-        if vorher is None:
-            custom.unlink(missing_ok=True)
-        else:
-            custom.write_text(vorher, encoding="utf-8")
         raise ValueError(str(fehler)) from None
+    yaml_schreiben(basis, spec)
     return eintrag
 
 
-def entfernen(rid: str, basis: Path | None = None, custom: Path | None = None) -> None:
-    basis, custom = _pfade(basis, custom)
-    grund_ids = {r.get("id") for r in engine.rohe_regeln(basis, None)}
-    alle = custom_lesen(custom)
-    if rid in grund_ids:
-        alle[rid] = {"entfernt": True}
-    elif rid in alle:
-        alle.pop(rid)
-    else:
+def _grundschicht_gilt(spec: dict, rid: str) -> bool:
+    """Gilt die mitgelieferte Regel dieser Kennung in dieser Datei?"""
+    return bool(spec.get("allgemeine_regeln")) and str(rid) not in {
+        str(k) for k in spec.get(engine.AUSGEBLENDET) or []}
+
+
+def entfernen(rid: str, basis: Path | None = None) -> None:
+    """Eine Regel aus der Datei nehmen -- mit ihrer Notiz. Eine mitgelieferte wird ausgeblendet."""
+    basis = basis or engine.RULES_PATH
+    spec = _spec(basis)
+    eintrag = _eintrag_in(spec, rid)
+    mitgeliefert = _grundschicht_regel(rid) is not None
+    if eintrag is not None:
+        spec["rules"] = [r for r in spec["rules"] if r is not eintrag]
+    elif not (mitgeliefert and _grundschicht_gilt(spec, rid)):
         raise ValueError(f"unbekannte Regel {rid}")
-    custom_schreiben(custom, alle)
+    if mitgeliefert:
+        # Eine Regel der Datei mit dieser Kennung gilt vor der mitgelieferten; fiele sie weg,
+        # kaeme die mitgelieferte zurueck.
+        aus = list(spec.get(engine.AUSGEBLENDET) or [])
+        if rid not in aus:
+            spec[engine.AUSGEBLENDET] = [*aus, rid]
+    yaml_schreiben(basis, spec)
 
 
 # ---------------------------------------------------------------- Anzeige

@@ -198,7 +198,7 @@ def erststart(config_dir) -> bool:
     """
     if (config_dir / DATEI).exists():
         return False
-    if any((config_dir / n).exists() for n in ("accounts.yaml", "accounts_custom.yaml")):
+    if (config_dir / "accounts.yaml").exists():
         return False
     overlays.schreiben(DATEI, SCHLUESSEL,
                        {m.id: False for m in MODULE if not m.basis}, KOPF)

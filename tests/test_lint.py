@@ -65,7 +65,6 @@ ZU_VERZWEIGT = {
     "finctl/web/handbuch.py::als_html": 19,
     "finctl/web/routen/kategorien.py::api_category": 18,
     "finctl/web/routen/planung.py::api_szenario_zeile": 17,
-    "finctl/web/routen/planung.py::planung": 11,
     "finctl/web/routen/ziele.py::api_ziel": 21,
     "tests/test_design.py::_zwecktext_funde": 15,
 }

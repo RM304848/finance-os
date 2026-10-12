@@ -12,6 +12,7 @@ ein eingetragenes Ziel vor dem Speichern wirklich beschrieben wurde.
 from __future__ import annotations
 
 import os
+from pathlib import Path
 
 import pytest
 
@@ -49,8 +50,6 @@ def test_a_writable_target_passes(tmp_path):
 def test_the_status_says_what_is_missing_instead_of_failing(tmp_path, monkeypatch):
     """Eine frische Installation hat kein Ziel. Das ist kein Fehler."""
     monkeypatch.setattr(ops, "CONFIG_DIR", tmp_path)
-    from finctl import overlays
-    monkeypatch.setattr(overlays, "CONFIG_DIR", tmp_path)
 
     stand = ops.sicherungsstand()
     assert stand["ziel"] is None
@@ -58,27 +57,57 @@ def test_the_status_says_what_is_missing_instead_of_failing(tmp_path, monkeypatc
     assert "backup.yaml" in stand["grund"]     # sagt, WO einzutragen ist
 
 
-def test_the_base_file_keeps_its_comments_when_the_target_is_changed(
-        tmp_path, monkeypatch):
-    """Das Overlay-Muster, und hier zaehlt es besonders.
-
-    In backup.yaml steht, was das Archiv enthaelt und warum zwoelf Staende
-    bleiben. Ein Dashboard, das die Datei neu schreibt, loescht das beim
-    ersten Klick.
-    """
-    from finctl import overlays
+def test_the_target_is_written_into_the_one_file_with_its_notes(tmp_path, monkeypatch):
+    """backup.yaml traegt Ziel und Anzahl und die Notiz, warum zwoelf Staende bleiben. Die Seite
+    schreibt die Datei ganz, und die Notiz bleibt."""
+    import yaml
 
     monkeypatch.setattr(ops, "CONFIG_DIR", tmp_path)
-    monkeypatch.setattr(overlays, "CONFIG_DIR", tmp_path)
-    basis = tmp_path / "backup.yaml"
-    basis.write_text("# Die Begruendung, die bleiben muss.\n"
-                     "directory: ~/alt\nkeep: 12\n", encoding="utf-8")
+    datei = tmp_path / "backup.yaml"
+    datei.write_text("directory: ~/alt\nkeep: 12\nnotizen:\n  keep:\n"
+                     "    notiz: Die Begruendung, die bleiben muss.\n", encoding="utf-8")
 
-    overlays.sicherung_setzen({"directory": str(tmp_path / "neu"), "keep": 3})
+    ops.backup_setzen({"directory": str(tmp_path / "neu"), "keep": 3})
 
-    assert "# Die Begruendung, die bleiben muss." in basis.read_text(encoding="utf-8")
+    roh = yaml.safe_load(datei.read_text(encoding="utf-8"))
+    assert roh["directory"] == str(tmp_path / "neu") and roh["keep"] == 3
+    assert roh["notizen"]["keep"]["notiz"] == "Die Begruendung, die bleiben muss."
     ziel, anzahl = ops.backup_settings()
     assert ziel == tmp_path / "neu" and anzahl == 3
+    assert not (tmp_path / "backup_custom.yaml").exists()
+
+
+def test_saving_the_same_target_again_writes_no_byte(tmp_path, monkeypatch):
+    monkeypatch.setattr(ops, "CONFIG_DIR", tmp_path)
+    datei = tmp_path / "backup.yaml"
+    ops.backup_setzen({"directory": str(tmp_path / "ziel"), "keep": 5})
+    vorher = datei.read_bytes()
+    ops.backup_setzen({"directory": str(tmp_path / "ziel"), "keep": 5})
+    assert datei.read_bytes() == vorher
+
+
+def test_the_expanded_path_of_a_tilde_target_is_no_change(tmp_path, monkeypatch):
+    """Die Seite zeigt das Ziel ausgeschrieben; Speichern ohne Aenderung schickt es zurueck."""
+    monkeypatch.setattr(ops, "CONFIG_DIR", tmp_path)
+    datei = tmp_path / "backup.yaml"
+    datei.write_text("directory: ~/finctl-sicherung\nkeep: 12\n", encoding="utf-8")
+    vorher = datei.read_bytes()
+    ausgeschrieben = str(Path("~/finctl-sicherung").expanduser())
+    ops.backup_setzen({"directory": ausgeschrieben, "keep": 12})
+    assert datei.read_bytes() == vorher
+    ops.backup_setzen({"directory": str(tmp_path / "anders"), "keep": 12})
+    assert str(tmp_path / "anders") in datei.read_text(encoding="utf-8")
+
+
+def test_an_empty_value_takes_the_angabe_out_and_a_missing_file_stays_missing(
+        tmp_path, monkeypatch):
+    monkeypatch.setattr(ops, "CONFIG_DIR", tmp_path)
+    ops.backup_setzen({})
+    assert not (tmp_path / "backup.yaml").exists()
+    ops.backup_setzen({"directory": str(tmp_path / "ziel"), "keep": 5})
+    ops.backup_setzen({"keep": ""})
+    assert "keep" not in (tmp_path / "backup.yaml").read_text(encoding="utf-8")
+    assert ops.backup_settings()[1] == ops.STAENDE
 
 
 @pytest.mark.parametrize("koerper,teil", [

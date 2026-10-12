@@ -878,10 +878,8 @@ def test_files_without_a_page_and_the_head_of_the_app_are_no_reason_to_stop(tmp_
 def _konstanten() -> dict[str, list[str]]:
     from finctl import (
         geteilt,
-        konten,
         module,
         overlays,
-        person,
         reihen,
         strom,
         zinssaetze,
@@ -889,21 +887,17 @@ def _konstanten() -> dict[str, list[str]]:
     from finctl.energie import speicher
     from finctl.forecast import prognosebasis
     from finctl.ingest import zuordnung
-    from finctl.rules import categorize, regelwerk
+    from finctl.rules import categorize
     from finctl.web.routen import planung
 
     return {
         "settings_custom.yaml": [overlays.EINSTELLUNGEN_KOPF],
-        "backup_custom.yaml": [overlays.SICHERUNG_KOPF],
-        "accounts_custom.yaml": [konten.KOPF],
-        "lebensplan_custom.yaml": [person.KOPF],
         "reihen_custom.yaml": [reihen.KOPF],
         "zinssaetze_custom.yaml": [zinssaetze.KOPF],
         "module_custom.yaml": [module.KOPF],
         "geteilt_custom.yaml": [geteilt.KOPF],
         "prognosebasis_custom.yaml": [prognosebasis.KOPF],
         "csv_profile_custom.yaml": [zuordnung.KOPF],
-        "rules_custom.yaml": [regelwerk.KOPF],
         "strom.yaml": [strom.KOPF],
         "szenarien.yaml": [planung.SZENARIEN_HEADER],
         "energie.yaml": [speicher.KOPF],
@@ -918,12 +912,13 @@ def test_the_heads_the_converter_knows_are_the_ones_the_code_writes():
     im Umwandler, und dieser Test verliert die Zeile des Schreibers (N.3, N.4).
     """
     konstanten = _konstanten()
-    # Die Schreiber dieser Dateien gibt es nicht mehr (N.3a bis N.3d); der Umwandler erkennt
+    # Die Schreiber dieser Dateien gibt es nicht mehr (N.3a bis N.3e); der Umwandler erkennt
     # ihren Kopf weiter, denn eine Seitendatei in alter Form traegt ihn noch.
     assert set(KOEPFE) - set(konstanten) == {
         "forecast_custom.yaml", "taxonomy_custom.yaml", "renten_custom.yaml", "abos_custom.yaml",
         "versicherungen_custom.yaml", "loans_custom.yaml", "properties_custom.yaml",
-        "balances_custom.yaml", "ziele_custom.yaml"}
+        "balances_custom.yaml", "ziele_custom.yaml", "rules_custom.yaml", "accounts_custom.yaml",
+        "lebensplan_custom.yaml", "backup_custom.yaml"}
     assert set(konstanten) <= set(KOEPFE)
     for datei, texte in konstanten.items():
         assert [t.strip("\n") for t in texte] == [t.strip("\n") for t in KOEPFE[datei]], datei

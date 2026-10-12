@@ -8,8 +8,9 @@ erste wird nie angefasst, sonst waere die Begruendung beim ersten Klick weg.
 
 `assumptions.yaml` / `settings_custom.yaml` -- dasselbe Muster, jedesmal neu
 geschrieben. Hier steht es einmal. (Schritt 5 legt die Paare Bereich fuer Bereich
-zusammen; `loans` und `properties` sind seit N.3c, `balances` und `goals` seit N.3d je
-eine Datei und stehen nicht mehr hier.)
+zusammen; `loans` und `properties` sind seit N.3c, `balances` und `goals` seit N.3d,
+`rules`, `accounts`, `lebensplan` und `backup` seit N.3e je eine Datei und stehen nicht
+mehr hier.)
 
 Die Kontountergrenzen und die Gehaltsuntergrenze schrieben direkt in die
 Datenbank. Datenbank weg hiess: diese Zahlen weg, obwohl jede YAML und jeder
@@ -94,29 +95,3 @@ def anwenden(conn) -> None:
             "updated_at = excluded.updated_at",
             (str(key), str(value), now_iso()))
     conn.commit()
-
-
-SICHERUNG_KOPF = """# Im Dashboard gesetztes Backup-Ziel.
-#
-# Ueberschreibt config/backup.yaml. Die Basisdatei bleibt unangetastet, weil
-# dort steht, WARUM nur zwoelf Staende aufbewahrt werden und was das Archiv
-# enthaelt -- und weil sie auf einer frischen Installation die Vorlage ist.
-#
-# `directory` : wohin gesichert wird. Cloud-Ordner, externe Platte, USB-Stick.
-# `keep`      : wie viele Staende bleiben. Aeltere werden beim Schreiben
-#               geloescht.
-"""
-
-
-def sicherung() -> dict[str, Any]:
-    return lesen("backup_custom.yaml", "backup")
-
-
-def sicherung_setzen(felder: dict[str, Any]) -> None:
-    daten = sicherung()
-    for k, v in felder.items():
-        if v in (None, ""):
-            daten.pop(k, None)
-        else:
-            daten[k] = v
-    schreiben("backup_custom.yaml", "backup", daten, SICHERUNG_KOPF)

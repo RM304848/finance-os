@@ -315,8 +315,7 @@ async def api_wiederherstellen_datei(datei: UploadFile = File(...)):
 
 @router.post("/api/person")
 async def api_person(request: Request):
-    """Geburtsdatum, Krankenversicherung, Rentenalter -- nach
-    lebensplan_custom.yaml, nur was von lebensplan.yaml abweicht."""
+    """Geburtsdatum, Krankenversicherung, Rentenalter -- nach lebensplan.yaml."""
     from finctl import person as _person
 
     body = await request.json()

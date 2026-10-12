@@ -1,9 +1,11 @@
 """Wer plant: Geburtstag, Krankenversicherung, Rentenbeginn.
 
-Drei Angaben, aus denen jede Altersschwelle eine Jahreszahl wird. Sie stehen
-von Hand in `config/lebensplan.yaml` (mit ihrer Herleitung) und lassen sich
-auf /einrichtung setzen; das landet in `lebensplan_custom.yaml` und gewinnt
-beim Lesen. Wer das Werkzeug uebernimmt, traegt hier seine eigenen ein.
+Drei Angaben, aus denen jede Altersschwelle eine Jahreszahl wird. Sie stehen in
+`config/lebensplan.yaml` (`person.birth_date`, `person.krankenversicherung`,
+`schwellen.grv_ab_alter`, mit ihrer Notiz unter `notizen:`) und lassen sich auf
+/einrichtung setzen; die Seite schreibt die Datei ganz (Schritt 5, N.3e; vorher stand, was
+sie setzte, in `lebensplan_custom.yaml` unter anderen Namen). Wer das Werkzeug uebernimmt,
+traegt hier seine eigenen ein.
 
 Die Fristen sind Gesetz, keine Annahme, und stehen deshalb hier und nicht in
 einer Datei: wer 55 ist und die letzten fuenf Jahre nicht gesetzlich
@@ -17,13 +19,10 @@ from __future__ import annotations
 from datetime import date
 from pathlib import Path
 
-import yaml
-
-from finctl.dateien import yaml_lesen
+from finctl.dateien import yaml_lesen, yaml_schreiben
 from finctl.pfade import CONFIG_DIR
 
-BASIS = "lebensplan.yaml"
-EIGEN = "lebensplan_custom.yaml"
+DATEI = "lebensplan.yaml"
 
 #: Wie die Seite die Arten nennt. Leer heisst: nicht angegeben.
 KRANKENVERSICHERUNG = {"gesetzlich": "gesetzlich", "privat": "privat"}
@@ -32,18 +31,17 @@ RENTE_AB_ALTER = 67
 #: §6 Abs. 3a SGB V.
 GKV_SPERRE_ALTER = 55
 
-KOPF = """# Auf /einrichtung gesetzt: Geburtstag, Krankenversicherung, Rentenalter.
-#
-# Ueberschreibt config/lebensplan.yaml, wo die Herleitung steht. Nur was
-# davon abweicht, steht hier.
-
-"""
+#: Wo die drei Angaben in der Datei stehen: (Abschnitt, Schluessel).
+ORTE = {"geburtsdatum": ("person", "birth_date"),
+        "krankenversicherung": ("person", "krankenversicherung"),
+        "rente_ab_alter": ("schwellen", "grv_ab_alter")}
 
 
 def _yaml(pfad: Path) -> dict:
     if not pfad.exists():
         return {}
-    return yaml_lesen(pfad) or {}
+    gelesen = yaml_lesen(pfad)
+    return gelesen if isinstance(gelesen, dict) else {}
 
 
 def _datum(wert) -> date | None:
@@ -52,8 +50,8 @@ def _datum(wert) -> date | None:
     return wert if isinstance(wert, date) else date.fromisoformat(str(wert)[:10])
 
 
-def _basis(config_dir: Path) -> dict:
-    roh = _yaml(config_dir / BASIS)
+def aus_spec(roh: dict) -> dict:
+    """Die drei Angaben aus dem Inhalt der Datei."""
     person = roh.get("person") or {}
     return {"geburtsdatum": _datum(person.get("birth_date")),
             "krankenversicherung": str(person.get("krankenversicherung") or ""),
@@ -62,17 +60,8 @@ def _basis(config_dir: Path) -> dict:
 
 
 def angaben(config_dir: Path | None = None) -> dict:
-    """Die drei Angaben, das Overlay ueber der Basisdatei."""
-    config_dir = config_dir or CONFIG_DIR
-    aus = _basis(config_dir)
-    eigen = _yaml(config_dir / EIGEN).get("person") or {}
-    if eigen.get("geburtsdatum"):
-        aus["geburtsdatum"] = _datum(eigen["geburtsdatum"])
-    if eigen.get("krankenversicherung"):
-        aus["krankenversicherung"] = str(eigen["krankenversicherung"])
-    if eigen.get("rente_ab_alter"):
-        aus["rente_ab_alter"] = int(eigen["rente_ab_alter"])
-    return aus
+    """Die drei Angaben aus `lebensplan.yaml`."""
+    return aus_spec(_yaml((config_dir or CONFIG_DIR) / DATEI))
 
 
 def geburtstag(config_dir: Path | None = None) -> date | None:
@@ -118,38 +107,44 @@ def pkv_stichtag(config_dir: Path | None = None) -> date | None:
 
 
 def setzen(felder: dict, config_dir: Path | None = None) -> dict:
-    """Von /einrichtung: nur, was von der Basisdatei abweicht."""
+    """Von /einrichtung: die Angaben in `lebensplan.yaml`; ein leerer Wert nimmt sie heraus.
+
+    Geschrieben wird nur, was die Datei danach anders sagt: Speichern ohne Aenderung schreibt
+    kein Byte, auch wenn das Datum dort als Datum und hier als Text steht.
+    """
     config_dir = config_dir or CONFIG_DIR
-    basis = _basis(config_dir)
-    eigen = dict(_yaml(config_dir / EIGEN).get("person") or {})
+    pfad = config_dir / DATEI
+    spec = _yaml(pfad)
+    jetzt = aus_spec(spec)
     if "geburtsdatum" in felder:
         wert = _datum(felder["geburtsdatum"]) if felder["geburtsdatum"] else None
         if wert and not date(1900, 1, 1) <= wert <= date.today():
             raise ValueError("Geburtsdatum als JJJJ-MM-TT, in der Vergangenheit")
-        _abweichung(eigen, "geburtsdatum", wert, basis, str)
+        _setzen(spec, "geburtsdatum", wert, jetzt["geburtsdatum"])
     if "krankenversicherung" in felder:
         wert = str(felder["krankenversicherung"] or "")
         if wert and wert not in KRANKENVERSICHERUNG:
             raise ValueError("Krankenversicherung: gesetzlich oder privat")
-        _abweichung(eigen, "krankenversicherung", wert, basis, str)
+        _setzen(spec, "krankenversicherung", wert, jetzt["krankenversicherung"])
     if "rente_ab_alter" in felder:
         wert = int(felder["rente_ab_alter"]) if felder["rente_ab_alter"] else None
         if wert is not None and not 50 <= wert <= 75:
             raise ValueError("Rentenalter zwischen 50 und 75")
-        _abweichung(eigen, "rente_ab_alter", wert, basis, int)
-    roh = _yaml(config_dir / EIGEN)
-    if eigen:
-        roh["person"] = eigen
-    else:
-        roh.pop("person", None)
-    (config_dir / EIGEN).write_text(
-        KOPF + yaml.safe_dump(roh, allow_unicode=True, sort_keys=True),
-        encoding="utf-8")
+        _setzen(spec, "rente_ab_alter", wert, jetzt["rente_ab_alter"])
+    if pfad.exists() or spec:
+        yaml_schreiben(pfad, spec)
     return angaben(config_dir)
 
 
-def _abweichung(eigen: dict, feld: str, wert, basis: dict, art) -> None:
-    if wert in (None, "") or wert == basis.get(feld):
-        eigen.pop(feld, None)
-    else:
-        eigen[feld] = art(wert) if not isinstance(wert, date) else wert.isoformat()
+def _setzen(spec: dict, feld: str, wert, jetzt) -> None:
+    """Den Wert an seinen Ort in der Datei, oder ihn herausnehmen. Dasselbe wie jetzt: nichts."""
+    abschnitt, schluessel = ORTE[feld]
+    if wert in (None, ""):
+        if isinstance(spec.get(abschnitt), dict):
+            spec[abschnitt].pop(schluessel, None)
+        return
+    if wert == jetzt:
+        return
+    if not isinstance(spec.get(abschnitt), dict):
+        spec[abschnitt] = {}
+    spec[abschnitt][schluessel] = wert

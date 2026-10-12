@@ -271,24 +271,29 @@ def test_an_insurance_is_the_same_machine(config):
 
 
 def test_an_account_keeps_its_note_when_another_is_created(config, tmp_path):
-    _datei(config / "accounts.yaml", {"accounts": [
+    datei = _datei(config / "accounts.yaml", {"accounts": [
         {"id": "giro", "display_name": "Giro", "institution": "Bank A", "account_type": "giro",
-         "ingest_mode": "summary", "notiz": "Aus der Basis", "notiz_vom": "2026-02-01"}]})
-    eigen = _datei(config / "accounts_custom.yaml", {
-        "accounts": {"giro": {"notiz": "Von der Seite"}}, "notizen": BEREICH})
+         "ingest_mode": "summary", "notiz": "Aus der Datei", "notiz_vom": "2026-02-01"},
+        {"id": "tag", "display_name": "Tag", "institution": "Bank A",
+         "account_type": "tagesgeld", "ingest_mode": "summary", "notiz": "Ohne Datum"}],
+        "notizen": BEREICH})
     konten = {k["id"]: k for k in konten_register.laden(config)}
-    # Die Seite gewinnt, mit ihrem Text und ohne das Datum der Basis.
-    assert (konten["giro"]["notiz"], "notiz_vom" in konten["giro"]) == ("Von der Seite", False)
+    assert (konten["giro"]["notiz"], konten["giro"]["notiz_vom"]) == ("Aus der Datei",
+                                                                      "2026-02-01")
+    assert (konten["tag"]["notiz"], "notiz_vom" in konten["tag"]) == ("Ohne Datum", False)
 
     c = connect(init_db(tmp_path / "t.db"))
-    konten_register.anlegen(c, {"id": "tag", "display_name": "Tag", "institution": "Bank B",
+    konten_register.anlegen(c, {"id": "neu", "display_name": "Neu", "institution": "Bank B",
                                 "account_type": "tagesgeld", "ingest_mode": "summary"},
                             config, tmp_path / "auszuege")
     c.close()
-    gespeichert = _gelesen(eigen)
-    assert gespeichert["accounts"]["giro"]["notiz"] == "Von der Seite"
+    gespeichert = _gelesen(datei)
+    je_id = {k["id"]: k for k in gespeichert["accounts"]}
+    assert (je_id["giro"]["notiz"], str(je_id["giro"]["notiz_vom"])) == ("Aus der Datei",
+                                                                         "2026-02-01")
+    assert je_id["tag"]["notiz"] == "Ohne Datum" and "notiz_vom" not in je_id["tag"]
     assert gespeichert["notizen"] == BEREICH
-    assert "tag" in gespeichert["accounts"]
+    assert "neu" in je_id
 
 
 def test_an_account_cannot_be_called_like_a_field_of_a_note(config):
@@ -382,29 +387,27 @@ def test_a_property_keeps_its_note_through_every_page_that_writes_it(config):
 def test_a_rule_keeps_its_note_when_the_page_saves_it(tmp_path):
     basis = _datei(tmp_path / "rules.yaml", {"rules": [
         {"id": "r-a", "name": "Regel A", "match": {"text": ["alpha"]},
-         "set": {"mgmt": "konsum/essen"}, "notiz": "Aus der Basis", "notiz_vom": "2026-02-01"},
+         "set": {"mgmt": "konsum/essen"}, "notiz": "Mit Datum", "notiz_vom": "2026-02-01"},
         {"id": "r-b", "name": "Regel B", "match": {"text": ["beta"]},
-         "set": {"mgmt": "konsum/essen"}}]})
-    eigen = _datei(tmp_path / "rules_custom.yaml", {
-        "regeln": {"r-b": {"name": "Regel B neu", "notiz": "Ohne Datum"}}, "notizen": BEREICH})
-    regeln = {r["id"]: r for r in regelwerk.laden(basis, eigen)}
+         "set": {"mgmt": "konsum/essen"}, "notiz": "Ohne Datum"}], "notizen": BEREICH})
+    regeln = {r["id"]: r for r in regelwerk.laden(basis)}
     assert (regeln["r-b"]["notiz"], "notiz_vom" in regeln["r-b"]) == ("Ohne Datum", False)
     assert regeln["r-a"]["notiz_vom"] == "2026-02-01"
 
     # Die Seite reicht die Regel durch, wie sie sie geladen hat.
-    regelwerk.speichern({**regeln["r-b"], "priority": 50}, basis, eigen)
-    regelwerk.speichern(regeln["r-a"], basis, eigen)
-    gespeichert = _gelesen(eigen)
-    assert gespeichert["regeln"]["r-b"]["notiz"] == "Ohne Datum"
-    assert "notiz_vom" not in gespeichert["regeln"]["r-b"]
-    assert "r-a" not in gespeichert["regeln"]
-    assert gespeichert["notizen"] == BEREICH
+    vorher = basis.read_bytes()
+    regelwerk.speichern(regeln["r-a"], basis)
+    regelwerk.speichern(regeln["r-b"], basis)
+    assert basis.read_bytes() == vorher
 
-    vorher = eigen.read_bytes()
-    regelwerk.speichern({**regelwerk.laden(basis, eigen)[1]}, basis, eigen)
-    assert eigen.read_bytes() == vorher
-    assert [r["notiz"] for r in engine.rohe_regeln(basis, eigen)] == [
-        "Aus der Basis", "Ohne Datum"]
+    regelwerk.speichern({**regeln["r-b"], "priority": 50}, basis)
+    gespeichert = _gelesen(basis)
+    je_id = {r["id"]: r for r in gespeichert["rules"]}
+    assert je_id["r-b"]["notiz"] == "Ohne Datum" and "notiz_vom" not in je_id["r-b"]
+    assert je_id["r-b"]["priority"] == 50
+    assert (je_id["r-a"]["notiz"], str(je_id["r-a"]["notiz_vom"])) == ("Mit Datum", "2026-02-01")
+    assert gespeichert["notizen"] == BEREICH
+    assert [r["notiz"] for r in engine.rohe_regeln(basis)] == ["Mit Datum", "Ohne Datum"]
 
 
 # -------------------------------------------------------------- Kategorie

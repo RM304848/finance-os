@@ -6,11 +6,10 @@ Konto, kein Import, kein Hauptbuch, keine Tiefpunktwarnung. Ein Werkzeug, das
 vor dem ersten nuetzlichen Bildschirm eine YAML-Datei von Hand verlangt, hat
 an genau dieser Stelle seine Nutzer verloren.
 
-ZWEI DATEIEN, wie ueberall: `accounts.yaml` ist von Hand geschrieben und
-traegt die Begruendung -- warum PayPal ein Konto ist und kein Haendler, warum
-ein Konto nicht geparst wird. `accounts_custom.yaml` schreibt die Seite, je
-Kennung, und gewinnt Feld fuer Feld. Die erste wird nie angefasst; ein
-Dashboard, das sie neu schriebe, loeschte die Begruendung beim ersten Klick.
+EINE DATEI: `accounts.yaml` traegt die Konten und die Notiz zu jedem -- warum PayPal ein
+Konto ist und kein Haendler, warum ein Konto nicht geparst wird. Die Seite schreibt sie
+ganz (Schritt 5, N.3e; vorher stand, was sie anlegte, in `accounts_custom.yaml`, damit
+die Kommentare den Klick ueberstanden).
 
 DER UPSERT STEHT HIER, NICHT IN `cli.init`. Beide Wege -- die Seite /konten
 und `finctl init` -- schreiben dasselbe Konto in dieselbe Tabelle. Zweimal
@@ -31,26 +30,11 @@ import re
 import sqlite3
 from pathlib import Path
 
-import yaml
-
 from finctl import notizen as _notizen
-from finctl.dateien import yaml_lesen
+from finctl.dateien import yaml_lesen, yaml_schreiben
 from finctl.pfade import CONFIG_DIR, STATEMENTS_DIR
 
-BASIS = "accounts.yaml"
-EIGEN = "accounts_custom.yaml"
-
-KOPF = """# Auf der Seite /konten angelegt und geaendert.
-#
-# Ueberschreibt config/accounts.yaml Feld fuer Feld, je Kennung. Dort steht,
-# WARUM ein Konto so gefuehrt wird; hier steht, was im Frontend eingetragen
-# wurde. `entfernt: true` blendet einen Eintrag der Basisdatei aus, ohne
-# deren Begruendung zu loeschen.
-#
-# statement_folder: ein Ordnername liegt unter data/statements/ und ist damit
-# im Backup. Ein voller Pfad wird NICHT mitgesichert.
-
-"""
+DATEI = "accounts.yaml"
 
 _ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,40}$")
 
@@ -62,7 +46,9 @@ ARTEN = ("giro", "tagesgeld", "depot", "broker", "credit_card", "loan")
 #: geparsten Konto erreichen. Ohne Parserprofil bleibt nur `summary`.
 MODI = ("parsed", "summary")
 
-#: Was ein Registereintrag tragen darf. Alles andere faellt beim Speichern weg.
+#: Was die Seite beim Anlegen eines Kontos annimmt, in der Reihenfolge, in der der Eintrag in
+#: der Datei steht. Ein Konto, das es schon gibt, bearbeitet keine Seite: Was die Datei
+#: sonst an ihm traegt (die Notiz, ein Feld von Hand), bleibt, wie es ist.
 FELDER = ("id", "display_name", "institution", "account_type", "iban",
           "account_no", "currency", "ingest_mode", "parser_profile",
           "statement_folder", "dispo_threshold_cents", "active", "closed_on")
@@ -101,24 +87,21 @@ def profile() -> list[str]:
 def _yaml(pfad: Path) -> dict:
     if not pfad.exists():
         return {}
-    return yaml_lesen(pfad) or {}
+    gelesen = yaml_lesen(pfad)
+    return gelesen if isinstance(gelesen, dict) else {}
+
+
+def aus_spec(spec: dict) -> list[dict]:
+    """Die Konten einer Datei, je Kennung eines (steht eine zweimal, gilt die letzte)."""
+    konten: dict[str, dict] = {}
+    for eintrag in spec.get("accounts") or []:
+        konten[str(eintrag["id"])] = dict(eintrag)
+    return list(konten.values())
 
 
 def laden(config_dir: Path | None = None) -> list[dict]:
-    """Beide Dateien, zusammengefuehrt -- die eigene gewinnt Feld fuer Feld."""
-    config_dir = config_dir or CONFIG_DIR
-    grund: dict[str, dict] = {}
-    for eintrag in _yaml(config_dir / BASIS).get("accounts") or []:
-        grund[str(eintrag["id"])] = dict(eintrag)
-    for kennung, felder in _notizen.ohne(_yaml(config_dir / EIGEN).get("accounts")).items():
-        if (felder or {}).get("entfernt"):
-            grund.pop(str(kennung), None)
-            continue
-        vorher = grund.get(str(kennung)) or {"id": str(kennung)}
-        # Die Notiz gilt als Paar: Text und Datum aus derselben Datei.
-        grund[str(kennung)] = _notizen.in_zeile(
-            {**vorher, **(felder or {}), "id": str(kennung)}, _notizen.lesen(felder, vorher))
-    return list(grund.values())
+    """Die Konten aus `accounts.yaml`."""
+    return aus_spec(_yaml((config_dir or CONFIG_DIR) / DATEI))
 
 
 def auszugsordner(konto: dict, daten: Path | None = None) -> Path:
@@ -236,13 +219,13 @@ def anlegen(conn: sqlite3.Connection, konto: dict,
         raise ValueError("; ".join(fehler))
 
     schlank = {f: konto[f] for f in FELDER if konto.get(f) not in (None, "")}
-    eigen = _yaml(config_dir / EIGEN).get("accounts") or {}
-    eigen[schlank["id"]] = {f: v for f, v in schlank.items() if f != "id"}
-    pfad = config_dir / EIGEN
+    pfad = config_dir / DATEI
     pfad.parent.mkdir(parents=True, exist_ok=True)
-    pfad.write_text(
-        KOPF + yaml.safe_dump(_notizen.mit_bereichen({"accounts": eigen}, pfad),
-                              allow_unicode=True, sort_keys=True), encoding="utf-8")
+    spec = _yaml(pfad)
+    if not isinstance(spec.get("accounts"), list):
+        spec["accounts"] = []
+    spec["accounts"].append(schlank)
+    yaml_schreiben(pfad, spec)
 
     in_db(conn, schlank)
     conn.commit()

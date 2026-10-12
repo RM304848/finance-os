@@ -645,14 +645,14 @@ def test_the_pension_gap_takes_what_it_needs_from_the_inputs(conn, monkeypatch):
 
 
 def test_person_and_pension_start_come_from_one_reading(conn, monkeypatch):
-    """`eingaben` liest die zwei Dateien der Person einmal, nicht je Angabe."""
+    """`eingaben` liest die Datei der Person einmal, nicht je Angabe."""
     from finctl import person
 
     gelesen = []
     echt = person._yaml
     monkeypatch.setattr(person, "_yaml", lambda pfad: gelesen.append(pfad) or echt(pfad))
     e = jm.eingaben(conn, base_year=2026, **_BESTAND)
-    assert len(gelesen) == 2, gelesen
+    assert len(gelesen) == 1, gelesen
     assert e.rentenbeginn == person.rentenbeginn()
     assert e.geburtsdatum == person.geburtstag()
 

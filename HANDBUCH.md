@@ -129,12 +129,12 @@ Es gibt dann eine Datei je Sache, und die App hält an, solange eine Umstellung 
 
 | Datei | Wofür | Auch im Frontend? |
 |---|---|---|
-| `rules.yaml` | Der Regelsatz | teilweise („Regel ändern") |
+| `rules.yaml` | Der Regelsatz; auch was auf /regeln angelegt oder geändert wurde | teilweise („Regel ändern") |
 | `taxonomy.yaml` | Kategorien, Steuerpositionen, Merkmale `fix` und `einmalig`; auch was im Dashboard angelegt wurde | Kategorien: ja |
 | `taxonomy_migrations.yaml` | Umbenennungen und Zusammenlegungen | ja |
 | `overrides.yaml` | Deine Handkorrekturen (automatisch geschrieben) | ja |
 | `reihen_custom.yaml` | Takt einer Reihe, einmalig gesetzte Buchungen, zusammengeführte Schreibweisen | ja (/reihen) |
-| `accounts.yaml` | Konten, IBANs, Dispo-Grenzen | Dispo: ja |
+| `accounts.yaml` | Konten, IBANs, Dispo-Grenzen; auch was in der Einrichtung angelegt wurde | Anlegen: ja |
 | `properties.yaml` | Objekte, AfA, Kaufdaten, Prognose; auch was im Dashboard angelegt oder eingetragen wurde | teilweise |
 | `loans.yaml` | Darlehen und Zinsbindungssegmente; auch was auf /kredite angelegt oder eingetragen wurde | teilweise |
 | `planned.yaml` | Datierte künftige Posten | ja (Reiter Planung) |
@@ -547,8 +547,8 @@ ein Auszug gelesen wird und wo er liegt.
   Backup und beim Umzug dabei. Ein voller Pfad ist erlaubt, wird aber nicht
   mitgesichert und zeigt auf einem anderen Rechner ins Leere — die Seite schreibt
   beim Tippen mit, wohin die Dateien kommen.
-- Angelegt wird in `accounts_custom.yaml`. Die von Hand geschriebene
-  `accounts.yaml` bleibt unangetastet, damit ihre Begründungen nicht verloren gehen.
+- Angelegt wird in `accounts.yaml`, hinter den Konten, die dort stehen; ihre Notizen
+  bleiben.
 - **Auszug erkennen:** eine Datei aus dem Online-Banking wählen. Die App nennt
   Bank, Konto, Zeitraum und ob der Auszug aufgeht, und füllt damit das Formular für
   ein neues Konto — oder legt die Datei in ein Konto, das dieselbe Bank schon liest.
@@ -736,8 +736,8 @@ Welche Regel welche Buchung zuordnet.
 - Die **Vorschau** zeigt vor dem Speichern, welche Buchungen eine Regel fängt und welche
   dadurch die Kategorie wechseln — eine zu breite Regel ordnet sonst still das halbe
   Ledger um.
-- Gespeichert wird nur, was von `config/rules.yaml` abweicht; die Notizen dort
-  bleiben stehen.
+- Gespeichert wird die Regel in `config/rules.yaml`, samt ihrer Notiz. Speichern ohne
+  Änderung ändert nichts.
 - **Allgemeine Regeln** liefert die App mit: Supermärkte, Tankstellen, Streaming,
   Steuern. Sie gelten nach allen eigenen und lassen sich einzeln oder ganz abschalten.
 - **Vorschläge über Claude**: Die App kopiert einen Auftrag mit den offenen Texten,

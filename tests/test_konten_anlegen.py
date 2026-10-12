@@ -32,14 +32,13 @@ def db():
 
 @pytest.fixture
 def konfig(tmp_path):
-    """Eine Basisdatei mit einem Konto und einer Begruendung darin."""
+    """Die Datei mit einem Konto und der Notiz dazu."""
     ordner = tmp_path / "config"
     ordner.mkdir()
-    (ordner / konten.BASIS).write_text(
-        "# Warum dieses Konto so gefuehrt wird.\n"
-        + yaml.safe_dump({"accounts": [
-            {"id": "vorhanden", "display_name": "Vorhanden", "institution": "X",
-             "account_type": "giro", "ingest_mode": "summary"}]}),
+    (ordner / konten.DATEI).write_text(yaml.safe_dump({"accounts": [
+        {"id": "vorhanden", "display_name": "Vorhanden", "institution": "X",
+         "account_type": "giro", "ingest_mode": "summary",
+         "notiz": "Warum dieses Konto so gefuehrt wird.", "notiz_vom": "2026-02-01"}]}),
         encoding="utf-8")
     return ordner
 
@@ -47,20 +46,23 @@ def konfig(tmp_path):
 def test_a_new_account_reaches_both_the_file_and_the_table(db, konfig, tmp_path):
     konten.anlegen(db, dict(BEISPIEL), konfig, tmp_path / "statements")
 
-    eigen = yaml.safe_load((konfig / konten.EIGEN).read_text(encoding="utf-8"))
-    assert "beispielbank" in eigen["accounts"]
+    datei = yaml.safe_load((konfig / konten.DATEI).read_text(encoding="utf-8"))
+    assert [k["id"] for k in datei["accounts"]] == ["vorhanden", "beispielbank"]
+    assert list(datei["accounts"][1]) == ["id", "display_name", "institution", "account_type",
+                                          "ingest_mode"]
     zeile = db.execute("SELECT display_name, active FROM accounts "
                        "WHERE id = 'beispielbank'").fetchone()
     assert zeile == ("Beispielbank Giro", 1)
+    assert [k["id"] for k in konten.laden(konfig)] == ["vorhanden", "beispielbank"]
 
 
-def test_the_hand_written_file_is_never_rewritten(db, konfig, tmp_path):
-    """Die Basisdatei traegt die Begruendung. Ein Dashboard, das sie neu
-    schreibt, loescht sie beim ersten Klick -- deshalb zwei Dateien."""
-    vorher = (konfig / konten.BASIS).read_text(encoding="utf-8")
+def test_the_note_of_an_account_is_kept_when_another_is_created(db, konfig, tmp_path):
+    """Die Datei wird ganz geschrieben, und die Notiz mit ihrem Datum bleibt."""
     konten.anlegen(db, dict(BEISPIEL), konfig, tmp_path / "statements")
-    assert (konfig / konten.BASIS).read_text(encoding="utf-8") == vorher
-    assert "# Warum dieses Konto" in vorher
+    [vorhanden, _] = yaml.safe_load((konfig / konten.DATEI).read_text(encoding="utf-8"))[
+        "accounts"]
+    assert vorhanden["notiz"] == "Warum dieses Konto so gefuehrt wird."
+    assert str(vorhanden["notiz_vom"]) == "2026-02-01"
 
 
 def test_the_statement_folder_exists_right_away(db, konfig, tmp_path):
@@ -108,22 +110,22 @@ def test_a_broken_account_is_refused_with_a_reason(db, konfig, tmp_path,
     with pytest.raises(ValueError, match=wort):
         konten.anlegen(db, {**BEISPIEL, **aenderung}, konfig,
                        tmp_path / "statements")
-    assert not (konfig / konten.EIGEN).exists()
+    assert [k["id"] for k in konten.laden(konfig)] == ["vorhanden"]
 
 
-def test_the_overlay_wins_field_by_field(db, konfig, tmp_path):
-    """Wie ueberall: die Basisdatei bleibt, die eigene Datei gewinnt."""
-    (konfig / konten.EIGEN).write_text(yaml.safe_dump({"accounts": {
-        "vorhanden": {"display_name": "Anders benannt"}}}), encoding="utf-8")
+def test_the_register_reads_only_the_one_file(db, konfig):
+    """Eine Seitendatei, die nach der Umstellung stehen bliebe, gilt nicht mehr."""
+    (konfig / "accounts_custom.yaml").write_text(yaml.safe_dump({"accounts": {
+        "vorhanden": {"display_name": "Anders benannt"},
+        "neu": {"display_name": "Neu", "institution": "Y"}}}), encoding="utf-8")
     [konto] = konten.laden(konfig)
-    assert konto["display_name"] == "Anders benannt"
-    assert konto["institution"] == "X"          # aus der Basisdatei
+    assert (konto["display_name"], konto["institution"]) == ("Vorhanden", "X")
 
 
-def test_a_removed_account_leaves_the_register(db, konfig):
-    (konfig / konten.EIGEN).write_text(yaml.safe_dump({"accounts": {
-        "vorhanden": {"entfernt": True}}}), encoding="utf-8")
-    assert konten.laden(konfig) == []
+def test_an_account_stands_once_even_if_the_file_names_it_twice(db, konfig):
+    spec = yaml.safe_load((konfig / konten.DATEI).read_text(encoding="utf-8"))
+    spec["accounts"].append({**spec["accounts"][0], "display_name": "Spaeter"})
+    assert [k["display_name"] for k in konten.aus_spec(spec)] == ["Spaeter"]
 
 
 def test_every_parser_profile_is_offered(tmp_path):

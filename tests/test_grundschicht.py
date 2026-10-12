@@ -22,14 +22,12 @@ def _tx(text: str, cents: int = -1_000) -> TxContext:
                      tx_type="")
 
 
-def _regeln(tmp_path: Path, an: bool, eigene: str = "[]", custom: str | None = None):
+def _regeln(tmp_path: Path, an: bool, eigene: str = "[]", aus: str | None = None):
     basis = tmp_path / "rules.yaml"
-    basis.write_text(f"allgemeine_regeln: {'true' if an else 'false'}\n\nrules: {eigene}\n",
-                     encoding="utf-8")
-    eigen = tmp_path / "rules_custom.yaml"
-    if custom:
-        eigen.write_text(custom, encoding="utf-8")
-    return engine.load_rules(basis, eigen)
+    ausgeblendet = f"allgemeine_regeln_aus: {aus}\n" if aus else ""
+    basis.write_text(f"allgemeine_regeln: {'true' if an else 'false'}\n{ausgeblendet}\n"
+                     f"rules: {eigene}\n", encoding="utf-8")
+    return engine.load_rules(basis)
 
 
 def test_the_layer_is_off_unless_the_rulebook_switches_it_on(tmp_path):
@@ -57,9 +55,45 @@ def test_an_own_rule_with_the_same_id_replaces_the_general_one(tmp_path):
 
 
 def test_a_general_rule_can_be_switched_off_on_its_own(tmp_path):
-    custom = "regeln:\n  allg-supermarkt: {entfernt: true}\n"
-    regeln = _regeln(tmp_path, an=True, custom=custom)
+    regeln = _regeln(tmp_path, an=True, aus="[allg-supermarkt]")
     assert "allg-supermarkt" not in {r.id for r in regeln}
+    assert "allg-supermarkt" in {r.id for r in _regeln(tmp_path, an=True)}
+
+
+def test_the_page_changes_and_hides_general_rules_in_the_one_file(tmp_path):
+    """Geaenderte mitgelieferte Regeln stehen ganz in der Datei, ausgeblendete in der Liste."""
+    from finctl.rules import regelwerk as rw
+
+    pfad = tmp_path / "rules.yaml"
+    pfad.write_text("allgemeine_regeln: true\n\nrules: []\n", encoding="utf-8")
+    vorher = {r["id"]: r for r in rw.laden(pfad)}
+    assert "allg-supermarkt" in vorher
+
+    # Ohne Aenderung bleibt die Datei, wie sie ist.
+    e = {**rw.formwerte(vorher["allg-supermarkt"]), "id": "allg-supermarkt"}
+    e, _ = rw.entwurf(e, pfad)
+    rw.speichern(e, pfad)
+    assert yaml.safe_load(pfad.read_text(encoding="utf-8"))["rules"] == []
+
+    # Eine Aenderung macht sie zu einer Regel der Datei -- mit der Prioritaet, die galt.
+    e = {**rw.formwerte(vorher["allg-supermarkt"]), "id": "allg-supermarkt", "name": "Meine Laeden"}
+    e, _ = rw.entwurf(e, pfad)
+    rw.speichern(e, pfad)
+    [regel] = yaml.safe_load(pfad.read_text(encoding="utf-8"))["rules"]
+    assert regel["name"] == "Meine Laeden"
+    assert regel["priority"] == vorher["allg-supermarkt"]["priority"]
+    assert regel["provenance"] == "allgemein"
+    gilt = {r["id"]: r for r in rw.laden(pfad)}
+    assert gilt["allg-supermarkt"]["name"] == "Meine Laeden"
+    assert gilt["allg-supermarkt"]["herkunft"] == "basis"
+    assert len([r for r in rw.laden(pfad) if r["id"] == "allg-supermarkt"]) == 1
+
+    # Entfernen blendet sie aus, auch wenn eine Regel der Datei sie verdeckte.
+    rw.entfernen("allg-supermarkt", pfad)
+    spec = yaml.safe_load(pfad.read_text(encoding="utf-8"))
+    assert spec["rules"] == [] and spec["allgemeine_regeln_aus"] == ["allg-supermarkt"]
+    assert "allg-supermarkt" not in {r["id"] for r in rw.laden(pfad)}
+    assert "allg-gehalt" in {r["id"] for r in rw.laden(pfad)}
 
 
 def test_every_general_rule_points_at_a_category_of_the_starting_tree():

@@ -448,12 +448,9 @@ window.addEventListener('load', () => {
 </script>
 {% import "_konfig.html" as kf %}
 {{ kf.fuss([
-  ('config/backup.yaml', 'Wohin gesichert wird und wie viele Stände bleiben.'),
-  ('config/backup_custom.yaml', 'Das hier eingetragene Ziel.'),
-  ('config/accounts.yaml', 'Welche Konten es gibt — mit der Begründung.'),
-  ('config/accounts_custom.yaml', 'Die hier angelegten Konten.'),
-  ('config/lebensplan.yaml', 'Geburtstag und Rentenalter — mit der Herleitung.'),
-  ('config/lebensplan_custom.yaml', 'Geburtstag, Krankenversicherung und Rentenalter von hier.'),
+  ('config/backup.yaml', 'Wohin gesichert wird und wie viele Stände bleiben — auch das hier eingetragene Ziel.'),
+  ('config/accounts.yaml', 'Welche Konten es gibt — mit der Notiz; auch die hier angelegten.'),
+  ('config/lebensplan.yaml', 'Geburtstag, Krankenversicherung und Rentenalter — auch von hier gesetzt.'),
   ('config/module_custom.yaml', 'Welche Module eingeschaltet sind.'),
   ('config/csv_profile_custom.yaml', 'Selbst zugeordnete CSV-Exporte.'),
   ('finctl/web/templates/einrichtung.html', 'Die Texte dieser Seite.'),

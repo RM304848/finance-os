@@ -158,12 +158,14 @@ regeln:
     regel: >
       Eine Datei, die noch ein Paar ist, schreibt die Seite in die *_custom.yaml
       neben der von Hand geschriebenen Datei -- und nur, was von ihr abweicht.
-      Eine Datei, die schon eine ist (Stand N.3d: `forecast.yaml`, `taxonomy.yaml`,
+      Eine Datei, die schon eine ist (Stand N.3e: `forecast.yaml`, `taxonomy.yaml`,
       `renten.yaml`, `abos.yaml`, `versicherungen.yaml`, `loans.yaml`,
-      `properties.yaml`, `goals.yaml` und `balances.yaml`), schreibt die Seite
+      `properties.yaml`, `goals.yaml`, `balances.yaml`, `rules.yaml`,
+      `accounts.yaml`, `lebensplan.yaml` und `backup.yaml`), schreibt die Seite
       ganz: den ganzen Eintrag samt Notiz. Speichern ohne Aenderung aendert dort
       kein Byte -- auch nicht, was die Seite aus einer Vorgabe zeigt (der Name,
-      der nur die Kennung ist, der Betrag eines Notgroschens ohne Betrag) --, und
+      der nur die Kennung ist, der Betrag eines Notgroschens ohne Betrag) oder
+      anders schreibt, als die Datei es traegt (das Sicherungsziel ohne `~`) --, und
       was die Seite zeigt, kommt aus dieser einen Datei: kein "eigen", kein
       "Basis ...", kein "zurueck".
     warum: >
@@ -851,10 +853,9 @@ regeln:
       darf_fehlen: [settings_custom.yaml,
                     prognosebasis_custom.yaml,
                     balances_custom.yaml, ziele_custom.yaml,
-                    abos_custom.yaml, rules_custom.yaml, strom.yaml, energie.yaml,
+                    abos_custom.yaml, strom.yaml, energie.yaml,
                     geteilt_custom.yaml, versicherungen_custom.yaml,
-                    accounts_custom.yaml, backup_custom.yaml, module_custom.yaml,
-                    csv_profile_custom.yaml, lebensplan_custom.yaml,
+                    module_custom.yaml, csv_profile_custom.yaml,
                     renten_custom.yaml, zinssaetze_custom.yaml, reihen_custom.yaml]
 
   - id: navigation

@@ -38,6 +38,8 @@ from finctl import notizen as _n
 
 #: Der Text, mit dem eine Notiz einen ueberschriebenen Wert der Basis festhaelt.
 STAND_VORHER = "Bis zur Umstellung stand in der Datei"
+#: Und der, wenn der Wert nicht in der Datei stand, sondern in den mitgelieferten Regeln.
+STAND_MITGELIEFERT = "Bis zur Umstellung stand in den mitgelieferten Regeln"
 
 #: Die Namen einer Notiz in einer Zeile fuer eine Seite; die Pruefung vergleicht ohne sie.
 _NOTIZ_NAMEN = (_n.NOTIZ, _n.VOM, "note")
@@ -105,6 +107,9 @@ class Paar:
     #: Die Kennung eines Eintrags einer Wurzel, wo sie nicht das Feld `id` ist:
     #: (Wurzel, Eintrag) -> Kennung.
     kennung_von: Callable[[str, dict], str] | None = None
+    #: Wo die Notiz eines Ortes der Seite (unter `notizen:`) nach dem Zusammenlegen steht, wenn
+    #: die Datei die Angabe anders nennt (`person.geburtsdatum` zu `person.birth_date`).
+    ort_neu: Callable[[str], str] | None = None
 
 
 # ------------------------------------------------------------------ Notizen legen
@@ -118,9 +123,9 @@ def _wert(wert: Any) -> str:
     return "" if wert is None else str(wert)
 
 
-def _stand_vorher(posten: list[tuple[str, Any]]) -> str:
+def _stand_vorher(posten: list[tuple[str, Any]], wo: str = STAND_VORHER) -> str:
     """Der Satz, der festhaelt, was bis zur Umstellung in der Basisdatei stand."""
-    return f"{STAND_VORHER}: " + "; ".join(f"{ort}: {_wert(w)}" for ort, w in posten) + "."
+    return f"{wo}: " + "; ".join(f"{ort}: {_wert(w)}" for ort, w in posten) + "."
 
 
 def _notizen_legen(basis: dict, seite: Mapping | None, ort: str, bericht: Zusammenlegung,
@@ -582,7 +587,8 @@ def _ausgeblendet_satz(eintrag: dict) -> str:
     notiz = _n.lesen(eintrag).text
     if not notiz:
         return ""
-    name = f" ({eintrag['name']})" if eintrag.get("name") else ""
+    benannt = eintrag.get("name") or eintrag.get("display_name")
+    name = f" ({benannt})" if benannt else ""
     return f"Ausgeblendet bis zur Umstellung: `{eintrag['id']}`{name}. {notiz}"
 
 
@@ -663,7 +669,8 @@ _KREDIT_SEITE = ("kredite", "vorlagen", "anschluss", _n.BEREICHE)
 
 
 def _ueberschreiben(eintrag: dict, u: Any, bericht: Zusammenlegung, kennung: str, *,
-                    angelegt: bool = False, vorab: list[tuple[str, Any]] | None = None) -> None:
+                    angelegt: bool = False, vorab: list[tuple[str, Any]] | None = None,
+                    wo: str = STAND_VORHER) -> None:
     """Die Felder der Seite in den Eintrag, und was sie ersetzten, in seine Notiz.
 
     Feld fuer Feld, wie der alte Leser `{**basis, **seite}` las. Ein Feld, das es in der Basis
@@ -684,7 +691,7 @@ def _ueberschreiben(eintrag: dict, u: Any, bericht: Zusammenlegung, kennung: str
             alt.append((f"`{feld}`", eintrag[feld]))
             bericht.ueberschrieben.append((f"{kennung}.{feld}", _wert(eintrag[feld])))
         eintrag[feld] = wert
-    _notizen_legen(eintrag, u, kennung, bericht, [_stand_vorher(alt)] if alt else None)
+    _notizen_legen(eintrag, u, kennung, bericht, [_stand_vorher(alt, wo)] if alt else None)
 
 
 def _ausgeblendet(eintrag: dict, bericht: Zusammenlegung, zusatz: list[str]) -> None:
@@ -1029,8 +1036,12 @@ AUSZUG_STAND = ("Bis zur Umstellung stand auf der Seite, und galt nicht, weil da
 def _konto_modi(config: Path | None) -> set[str]:
     """Die Konten, die ihren Stand aus einem Auszug lesen: `ingest_mode: parsed`.
 
-    Aus `accounts.yaml` und, wo es sie gibt, `accounts_custom.yaml`, so wie die Konten in die
-    Datenbank kommen. Ohne Ordner kennt keine Datei ein solches Konto.
+    Aus `accounts.yaml` und, wo es sie noch gibt, `accounts_custom.yaml`, so wie die Konten in
+    die Datenbank kamen. Der Lauf, der `balances` zusammenlegt, legt auch `accounts` zusammen und
+    schreibt erst danach: Beim Planen liegen beide Dateien noch, wie sie waren. Nach dem Lauf
+    gibt es nur noch `accounts.yaml`, und es sagt dasselbe (Test
+    `…the_account_modes_the_balances_merge_asks_for_survive_the_merge`). Ohne Ordner kennt keine
+    Datei ein solches Konto.
     """
     if config is None:
         return set()
@@ -1294,6 +1305,362 @@ def _balances_neu(spec: dict) -> dict:
                             bestaende.verpflichtungen(spec))
 
 
+# ------------------------------------------------------------- rules <-> rules_custom
+
+#: Die Schluessel der Seitendatei, die der alte Leser kannte.
+_REGELN_SEITE = ("regeln", _n.BEREICHE)
+
+#: Die Reihenfolge der Felder einer Regel, wie sie in der Datei von Hand stehen.
+_REGEL_REIHE = ("id", "name", "priority", "match", "set", "split")
+
+
+def _nach_reihe(eintrag: dict, reihe: tuple[str, ...]) -> dict:
+    """Die Felder eines Eintrags in der Reihenfolge, in der sie in der Datei von Hand stehen."""
+    return {**{k: eintrag[k] for k in reihe if k in eintrag},
+            **{k: v for k, v in eintrag.items() if k not in reihe}}
+
+
+def _regeln_legen(basis: dict, seite: dict, bericht: Zusammenlegung) -> dict:
+    """Die Seite ersetzt je Regel Feld fuer Feld (`match` und `set` als Ganzes).
+
+    * Eine Regel nur in der Seite steht danach hinter denen der Basis.
+    * Eine Regel der mitgelieferten Grundschicht, die die Seite aenderte, steht danach als
+      ganze Regel in der Datei und gilt statt der mitgelieferten (so galt sie schon).
+    * `entfernt: true` nimmt eine Regel aus der Datei; ihre Notiz steht beim Bereich. Gibt es
+      die Kennung in der Grundschicht, steht sie danach unter `allgemeine_regeln_aus`, denn
+      die mitgelieferte Regel blieb ausgeblendet, auch wenn die der Datei wegfiel.
+    """
+    from finctl.rules import engine
+
+    neu = copy.deepcopy(basis)
+    eigen = _je_kennung(seite.get("regeln"))
+    aus = [str(k) for k in neu.get(engine.AUSGEBLENDET) or []]
+    zusatz: list[str] = []
+    behalten, in_datei = _regeln_der_datei(_liste(neu, "rules"), eigen, aus, zusatz, bericht)
+    behalten += _regeln_der_seite(neu, eigen, in_datei, aus, zusatz, bericht)
+    bericht.ungelesen += [f"{k} (Schluessel der Seite, den kein Leser kannte)" for k in seite
+                          if k not in _REGELN_SEITE]
+    neu["rules"] = behalten
+    if aus:
+        # Hinter `allgemeine_regeln`, vor den Regeln.
+        schluessel = [k for k in neu if k != engine.AUSGEBLENDET]
+        platz = schluessel.index("rules")
+        neu = {**{k: neu[k] for k in schluessel[:platz]}, engine.AUSGEBLENDET: aus,
+               **{k: neu[k] for k in schluessel[platz:]}}
+    _bereiche_legen(neu, seite, bericht, {_n.BEREICH: zusatz})
+    return neu
+
+
+def _regel_ausblenden(kennung: str, aus: list[str], bericht: Zusammenlegung) -> None:
+    """Die Kennung unter `allgemeine_regeln_aus`, wenn die Grundschicht eine solche Regel hat."""
+    from finctl.rules import engine
+
+    if kennung in aus or kennung not in {str(e.get("id")) for e in engine.grundschicht()}:
+        return
+    aus.append(kennung)
+    bericht.aus_seite.append(f"{kennung} (Regel der Grundschicht, ausgeblendet)")
+
+
+def _regeln_der_datei(liste: list, eigen: dict, aus: list[str], zusatz: list[str],
+                      bericht: Zusammenlegung) -> tuple[list, set[str]]:
+    """Die Regeln der Basis mit dem, was die Seite zu ihnen sagte."""
+    behalten: list = []
+    in_datei: set[str] = set()
+    for regel in liste:
+        if not (isinstance(regel, dict) and regel.get("id")):
+            behalten.append(regel)
+            continue
+        kennung = str(regel["id"])
+        in_datei.add(kennung)
+        u = eigen.get(kennung)
+        _ueberschreiben(regel, u, bericht, kennung)
+        if isinstance(u, dict) and u.get("entfernt"):
+            _ausgeblendet(regel, bericht, zusatz)
+            _regel_ausblenden(kennung, aus, bericht)
+            continue
+        behalten.append(regel)
+    return behalten, in_datei
+
+
+def _regeln_der_seite(neu: dict, eigen: dict, in_datei: set[str], aus: list[str],
+                      zusatz: list[str], bericht: Zusammenlegung) -> list:
+    """Was nur die Seite kannte: eigene Regeln und geaenderte der Grundschicht."""
+    from finctl.rules import engine
+
+    mitgeliefert = {str(e["id"]): e for e in engine.grundschicht() if e.get("id")}
+    an = bool(neu.get("allgemeine_regeln"))
+    dazu: list = []
+    for kennung, u in eigen.items():
+        if kennung in in_datei:
+            continue
+        gilt = an and kennung in mitgeliefert
+        regel = copy.deepcopy(mitgeliefert[kennung]) if gilt else {"id": kennung}
+        _ueberschreiben(regel, u, bericht, kennung, angelegt=not gilt,
+                        wo=STAND_MITGELIEFERT if gilt else STAND_VORHER)
+        if isinstance(u, dict) and u.get("entfernt"):
+            _ausgeblendet(regel, bericht, zusatz)
+            _regel_ausblenden(kennung, aus, bericht)
+            continue
+        if gilt:
+            bericht.aus_seite.append(f"{kennung} (Regel der Grundschicht, geaendert)")
+        else:
+            regel = _nach_reihe(regel, _REGEL_REIHE)
+            bericht.aus_seite.append(f"{kennung} (Regel, in der Seite angelegt)")
+        dazu.append(regel)
+    return dazu
+
+
+def _regel_ohne_nebenwerte(regel: dict) -> dict:
+    """Eine Regel ohne Notiz, Herkunft und `entfernt`, fuer den Vergleich."""
+    weg = (*_NOTIZ_NAMEN, "herkunft", "entfernt")
+    return {k: v for k, v in regel.items() if k not in weg}
+
+
+def _regeln_sortiert(regeln: list[dict]) -> list[dict]:
+    return sorted((_regel_ohne_nebenwerte(r) for r in regeln), key=lambda r: str(r.get("id")))
+
+
+def _regeln_alt(basis: dict, seite: dict) -> list[dict]:
+    """`engine.rohe_regeln`, wie es vor dem Zusammenlegen las, in der Reihenfolge der Kennungen."""
+    from finctl.rules import engine
+
+    eigen = {k: dict(v or {}) for k, v in _je_kennung(seite.get("regeln")).items()}
+    schichten = [(basis.get("rules") or [], "basis")]
+    if basis.get("allgemeine_regeln"):
+        schichten.append((engine.grundschicht(), "allgemein"))
+    aus: list[dict] = []
+    ids: set = set()
+    for eintraege, herkunft in schichten:
+        for eintrag in eintraege:
+            if herkunft == "allgemein" and eintrag.get("id") in ids:
+                continue
+            ids.add(eintrag.get("id"))
+            aenderung = eigen.get(str(eintrag.get("id")))
+            if aenderung is None:
+                aus.append({**eintrag})
+            elif not aenderung.get("entfernt"):
+                aus.append({**eintrag, **aenderung, "id": eintrag.get("id")})
+    for kennung, eintrag in eigen.items():
+        if kennung not in {str(i) for i in ids} and not eintrag.get("entfernt"):
+            aus.append({**eintrag, "id": kennung})
+    return _regeln_sortiert(aus)
+
+
+def _regeln_neu(spec: dict) -> list[dict]:
+    from finctl.rules import engine
+
+    return _regeln_sortiert(engine.rohe_aus_spec(spec))
+
+
+# ------------------------------------------------- accounts <-> accounts_custom
+
+
+def _konten_legen(basis: dict, seite: dict, bericht: Zusammenlegung) -> dict:
+    """Die Seite ersetzt je Konto Feld fuer Feld; ein Konto nur in der Seite steht dahinter.
+
+    Ein mit `entfernt: true` ausgeblendetes Konto steht in der Sicherung, nicht in der neuen
+    Datei; seine Notiz steht beim Bereich.
+    """
+    from finctl import konten
+
+    neu = copy.deepcopy(basis)
+    liste = _liste(neu, "accounts")
+    eigen = _je_kennung(seite.get("accounts"))
+    behalten: list = []
+    zusatz: list[str] = []
+    in_datei: set[str] = set()
+    for konto in liste:
+        if not (isinstance(konto, dict) and konto.get("id")):
+            behalten.append(konto)
+            continue
+        kennung = str(konto["id"])
+        in_datei.add(kennung)
+        u = eigen.get(kennung)
+        _ueberschreiben(konto, u, bericht, kennung)
+        if isinstance(u, dict) and u.get("entfernt"):
+            _ausgeblendet(konto, bericht, zusatz)
+            continue
+        behalten.append(konto)
+    for kennung, u in eigen.items():
+        if kennung in in_datei:
+            continue
+        konto = {"id": kennung}
+        _ueberschreiben(konto, u, bericht, kennung, angelegt=True)
+        if isinstance(u, dict) and u.get("entfernt"):
+            _ausgeblendet(konto, bericht, zusatz)
+            continue
+        bericht.aus_seite.append(f"{kennung} (Konto, in der Seite angelegt)")
+        behalten.append(_nach_reihe(konto, konten.FELDER))
+    bericht.ungelesen += [f"{k} (Schluessel der Seite, den kein Leser kannte)" for k in seite
+                          if k not in ("accounts", _n.BEREICHE)]
+    neu["accounts"] = behalten
+    _bereiche_legen(neu, seite, bericht, {_n.BEREICH: zusatz})
+    return neu
+
+
+def _konto_ohne_nebenwerte(konto: dict) -> dict:
+    return {k: v for k, v in konto.items() if k not in (*_NOTIZ_NAMEN, "entfernt")}
+
+
+def _konten_alt(basis: dict, seite: dict) -> list[dict]:
+    """`konten.laden`, wie es vor dem Zusammenlegen las, ohne Notizen."""
+    konten: dict[str, dict] = {}
+    for eintrag in basis.get("accounts") or []:
+        konten[str(eintrag["id"])] = dict(eintrag)
+    for kennung, felder in _je_kennung(seite.get("accounts")).items():
+        if (felder or {}).get("entfernt"):
+            konten.pop(str(kennung), None)
+            continue
+        vorher = konten.get(str(kennung)) or {"id": str(kennung)}
+        konten[str(kennung)] = {**vorher, **(felder or {}), "id": str(kennung)}
+    return [_konto_ohne_nebenwerte(k) for k in konten.values()]
+
+
+def _konten_neu(spec: dict) -> list[dict]:
+    from finctl import konten
+
+    return [_konto_ohne_nebenwerte(k) for k in konten.aus_spec(spec)]
+
+
+# ------------------------------------------------- lebensplan <-> lebensplan_custom
+
+
+def _lebensplan_orte() -> dict[str, tuple[str, str]]:
+    from finctl import person
+
+    return person.ORTE
+
+
+def _lebensplan_pfad(feld: str) -> str:
+    abschnitt, schluessel = _lebensplan_orte()[feld]
+    return f"{abschnitt}.{schluessel}"
+
+
+def _lebensplan_wert(feld: str, wert: Any) -> Any:
+    """Der Wert, wie die Datei ihn traegt: ein Datum als Datum, das Alter als Zahl."""
+    from finctl import person
+
+    if feld == "geburtsdatum":
+        return person._datum(wert)
+    if feld == "rente_ab_alter":
+        return int(wert)
+    return str(wert)
+
+
+def _lebensplan_legen(basis: dict, seite: dict, bericht: Zusammenlegung) -> dict:
+    """Die drei Angaben der Seite an ihren Ort in der Datei, unter dem Namen der Datei.
+
+    `geburtsdatum` wird `person.birth_date`, `rente_ab_alter` wird `schwellen.grv_ab_alter`,
+    `krankenversicherung` heisst gleich. Wie der alte Leser: Was die Seite leer liess, gilt
+    nicht. Ein Wert der Basis, den sie ersetzte, steht in der Notiz unter dem Pfad.
+    """
+    neu = copy.deepcopy(basis)
+    eigen = seite.get("person") if isinstance(seite.get("person"), dict) else {}
+    orte = _lebensplan_orte()
+    zusatz: dict[str, list[str]] = {}
+    for feld, (abschnitt, schluessel) in orte.items():
+        if not eigen.get(feld):
+            continue
+        pfad = f"{abschnitt}.{schluessel}"
+        wert = _lebensplan_wert(feld, eigen[feld])
+        if not isinstance(neu.get(abschnitt), dict):
+            neu[abschnitt] = {}
+        vorher = neu[abschnitt].get(schluessel)
+        if not _leer(vorher) and _lebensplan_wert(feld, vorher) != wert:
+            zusatz.setdefault(pfad, []).append(_stand_vorher([(f"`{pfad}`", vorher)]))
+            bericht.ueberschrieben.append((pfad, _wert(vorher)))
+        else:
+            bericht.aus_seite.append(f"{pfad} (Angabe, nur in der Seite oder gleich der Basis)")
+        neu[abschnitt][schluessel] = wert
+    bericht.ungelesen += [f"person.{k}" for k in eigen if k not in orte]
+    bericht.ungelesen += [f"{k} (Schluessel der Seite, den kein Leser kannte)" for k in seite
+                          if k not in ("person", _n.BEREICHE)]
+    # Die Notizen der Seite stehen unter den Namen der Seite; die Datei kennt die ihren.
+    block = seite.get(_n.BEREICHE) if isinstance(seite.get(_n.BEREICHE), Mapping) else {}
+    umbenannt = {f"person.{feld}": f"{a}.{k}" for feld, (a, k) in orte.items()}
+    _bereiche_legen(neu, {_n.BEREICHE: {umbenannt.get(str(o), str(o)): v
+                                        for o, v in block.items()}}, bericht, zusatz)
+    return neu
+
+
+def _lebensplan_rest(spec: dict) -> dict:
+    """Alles in der Datei ausser den drei Angaben und den Notizen, leere Abschnitte gestrichen."""
+    rest = {k: copy.deepcopy(v) for k, v in spec.items() if k != _n.BEREICHE}
+    for abschnitt, schluessel in _lebensplan_orte().values():
+        if isinstance(rest.get(abschnitt), dict):
+            rest[abschnitt].pop(schluessel, None)
+            if not rest[abschnitt]:
+                del rest[abschnitt]
+    return rest
+
+
+def _lebensplan_alt(basis: dict, seite: dict) -> dict:
+    """`person.angaben`, wie es vor dem Zusammenlegen las, dazu alles andere der Basis."""
+    from finctl import person
+
+    aus = person.aus_spec(basis)
+    eigen = seite.get("person") if isinstance(seite.get("person"), dict) else {}
+    if eigen.get("geburtsdatum"):
+        aus["geburtsdatum"] = person._datum(eigen["geburtsdatum"])
+    if eigen.get("krankenversicherung"):
+        aus["krankenversicherung"] = str(eigen["krankenversicherung"])
+    if eigen.get("rente_ab_alter"):
+        aus["rente_ab_alter"] = int(eigen["rente_ab_alter"])
+    return {"angaben": aus, "rest": _lebensplan_rest(basis)}
+
+
+def _lebensplan_neu(spec: dict) -> dict:
+    from finctl import person
+
+    return {"angaben": person.aus_spec(spec), "rest": _lebensplan_rest(spec)}
+
+
+def _lebensplan_orte_neu(ort: str) -> str:
+    """Wo die Notiz einer Angabe der Seite nach dem Zusammenlegen steht."""
+    umbenannt = {f"person.{feld}": f"{a}.{k}" for feld, (a, k) in _lebensplan_orte().items()}
+    return umbenannt.get(ort, ort)
+
+
+# ------------------------------------------------------- backup <-> backup_custom
+
+#: Was der alte Leser aus der Seite fuer die Sicherung nahm: `{**basis, **seite}`, gelesen
+#: wurden `directory` und `keep`. Jeder andere Schluessel der Seite blieb ohne Wirkung.
+_SICHERUNG_FELDER = ("directory", "keep")
+
+
+def _backup_legen(basis: dict, seite: dict, bericht: Zusammenlegung) -> dict:
+    """Ziel und Anzahl der Seite in die Datei; was sie ersetzten, steht in der Notiz."""
+    neu = copy.deepcopy(basis)
+    eigen = seite.get("backup") if isinstance(seite.get("backup"), dict) else {}
+    zusatz: dict[str, list[str]] = {}
+    for feld in _SICHERUNG_FELDER:
+        if feld not in eigen:
+            continue
+        if feld in neu and not _leer(neu[feld]) and not _gleich(neu[feld], eigen[feld]):
+            zusatz.setdefault(feld, []).append(_stand_vorher([(f"`{feld}`", neu[feld])]))
+            bericht.ueberschrieben.append((feld, _wert(neu[feld])))
+        elif feld not in neu:
+            bericht.aus_seite.append(f"{feld} (Angabe, nur in der Seite)")
+        neu[feld] = eigen[feld]
+    bericht.ungelesen += [f"backup.{k}" for k in eigen if k not in _SICHERUNG_FELDER]
+    bericht.ungelesen += [f"{k} (Schluessel der Seite, den kein Leser kannte)" for k in seite
+                          if k not in ("backup", _n.BEREICHE)]
+    _bereiche_legen(neu, seite, bericht, zusatz)
+    return neu
+
+
+def _backup_werte(spec: dict) -> dict:
+    return {"gelesen": {k: spec.get(k) for k in _SICHERUNG_FELDER},
+            "rest": {k: v for k, v in spec.items()
+                     if k not in (*_SICHERUNG_FELDER, _n.BEREICHE)}}
+
+
+def _backup_alt(basis: dict, seite: dict) -> dict:
+    """`ops.backup_settings`, wie es vor dem Zusammenlegen las: `{**spec, **seite}`."""
+    eigen = seite.get("backup") if isinstance(seite.get("backup"), dict) else {}
+    return _backup_werte({**basis, **{k: v for k, v in eigen.items() if k in _SICHERUNG_FELDER}})
+
+
 # --------------------------------------------------------------------- die Paare
 
 #: Die Paare, die `finctl umstellen` zusammenlegt. Jeder Teilschritt von N.3 nimmt seine
@@ -1319,6 +1686,13 @@ PAARE: tuple[Paar, ...] = (
     Paar("balances.yaml", "balances_custom.yaml", _balances_legen, _balances_alt, _balances_neu,
          wurzeln=("balances", "obligations"), seitenwurzel=("overrides", "verpflichtungen"),
          vorlage="balances.yaml", kontext=_konto_modi, kennung_von=_bestand_kennung),
+    Paar("rules.yaml", "rules_custom.yaml", _regeln_legen, _regeln_alt, _regeln_neu,
+         wurzeln=("rules",), seitenwurzel="regeln", vorlage="rules.yaml"),
+    Paar("accounts.yaml", "accounts_custom.yaml", _konten_legen, _konten_alt, _konten_neu,
+         wurzeln=("accounts",)),
+    Paar("lebensplan.yaml", "lebensplan_custom.yaml", _lebensplan_legen, _lebensplan_alt,
+         _lebensplan_neu, vorlage="lebensplan.yaml", ort_neu=_lebensplan_orte_neu),
+    Paar("backup.yaml", "backup_custom.yaml", _backup_legen, _backup_alt, _backup_werte),
 )
 
 
@@ -1379,6 +1753,28 @@ def _notizen_pruefen(paar: Paar, basis: dict, seite: dict, neu: dict,
     return fehler
 
 
+def _bereiche_pruefen(paar: Paar, basis: dict, seite: dict, neu: dict) -> list[str]:
+    """Steht der Text jeder Notiz unter `notizen:` in beiden Dateien in der, die danach gilt?
+
+    Fuer die Dateien ohne Eintraege (Einstellungen), aber auch bei den anderen: Die Notiz des
+    Bereichs und die einer Einstellung gehen hier ebenfalls nicht verloren.
+    """
+    fehler = []
+    gelegt = neu.get(_n.BEREICHE)
+    gelegt = gelegt if isinstance(gelegt, Mapping) else {}
+    for woher, datei in (("Basis", basis), ("Seite", seite)):
+        block = datei.get(_n.BEREICHE)
+        for ort, eintrag in (block if isinstance(block, Mapping) else {}).items():
+            ziel = str(ort)
+            if woher == "Seite" and paar.ort_neu is not None:
+                ziel = paar.ort_neu(ziel)
+            text = _n.lesen(eintrag).text
+            if text and text not in _n.lesen(gelegt.get(ziel)).text:
+                fehler.append(f"{paar.basis}: die Notiz der {woher} unter notizen.{ort} "
+                              "steht nicht in der zusammengelegten")
+    return fehler
+
+
 def zusammenlegen(paar: Paar, basis: dict, seite: dict, *,
                   basis_text: str | None = None, config: Path | None = None) -> Zusammenlegung:
     """Das Paar zu einer Datei: das Ergebnis, was geschah und was die Pruefungen sagen.
@@ -1401,6 +1797,7 @@ def zusammenlegen(paar: Paar, basis: dict, seite: dict, *,
         bericht.fehler.append(f"{paar.basis}: die zusammengelegte Datei liest sich nicht "
                               "wie Basis und Seite zusammen")
     bericht.fehler += _notizen_pruefen(paar, basis, seite, neu, bericht.umbenannt)
+    bericht.fehler += _bereiche_pruefen(paar, basis, seite, neu)
     text = dateien.yaml_text(neu)
     if yaml.safe_load(text) != neu:
         bericht.fehler.append(f"{paar.basis}: die geschriebene Datei sagt nicht, was sie soll")

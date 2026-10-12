@@ -124,17 +124,11 @@ def planung(request: Request):
       obligation, which is the one thing a forecast must never make easy.
     * A PLAN is an option. Any number can be on at once, and switching one
       off has to be a click, or the plan gets deleted and the thinking with it.
-
-    The impact is shown against the Barista FIRE target rather than only as a
-    monthly figure, because that is the number a new commitment actually
-    moves: 350 a month reads as affordable and silently pushes the goal out
-    by years.
     """
     from datetime import date as _date
 
     from finctl.forecast import abgleich as _ag
     from finctl.forecast import szenarien as _sz
-    from finctl.forecast import ziele as _ziele
 
     scenarios = _sz.load(_read_szenarien())
     c1 = conn()
@@ -174,63 +168,8 @@ def planung(request: Request):
         c1.close()
     impact = _sz.monthly_impact_cents(scenarios)
 
-    def read(name):
-        path = CONFIG_DIR / name
-        return (yaml_lesen(path) or {}) if path.exists() else {}
-
-    goals = _ziele.aus_spec(read("goals.yaml"))
-    from finctl import bestaende as _best
-
-    c = conn()
-    try:
-        # Dieselben Bestaende wie auf /ziele: Girokonten aus dem Auszug,
-        # der Rest mit den Overlays.
-        balances = _best.zusammenfuehren(c, read("balances.yaml"))
-    finally:
-        c.close()
     today = _date.today()
 
-    # What the owner actually saves, measured rather than assumed: twelve months of
-    # income minus spend, with transfers, investments and the purchase
-    # instalments of the assumed object taken out. Those are excluded because
-    # they are a finished commitment, not a recurring drain, and leaving them
-    # in would make every scenario look unaffordable against a deficit that
-    # ends.
-    from finctl import objekte as _objekte
-
-    kennungen = [p.id for p in _objekte.prognosen()]
-    # Ohne Objekt mit Prognose gibt es nichts herauszunehmen. Die Bedingung
-    # ganz wegzulassen ist dann richtiger, als sie gegen NULL laufen zu
-    # lassen -- das schluckte jede Kaufrate ohne Objektzuordnung mit.
-    ohne_kaufraten = (f"AND NOT (({_ag._case_expression()}) = '{_ag.EINMALIG}'"
-                      f" AND s.property_id IN ({', '.join('?' * len(kennungen))}))"
-                      ) if kennungen else ""
-    c = conn()
-    try:
-        row = c.execute(f"""
-            SELECT SUM(CASE WHEN s.amount_cents > 0 THEN s.amount_cents ELSE 0 END) AS ein,
-                   SUM(CASE WHEN s.amount_cents < 0 THEN -s.amount_cents ELSE 0 END) AS aus
-            FROM   splits s JOIN transactions t ON t.id = s.transaction_id
-            LEFT   JOIN mgmt_categories m ON m.id = s.mgmt_category_id
-            WHERE  t.booking_date >= date('now', '-12 months')
-              AND  s.mgmt_category_id NOT LIKE 'transfer/%'
-              AND  s.mgmt_category_id NOT LIKE 'investment/%'
-              {ohne_kaufraten}
-        """, kennungen).fetchone()
-    finally:
-        c.close()
-    surplus = int(round(((row["ein"] or 0) - (row["aus"] or 0)) / 12))
-
-    fire = next((p for p in _ziele.progress(goals, balances, today=today)
-                 if p.goal_id == "barista-fire"), None)
-    fire_rows = {}
-    if fire is not None:
-        needed = fire.monthly_needed_cents(today) or 0
-        fire_rows = {"needed": needed, "impact": impact,
-                     "surplus": surplus, "surplus_after": surplus + impact,
-                     "target": fire.target_cents, "due": fire.due,
-                     "pct_before": (100.0 * surplus / needed) if needed else 0.0,
-                     "pct_after": (100.0 * (surplus + impact) / needed) if needed else 0.0}
     c2 = conn()
     try:
         cats = categories(c2)
@@ -277,7 +216,7 @@ def planung(request: Request):
         # Namen statt Kennungen in den Buchungslisten, wie im Filterfeld darueber.
         "kategorie_namen": {c["id"]: c["label"] for c in cats},
         "accounts": accounts, "betriebskonto": betriebskonto,
-        "frequencies": _sz.FREQUENCIES, "fire": fire_rows,
+        "frequencies": _sz.FREQUENCIES,
         "today": today.isoformat(),
         "objekte": [{"id": o["id"], "name": o["name"]} for o in objekte],
         "verkauf_zeilen": verkauf_zeilen})
