@@ -516,15 +516,13 @@ def test_files_without_entries_keep_their_block_when_a_page_writes_them(config, 
     assert _gelesen(s)["notizen"] == BEREICH
 
 
-def test_the_goals_machine_keeps_its_note_pair_from_one_file(config):
-    basis = {"ziele": [{"id": "z", "name": "Z", "cents": 100_000, "notiz": "Aus der Basis",
-                        "notiz_vom": "2026-02-01"}]}
-    z = ziele_mod.merge_edits(basis, {"ziele": {"z": {"notiz": "Von der Seite"}}})["ziele"][0]
-    assert (z["notiz"], "notiz_vom" in z) == ("Von der Seite", False)
-    z = ziele_mod.merge_edits(basis, {"ziele": {"z": {"cents": 5}}})["ziele"][0]
-    assert (z["notiz"], z["notiz_vom"]) == ("Aus der Basis", "2026-02-01")
-    z = ziele_mod.merge_edits(basis, {"ziele": {"z": {"notiz": ""}}})["ziele"][0]
-    assert not z.get("notiz")           # leer blendet die Notiz der Basis aus
+def test_the_goals_machine_keeps_the_note_pair_of_the_file(config):
+    spec = {"ziele": [{"id": "z", "name": "Z", "cents": 100_000, "notiz": "Aus der Datei",
+                       "notiz_vom": "2026-02-01"}, {"id": "y", "name": "Y", "cents": 5,
+                                                    "notiz": "Ohne Datum"}]}
+    z, y = ziele_mod.aus_spec(spec)["ziele"]
+    assert (z["notiz"], z["notiz_vom"]) == ("Aus der Datei", "2026-02-01")
+    assert (y["notiz"], "notiz_vom" in y) == ("Ohne Datum", False)
 
 
 # ------------------------------------------------------------------ Reihe

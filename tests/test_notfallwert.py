@@ -153,13 +153,10 @@ def seite():
 
     from finctl.web.server import app
 
-    pfad = Path("config/balances_custom.yaml")
-    vorher = pfad.read_bytes() if pfad.exists() else None
+    pfad = Path("config/balances.yaml")
+    vorher = pfad.read_bytes()
     yield TestClient(app), pfad
-    if vorher is None:
-        pfad.unlink(missing_ok=True)
-    else:
-        pfad.write_bytes(vorher)
+    pfad.write_bytes(vorher)
 
 
 def _police_der_daten() -> dict:
@@ -185,24 +182,30 @@ def _eingeben(client, key: str, **felder):
     return client.post("/api/bestand", json={"key": key, **felder})
 
 
-def _overlay(pfad: Path) -> dict:
-    return (yaml.safe_load(pfad.read_text(encoding="utf-8")) or {}) if pfad.exists() else {}
+def _datei(pfad: Path) -> dict:
+    return yaml.safe_load(pfad.read_text(encoding="utf-8")) or {}
+
+
+def _eintrag(pfad: Path, key: str) -> dict:
+    """Die Position `key` in der Datei."""
+    return next(e for e in _datei(pfad)["balances"] if best.schluessel(e) == key)
 
 
 def test_the_monatsabschluss_saves_the_four_fields_as_text_and_again_without_a_change(seite):
     client, pfad = seite
     key = best.schluessel(_police_der_daten())
-    davor = _overlay(pfad)
+    davor = _datei(pfad)
     ein = {"rueckkauf_cents_text": "1.234,56", "eingezahlt_cents_text": "1.000,00",
            "rueckkauf_policenwert_cents_text": "1.300,00", "rueckkauf_as_of": "2026-01-01"}
     assert _eingeben(client, key, **ein).json()["ok"]
-    spec = _overlay(pfad)
-    eintrag = spec["overrides"][key]
+    spec = _datei(pfad)
+    eintrag = _eintrag(pfad, key)
     assert {f: eintrag[f] for f in best.RUECKKAUF_FELDER} == {
         "rueckkauf_cents": 123456, "eingezahlt_cents": 100000,
         "rueckkauf_policenwert_cents": 130000, "rueckkauf_as_of": "2026-01-01"}
     # Nur die Angaben der Mitteilung: Stand und Verlauf der Position bleiben, wie sie waren.
-    assert eintrag.get("cents") == (davor.get("overrides", {}).get(key) or {}).get("cents")
+    vorher = next(e for e in davor["balances"] if best.schluessel(e) == key)
+    assert eintrag.get("cents") == vorher.get("cents")
     assert spec.get("verlauf") == davor.get("verlauf")
 
     gesehen, zeit = pfad.read_bytes(), pfad.stat().st_mtime_ns
@@ -216,14 +219,13 @@ def test_an_empty_field_means_not_known_and_an_empty_surrender_value_removes_all
     ein = {"rueckkauf_cents_text": "1.000,00", "rueckkauf_as_of": "2026-01-01",
            "rueckkauf_policenwert_cents_text": "1.100,00"}
     _eingeben(client, key, **ein, eingezahlt_cents_text="900,00")
-    assert _overlay(pfad)["overrides"][key]["eingezahlt_cents"] == 90000
+    assert _eintrag(pfad, key)["eingezahlt_cents"] == 90000
     _eingeben(client, key, **ein, eingezahlt_cents_text="")
-    eintrag = _overlay(pfad)["overrides"][key]
+    eintrag = _eintrag(pfad, key)
     assert "eingezahlt_cents" not in eintrag and eintrag["rueckkauf_cents"] == 100000
 
     _eingeben(client, key, rueckkauf_cents_text="")
-    eintrag = _overlay(pfad).get("overrides", {}).get(key) or {}
-    assert not set(best.RUECKKAUF_FELDER) & set(eintrag)
+    assert not set(best.RUECKKAUF_FELDER) & set(_eintrag(pfad, key))
 
 
 def test_a_new_surrender_value_drops_the_policenwert_of_the_old_mitteilung(seite):
@@ -232,13 +234,13 @@ def test_a_new_surrender_value_drops_the_policenwert_of_the_old_mitteilung(seite
     _eingeben(client, key, rueckkauf_cents_text="1.000,00", rueckkauf_as_of="2026-01-01",
               rueckkauf_policenwert_cents_text="1.100,00")
     _eingeben(client, key, rueckkauf_cents_text="1.200,00", rueckkauf_as_of="2026-05-01")
-    assert "rueckkauf_policenwert_cents" not in _overlay(pfad)["overrides"][key]
+    assert "rueckkauf_policenwert_cents" not in _eintrag(pfad, key)
 
 
 def test_a_wrong_field_is_answered_with_400_and_writes_nothing(seite):
     client, pfad = seite
     key = best.schluessel(_police_der_daten())
-    vorher = pfad.read_bytes() if pfad.exists() else None
+    vorher = pfad.read_bytes()
     for felder in ({"rueckkauf_cents_text": "1.000,00", "rueckkauf_as_of": "bald"},
                    {"rueckkauf_cents_text": "1.000,00", "rueckkauf_as_of": "2026-01-01",
                     "eingezahlt_cents_text": "-5,00"},
@@ -248,7 +250,7 @@ def test_a_wrong_field_is_answered_with_400_and_writes_nothing(seite):
         antwort = _eingeben(client, key, **felder)
         assert antwort.status_code == 400, felder
         assert antwort.json()["error"]
-    assert (pfad.read_bytes() if pfad.exists() else None) == vorher
+    assert pfad.read_bytes() == vorher
 
 
 def test_saving_a_newer_policenwert_keeps_the_ratio_of_the_mitteilung(seite):
@@ -258,7 +260,7 @@ def test_saving_a_newer_policenwert_keeps_the_ratio_of_the_mitteilung(seite):
     p = int(z["cents"])
     _eingeben(client, key, rueckkauf_cents_text="1.000,00", rueckkauf_as_of=str(z["as_of"]))
     assert _eingeben(client, key, cents=p * 2, as_of="2099-01-01").json()["ok"]
-    assert _overlay(pfad)["overrides"][key]["rueckkauf_policenwert_cents"] == p
+    assert _eintrag(pfad, key)["rueckkauf_policenwert_cents"] == p
     n = best.notfallwert(_zeile(key), SATZ)
     assert n.quote == pytest.approx(100000 / p) and not n.verhaeltnis_fehlt
 

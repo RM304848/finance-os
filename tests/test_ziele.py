@@ -165,18 +165,18 @@ def test_an_emergency_fund_without_an_amount_is_three_salary_floors(monkeypatch)
 
     monkeypatch.setattr(ann, "salary_floor_cents", lambda *a, **k: 250_000)
     ohne = {"ziele": [{"id": z.PUFFER_ZIEL, "name": "Notgroschen"}]}
-    [ziel] = z.merge_edits(ohne, {})["ziele"]
+    [ziel] = z.aus_spec(ohne)["ziele"]
     assert ziel["cents"] == 3 * 250_000 and "Gehalts-Untergrenze" in ziel["notiz"]
-    assert z.puffer_cents(z.merge_edits(ohne, {})) == 750_000
+    assert z.puffer_cents(z.aus_spec(ohne)) == 750_000
+    assert "cents" not in ohne["ziele"][0]          # die Vorgabe steht nie in der Datei
 
 
 def test_an_own_amount_beats_the_default(monkeypatch):
     from finctl import assumptions as ann
 
     monkeypatch.setattr(ann, "salary_floor_cents", lambda *a, **k: 250_000)
-    ohne = {"ziele": [{"id": z.PUFFER_ZIEL, "name": "Notgroschen"}]}
-    eigen = {"ziele": {z.PUFFER_ZIEL: {"cents": 1_000_000}}}
-    [ziel] = z.merge_edits(ohne, eigen)["ziele"]
+    eigen = {"ziele": [{"id": z.PUFFER_ZIEL, "name": "Notgroschen", "cents": 1_000_000}]}
+    [ziel] = z.aus_spec(eigen)["ziele"]
     assert ziel["cents"] == 1_000_000 and not ziel.get("notiz")
 
 

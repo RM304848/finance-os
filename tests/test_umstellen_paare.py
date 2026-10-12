@@ -1050,3 +1050,526 @@ def test_the_loan_and_property_readers_and_writers_know_only_the_one_file(tmp_pa
     assert (tmp_path / "loans_custom.yaml").read_bytes() == seite_k
     assert (tmp_path / "properties_custom.yaml").read_bytes() == seite_o
     assert _gelesen(tmp_path, "loans.yaml")["loans"][1]["anschluss_eingegeben"] == {"zins_pct": 3.0}
+
+
+# ============================================================ N.3d: ziele und balances
+
+ZIELE_PAAR = _paar("goals.yaml")
+BESTAENDE_PAAR = _paar("balances.yaml")
+
+ZIELE = {
+    "ziele": [
+        {"id": "puffer", "name": "Notgroschen", "cents": 1_000_000, "stichtag": None,
+         "basis": ["tagesgeld", "giro"], "notiz": "Drei Monate.", "notiz_vom": "2026-03-01"},
+        {"id": "alt", "name": "Altes Ziel", "cents": 500_000, "stichtag": date(2030, 1, 1),
+         "notiz": "Wird ausgeblendet."},
+        {"id": "frei", "name": "Frei", "cents": 200_000}],
+    "notizen": {"bereich": {"notiz": "Fuer die Datei der Ziele."}}}
+ZIELE_SEITE = {
+    "ziele": {
+        "puffer": {"cents": 1_200_000, "stichtag": "2027-06-01", "basis": ["giro", "tagesgeld"],
+                   "notiz": "Auf der Seite.", "notiz_vom": "2026-09-01"},
+        "alt": {"entfernt": True},
+        "neu-a": {"cents": 700_000, "basis": ["depot"], "stichtag": "2040-10-01",
+                  "notiz": "Nur die Seite."},
+        "neu-b": {"name": "Zweites", "cents": 1_000, "entfernt": True}},
+    "reihenfolge": ["neu-a", "puffer"]}
+
+
+def _ziel(neu: dict, kennung: str) -> dict:
+    return next(z for z in neu["ziele"] if z["id"] == kennung)
+
+
+# ---------------------------------------------------------------------- ziele
+
+
+def test_the_page_wins_per_goal_field_and_a_goal_only_the_page_had_joins_the_list():
+    neu, gelegt = _legen(ZIELE_PAAR, ZIELE, ZIELE_SEITE)
+    assert [z["id"] for z in neu["ziele"]] == ["puffer", "frei", "neu-a"]
+    puffer = _ziel(neu, "puffer")
+    assert (puffer["cents"], puffer["stichtag"], puffer["basis"], puffer["name"]) == (
+        1_200_000, "2027-06-01", ["giro", "tagesgeld"], "Notgroschen")
+    assert _ziel(neu, "frei") == ZIELE["ziele"][2]            # die Seite sagte dazu nichts
+    assert gelegt.aus_seite[0] == "neu-a (Ziel, in der Seite angelegt)"
+
+
+def test_a_goal_only_the_page_had_and_without_a_name_gets_its_id_as_the_name_up_front():
+    neu, _ = _legen(ZIELE_PAAR, ZIELE, ZIELE_SEITE)
+    neu_a = _ziel(neu, "neu-a")
+    assert list(neu_a)[:3] == ["id", "name", "cents"]
+    assert neu_a["name"] == "neu-a"
+    # Mit einem Namen auf der Seite bleibt es der Name der Seite.
+    benannt, _ = _legen(ZIELE_PAAR, ZIELE, {"ziele": {"neu-c": {"name": "Zeitkapsel",
+                                                               "cents": 5}}})
+    assert _ziel(benannt, "neu-c")["name"] == "Zeitkapsel"
+
+
+def test_the_merged_goals_file_reads_like_both_files_did():
+    neu, gelegt = _legen(ZIELE_PAAR, ZIELE, ZIELE_SEITE)
+    assert not gelegt.fehler
+    assert paare._ziele_alt(ZIELE, ZIELE_SEITE) == paare._ziele_neu(neu)
+
+
+def test_a_goal_value_the_page_replaced_stays_in_the_note_and_the_notes_meet_base_first():
+    neu, gelegt = _legen(ZIELE_PAAR, ZIELE, ZIELE_SEITE)
+    puffer = _ziel(neu, "puffer")
+    assert puffer["notiz"].startswith("Drei Monate.\n\nAuf der Seite.")
+    assert "Bis zur Umstellung stand in der Datei: `cents`: 1000000; `basis`: [tagesgeld, giro]." \
+        in puffer["notiz"]
+    assert puffer["notiz_vom"] == "2026-09-01"              # das spaetere der beiden Daten
+    assert [o for o, _ in gelegt.ueberschrieben] == ["puffer.cents", "puffer.basis"]
+    assert gelegt.notizen == ["puffer"]
+
+
+def test_the_order_dragged_on_the_page_becomes_a_key_and_holds_for_goals_it_does_not_name():
+    from finctl.forecast import ziele as zl
+
+    neu, _ = _legen(ZIELE_PAAR, ZIELE, ZIELE_SEITE)
+    assert neu["reihenfolge"] == ["neu-a", "puffer"]
+    bestand = {"balances": [{"kind": "giro", "cents": 100}], "obligations": []}
+    heute = date(2026, 10, 1)
+    jetzt = [p.goal_id for p in zl.progress(zl.aus_spec(neu), bestand, today=heute)]
+    damals = [p.goal_id for p in zl.progress(paare.ziele_alt_gelesen(ZIELE, ZIELE_SEITE),
+                                             bestand, today=heute)]
+    # Das dritte Ziel steht nicht in der Anordnung und folgt dahinter, wie vorher.
+    assert jetzt == damals == ["neu-a", "puffer", "frei"]
+
+
+def test_an_order_the_page_dragged_replaces_the_one_in_the_file_and_the_old_one_stays_in_a_note():
+    basis = {"ziele": [{"id": "a", "name": "A"}, {"id": "b", "name": "B"}],
+             "reihenfolge": ["a", "b"]}
+    neu, gelegt = _legen(ZIELE_PAAR, basis, {"reihenfolge": ["b", "a"]})
+    assert neu["reihenfolge"] == ["b", "a"]
+    assert ("reihenfolge", "[a, b]") in gelegt.ueberschrieben
+    assert "`reihenfolge`: [a, b]" in neu["notizen"]["bereich"]["notiz"]
+    # Ohne Anordnung der Seite bleibt die der Datei.
+    gleich, _ = _legen(ZIELE_PAAR, basis, {"ziele": {"a": {"cents": 1}}})
+    assert gleich["reihenfolge"] == ["a", "b"]
+
+
+def test_a_hidden_goal_is_gone_and_its_note_stays_with_the_area():
+    neu, gelegt = _legen(ZIELE_PAAR, ZIELE, ZIELE_SEITE)
+    assert "alt" not in [z["id"] for z in neu["ziele"]]
+    assert gelegt.ausgeblendet == ["alt", "neu-b"]
+    bereich = neu["notizen"]["bereich"]["notiz"]
+    assert bereich.startswith("Fuer die Datei der Ziele.")
+    assert "Ausgeblendet bis zur Umstellung: `alt` (Altes Ziel). Wird ausgeblendet." in bereich
+
+
+def test_an_emergency_fund_without_an_amount_keeps_its_default_a_reading_and_not_a_value(
+        monkeypatch):
+    from finctl import assumptions as ann
+    from finctl.forecast import ziele as zl
+
+    monkeypatch.setattr(ann, "salary_floor_cents", lambda *a, **k: 250_000)
+    basis = {"ziele": [{"id": zl.PUFFER_ZIEL, "name": "Notgroschen"}]}
+    neu, _ = _legen(ZIELE_PAAR, basis, {"ziele": {zl.PUFFER_ZIEL: {"stichtag": "2027-06-01"}}})
+    assert "cents" not in _ziel(neu, zl.PUFFER_ZIEL)
+    assert zl.puffer_cents(zl.aus_spec(neu)) == 3 * 250_000
+
+
+def test_a_goal_with_the_same_day_as_text_and_as_date_is_no_replacement():
+    basis = {"ziele": [{"id": "a", "name": "A", "stichtag": date(2030, 1, 1)}]}
+    _, gelegt = _legen(ZIELE_PAAR, basis, {"ziele": {"a": {"stichtag": "2030-01-01"}}})
+    assert gelegt.ueberschrieben == []
+
+
+def test_a_page_key_no_reader_knew_is_reported():
+    _, gelegt = _legen(ZIELE_PAAR, ZIELE, {"ziele": {}, "erfunden": {"x": 1}})
+    assert any("erfunden" in u for u in gelegt.ungelesen)
+
+
+def test_a_missing_goals_file_is_the_template_the_app_would_have_copied(tmp_path):
+    from finctl.forecast import ziele as zl
+
+    config = _config(tmp_path, **{"ziele_custom.yaml": {"ziele": {"neu": {"name": "N",
+                                                                         "cents": 1}}}})
+    plan, _, _ = umstellen.ausfuehren(config.parent, heute=HEUTE)
+    assert not plan.fehler, plan.fehler
+    ids = [z["id"] for z in _gelesen(config, "goals.yaml")["ziele"]]
+    assert ids == [zl.PUFFER_ZIEL, "neu"]
+
+
+# -------------------------------------------------------------------- balances
+
+
+def _konten(tmp_path: Path, *auszug: str) -> Path:
+    return _config(tmp_path, **{"accounts.yaml": {"accounts": [
+        {"id": k, "ingest_mode": "parsed"} for k in auszug] + [
+        {"id": "depot-a", "ingest_mode": "summary"}]}})
+
+
+BESTAENDE = {
+    "as_of": date(2026, 9, 11),
+    "balances": [
+        {"account_id": "giro-a", "kind": "giro", "notiz": "Betriebskonto."},
+        {"account_id": "depot-a", "name": "Depot A", "cents": 1_000_000,
+         "as_of": date(2026, 9, 11), "kind": "depot", "notiz": "Alles im ETF.",
+         "notiz_vom": "2026-02-01"},
+        {"account_id": "krypto-b", "name": "Krypto B", "cents": None,
+         "as_of": date(2026, 9, 11), "kind": "krypto"},
+        {"account_id": "police-c", "name": "Police C", "cents": 3_000_000,
+         "as_of": date(2026, 4, 1), "kind": "rentenversicherung", "notiz": "Aus der Mitteilung."},
+        {"name": "Ohne Konto", "cents": 100, "kind": "depot"}],
+    "obligations": [
+        {"name": "Treuhand A", "cents": 300_000, "notiz": "Gehoert jemand anderem."},
+        {"name": "Treuhand B", "cents": 50_000},
+        {"name": "Treuhand C", "cents": 20_000, "notiz": "Wird getilgt."}],
+    "notizen": {"bereich": {"notiz": "Fuer die Bestaende."}}}
+BESTAENDE_SEITE = {
+    "overrides": {
+        "depot-a": {"cents": 1_100_000, "as_of": "2026-10-01", "gewinn_cents": 100_000,
+                    "notiz": "Im Oktober getippt."},
+        "krypto-b": {"cents": 200_000, "as_of": "2026-09-11"},
+        "police-c": {"rueckkauf_cents": 2_900_000, "rueckkauf_as_of": "2026-04-01",
+                     "eingezahlt_cents": 2_800_000},
+        "giro-a": {"cents": 999, "as_of": "2026-10-01", "notiz": "Hier stand ein Betrag."},
+        "erfunden": {"cents": 1, "notiz": "Zu keiner Position."},
+        "Ohne Konto": {"cents": 150}},
+    "verpflichtungen": {
+        "treuhand-a": {"cents": 250_000, "notiz": "Zurueckgezahlt, Rest offen."},
+        "treuhand-c": {"geloescht": True},
+        "neu-d": {"name": "Neu D", "cents": 10_000, "notiz": "Nur die Seite."}},
+    "verlauf": {"depot-a": {"2026-09": {"cents": 1_000_000, "as_of": "2026-09-11"}}}}
+
+
+def _legen_b(basis: dict, seite: dict, tmp_path: Path | None = None, *auszug: str):
+    """Die Bestaende zusammenlegen; `auszug` sind die Konten mit einem Auszug."""
+    config = _konten(tmp_path or Path("/nonexistent-ordner"), *auszug) if tmp_path else None
+    gelegt = paare.zusammenlegen(BESTAENDE_PAAR, basis, seite, config=config)
+    assert not gelegt.fehler, gelegt.fehler
+    return yaml.safe_load(gelegt.neu), gelegt
+
+
+def _position(neu: dict, kennung: str) -> dict:
+    return next(b for b in neu["balances"] if (b.get("account_id") or b["name"]) == kennung)
+
+
+def test_the_page_wins_per_position_field_except_for_an_account_with_a_statement(tmp_path):
+    neu, _ = _legen_b(BESTAENDE, BESTAENDE_SEITE, tmp_path, "giro-a")
+    depot = _position(neu, "depot-a")
+    assert (depot["cents"], str(depot["as_of"]), depot["gewinn_cents"]) == (
+        1_100_000, "2026-10-01", 100_000)
+    assert _position(neu, "krypto-b")["cents"] == 200_000
+    police = _position(neu, "police-c")
+    assert (police["rueckkauf_cents"], police["eingezahlt_cents"]) == (2_900_000, 2_800_000)
+    assert _position(neu, "Ohne Konto")["cents"] == 150           # Schluessel ist der Name
+    giro = _position(neu, "giro-a")
+    assert "cents" not in giro and "as_of" not in giro
+
+
+def test_a_value_the_page_carried_for_an_account_with_a_statement_stays_in_the_note(tmp_path):
+    neu, gelegt = _legen_b(BESTAENDE, BESTAENDE_SEITE, tmp_path, "giro-a")
+    giro = _position(neu, "giro-a")
+    assert giro["notiz"].startswith("Betriebskonto.\n\nHier stand ein Betrag.")
+    assert f"{paare.AUSZUG_STAND}: `cents`: 999; `as_of`: 2026-10-01." in giro["notiz"]
+    assert "overrides.giro-a.cents (Konto mit Auszug: galt nicht)" in gelegt.ungelesen
+    # Was der Auszug nicht kennt, gilt wie vorher: ohne die Konten weiss die Datei nichts davon.
+    ohne, _ = _legen_b(BESTAENDE, BESTAENDE_SEITE)
+    assert _position(ohne, "giro-a")["cents"] == 999
+
+
+def test_the_number_of_an_account_with_a_statement_stays_the_statement_whatever_the_page_carried(
+        tmp_path):
+    from finctl import bestaende as best
+    from finctl.ledger.db import connect, init_db
+
+    c = connect(init_db(tmp_path / "t.db"))
+    try:
+        c.execute("INSERT INTO accounts (id, display_name, institution, account_type, "
+                  "ingest_mode, parser_profile) VALUES ('giro-a', 'G', 'X', 'giro', 'parsed', 'p')")
+        c.execute("INSERT INTO statements (account_id, source_path, source_name, file_sha256, "
+                  "period_start, period_end, balance_start_cents, balance_end_cents, "
+                  "parser_profile, parser_version, status, imported_at) "
+                  "VALUES ('giro-a', 'x', 'x', 's', '2026-08-01', '2026-08-31', 0, 400000, "
+                  "'p', '1', 'imported', 'now')")
+        c.commit()
+        nur_basis = best.zusammenfuehren(c, BESTAENDE)
+        neu, _ = _legen_b(BESTAENDE, BESTAENDE_SEITE, tmp_path, "giro-a")
+        zusammen = best.zusammenfuehren(c, neu)
+    finally:
+        c.close()
+    vorher = next(b for b in nur_basis["balances"] if b["account_id"] == "giro-a")
+    nachher = next(b for b in zusammen["balances"] if b["account_id"] == "giro-a")
+    assert (vorher["cents"], vorher["as_of"]) == (nachher["cents"], nachher["as_of"]) == (
+        400_000, "2026-08-31")
+    assert nachher["aus_auszug"]
+
+
+def test_the_merged_balances_file_reads_like_both_files_did(tmp_path):
+    neu, gelegt = _legen_b(BESTAENDE, BESTAENDE_SEITE, tmp_path, "giro-a")
+    assert not gelegt.fehler
+    kontext = paare._konto_modi(tmp_path / "Daten" / "config")
+    assert kontext == {"giro-a"}
+    assert paare._balances_alt(BESTAENDE, BESTAENDE_SEITE, kontext) == paare._balances_neu(neu)
+
+
+def test_a_base_value_the_page_replaced_stays_in_the_note_and_the_notes_meet_base_first(tmp_path):
+    neu, gelegt = _legen_b(BESTAENDE, BESTAENDE_SEITE, tmp_path, "giro-a")
+    depot = _position(neu, "depot-a")
+    assert depot["notiz"].startswith("Alles im ETF.\n\nIm Oktober getippt.")
+    assert ("Bis zur Umstellung stand in der Datei: `cents`: 1000000; `as_of`: 2026-09-11."
+            in depot["notiz"])
+    # Ein Wert der Basis, den es nicht gab (`cents: null`), und derselbe Tag zaehlen nicht.
+    assert "Bis zur Umstellung" not in (_position(neu, "krypto-b").get("notiz") or "")
+    orte = [o for o, _ in gelegt.ueberschrieben]
+    assert orte == ["depot-a.cents", "depot-a.as_of", "Ohne Konto.cents",
+                    "verpflichtung treuhand-a.cents"]
+    assert "depot-a" in gelegt.notizen and "treuhand-a" in gelegt.notizen
+
+
+def test_a_position_the_page_had_and_the_file_lacks_goes_to_the_note_of_the_area(tmp_path):
+    neu, gelegt = _legen_b(BESTAENDE, BESTAENDE_SEITE, tmp_path, "giro-a")
+    assert "overrides.erfunden (keine Position dazu)" in gelegt.ungelesen
+    assert "Zu `overrides.erfunden` (keine Position dazu): Zu keiner Position." in \
+        neu["notizen"]["bereich"]["notiz"]
+
+
+def test_a_liability_keeps_the_page_amount_a_struck_one_is_gone_and_a_new_one_joins(tmp_path):
+    neu, gelegt = _legen_b(BESTAENDE, BESTAENDE_SEITE, tmp_path, "giro-a")
+    namen = [o["name"] for o in neu["obligations"]]
+    assert namen == ["Treuhand A", "Treuhand B", "Neu D"]
+    a = neu["obligations"][0]
+    assert a["cents"] == 250_000
+    assert a["notiz"].startswith("Gehoert jemand anderem.\n\nZurueckgezahlt, Rest offen.")
+    assert "`cents`: 300000" in a["notiz"]
+    assert gelegt.ausgeblendet == ["treuhand-c"]
+    assert "Ausgeblendet bis zur Umstellung: Verpflichtung `treuhand-c`. Wird getilgt." in \
+        neu["notizen"]["bereich"]["notiz"]
+    assert neu["obligations"][2] == {"name": "Neu D", "cents": 10_000, "notiz": "Nur die Seite."}
+
+
+def test_renaming_a_liability_on_the_page_changes_its_key_and_the_check_follows(tmp_path):
+    seite = {"verpflichtungen": {"treuhand-b": {"name": "Treuhand Zwei", "notiz": "Umbenannt."}}}
+    neu, gelegt = _legen_b(BESTAENDE, seite, tmp_path)
+    assert gelegt.umbenannt == {"treuhand-b": "treuhand-zwei"}
+    assert [o["name"] for o in neu["obligations"]][1] == "Treuhand Zwei"
+    # Zwei, die danach gleich heissen, sind ein Fehler.
+    doppelt = paare.zusammenlegen(BESTAENDE_PAAR, BESTAENDE, {"verpflichtungen": {
+        "treuhand-b": {"name": "Treuhand A"}}})
+    assert any("gleich" in f for f in doppelt.fehler)
+
+
+def test_the_verlauf_the_page_wrote_becomes_a_key_of_the_file_and_a_base_one_is_reported(tmp_path):
+    neu, _ = _legen_b(BESTAENDE, BESTAENDE_SEITE, tmp_path, "giro-a")
+    assert neu["verlauf"] == {"depot-a": {"2026-09": {"cents": 1_000_000,
+                                                      "as_of": "2026-09-11"}}}
+    assert list(neu)[-2:] == ["verlauf", "notizen"]
+    from finctl import bestaende as best
+
+    assert best.verlauf(neu) == neu["verlauf"]
+    mit_basis, bericht = _legen_b({**BESTAENDE, "verlauf": {"x": {}}}, {})
+    assert "verlauf" not in mit_basis
+    assert any("verlauf (der Basis" in u for u in bericht.ungelesen)
+
+
+def test_the_two_notes_of_the_area_meet_base_first_and_the_page_key_nobody_read_is_reported(
+        tmp_path):
+    seite = {**BESTAENDE_SEITE, "notizen": {"bereich": {"notiz": "Aus der Seite."}},
+             "erfunden": 1}
+    neu, gelegt = _legen_b(BESTAENDE, seite, tmp_path, "giro-a")
+    assert neu["notizen"]["bereich"]["notiz"].startswith("Fuer die Bestaende.\n\nAus der Seite.")
+    assert any("erfunden (Schluessel" in u for u in gelegt.ungelesen)
+
+
+def test_the_init_mirror_takes_the_stands_that_hold_for_the_day_of_the_file(tmp_path):
+    """Der Schnappschuss des Tages der Datei: Positionen mit diesem Datum und ohne eigenes. Was
+    die Seite spaeter eintrug, traegt sein Datum und gehoert in den Verlauf."""
+    from finctl import cli
+    from finctl.ledger.db import connect, init_db
+
+    neu, _ = _legen_b(BESTAENDE, BESTAENDE_SEITE, tmp_path, "giro-a")
+    neu["balances"][2]["cents"] = 200_000
+    neu["balances"].append({"account_id": "ohne-datum", "cents": 7})
+    c = connect(init_db(tmp_path / "t.db"))
+    try:
+        for kennung in ("depot-a", "krypto-b", "police-c", "ohne-datum"):
+            c.execute("INSERT INTO accounts (id, display_name, institution, account_type, "
+                      "ingest_mode) VALUES (?, ?, 'X', 'depot', 'summary')", (kennung, kennung))
+        c.execute("INSERT INTO balance_snapshots (account_id, as_of, balance_cents, source) "
+                  "VALUES ('depot-a', '2026-09-11', 1, 'manual')")
+        cli._bestaende_spiegeln(c, neu)
+        zeilen = {(r[0], r[1]): r[2] for r in c.execute(
+            "SELECT account_id, as_of, balance_cents FROM balance_snapshots")}
+    finally:
+        c.close()
+    # `depot-a` und `police-c` tragen ein anderes Datum: keine Zeile, und die alte ist weg.
+    assert zeilen == {("krypto-b", "2026-09-11"): 200_000, ("ohne-datum", "2026-09-11"): 7}
+
+
+# ------------------------------------------------------------- der Lauf, ziele und balances
+
+
+def _beide_neu(tmp_path: Path) -> Path:
+    config = _config(tmp_path, **{
+        "goals.yaml": ZIELE, "ziele_custom.yaml": ZIELE_SEITE,
+        "balances.yaml": BESTAENDE, "balances_custom.yaml": BESTAENDE_SEITE,
+        "accounts.yaml": {"accounts": [{"id": "giro-a", "ingest_mode": "parsed"}]}})
+    return config.parent
+
+
+def test_the_run_merges_goals_and_balances_and_a_second_run_does_nothing(tmp_path):
+    wurzel = _beide_neu(tmp_path)
+    seiten = ("ziele_custom.yaml", "balances_custom.yaml")
+    vorher = {n: (wurzel / "config" / n).read_bytes() for n in seiten}
+    plan, sicherung, bericht = umstellen.ausfuehren(wurzel, heute=HEUTE)
+
+    assert not plan.fehler, plan.fehler
+    assert sorted(p.name for p in (wurzel / "config").iterdir()) == [
+        "accounts.yaml", "balances.yaml", "goals.yaml"]
+    assert {n: (sicherung / "config" / n).read_bytes() for n in vorher} == vorher
+    text = bericht.read_text(encoding="utf-8")
+    assert "Zusammengelegt: `ziele_custom.yaml` in `goals.yaml`" in text
+    assert "Zusammengelegt: `balances_custom.yaml` in `balances.yaml`" in text
+    assert "`puffer.cents`: 1000000" in text and "`depot-a.cents`: 1000000" in text
+    # Das Konto mit Auszug kommt aus accounts.yaml: Der Wert der Seite steht nur in der Notiz.
+    giro = _gelesen(wurzel / "config", "balances.yaml")["balances"][0]
+    assert "cents" not in giro and "`cents`: 999" in giro["notiz"]
+
+    summe = _pruefsumme(wurzel)
+    plan, sicherung, bericht = umstellen.ausfuehren(wurzel, heute=HEUTE)
+    assert not plan.zu_tun and sicherung is None and bericht is None
+    assert _pruefsumme(wurzel) == summe
+
+
+def test_the_app_stops_while_a_goals_or_balances_page_file_is_still_there(tmp_path):
+    config = _config(tmp_path, **{"goals.yaml": ZIELE, "ziele_custom.yaml": ZIELE_SEITE})
+    assert umstellen.planen(config).offen
+    with pytest.raises(umstellen.AlteFormError, match=r"ziele_custom\.yaml"):
+        umstellen.halt_wenn_offen(config)
+    config = _config(tmp_path / "zwei", **{"balances.yaml": BESTAENDE,
+                                           "balances_custom.yaml": BESTAENDE_SEITE})
+    with pytest.raises(umstellen.AlteFormError, match=r"balances_custom\.yaml"):
+        umstellen.halt_wenn_offen(config)
+
+
+@pytest.mark.parametrize("name", ["goals", "balances"])
+def test_a_data_folder_with_only_the_page_file_gets_it_as_the_base_file_here_too(tmp_path, name):
+    seite = {"goals": {"ziele": {"n": {"name": "N", "cents": 5, "notiz": "Nur die Seite."}}},
+             "balances": {"overrides": {"depot-a": {"cents": 1}},
+                          "verpflichtungen": {"neu": {"name": "Neu", "cents": 3}}}}[name]
+    ziel = "ziele_custom.yaml" if name == "goals" else "balances_custom.yaml"
+    config = _config(tmp_path, **{ziel: seite})
+    plan, _, _ = umstellen.ausfuehren(config.parent, heute=HEUTE)
+    assert not plan.fehler, plan.fehler
+    assert sorted(p.name for p in config.iterdir()) == [f"{name}.yaml"]
+    assert not umstellen.planen(config).offen
+    if name == "goals":
+        assert [z["id"] for z in _gelesen(config, "goals.yaml")["ziele"]][-1] == "n"
+    else:
+        assert _gelesen(config, "balances.yaml")["obligations"][-1]["name"] == "Neu"
+
+
+@pytest.mark.parametrize("name", ["goals", "balances"])
+def test_only_the_base_file_of_goals_or_balances_has_nothing_to_do(tmp_path, name):
+    config = _config(tmp_path, **{f"{name}.yaml": {"goals": ZIELE, "balances": BESTAENDE}[name]})
+    assert not umstellen.planen(config).offen
+
+
+def test_comments_of_a_goals_pair_become_notes_before_the_two_are_merged(tmp_path):
+    config = _config(tmp_path, **{
+        "goals.yaml": "# Kopf der Ziele.\nziele:\n  - id: a\n    # Warum.\n    cents: 100\n",
+        "ziele_custom.yaml": "ziele:\n  a:\n    # Aus der Seite.\n    cents: 200\n"})
+    umstellen.ausfuehren(config.parent, heute=HEUTE)
+    [a] = _gelesen(config, "goals.yaml")["ziele"]
+    assert a["notiz"].startswith("Warum.\n\nAus der Seite.") and a["cents"] == 200
+
+
+def test_the_odd_head_of_the_goals_page_file_goes_into_the_note_of_the_area(tmp_path):
+    """`ziele_custom.yaml` trug eine aeltere Fassung des Kopfs der App: Sie weicht in einer
+    Zahl ab, faellt deshalb nicht weg, und steht danach in der Notiz des Bereichs."""
+    from finctl.umstellen_form import KOEPFE
+
+    kopf = KOEPFE["ziele_custom.yaml"][0].replace("1.100.000", "1.092.608")
+    config = _config(tmp_path, **{
+        "goals.yaml": {"ziele": [{"id": "a", "name": "A"}]},
+        "ziele_custom.yaml": kopf + "\n\nziele:\n  a:\n    cents: 5\n"})
+    umstellen.ausfuehren(config.parent, heute=HEUTE)
+    bereich = _gelesen(config, "goals.yaml")["notizen"]["bereich"]["notiz"]
+    assert "Im Dashboard bearbeitete Ziele." in bereich and "1.092.608" in bereich
+
+
+def test_the_goals_and_balances_readers_and_writers_know_only_the_one_file(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from finctl import bestaende
+    from finctl.forecast import ziele as zl
+    from finctl.web.routen import konten as konten_seite
+    from finctl.web.routen import ziele as ziele_seite
+    from finctl.web.server import app
+
+    for modul in (bestaende, konten_seite, ziele_seite):
+        monkeypatch.setattr(modul, "CONFIG_DIR", tmp_path)
+    for name, inhalt in (("goals.yaml", ZIELE), ("ziele_custom.yaml", ZIELE_SEITE),
+                         ("balances.yaml", BESTAENDE), ("balances_custom.yaml", BESTAENDE_SEITE)):
+        (tmp_path / name).write_text(yaml_text(inhalt), encoding="utf-8")
+    seiten = {n: (tmp_path / n).read_bytes() for n in ("ziele_custom.yaml",
+                                                      "balances_custom.yaml")}
+    # Gelesen wird allein die eine Datei: der Betrag der Basis, nicht der der Seite.
+    assert next(g for g in zl.aus_spec(bestaende.lesen(tmp_path / "goals.yaml"))["ziele"]
+                if g["id"] == "puffer")["cents"] == 1_000_000
+    assert bestaende.position(bestaende.lesen(tmp_path / "balances.yaml"), "depot-a")[
+        "cents"] == 1_000_000
+
+    client = TestClient(app)
+    assert client.post("/api/ziel", json={"id": "frei", "cents": 7}).json()["ok"]
+    assert client.post("/api/bestand", json={"key": "depot-a", "cents": 5,
+                                             "as_of": "2026-10-02"}).json()["ok"]
+    assert client.post("/api/verpflichtung", json={"name": "Treuhand B", "cents": 9}).json()["ok"]
+    assert client.post("/api/ziele/reihenfolge", json={"ids": ["frei", "puffer"]}).json()["ok"]
+    assert {n: (tmp_path / n).read_bytes() for n in seiten} == seiten
+    assert _gelesen(tmp_path, "goals.yaml")["reihenfolge"] == ["frei", "puffer"]
+    assert _gelesen(tmp_path, "balances.yaml")["obligations"][1]["cents"] == 9
+
+
+def test_saving_a_migrated_goal_without_a_name_and_a_migrated_position_changes_no_byte(
+        tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from finctl.web.routen import konten as konten_seite
+    from finctl.web.routen import ziele as ziele_seite
+    from finctl.web.server import app
+
+    for modul in (konten_seite, ziele_seite):
+        monkeypatch.setattr(modul, "CONFIG_DIR", tmp_path)
+    ziele, _ = _legen(ZIELE_PAAR, ZIELE, ZIELE_SEITE)
+    (tmp_path / "goals.yaml").write_text(yaml_text(ziele), encoding="utf-8")
+    bestaende, _ = _legen_b(BESTAENDE, BESTAENDE_SEITE, tmp_path, "giro-a")
+    (tmp_path / "balances.yaml").write_text(yaml_text(bestaende), encoding="utf-8")
+    client = TestClient(app)
+    for kennung in ("neu-a", "puffer", "frei"):
+        g = _ziel(ziele, kennung)
+        vorher = (tmp_path / "goals.yaml").read_bytes()
+        assert client.post("/api/ziel", json={
+            "id": kennung, "name": g["name"], "cents": g["cents"],
+            "stichtag": str(g.get("stichtag") or ""), "basis": g.get("basis", []),
+            "notiz": g.get("notiz", "")}).json()["ok"]
+        assert (tmp_path / "goals.yaml").read_bytes() == vorher, kennung
+    depot = _position(bestaende, "depot-a")
+    vorher = (tmp_path / "balances.yaml").read_bytes()
+    assert client.post("/api/bestand", json={
+        "key": "depot-a", "cents": depot["cents"], "as_of": str(depot["as_of"]),
+        "gewinn_cents": depot["gewinn_cents"], "note": depot["notiz"]}).json()["ok"]
+    assert (tmp_path / "balances.yaml").read_bytes() == vorher
+
+
+def test_a_goals_or_balances_merge_that_loses_something_is_a_failed_check_too():
+    def ohne_reihenfolge(basis, seite, bericht):
+        gelegt = paare._ziele_legen(basis, seite, bericht)
+        gelegt.pop("reihenfolge", None)
+        return gelegt
+
+    def ohne_gewinn(basis, seite, bericht, kontext=None):
+        gelegt = paare._balances_legen(basis, seite, bericht, kontext)
+        _position(gelegt, "depot-a").pop("gewinn_cents")
+        return gelegt
+
+    for paar, legen, basis, seite in (
+            (ZIELE_PAAR, ohne_reihenfolge, ZIELE, ZIELE_SEITE),
+            (BESTAENDE_PAAR, ohne_gewinn, BESTAENDE, BESTAENDE_SEITE)):
+        kaputt = paare.Paar(paar.basis, paar.seite, legen, paar.alt, paar.neu,
+                            wurzeln=paar.wurzeln, seitenwurzel=paar.seitenwurzel,
+                            kontext=paar.kontext, kennung_von=paar.kennung_von)
+        gelegt = paare.zusammenlegen(kaputt, basis, seite)
+        assert any("liest sich nicht" in f for f in gelegt.fehler), paar.basis
+        assert gelegt.neu is None

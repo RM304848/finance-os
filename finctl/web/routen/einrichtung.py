@@ -199,8 +199,7 @@ def eigene_angaben() -> list[dict]:
         ("Pläne und Verpflichtungen", "/planung", "szenarien.yaml",
          _anzahl(len(plaene), "Klammer", "Klammern")),
         ("Ziele", "/ziele", "goals.yaml", _anzahl(
-            len(_ziele.merge_edits(lies("goals.yaml"), lies("ziele_custom.yaml"))
-                .get("ziele") or []), "Ziel", "Ziele")),
+            len(_ziele.aus_spec(lies("goals.yaml")).get("ziele") or []), "Ziel", "Ziele")),
     ]
     return [{"was": was, "wo": wo, "datei": f"config/{datei}", "stand": stand}
             for was, wo, datei, stand in zeilen

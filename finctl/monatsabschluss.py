@@ -393,7 +393,7 @@ def wirkung(conn: sqlite3.Connection, heute: date) -> Wirkung | None:
         pfad = CONFIG_DIR / name
         return (yaml_lesen(pfad) or {}) if pfad.exists() else {}
 
-    ziele = zl.merge_edits(lesen("goals.yaml"), lesen("ziele_custom.yaml"))
+    ziele = zl.aus_spec(lesen("goals.yaml"))
     v = _wk.vergleichen(conn, ziele, mit_luecke=True, mit_hinweisen=True)
     if v.stichtag is None or not v.je_tempo["schnitt"]:
         return None

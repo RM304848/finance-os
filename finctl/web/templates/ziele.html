@@ -33,8 +33,7 @@
 {% for t in targets %}
 <div class="card ziel-karte" data-ziel="{{ t.id }}">
   <div style="display:flex;justify-content:space-between;align-items:baseline;gap:1rem">
-    <strong><span class="griff" title="Ziehen, um die Reihenfolge zu ändern">⠿</span>{{ t.name }}{% if t.eigen %} <span class="pill eigen"
-      title="Auf dieser Seite angelegt">eigen</span>{% endif %}
+    <strong><span class="griff" title="Ziehen, um die Reihenfolge zu ändern">⠿</span>{{ t.name }}
       {%- if t.fest %} <span class="pill" title="Gerechnet aus Hochrechnung, Renten und Annahmen">gerechnet</span>{% endif %}</strong>
     <span class="muted klein">
       {%- if t.basis %}<span class="pill" style="margin-right:.35rem"
@@ -194,10 +193,8 @@
 
 {% import "_konfig.html" as kf %}
 {{ kf.fuss([
-  ('config/goals.yaml', 'Die Ziele selbst: Name, Betrag, Stichtag, basis, Herleitung.'),
-  ('config/ziele_custom.yaml', 'Was von dieser Seite aus geändert wurde. Überschreibt goals.yaml je Ziel.'),
+  ('config/goals.yaml', 'Die Ziele selbst: Name, Betrag, Stichtag, Basis und Notiz; auch was auf dieser Seite angelegt oder geändert wurde, samt der gezogenen Reihenfolge.'),
   ('config/balances.yaml', 'Die Bestände, gegen die gemessen wird — und die Verbindlichkeiten, die abgehen.'),
-  ('config/balances_custom.yaml', 'Von der Bestände-Seite geänderte Werte.'),
   ('config/assumptions.yaml', 'Regeln der Extrapolation: Inflation, nominale Rendite, Gehaltsuntergrenze.'),
   ('config/szenarien.yaml', 'Die Pläne, die den unteren Balken bewegen.'),
   ('config/loans.yaml', 'Kreditraten in der Extrapolation.'),

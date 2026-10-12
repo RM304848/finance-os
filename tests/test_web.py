@@ -683,47 +683,44 @@ def test_goals_page_shows_the_declared_targets():
 
 
 def _ziele_wie_konfiguriert() -> list[dict]:
-    """Die geltenden Ziele: goals.yaml mit dem Overlay von der Seite."""
+    """Die geltenden Ziele: das, was `goals.yaml` sagt."""
     import yaml
 
     from finctl.forecast import ziele as _z
 
-    def lesen(name):
-        pfad = Path("config") / name
-        return (yaml.safe_load(pfad.read_text(encoding="utf-8")) or {}) if pfad.exists() else {}
-
-    zusammen = _z.merge_edits(lesen("goals.yaml"), lesen("ziele_custom.yaml"))
-    return [g for g in (zusammen.get("ziele") or []) if g.get("id")]
+    pfad = Path("config/goals.yaml")
+    spec = (yaml.safe_load(pfad.read_text(encoding="utf-8")) or {}) if pfad.exists() else {}
+    return [g for g in (_z.aus_spec(spec).get("ziele") or []) if g.get("id")]
 
 
-def test_a_note_can_be_changed_and_an_empty_field_restores_the_base():
-    """Die Notiz erklaert die Zahl -- und muss aenderbar sein, ohne die
-    Begruendung in der Basisdatei zu loeschen.
+def test_a_note_can_be_changed_and_an_empty_field_deletes_it():
+    """Die Notiz erklaert die Zahl -- und muss aenderbar sein.
 
-    Leer heisst deshalb LOESCHEN der eigenen Notiz, nicht "leere Notiz":
-    sonst waere die Begruendung aus balances.yaml unsichtbar, ohne dass sie
-    jemand entfernt haette.
+    Es gibt eine Datei, und ihre Notiz gehoert der Position: Ein leeres Feld loescht sie
+    samt Datum, statt eine Basis wieder aufleben zu lassen, die es nicht mehr gibt.
     """
     import yaml
 
-    from finctl import bestaende as best
-
     basis = yaml.safe_load(Path("config/balances.yaml").read_text(encoding="utf-8"))
-    mit_notiz = next((b for b in basis["balances"] if (b.get("note") or "").strip()), None)
+    mit_notiz = next((b for b in basis["balances"] if (b.get("notiz") or "").strip()), None)
     if mit_notiz is None:
         pytest.skip("keine Position mit Notiz")
     key = mit_notiz.get("account_id") or mit_notiz["name"]
     vorher = Path("config/balances.yaml").read_bytes()
+
+    def eintrag() -> dict:
+        spec = yaml.safe_load(Path("config/balances.yaml").read_text(encoding="utf-8"))
+        return next(b for b in spec["balances"] if (b.get("account_id") or b["name"]) == key)
+
     try:
         assert client.post("/api/bestand", json={"key": key, "note": "eigene Notiz"}).json()["ok"]
-        assert best.overlay()["overrides"][key]["notiz"] == "eigene Notiz"
+        assert eintrag()["notiz"] == "eigene Notiz"
         assert "eigene Notiz" in client.get("/monatsabschluss").text
         client.post("/api/bestand", json={"key": key, "note": "  "})
-        assert "notiz" not in (best.overlay()["overrides"].get(key) or {})
-        assert mit_notiz["note"].strip()[:40] in client.get("/monatsabschluss").text
+        assert "notiz" not in eintrag() and "notiz_vom" not in eintrag()
+        assert mit_notiz["notiz"].strip()[:40] not in client.get("/monatsabschluss").text
     finally:
-        client.post("/api/bestand", json={"key": key, "remove": True})
-    assert Path("config/balances.yaml").read_bytes() == vorher
+        Path("config/balances.yaml").write_bytes(vorher)
 
 
 def test_a_remaining_liability_is_named_until_it_is_struck():
@@ -736,11 +733,6 @@ def test_a_remaining_liability_is_named_until_it_is_struck():
     from finctl import bestaende as best
 
     vorher = Path("config/balances.yaml").read_bytes()
-    # WORTWOERTLICH sichern und zuruecklegen, nicht ueber YAML. Ein
-    # safe_dump im finally warf den Kopfkommentar der Datei weg -- genau der
-    # Schaden, gegen den die Overlay-Datei ueberhaupt existiert.
-    eigen = Path("config/balances_custom.yaml")
-    eigen_vorher = eigen.read_text(encoding="utf-8") if eigen.exists() else None
     try:
         assert client.post("/api/verpflichtung",
                            json={"name": "Pytest-Schuld", "cents": 123400,
@@ -749,59 +741,43 @@ def test_a_remaining_liability_is_named_until_it_is_struck():
         # sie abzieht, nennt der Abschnitt sie -- samt Knopf zum Streichen.
         html = client.get("/monatsabschluss").text
         assert "Pytest-Schuld streichen" in html
-        basis = yaml.safe_load(Path("config/balances.yaml").read_text(encoding="utf-8"))
-        offen = best.verpflichtungen(basis, best.overlay()["verpflichtungen"])
+        offen = best.verpflichtungen(best.lesen())
         assert any(o["name"] == "Pytest-Schuld" and o["cents"] == 123400 for o in offen)
 
-        # Gestrichen: die Zeile verschwindet, die Basisdatei bleibt unberuehrt.
+        # Gestrichen: der Eintrag faellt mit seiner Notiz aus der Datei.
         client.post("/api/verpflichtung", json={"kennung": "pytest-schuld", "remove": True})
-        offen = best.verpflichtungen(basis, best.overlay()["verpflichtungen"])
-        assert not any(o["name"] == "Pytest-Schuld" for o in offen)
+        assert not any(o["name"] == "Pytest-Schuld" for o in best.verpflichtungen(best.lesen()))
         # Ein danach abgelegter Stand schreibt die Datei neu -- ohne die
         # Streichung zu verlieren.
+        basis = yaml.safe_load(Path("config/balances.yaml").read_text(encoding="utf-8"))
         irgendein = next(b for b in basis["balances"] if b.get("name"))
         client.post("/api/bestand", json={"key": irgendein.get("account_id") or irgendein["name"],
                                           "note": "Pytest-Notiz"})
-        assert best.overlay()["verpflichtungen"]["pytest-schuld"] == {"geloescht": True}
+        assert not any(o["name"] == "Pytest-Schuld" for o in best.verpflichtungen(best.lesen()))
         assert "Pytest-Schuld" not in client.get("/monatsabschluss").text
     finally:
-        if eigen_vorher is None:
-            eigen.unlink(missing_ok=True)
-        else:
-            eigen.write_text(eigen_vorher, encoding="utf-8")
-    assert Path("config/balances.yaml").read_bytes() == vorher
+        Path("config/balances.yaml").write_bytes(vorher)
 
 
-def test_a_balance_override_does_not_touch_the_documented_base(tmp_path):
-    """balances.yaml carries the reasoning for every position.
-
-    A dashboard that rewrites it destroys that on the first click, so edits go
-    to a sibling file and the base stays as written.
-    """
-    from pathlib import Path
-
+def test_a_position_the_file_does_not_know_is_refused_and_the_file_stays():
+    """Es gibt keine zweite Datei, in der eine Position stehen koennte, die niemand liest."""
     base = Path("config/balances.yaml")
-    before = base.read_text(encoding="utf-8")
-    custom = Path("config/balances_custom.yaml")
-    had = custom.read_text(encoding="utf-8") if custom.exists() else None
-    try:
-        res = client.post("/api/bestand", json={
-            "key": "pytest-position", "cents": 12345, "as_of": "2026-09-12"})
-        assert res.status_code == 200
-        assert base.read_text(encoding="utf-8") == before
-        assert "pytest-position" in custom.read_text(encoding="utf-8")
-        client.post("/api/bestand", json={"key": "pytest-position", "remove": True})
-        assert "pytest-position" not in custom.read_text(encoding="utf-8")
-    finally:
-        if had is None:
-            custom.unlink(missing_ok=True)
-        else:
-            custom.write_text(had, encoding="utf-8")
+    before = base.read_bytes()
+    res = client.post("/api/bestand", json={
+        "key": "pytest-position", "cents": 12345, "as_of": "2026-09-12"})
+    assert res.status_code == 404
+    assert base.read_bytes() == before
 
 
 def test_a_balance_without_an_amount_is_refused():
-    assert client.post("/api/bestand", json={"key": "x"}).status_code == 400
+    import yaml
+
+    spec = yaml.safe_load(Path("config/balances.yaml").read_text(encoding="utf-8"))
+    key = next(b.get("account_id") or b["name"] for b in spec["balances"])
+    vorher = Path("config/balances.yaml").read_bytes()
+    assert client.post("/api/bestand", json={"key": key}).status_code == 400
     assert client.post("/api/bestand", json={"cents": 1}).status_code == 400
+    assert Path("config/balances.yaml").read_bytes() == vorher
 
 
 # ------------------------------------------------- toggleable scenarios
@@ -965,20 +941,18 @@ def test_a_scenario_line_without_a_category_is_refused():
 
 # ------------------------------------------------- editing a goal
 
-def test_a_goal_edit_overlays_without_rewriting_the_documented_base():
+def test_a_goal_edit_keeps_the_whole_goal_with_its_note_in_goals_yaml():
     """goals.yaml carries the derivation of every figure.
 
     A target of 1.100.000 with no note is unauditable in a year -- nobody
     reconstructs "yearly spending times 25, inflated to the target year" from
-    the number alone. So the reasoning is an editable field, and the base file
-    that explains it is never rewritten.
+    the number alone. So the reasoning is an editable field of the goal, and the
+    page writes the whole goal into the one file.
     """
     from pathlib import Path
 
     base = Path("config/goals.yaml")
-    before = base.read_text(encoding="utf-8")
-    overlay = Path("config/ziele_custom.yaml")
-    had = overlay.read_text(encoding="utf-8") if overlay.exists() else None
+    before = base.read_bytes()
     import re
 
     import yaml as _yaml
@@ -993,15 +967,14 @@ def test_a_goal_edit_overlays_without_rewriting_the_documented_base():
             "id": gid, "cents": 12_345_600, "stichtag": "2046-01-01",
             "notiz": "pytest"})
         assert res.status_code == 200
-        assert base.read_text(encoding="utf-8") == before
+        ziel = next(g for g in _yaml.safe_load(base.read_text(encoding="utf-8"))["ziele"]
+                    if g["id"] == gid)
+        assert (ziel["cents"], str(ziel["stichtag"]), ziel["notiz"]) == (
+            12_345_600, "2046-01-01", "pytest")
         html = client.get("/ziele").text
         assert "123.456,00" in html and "pytest" in html
     finally:
-        client.post("/api/ziel", json={"id": gid, "zuruecksetzen": True})
-        if had is None:
-            overlay.unlink(missing_ok=True)
-        else:
-            overlay.write_text(had, encoding="utf-8")
+        base.write_bytes(before)
 
 
 def test_the_retired_percentage_targets_are_gone_from_the_settings():
@@ -2238,8 +2211,8 @@ def test_a_goal_is_projected_to_its_own_date_and_one_without_a_date_is_not():
     assert len(jahre) <= len(stichtage) + fest <= html.count('id="z-datum-') + fest
     # Ein Ziel ohne Stichtag bekommt keine -- an einem eigenen Testziel
     # geprueft, weil welche Ziele datiert sind, der Eigentuemer entscheidet.
-    pfad = Path("config/ziele_custom.yaml")
-    gesichert = pfad.read_text(encoding="utf-8") if pfad.exists() else None
+    pfad = Path("config/goals.yaml")
+    gesichert = pfad.read_bytes()
     try:
         client.post("/api/ziel", json={"neu": True, "name": "Pytest Undatiert",
                                        "cents": 1_000_00})
@@ -2247,10 +2220,7 @@ def test_a_goal_is_projected_to_its_own_date_and_one_without_a_date_is_not():
         karte = seite[seite.index('data-ziel="pytest-undatiert"'):]
         assert "extrapoliert" not in karte[:karte.index('class="ziel-bearbeiten"')]
     finally:
-        if gesichert is None:
-            pfad.unlink(missing_ok=True)
-        else:
-            pfad.write_text(gesichert, encoding="utf-8")
+        pfad.write_bytes(gesichert)
     # Und jede auf das Jahr ihres eigenen Stichtags, nicht auf ein gemeinsames.
     mit_hochrechnung = [d for d in stichtage if d[:4] in jahre]
     for jahr, stichtag in zip(jahre, mit_hochrechnung, strict=False):
@@ -2842,17 +2812,15 @@ def test_goals_are_ordered_by_when_they_are_due():
 
     # Ohne gezogene Reihenfolge: die gewinnt sonst, und das ist gewollt --
     # geprueft wird hier nur die Vorgabe.
-    pfad = Path("config/ziele_custom.yaml")
-    gesichert = pfad.read_text(encoding="utf-8") if pfad.exists() else None
+    pfad = Path("config/goals.yaml")
+    gesichert = pfad.read_bytes()
     try:
-        if gesichert:
-            spec = _yaml.safe_load(gesichert) or {}
-            spec.pop("reihenfolge", None)
+        spec = _yaml.safe_load(gesichert) or {}
+        if spec.pop("reihenfolge", None):
             pfad.write_text(_yaml.safe_dump(spec, allow_unicode=True), encoding="utf-8")
         html = client.get("/ziele").text
     finally:
-        if gesichert is not None:
-            pfad.write_text(gesichert, encoding="utf-8")
+        pfad.write_bytes(gesichert)
     # Reihenfolge der Ziele am Datumsfeld ablesen: leer heisst ohne Stichtag.
     daten = re.findall(r'id="z-datum-[^"]*" value="([^"]*)"', html)
     assert daten, "keine Ziele auf der Seite"
@@ -2880,15 +2848,17 @@ def test_a_narrowed_goal_names_what_it_could_not_count():
     bal = yaml.safe_load(Path("config/balances.yaml").read_text(encoding="utf-8"))
     ziel = {"ziele": [{"id": "t", "name": "t", "cents": 3_000_000,
                        "stichtag": "2027-09-01", "basis": ["depot", "krypto"]}]}
+    # balances.yaml fuehrt einen Bestand bewusst ohne Wert ("OFFEN: Wert zum
+    # Verkaufszeitpunkt") -- genau der Fall, um den es hier geht. Ob die Datei gerade einen
+    # fuehrt, haengt davon ab, was auf der Seite eingetragen ist; der Test nimmt deshalb einen
+    # mit Wert und laesst ihn offen.
+    gezaehlt = [r for r in bal["balances"] if r.get("kind") in ("depot", "krypto")
+                and r.get("cents") is not None]
+    if len(gezaehlt) < 2 or not any(r["cents"] > 0 for r in gezaehlt[1:]):
+        pytest.skip("keine zwei Positionen mit Wert in dieser Basis")
+    gezaehlt[0]["cents"] = None
     p = z.progress(ziel, bal)[0]
-    # balances.yaml führt einen Bestand bewusst ohne Wert ("OFFEN: Wert zum
-    # Verkaufszeitpunkt") -- genau der Fall, um den es hier geht. Welcher das
-    # ist, steht in der Datei, nicht hier.
-    offen = {str(r.get("name") or r.get("account_id"))
-             for r in bal["balances"]
-             if r.get("cents") is None and r.get("kind") in ("depot", "krypto")}
-    assert offen, "kein Bestand ohne Wert in balances.yaml"
-    assert offen <= set(p.ohne_wert)
+    assert str(gezaehlt[0].get("name") or gezaehlt[0]["account_id"]) in p.ohne_wert
     assert p.have_cents > 0        # der Rest zählt trotzdem
 
 
@@ -2961,22 +2931,25 @@ def test_the_basis_picker_offers_kinds_and_not_every_single_holding():
     for konto in einzeln:
         assert f'value="{konto}"' not in html, konto
 
-    # Speichern schreibt ins Overlay und leer loescht den Eintrag wieder.
+    # Speichern schreibt die Basis ins Ziel, und leer nimmt sie wieder heraus.
     import yaml
 
-    pfad = Path("config/ziele_custom.yaml")
-    vorher = pfad.read_text(encoding="utf-8")
+    pfad = Path("config/goals.yaml")
+    vorher = pfad.read_bytes()
     # Irgendein geltendes Ziel -- welche es gibt, entscheidet die Seite.
     gid = _ziele_wie_konfiguriert()[0]["id"]
+
+    def ziel() -> dict:
+        return next(g for g in yaml.safe_load(pfad.read_text(encoding="utf-8"))["ziele"]
+                    if g["id"] == gid)
+
     try:
         client.post("/api/ziel", json={"id": gid, "basis": ["depot"]})
-        gespeichert = yaml.safe_load(pfad.read_text(encoding="utf-8"))
-        assert gespeichert["ziele"][gid]["basis"] == ["depot"]
+        assert ziel()["basis"] == ["depot"]
         client.post("/api/ziel", json={"id": gid, "basis": []})
-        gespeichert = yaml.safe_load(pfad.read_text(encoding="utf-8"))
-        assert "basis" not in gespeichert["ziele"][gid]
+        assert "basis" not in ziel()
     finally:
-        pfad.write_text(vorher, encoding="utf-8")
+        pfad.write_bytes(vorher)
 
 
 def test_an_assumption_turned_on_the_page_reaches_the_projection():
@@ -3227,10 +3200,8 @@ def test_the_projection_shows_its_own_inputs_year_by_year():
 
         from finctl.forecast import ziele as _zh
         from finctl.web.routen.annahmen import _lebensende
-        eigene = Path("config/ziele_custom.yaml")
-        _ziele = _zh.merge_edits(
-            _yh.safe_load(Path("config/goals.yaml").read_text(encoding="utf-8")),
-            (_yh.safe_load(eigene.read_text(encoding="utf-8")) or {}) if eigene.exists() else {})
+        _ziele = _zh.aus_spec(
+            _yh.safe_load(Path("config/goals.yaml").read_text(encoding="utf-8")) or {})
         horizont = max([2045, *_lebensende(), *(int(str(g["stichtag"])[:4])
                                 for g in _ziele.get("ziele") or [] if g.get("stichtag"))])
         lauf = jm.project(c, opening_cents=0, end_year=horizont)
@@ -3251,8 +3222,8 @@ def test_the_projection_shows_its_own_inputs_year_by_year():
         return int(text.replace("€", "").replace(".", "").replace(",", "").strip())
 
     vorletztes = int(jahre[-2])
-    pfad = Path("config/ziele_custom.yaml")
-    gesichert = pfad.read_text(encoding="utf-8") if pfad.exists() else None
+    pfad = Path("config/goals.yaml")
+    gesichert = pfad.read_bytes()
     try:
         client.post("/api/ziel", json={"neu": True, "name": "Pytest Abgleich",
                                        "cents": 1_000_000_00,
@@ -3260,14 +3231,9 @@ def test_the_projection_shows_its_own_inputs_year_by_year():
         html = client.get("/ziele").text
         karte = html[html.index('data-ziel="pytest-abgleich"'):]
         betrag = re.search(r"extrapoliert zum <a[^>]*>[\d-]+</a>: <strong>([^<]+)", karte).group(1)
-        ziele = zm.merge_edits(
-            yaml.safe_load(Path("config/goals.yaml").read_text(encoding="utf-8")),
-            yaml.safe_load(pfad.read_text(encoding="utf-8")))
+        ziele = zm.aus_spec(yaml.safe_load(pfad.read_text(encoding="utf-8")))
     finally:
-        if gesichert is None:
-            pfad.unlink(missing_ok=True)
-        else:
-            pfad.write_text(gesichert, encoding="utf-8")
+        pfad.write_bytes(gesichert)
     zeile = re.search(rf'id="jahr-{vorletztes}".*?</tr>', block, re.S).group(0)
     betraege = re.findall(r'<td class="num[^"]*">(?:<strong>)?([^<]*€)', zeile)
     tagesgeld, _depot, endkapital = (euro(x) for x in betraege[-3:])
@@ -3690,6 +3656,7 @@ def test_accounts_with_statements_come_only_from_statements():
     Saldo am Stichtag aus dem Auszug, daneben wie weit der Auszug reicht,
     und kein Feld und keine API, die das ueberschreibt.
     """
+    import copy
     import sqlite3
 
     import yaml
@@ -3710,8 +3677,12 @@ def test_accounts_with_statements_come_only_from_statements():
         assert {"giro", "tagesgeld"} <= {b.get("kind") for b in giros}
         for b in giros:
             assert "cents" not in b and "as_of" not in b, b["account_id"]
-        merged = best.zusammenfuehren(db, spec, {g["account_id"]: {"cents": 1}
-                                                  for g in giros})
+        # Ein Wert in der Datei aendert nichts: gilt der Auszug, gilt nur er.
+        gesetzt = copy.deepcopy(spec)
+        for g in gesetzt["balances"]:
+            if best.aus_auszug(g, geparst):
+                g["cents"], g["as_of"] = 1, "2020-01-01"
+        merged = best.zusammenfuehren(db, gesetzt)
         stichtag = _stichtag(db).isoformat()
         for row in merged["balances"]:
             if not row.get("aus_auszug"):
@@ -3746,6 +3717,7 @@ def test_accounts_with_statements_come_only_from_statements():
                                              "as_of": "2026-09-30"}).status_code == 400
     assert client.post("/api/bestand", json={"key": konto,
                                              "as_of": "2026-09-30"}).status_code == 400
+    vorher = Path("config/balances.yaml").read_bytes()
     try:
         assert client.post("/api/bestand",
                            json={"key": konto, "note": "Teil davon gehört jemandem"}).json()["ok"]
@@ -3760,7 +3732,7 @@ def test_accounts_with_statements_come_only_from_statements():
         html = client.get("/monatsabschluss").text
         assert "Ende.</textarea>" in zeile_mit_unterzeile(html, konto)
     finally:
-        client.post("/api/bestand", json={"key": konto, "remove": True})
+        Path("config/balances.yaml").write_bytes(vorher)
 
 
 def test_insurances_page_uses_the_contract_page_without_stock():
@@ -3773,30 +3745,33 @@ def test_insurances_page_uses_the_contract_page_without_stock():
     assert 'href="/vertraege?ansicht=abos" class="on"' in client.get("/abos").text
 
 
-def test_both_writers_of_the_balance_overlay_use_one_header():
-    """Stand und Verbindlichkeit schreiben dieselbe Datei mit demselben Kopf.
+def test_both_writers_of_balances_yaml_keep_what_the_other_wrote():
+    """Stand und Verbindlichkeit schreiben dieselbe Datei: Jeder Knopf laesst, was der andere
+    schrieb, und die Datei bekommt keinen Kopf der App mehr."""
+    import yaml
 
-    Mit zwei Koepfen ersetzte jeder Knopf den des anderen, und die Datei
-    zeigte Diffs, in denen sich nichts geaendert hatte.
-    """
-    from finctl.web.routen.konten import OVERLAY_KOPF, bestaende_daten
+    from finctl.web.routen.konten import bestaende_daten
 
-    pfad = Path("config/balances_custom.yaml")
-    vorher = pfad.read_text(encoding="utf-8") if pfad.exists() else None
+    pfad = Path("config/balances.yaml")
+    vorher = pfad.read_bytes()
+
+    def spec() -> dict:
+        return yaml.safe_load(pfad.read_text(encoding="utf-8"))
+
     try:
         assert client.post("/api/verpflichtung",
                            json={"name": "Testschuld", "cents": 100}).json()["ok"]
-        assert pfad.read_text(encoding="utf-8").startswith(OVERLAY_KOPF)
-        assert client.post("/api/verpflichtung",
-                           json={"kennung": "testschuld", "remove": True}).json()["ok"]
         konto = bestaende_daten()["rows"][0]["key"]
         assert client.post("/api/bestand", json={"key": konto, "note": "x"}).json()["ok"]
-        assert pfad.read_text(encoding="utf-8").startswith(OVERLAY_KOPF)
+        assert any(o["name"] == "Testschuld" for o in spec()["obligations"])
+        assert next(b for b in spec()["balances"]
+                    if (b.get("account_id") or b["name"]) == konto)["notiz"] == "x"
+        assert client.post("/api/verpflichtung",
+                           json={"kennung": "testschuld", "remove": True}).json()["ok"]
+        assert not any(o["name"] == "Testschuld" for o in spec()["obligations"])
+        assert not pfad.read_text(encoding="utf-8").startswith("#")
     finally:
-        if vorher is None:
-            pfad.unlink(missing_ok=True)
-        else:
-            pfad.write_text(vorher, encoding="utf-8")
+        pfad.write_bytes(vorher)
 
 
 def test_categories_are_text_rows_with_one_edit_panel():
@@ -4078,12 +4053,14 @@ def test_the_transactions_filter_takes_several_blocks():
 
 def test_the_depot_gain_is_saved_and_cleared_like_a_note():
     """Leer heisst "nicht bekannt" -- dann gilt der Wert als Einstand."""
-    from finctl.web.routen.konten import _bestand_eintrag
+    from finctl.web.routen.konten import _bestand_aendern
 
-    eintrag = _bestand_eintrag({}, {"cents": 100_000_00, "gewinn_cents": 25_000_00})
+    eintrag: dict = {}
+    assert _bestand_aendern(eintrag, {"cents": 100_000_00, "gewinn_cents": 25_000_00})
     assert eintrag == {"cents": 100_000_00, "gewinn_cents": 25_000_00}
-    assert _bestand_eintrag(dict(eintrag), {"gewinn_cents": ""}) == {"cents": 100_000_00}
-    assert _bestand_eintrag({}, {"as_of": "2026-01-01"}) is None, "ohne Betrag nichts"
+    assert _bestand_aendern(eintrag, {"gewinn_cents": ""})
+    assert eintrag == {"cents": 100_000_00}
+    assert not _bestand_aendern({}, {"as_of": "2026-01-01"}), "ohne Betrag nichts"
 
 
 def test_a_partial_year_is_compared_over_the_same_months_only():

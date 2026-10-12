@@ -404,7 +404,7 @@ def wirkung_je_tempo(conn: sqlite3.Connection, ziele: dict, *,
     `ziele` ist das Ziel-Dokument, wie es `ziele.progress` nimmt und wie die
     Seite es nach `rentenluecke.mit_ziel` hat: der Zielbetrag steht darin fest
     und gilt zu beiden Stichtagen und in beiden Tempi. `basis` ist
-    `balances.yaml` (ohne sie wird sie gelesen).
+    der Inhalt von `balances.yaml` (ohne ihn wird er gelesen).
 
     Ohne Hauptbuch gibt es nichts zu vergleichen (leere Listen).
     """
@@ -432,7 +432,7 @@ def vergleichen(conn: sqlite3.Connection, ziele: dict, *,
     if mit_luecke and "schnitt" not in tempi:
         raise ValueError("die Rentenlücke rechnet sich aus dem Schnitt")
     davor = stichtag.replace(day=1) - timedelta(days=1)
-    basis = best.basisdatei() if basis is None else basis
+    basis = best.lesen() if basis is None else basis
     jetzt = best.zusammenfuehren(conn, basis)
     damals = best.zum(conn, davor, basis)
 

@@ -115,12 +115,12 @@ MODULE: tuple[Modul, ...] = (
                    "finctl/person.py", "finctl/renten.py", "finctl/reihen.py",
                    "finctl/zinssaetze.py"),
           nutzt=("vertraege", "kredite", "immobilien"),
-          eintraege=("szenarien.yaml", "balances_custom.yaml", "renten.yaml",
+          eintraege=("szenarien.yaml", "balances.yaml", "renten.yaml",
                      "reihen_custom.yaml", "zinssaetze_custom.yaml")),
     Modul("ziele", "Ziele", "Ob du bis zu einem Stichtag ankommst.",
           seiten=("/ziele",),
           dateien=("finctl/forecast/ziele.py", "finctl/forecast/wirkung.py"),
-          benoetigt=("prognose",), eintraege=("goals.yaml", "ziele_custom.yaml")),
+          benoetigt=("prognose",), eintraege=("goals.yaml",)),
 )
 
 NACH_ID = {m.id: m for m in MODULE}

@@ -326,15 +326,15 @@ def test_monatsabschluss_schreibt_den_verlauf_einmal_und_beim_selben_stand_nicht
     heute = date.today()
     art = next((b.get("kind") for b in _yaml("balances.yaml")["balances"]
                 if (b.get("account_id") or b.get("name")) == key), None)
-    eintrag = _yaml("balances_custom.yaml")["verlauf"][key][best.periode(art, heute)]
+    eintrag = _yaml("balances.yaml")["verlauf"][key][best.periode(art, heute)]
     assert (eintrag["cents"], eintrag["as_of"]) == (123456, heute.isoformat())
-    gesehen = (Path("config") / "balances_custom.yaml").read_bytes()
+    gesehen = (Path("config") / "balances.yaml").read_bytes()
 
     _neu_laden(seite, adresse, "/monatsabschluss")
     feld = seite.locator(f"table.staende tr[data-key='{key}'] input[data-feld='wert']")
     feld.fill("1.234,56")
     _speichern_und_warten(seite, seite.locator(f"tr[data-key='{key}'] [data-knopf]"))
-    assert (Path("config") / "balances_custom.yaml").read_bytes() == gesehen
+    assert (Path("config") / "balances.yaml").read_bytes() == gesehen
 
 
 def test_monatsabschluss_speichert_den_rueckkaufswert_als_text_und_beim_selben_wert_nicht_neu(
@@ -347,26 +347,27 @@ def test_monatsabschluss_speichert_den_rueckkaufswert_als_text_und_beim_selben_w
     if unter.count() == 0:
         pytest.skip("/monatsabschluss: keine Police")
     key = unter.get_attribute("data-zu")
-    verlauf = _yaml("balances_custom.yaml").get("verlauf")
+    verlauf = _yaml("balances.yaml").get("verlauf")
     for feld, text in (("rueckkauf", "1.234,56"), ("eingezahlt", "1.000,00"),
                        ("rpolice", "1.300,00"), ("rstand", "2026-01-01")):
         unter.locator(f"[data-feld='{feld}']").fill(text)
     zeile = seite.locator(f"tr[data-key='{key}']")
     _speichern_und_warten(seite, zeile.locator("[data-knopf]"))
 
-    eintrag = _yaml("balances_custom.yaml")["overrides"][key]
+    eintrag = next(b for b in _yaml("balances.yaml")["balances"]
+                   if (b.get("account_id") or b.get("name")) == key)
     assert (eintrag["rueckkauf_cents"], eintrag["eingezahlt_cents"],
             eintrag["rueckkauf_policenwert_cents"], eintrag["rueckkauf_as_of"]) == (
         123456, 100000, 130000, "2026-01-01")
-    assert _yaml("balances_custom.yaml").get("verlauf") == verlauf
-    gesehen = (Path("config") / "balances_custom.yaml").read_bytes()
+    assert _yaml("balances.yaml").get("verlauf") == verlauf
+    gesehen = (Path("config") / "balances.yaml").read_bytes()
 
     _neu_laden(seite, adresse, "/monatsabschluss")
     unter = seite.locator(f"tr.unterzeile[data-zu='{key}']")
     assert unter.locator("[data-feld='rueckkauf']").input_value() == "1.234,56"
     unter.locator("[data-feld='rueckkauf']").fill("1.234,56")
     _speichern_und_warten(seite, seite.locator(f"tr[data-key='{key}'] [data-knopf]"))
-    assert (Path("config") / "balances_custom.yaml").read_bytes() == gesehen
+    assert (Path("config") / "balances.yaml").read_bytes() == gesehen
 
 
 def test_wirkung_klappt_je_ziel_auf_und_zu(seite, config, adresse):
@@ -382,7 +383,7 @@ def test_wirkung_klappt_je_ziel_auf_und_zu(seite, config, adresse):
     c = conn()
     try:
         davor = ag.letzter_vollstaendiger_monat(c).replace(day=1) - timedelta(days=1)
-        jetzt = best.zusammenfuehren(c, best.basisdatei())
+        jetzt = best.zusammenfuehren(c, best.lesen())
     finally:
         c.close()
     eintraege: dict = {}
@@ -391,8 +392,8 @@ def test_wirkung_klappt_je_ziel_auf_und_zu(seite, config, adresse):
             eintraege.setdefault(best.schluessel(z), {})[
                 best.periode(z.get("kind"), ag.folgetag(davor))] = {
                 "cents": int(z["cents"]), "as_of": davor.isoformat()}
-    pfad = Path("config") / "balances_custom.yaml"
-    spec = (yaml.safe_load(pfad.read_text(encoding="utf-8")) or {}) if pfad.exists() else {}
+    pfad = Path("config") / "balances.yaml"
+    spec = yaml.safe_load(pfad.read_text(encoding="utf-8")) or {}
     spec["verlauf"] = eintraege
     pfad.write_text(yaml.safe_dump(spec, allow_unicode=True), encoding="utf-8")
 
@@ -908,11 +909,13 @@ def test_notiz_eines_ziels_ist_mehrzeilig(seite, config, adresse):
 
     def vorgeben():
         def legen(d):
-            eintrag = _notiz_legen(d.setdefault("ziele", {}).setdefault(kennung, {}))
-            # Ein Ziel, das nur hier steht, bekommt beim Speichern seinen Namen eingetragen.
-            eintrag.setdefault("name", name)
+            ziel = next(g for g in d["ziele"] if g["id"] == kennung)
+            _notiz_legen(ziel)
+            # Ein Ziel ohne Namen zeigt seine Kennung; Speichern schreibt den Namen nicht.
+            if name != kennung:
+                ziel.setdefault("name", name)
 
-        _datei_aendern("ziele_custom.yaml", legen)
+        _datei_aendern("goals.yaml", legen)
 
     _notiz_ablauf(
         seite, adresse, "/ziele",
@@ -1001,8 +1004,8 @@ def test_notiz_eines_bestands_ist_mehrzeilig(seite, config, adresse):
     zeile_ = f"table.staende tr[data-key='{kennung}']"
     _notiz_ablauf(
         seite, adresse, "/monatsabschluss",
-        vorgeben=lambda: _datei_aendern("balances_custom.yaml", lambda d: _notiz_legen(
-            d.setdefault("overrides", {}).setdefault(kennung, {}))),
+        vorgeben=lambda: _datei_aendern("balances.yaml", lambda d: _notiz_legen(
+            next(b for b in d["balances"] if (b.get("account_id") or b.get("name")) == kennung))),
         oeffnen=lambda s: None,
         feld=lambda s: s.locator(f"{zeile_} textarea[data-feld='notiz']"),
         speichern=lambda s: _speichern_und_warten(s, s.locator(f"{zeile_} [data-knopf]")),

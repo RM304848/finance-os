@@ -63,39 +63,36 @@ def conn(tmp_path):
     c.close()
 
 
-def _zusammen(conn, basis_felder, overrides):
-    basis = {"as_of": date(2026, 9, 1), "balances": [
+def _zusammen(conn, felder):
+    spec = {"as_of": date(2026, 9, 1), "balances": [
         {"account_id": "police", "name": "Police", "kind": "rentenversicherung",
-         "cents": 22_000_00, "as_of": date(2026, 4, 1), **basis_felder}]}
-    [zeile] = best.zusammenfuehren(conn, basis, overrides, {})["balances"]
+         "cents": 22_000_00, "as_of": date(2026, 4, 1), **felder}]}
+    [zeile] = best.zusammenfuehren(conn, spec)["balances"]
     return zeile
 
 
-def test_the_base_file_carries_the_fields_through(conn):
-    assert best.rueckkauf(_zusammen(conn, FELDER, {})).cents == 20_000_00
+def test_the_file_carries_the_fields_through(conn):
+    assert best.rueckkauf(_zusammen(conn, FELDER)).cents == 20_000_00
 
 
-def test_the_overlay_replaces_the_fields_of_the_base_file(conn):
-    zeile = _zusammen(conn, FELDER, {"police": {
-        "rueckkauf_cents": 21_000_00, "rueckkauf_as_of": "2026-10-01"}})
+def test_a_new_surrender_value_replaces_the_fields_of_the_old_one(conn):
+    zeile = _zusammen(conn, {**FELDER, "rueckkauf_cents": 21_000_00,
+                             "rueckkauf_as_of": "2026-10-01"})
     r = best.rueckkauf(zeile)
     assert (r.cents, r.as_of, r.eingezahlt_cents) == (21_000_00, date(2026, 10, 1), 18_000_00)
 
 
-def test_a_wrong_overlay_field_fails_while_merging(conn):
+def test_a_wrong_field_fails_while_merging(conn):
     with pytest.raises(ValueError, match="rueckkauf_as_of"):
-        _zusammen(conn, {}, {"police": {"rueckkauf_cents": 1}})
+        _zusammen(conn, {"rueckkauf_cents": 1})
 
 
-def test_an_earlier_stichtag_does_not_borrow_todays_surrender_value(conn, tmp_path, monkeypatch):
+def test_an_earlier_stichtag_does_not_borrow_todays_surrender_value(conn):
     """Der Rueckkaufswert galt zu seinem Datum, der Verlauf kennt nur den Stand."""
-    monkeypatch.setattr(best, "CONFIG_DIR", tmp_path)
-    (tmp_path / "balances_custom.yaml").write_text(
-        "verlauf:\n  police:\n    '2026': {cents: 3000000, as_of: '2026-04-01'}\n",
-        encoding="utf-8")
-    basis = {"as_of": date(2026, 9, 1), "balances": [
+    spec = {"as_of": date(2026, 9, 1), "balances": [
         {"account_id": "police", "name": "Police", "kind": "rentenversicherung",
-         "cents": 22_000_00, "as_of": date(2026, 4, 1), **FELDER}]}
-    [zeile] = best.zum(conn, date(2026, 8, 31), basis)["balances"]
+         "cents": 22_000_00, "as_of": date(2026, 4, 1), **FELDER}],
+        "verlauf": {"police": {"2026": {"cents": 3_000_000, "as_of": "2026-04-01"}}}}
+    [zeile] = best.zum(conn, date(2026, 8, 31), spec)["balances"]
     assert zeile["cents"] == 30_000_00
     assert best.rueckkauf(zeile) is None

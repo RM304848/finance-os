@@ -112,6 +112,46 @@ def _init_bericht(p: dict) -> None:
 
 
 
+def _bestaende_spiegeln(conn, spec: dict) -> None:
+    """Die getippten Staende aus `balances.yaml` als Schnappschuesse in die Datenbank.
+
+    Der Schnappschuss eines Tages sind die Positionen, die fuer diesen Tag gelten: die mit dem
+    Datum der Datei und die ohne eigenes. Ein Stand, den die Seite spaeter eintrug, traegt sein
+    eigenes Datum und gehoert in den Verlauf (`bestaende.verlauf_fortschreiben`), nicht in den
+    Schnappschuss des Tages der Datei. Die Datei gehoert diesem Tag: Was an ihm als `manual` in
+    der Datenbank steht, wird zuerst geloescht, damit ein Eintrag, der aus der Datei verschwand,
+    nicht liegenbleibt.
+    """
+    as_of = str(spec.get("as_of") or "")[:10]
+    if not as_of:
+        return
+    known = {r["id"] for r in conn.execute("SELECT id FROM accounts")}
+    conn.execute("DELETE FROM balance_snapshots WHERE as_of = ? AND source = 'manual'", (as_of,))
+    for bal in spec.get("balances") or []:
+        acct = bal.get("account_id") if isinstance(bal, dict) else None
+        if not acct or acct not in known:
+            continue
+        if str(bal.get("as_of") or as_of)[:10] != as_of:
+            continue
+        # Ein bewusst offener Wert ist keine Null und kein Fehler.
+        # balances.yaml fuehrt einen Bestand mit `cents: null` und der
+        # Begruendung "OFFEN: Wert zum Verkaufszeitpunkt" -- und daran
+        # brach `finctl init` mit einem TypeError ab, mitten im Lauf,
+        # nachdem Konten und Objekte schon geschrieben waren. Ein
+        # dokumentiertes Unbekanntes darf den Import nicht anhalten.
+        if bal.get("cents") is None:
+            continue
+        conn.execute(
+            """
+            INSERT INTO balance_snapshots (account_id, as_of, balance_cents, source)
+            VALUES (?,?,?,'manual')
+            ON CONFLICT(account_id, as_of) DO UPDATE SET
+                balance_cents = excluded.balance_cents
+            """,
+            (acct, as_of, int(bal["cents"])),
+        )
+
+
 @app.command()
 def init(
     json: bool = typer.Option(False, "--json", help="Emit machine-readable output."),
@@ -264,37 +304,8 @@ def init(
 
         balances_file = CONFIG_DIR / "balances.yaml"
         if balances_file.exists():
-            spec = yaml.safe_load(balances_file.read_text(encoding="utf-8")) or {}
-            as_of = str(spec.get("as_of") or "")
-            known = {r["id"] for r in conn.execute("SELECT id FROM accounts")}
-            # Config owns this date's manual snapshots: clear them first, so an
-            # entry removed from the file does not linger in the database.
-            if as_of:
-                conn.execute(
-                    "DELETE FROM balance_snapshots WHERE as_of = ? AND source = 'manual'",
-                    (as_of,),
-                )
-            for bal in spec.get("balances", []):
-                acct = bal.get("account_id")
-                if not acct or acct not in known or not as_of:
-                    continue
-                # Ein bewusst offener Wert ist keine Null und kein Fehler.
-                # balances.yaml fuehrt einen Bestand mit `cents: null` und der
-                # Begruendung "OFFEN: Wert zum Verkaufszeitpunkt" -- und daran
-                # brach `finctl init` mit einem TypeError ab, mitten im Lauf,
-                # nachdem Konten und Objekte schon geschrieben waren. Ein
-                # dokumentiertes Unbekanntes darf den Import nicht anhalten.
-                if bal.get("cents") is None:
-                    continue
-                conn.execute(
-                    """
-                    INSERT INTO balance_snapshots (account_id, as_of, balance_cents, source)
-                    VALUES (?,?,?,'manual')
-                    ON CONFLICT(account_id, as_of) DO UPDATE SET
-                        balance_cents = excluded.balance_cents
-                    """,
-                    (acct, as_of, int(bal["cents"])),
-                )
+            _bestaende_spiegeln(
+                conn, yaml.safe_load(balances_file.read_text(encoding="utf-8")) or {})
 
         # Die gesetzten Werte zuletzt: Einstellungen und die Zahlen der Objekte
         # sollen gewinnen, was immer die Zeilen davor gesagt haben.
@@ -555,13 +566,12 @@ def jahre(
         return (_y.safe_load(path.read_text(encoding="utf-8")) or {}) \
             if path.exists() else {}
 
-    goals = zm.merge_edits(read("goals.yaml"), read("ziele_custom.yaml"))
+    goals = zm.aus_spec(read("goals.yaml"))
     from finctl import bestaende as _best
 
     _c = _require_db()
     try:
-        balances = _best.zusammenfuehren(
-            _c, read("balances.yaml"), read("balances_custom.yaml").get("overrides"))
+        balances = _best.zusammenfuehren(_c, read("balances.yaml"))
     finally:
         _c.close()
     opening = zm.liquid_cents(balances)

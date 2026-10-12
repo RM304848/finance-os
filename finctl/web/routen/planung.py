@@ -178,15 +178,14 @@ def planung(request: Request):
         path = CONFIG_DIR / name
         return (yaml_lesen(path) or {}) if path.exists() else {}
 
-    goals = read("goals.yaml")
+    goals = _ziele.aus_spec(read("goals.yaml"))
     from finctl import bestaende as _best
 
     c = conn()
     try:
         # Dieselben Bestaende wie auf /ziele: Girokonten aus dem Auszug,
         # der Rest mit den Overlays.
-        balances = _best.zusammenfuehren(
-            c, read("balances.yaml"), read("balances_custom.yaml").get("overrides"))
+        balances = _best.zusammenfuehren(c, read("balances.yaml"))
     finally:
         c.close()
     today = _date.today()

@@ -267,27 +267,23 @@ BASIS = {"as_of": date(2026, 9, 11), "balances": [
     "obligations": []}
 
 
-def _zeilen(basis, overrides, *, auszug=None):
+def _zeilen(spec, *, auszug=None):
     """Was `zusammenfuehren` liefert, ohne Datenbank: das Konto `giro` kommt aus dem Auszug."""
     out = []
-    for item in basis["balances"]:
+    for item in spec["balances"]:
         row = dict(item)
-        over = (overrides or {}).get(row["account_id"]) or {}
         if row["account_id"] == "giro":
             row.update(cents=auszug, as_of="2026-09-30", aus_auszug=True)
-        elif over:
-            row.update({f: over[f] for f in ("cents", "as_of", "gewinn_cents") if f in over})
         out.append(row)
-    return {**basis, "balances": out}
+    return {**spec, "balances": out}
 
 
-def _speichern(spec, basis, key, neu, heute):
-    """Ein Speichern wie `/api/bestand`: das Overlay aendern, den Verlauf nachfuehren."""
-    vorher = _zeilen(basis, spec.get("overrides"))
-    alt = spec.get("overrides") or {}
-    eigen = {**alt, key: {**(alt.get(key) or {}), **neu}}
-    spec["overrides"] = eigen
-    return best.verlauf_fortschreiben(spec, basis, vorher, _zeilen(basis, eigen), key, heute)
+def _speichern(spec, key, neu, heute):
+    """Ein Speichern wie `/api/bestand`: die Position aendern, den Verlauf nachfuehren."""
+    vorher = _zeilen(spec)
+    position = best.position(spec, key)
+    position.update(neu)
+    return best.verlauf_fortschreiben(spec, vorher, _zeilen(spec), key, heute)
 
 
 def test_the_period_is_the_month_of_the_closing_and_the_year_for_a_policy():
@@ -298,13 +294,13 @@ def test_the_period_is_the_month_of_the_closing_and_the_year_for_a_policy():
 
 
 def test_the_first_change_seeds_every_typed_position_under_the_period_of_its_date():
-    spec: dict = {}
-    assert _speichern(spec, BASIS, "depot-a", {"cents": 12_000_00, "as_of": "2026-10-04"},
+    spec = copy.deepcopy(BASIS)
+    assert _speichern(spec, "depot-a", {"cents": 12_000_00, "as_of": "2026-10-04"},
                       date(2026, 10, 4))
     verlauf = spec["verlauf"]
     # Der Stand von vorher steht unter der Periode seines Datums ...
     assert verlauf["depot-a"]["2026-09"] == {"cents": 10_000_00, "as_of": "2026-09-11"}
-    # ... einer ohne eigenes Datum unter dem der Basisdatei ...
+    # ... einer ohne eigenes Datum unter dem der Datei ...
     assert verlauf["krypto-b"] == {"2026-09": {"cents": 2_000_00, "as_of": "2026-09-11"}}
     # ... eine Police unter ihrem Jahr ...
     assert verlauf["police"] == {"2026": {"cents": 30_000_00, "as_of": "2026-04-01"}}
@@ -316,78 +312,76 @@ def test_the_first_change_seeds_every_typed_position_under_the_period_of_its_dat
 
 
 def test_saving_twice_in_a_period_keeps_the_later_one_and_never_loses_an_earlier_period():
-    spec: dict = {}
-    _speichern(spec, BASIS, "depot-a", {"cents": 12_000_00, "as_of": "2026-10-04"},
+    spec = copy.deepcopy(BASIS)
+    _speichern(spec, "depot-a", {"cents": 12_000_00, "as_of": "2026-10-04"},
                date(2026, 10, 4))
-    _speichern(spec, BASIS, "depot-a",
+    _speichern(spec, "depot-a",
                {"cents": 13_000_00, "as_of": "2026-10-20", "gewinn_cents": 3_000_00},
                date(2026, 10, 20))
     assert spec["verlauf"]["depot-a"]["2026-10"] == {
         "cents": 13_000_00, "as_of": "2026-10-20", "gewinn_cents": 3_000_00}
     assert spec["verlauf"]["depot-a"]["2026-09"]["cents"] == 10_000_00
     # Ein Monat spaeter: ein dritter Eintrag, die beiden anderen bleiben.
-    _speichern(spec, BASIS, "depot-a", {"cents": 14_000_00, "as_of": "2026-11-03"},
+    _speichern(spec, "depot-a", {"cents": 14_000_00, "as_of": "2026-11-03"},
                date(2026, 11, 3))
     assert sorted(spec["verlauf"]["depot-a"]) == ["2026-09", "2026-10", "2026-11"]
     assert spec["verlauf"]["depot-a"]["2026-10"]["cents"] == 13_000_00
 
 
 def test_a_save_that_changes_no_stand_writes_nothing():
-    spec: dict = {}
-    _speichern(spec, BASIS, "depot-a", {"cents": 12_000_00, "as_of": "2026-10-04"},
-               date(2026, 10, 4))
+    spec = copy.deepcopy(BASIS)
+    _speichern(spec, "depot-a", {"cents": 12_000_00, "as_of": "2026-10-04"}, date(2026, 10, 4))
     vorher = copy.deepcopy(spec)
     # Derselbe Wert mit demselben Datum noch einmal, und nur die Notiz.
-    assert not _speichern(spec, BASIS, "depot-a",
-                          {"cents": 12_000_00, "as_of": "2026-10-04"}, date(2026, 10, 20))
-    assert not _speichern(spec, BASIS, "depot-a", {"note": "nur eine Notiz"}, date(2026, 10, 20))
-    assert {k: v for k, v in spec.items() if k != "overrides"} == {
-        k: v for k, v in vorher.items() if k != "overrides"}
+    assert not _speichern(spec, "depot-a", {"cents": 12_000_00, "as_of": "2026-10-04"},
+                          date(2026, 10, 20))
+    assert not _speichern(spec, "depot-a", {"notiz": "nur eine Notiz"}, date(2026, 10, 20))
+    assert spec["verlauf"] == vorher["verlauf"]
     # Und ganz ohne vorhandenen Verlauf: ein Speichern ohne Aenderung legt keinen an.
-    leer: dict = {}
-    assert not _speichern(leer, BASIS, "depot-a", {"cents": 10_000_00, "as_of": "2026-09-11"},
+    leer = copy.deepcopy(BASIS)
+    assert not _speichern(leer, "depot-a", {"cents": 10_000_00, "as_of": "2026-09-11"},
                           date(2026, 10, 4))
     assert "verlauf" not in leer
 
 
 def test_the_gain_belongs_to_the_stand():
-    spec: dict = {}
-    _speichern(spec, BASIS, "depot-a",
-               {"cents": 12_000_00, "as_of": "2026-10-04", "gewinn_cents": 2_000_00},
-               date(2026, 10, 4))
+    spec = copy.deepcopy(BASIS)
+    _speichern(spec, "depot-a", {"cents": 12_000_00, "as_of": "2026-10-04",
+                                 "gewinn_cents": 2_000_00}, date(2026, 10, 4))
     assert spec["verlauf"]["depot-a"]["2026-10"]["gewinn_cents"] == 2_000_00
     assert "gewinn_cents" not in spec["verlauf"]["depot-a"]["2026-09"]
     # Nur der Gewinn aendert sich: auch das ist ein neuer Stand.
-    assert _speichern(spec, BASIS, "depot-a", {"gewinn_cents": 2_500_00}, date(2026, 10, 9))
+    assert _speichern(spec, "depot-a", {"gewinn_cents": 2_500_00}, date(2026, 10, 9))
     assert spec["verlauf"]["depot-a"]["2026-10"] == {
         "cents": 12_000_00, "as_of": "2026-10-04", "gewinn_cents": 2_500_00}
 
 
 # ----------------------------------------------------------------- Bestaende zum Stichtag
 
+def _datei_mit_verlauf() -> dict:
+    """`BASIS`, nachdem im Oktober ein neuer Stand getippt wurde, mit dem Verlauf davor."""
+    spec = copy.deepcopy(BASIS)
+    spec["balances"][1].update(cents=12_000_00, as_of="2026-10-04", gewinn_cents=2_000_00)
+    spec["verlauf"] = {
+        "depot-a": {"2026-09": {"cents": 10_000_00, "as_of": "2026-09-11",
+                                "gewinn_cents": 1_000_00},
+                    "2026-10": {"cents": 12_000_00, "as_of": "2026-10-04",
+                                "gewinn_cents": 2_000_00}},
+        "police": {"2026": {"cents": 30_000_00, "as_of": "2026-04-01"}}}
+    return spec
+
+
 @pytest.fixture
-def staende(tmp_path, monkeypatch):
-    """Ein Haushalt mit einem Girokonto im Auszug (Saldo je Monat gleich viel mehr)
-    und getippten Positionen mit Verlauf."""
+def staende(tmp_path):
+    """Ein Haushalt mit einem Girokonto im Auszug (Saldo je Monat gleich viel mehr)."""
     c = _hauptbuch(tmp_path, _monate("2026-05", "2026-09", {"einkommen/gehalt": 1_000_00}),
                    konto="giro")
-    monkeypatch.setattr(best, "CONFIG_DIR", tmp_path)
-    (tmp_path / "balances_custom.yaml").write_text(yaml.safe_dump({
-        "overrides": {"depot-a": {"cents": 12_000_00, "as_of": "2026-10-04",
-                                  "gewinn_cents": 2_000_00}},
-        "verlauf": {
-            "depot-a": {"2026-09": {"cents": 10_000_00, "as_of": "2026-09-11",
-                                    "gewinn_cents": 1_000_00},
-                        "2026-10": {"cents": 12_000_00, "as_of": "2026-10-04",
-                                    "gewinn_cents": 2_000_00}},
-            "police": {"2026": {"cents": 30_000_00, "as_of": "2026-04-01"}}}}),
-        encoding="utf-8")
     yield c
     c.close()
 
 
 def test_zum_takes_proven_stands_from_the_ledger_and_typed_ones_from_the_verlauf(staende):
-    z = best.zum(staende, date(2026, 8, 31), BASIS)
+    z = best.zum(staende, date(2026, 8, 31), _datei_mit_verlauf())
     zeile = {r["account_id"]: r for r in z["balances"]}
     # Der Auszug: Mai bis August, je 1.000 Euro mehr.
     assert zeile["giro"]["cents"] == 4_000_00
@@ -402,52 +396,48 @@ def test_zum_takes_proven_stands_from_the_ledger_and_typed_ones_from_the_verlauf
 
 
 def test_zum_names_what_is_missing_instead_of_counting_it_as_zero(staende):
-    z = best.zum(staende, date(2026, 8, 31), BASIS)
+    z = best.zum(staende, date(2026, 8, 31), _datei_mit_verlauf())
     # Fuer `krypto-b` gibt es keinen Eintrag; `leer` hat auch heute keinen Betrag.
     assert z["fehlt"] == ["Krypto B"]
     assert "krypto-b" not in {r["account_id"] for r in z["balances"]}
     assert "leer" in {r["account_id"] for r in z["balances"]}
     # Zu einem Stichtag ohne jeden Eintrag fehlen alle getippten Staende.
-    fruehe = best.zum(staende, date(2026, 6, 30), BASIS)
+    fruehe = best.zum(staende, date(2026, 6, 30), _datei_mit_verlauf())
     assert fruehe["fehlt"] == ["Depot A", "Krypto B"]
     assert {r["account_id"] for r in fruehe["balances"]} == {"giro", "police", "leer"}
 
 
 def test_zum_has_the_shape_the_goals_read(staende):
     """`ziele.toepfe` und die anderen lesen die Staende von damals wie die von heute."""
-    z = best.zum(staende, date(2026, 8, 31), BASIS)
+    z = best.zum(staende, date(2026, 8, 31), _datei_mit_verlauf())
     assert zl.toepfe(z) == {"tagesgeld": 4_000_00, "depot": 10_000_00, "policen": 30_000_00}
     assert zl.depot_gewinn(z) == 1_000_00
     assert zl.policen_je_konto(z) == {"police": 30_000_00}
     assert zl.tagesgeld_je_konto(z)["giro"].cents == 4_000_00
     # Heute dagegen: das Depot von heute, mit dem Gewinn von heute.
-    jetzt = best.zusammenfuehren(staende, BASIS)
+    jetzt = best.zusammenfuehren(staende, _datei_mit_verlauf())
     assert zl.depot_gewinn(jetzt) == 2_000_00
 
 
-def test_zum_without_any_verlauf_misses_every_typed_stand(staende, tmp_path):
-    (tmp_path / "balances_custom.yaml").write_text("overrides: {}\n", encoding="utf-8")
+def test_zum_without_any_verlauf_misses_every_typed_stand(staende):
     z = best.zum(staende, date(2026, 8, 31), BASIS)
     assert z["fehlt"] == ["Depot A", "Krypto B", "Police"]
-    assert best.overlay()["verlauf"] == {}
+    assert best.verlauf(BASIS) == {}
 
 
 # ----------------------------------------------------- Speichern auf der Seite
 
 @pytest.fixture
 def seite(tmp_path):
-    """Der Server auf der Kopie der Daten; `balances_custom.yaml` wird danach zurueckgelegt."""
+    """Der Server auf der Kopie der Daten; `balances.yaml` wird danach zurueckgelegt."""
     from fastapi.testclient import TestClient
 
     from finctl.web.server import app
 
-    pfad = Path("config/balances_custom.yaml")
-    vorher = pfad.read_bytes() if pfad.exists() else None
+    pfad = Path("config/balances.yaml")
+    vorher = pfad.read_bytes()
     yield TestClient(app), pfad
-    if vorher is None:
-        pfad.unlink(missing_ok=True)
-    else:
-        pfad.write_bytes(vorher)
+    pfad.write_bytes(vorher)
 
 
 def _basis() -> dict:
@@ -507,14 +497,16 @@ def test_saving_a_stand_writes_the_verlauf_and_saving_it_again_changes_nothing(s
 @pytest.mark.skipif(not Path("data/finance.db").exists(), reason="kein Hauptbuch")
 def test_a_note_or_an_unknown_key_creates_no_verlauf(seite):
     client, pfad = seite
-    pfad.unlink(missing_ok=True)
+    verlauf = _basis().get("verlauf")
     item = _getippt()
     key = item.get("account_id") or item["name"]
     assert client.post("/api/bestand", json={"key": key, "note": "nur eine Notiz"}).json()["ok"]
-    assert "verlauf" not in yaml.safe_load(pfad.read_text(encoding="utf-8"))
-    assert client.post("/api/bestand", json={
-        "key": "pytest-position", "cents": 12345, "as_of": "2026-09-12"}).status_code == 200
-    spec = yaml.safe_load(pfad.read_text(encoding="utf-8"))
-    assert "verlauf" not in spec
-    client.post("/api/bestand", json={"key": "pytest-position", "remove": True})
+    assert _basis().get("verlauf") == verlauf
+    # Eine Position, die es nicht gibt, ist keine Position: nichts wird geschrieben.
+    gesehen = pfad.read_bytes()
+    antwort = client.post("/api/bestand", json={
+        "key": "pytest-position", "cents": 12345, "as_of": "2026-09-12"})
+    assert antwort.status_code == 404
     assert "pytest-position" not in pfad.read_text(encoding="utf-8")
+    assert _basis().get("verlauf") == verlauf
+    assert pfad.read_bytes() == gesehen

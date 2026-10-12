@@ -37,7 +37,6 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date
 
-from finctl import notizen as _notizen
 from finctl.forecast import zinsen
 from finctl.forecast.herkunft import eur, eur_genau, prozent
 from finctl.forecast.policen import Police, monatssatz
@@ -560,34 +559,18 @@ def rate_mit_rendite(prog: Progress, balances: dict, saetze: Saetze,
                                                   satz, satz_name, monate))
 
 
-def merge_edits(goals: dict, edits: dict) -> dict:
-    """Apply dashboard edits over the documented goals.
+def aus_spec(spec: dict) -> dict:
+    """Die Ziele, wie `goals.yaml` sie sagt -- eine Datei, die die Seite ganz schreibt.
 
-    Kept as an overlay rather than a rewrite of goals.yaml: that file carries
-    the derivation of every figure, and a dashboard that rewrote it would
-    delete the reasoning on the first click. The overlay wins, and the base
-    stays readable as the document it is.
+    Betrag und Herleitung sind eingetragen, nicht berechnet. Die Reihenfolge der Liste ist
+    die, in der die Ziele stehen; `reihenfolge` ist die auf der Seite gezogene Anordnung und
+    gilt vor ihr (`progress`). Ein Notgroschen ohne Betrag bekommt seine Vorgabe beim Lesen,
+    nicht in der Datei: Wer die Untergrenze aendert, verschiebt sie mit.
     """
-    if not edits:
-        return _notgroschen_vorgabe(goals)
-    out = dict(goals)
-    if edits.get("reihenfolge"):
-        out["reihenfolge"] = [str(x) for x in edits["reihenfolge"]]
-    offen = dict(_notizen.ohne(edits.get("ziele")))
-    merged = []
-    for goal in goals.get("ziele") or []:
-        edit = offen.pop(goal.get("id"), None)
-        if edit and edit.get("entfernt"):
-            continue          # im Dashboard geloescht; goals.yaml bleibt, wie es ist
-        # Die Notiz gilt als Paar: Text und Datum aus derselben Datei, `ziele_custom` zuerst.
-        merged.append(_notizen.in_zeile({**goal, **edit}, _notizen.lesen(edit, goal))
-                      if edit else goal)
-    # Was es nur hier gibt, wurde im Dashboard angelegt. Betrag und Herleitung
-    # sind eingetragen, nicht berechnet -- wie bei jedem anderen Ziel.
-    for gid, edit in offen.items():
-        if edit and not edit.get("entfernt"):
-            merged.append({**edit, "id": gid, "eigen": True})
-    out["ziele"] = merged
+    out = dict(spec)
+    if spec.get("reihenfolge"):
+        out["reihenfolge"] = [str(x) for x in spec["reihenfolge"]]
+    out["ziele"] = list(spec.get("ziele") or [])
     return _notgroschen_vorgabe(out)
 
 

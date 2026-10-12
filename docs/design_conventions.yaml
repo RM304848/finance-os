@@ -158,11 +158,14 @@ regeln:
     regel: >
       Eine Datei, die noch ein Paar ist, schreibt die Seite in die *_custom.yaml
       neben der von Hand geschriebenen Datei -- und nur, was von ihr abweicht.
-      Eine Datei, die schon eine ist (Stand N.3c: `forecast.yaml`, `taxonomy.yaml`,
-      `renten.yaml`, `abos.yaml`, `versicherungen.yaml`, `loans.yaml` und
-      `properties.yaml`), schreibt die Seite ganz: den ganzen Eintrag samt Notiz.
-      Speichern ohne Aenderung aendert dort kein Byte, und was die Seite
-      zeigt, kommt aus dieser einen Datei -- kein "eigen", kein "Basis ...".
+      Eine Datei, die schon eine ist (Stand N.3d: `forecast.yaml`, `taxonomy.yaml`,
+      `renten.yaml`, `abos.yaml`, `versicherungen.yaml`, `loans.yaml`,
+      `properties.yaml`, `goals.yaml` und `balances.yaml`), schreibt die Seite
+      ganz: den ganzen Eintrag samt Notiz. Speichern ohne Aenderung aendert dort
+      kein Byte -- auch nicht, was die Seite aus einer Vorgabe zeigt (der Name,
+      der nur die Kennung ist, der Betrag eines Notgroschens ohne Betrag) --, und
+      was die Seite zeigt, kommt aus dieser einen Datei: kein "eigen", kein
+      "Basis ...", kein "zurueck".
     warum: >
       /abos schrieb das ganze Abo; danach stand der alte Betrag in der Kopie,
       und eine Korrektur in abos.yaml kam nicht mehr an. Seit die Begruendung

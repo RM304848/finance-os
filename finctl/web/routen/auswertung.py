@@ -679,7 +679,6 @@ def _staende(posten: list, bestand: dict | None, auszug: dict, jahr: str,
                 # Nur ein Depot hat einen Gewinn, der beim Verkauf Steuer kostet.
                 "depot": _TOPF.get(str(p.art or "").lower()) == "depot",
                 "gewinn": b.get("gewinn_cents"),
-                "eigen": bool(b.get("overridden") or b.get("note_eigen")),
                 # Nur eine Police hat einen Rueckkaufswert; er steht als Unterzeile.
                 "rueckkauf": b.get("rueckkauf") if gid == "jaehrlich" else None,
             })
@@ -754,11 +753,10 @@ def _fortschritt_zeile(c: sqlite3.Connection) -> dict:
         p = CONFIG_DIR / name
         return (yaml_lesen(p) or {}) if p.exists() else {}
 
-    goals = _ziele.merge_edits(read("goals.yaml"), read("ziele_custom.yaml"))
+    goals = _ziele.aus_spec(read("goals.yaml"))
     from finctl import bestaende as _best
 
-    merged = _best.zusammenfuehren(
-        c, read("balances.yaml"), read("balances_custom.yaml").get("overrides"))
+    merged = _best.zusammenfuehren(c, read("balances.yaml"))
 
     ziel = next((p for p in _ziele.progress(goals, merged, today=_d.today())
                  if p.goal_id == "barista-fire"), None)

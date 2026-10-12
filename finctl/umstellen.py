@@ -516,7 +516,8 @@ def _zusammenlegen(plan: Plan) -> None:
             b_daten = _paare.vorlage_lesen(paar)
         gelegt = _paare.zusammenlegen(
             paar, b_daten, s_daten if isinstance(s_daten, dict) else {},
-            basis_text=(basis.neu if basis.neu is not None else basis.text) if basis_da else None)
+            basis_text=(basis.neu if basis.neu is not None else basis.text) if basis_da else None,
+            config=plan.config)
         basis.zusammengelegt = gelegt
         seite.loeschen = True
         seite.neu = None

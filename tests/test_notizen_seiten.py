@@ -60,7 +60,7 @@ def _bestaende(config: Path) -> Path:
             {"name": "Depot B", "kind": "depot", "cents": 500_000,
              "notiz": "Neuer Name", "notiz_vom": "2026-02-01", "note": "Alter Name"}],
         "obligations": [{"name": "Darlehen X", "cents": 200_000, "note": "Alt"}]})
-    return config / "balances_custom.yaml"
+    return config / "balances.yaml"
 
 
 def _stand(name: str) -> dict:
@@ -68,77 +68,97 @@ def _stand(name: str) -> dict:
 
     c = conn()
     try:
-        basis = bestaende.basisdatei()
-        zeile = next(z for z in bestaende.zusammenfuehren(c, basis)["balances"]
+        zeile = next(z for z in bestaende.zusammenfuehren(c, bestaende.lesen())["balances"]
                      if z["name"] == name)
     finally:
         c.close()
     return zeile
 
 
+def _position(datei: Path, name: str) -> dict:
+    return next(e for e in _gelesen(datei)["balances"] if e["name"] == name)
+
+
 def test_a_position_shows_the_note_before_the_old_name(config):
     _bestaende(config)
     assert _stand("Depot A")["note"] == "Alter Name"
-    assert _stand("Depot B")["note"] == "Neuer Name"
-    _datei(config / "balances_custom.yaml", {"overrides": {"Depot B": {"notiz": "Eigene"}}})
     b = _stand("Depot B")
-    assert (b["note"], b["notiz"], "notiz_vom" in b) == ("Eigene", "Eigene", False)
+    assert (b["note"], b["notiz"], b["notiz_vom"]) == ("Neuer Name", "Neuer Name", "2026-02-01")
 
 
 def test_saving_a_position_keeps_its_note_its_date_and_the_block(config):
-    eigen = _bestaende(config)
-    _datei(eigen, {"overrides": {"Depot A": {"notiz": "Ohne Datum", "cents": 1_100_000,
-                                             "as_of": "2026-09-30"}},
+    datei = _bestaende(config)
+    _datei(datei, {"as_of": "2026-09-30",
+                   "balances": [{"name": "Depot A", "kind": "depot", "cents": 1_100_000,
+                                 "as_of": "2026-09-30", "notiz": "Ohne Datum"}],
                    "notizen": BEREICH})
     assert client.post("/api/bestand", json={"key": "Depot A", "cents": 1_200_000,
                                              "as_of": "2026-10-01"}).json()["ok"]
-    a = _gelesen(eigen)["overrides"]["Depot A"]
+    a = _position(datei, "Depot A")
     assert (a["notiz"], "notiz_vom" in a, a["cents"]) == ("Ohne Datum", False, 1_200_000)
-    assert _gelesen(eigen)["notizen"] == BEREICH
+    assert _gelesen(datei)["notizen"] == BEREICH
 
     # Derselbe Text: Der Eintrag bleibt, wie er ist.
     client.post("/api/bestand", json={"key": "Depot A", "note": "Ohne Datum"})
     client.post("/api/bestand", json={"key": "Depot A", "note": " Ohne Datum "})
-    assert _gelesen(eigen)["overrides"]["Depot A"] == a
+    assert _position(datei, "Depot A") == a
 
 
 def test_a_changed_position_note_gets_a_date_and_the_old_name_goes(config):
-    eigen = _bestaende(config)
+    datei = _bestaende(config)
     assert client.post("/api/bestand", json={"key": "Depot A", "note": "Neu"}).json()["ok"]
-    a = _gelesen(eigen)["overrides"]["Depot A"]
+    a = _position(datei, "Depot A")
     assert (a["notiz"], a["notiz_vom"], "note" in a) == ("Neu", HEUTE, False)
     assert _stand("Depot A")["note"] == "Neu"
 
-    # Leer loescht die eigene Notiz, und die der Basisdatei gilt wieder.
+    # Leer loescht die Notiz samt Datum: Es gibt keine zweite Datei, in der eine andere stuende.
     client.post("/api/bestand", json={"key": "Depot A", "note": " "})
-    assert "notiz" not in (_gelesen(eigen).get("overrides") or {}).get("Depot A", {})
-    assert _stand("Depot A")["note"] == "Alter Name"
+    assert "notiz" not in _position(datei, "Depot A")
+    assert _stand("Depot A").get("note", "") == ""
 
-    # Der Text der Basisdatei ist keine Abweichung.
+    # Derselbe Text wie der der Notiz ist keine Aenderung, auch nicht fuers Datum.
+    vorher = _position(datei, "Depot B")
     client.post("/api/bestand", json={"key": "Depot B", "note": "Neuer Name"})
-    assert "Depot B" not in (_gelesen(eigen).get("overrides") or {})
+    assert _position(datei, "Depot B") == vorher
+
+
+def test_a_position_the_file_does_not_know_is_refused_and_writes_nothing(config):
+    datei = _bestaende(config)
+    vorher = datei.read_bytes()
+    antwort = client.post("/api/bestand", json={"key": "Erfunden", "cents": 1})
+    assert antwort.status_code == 404 and "unbekannte Position" in antwort.json()["error"]
+    assert datei.read_bytes() == vorher
 
 
 # ------------------------------------------------------------ Verpflichtung
 
 
 def test_a_liability_keeps_its_note_and_dates_a_new_one(config):
-    eigen = _bestaende(config)
-    _datei(eigen, {"verpflichtungen": {"darlehen-x": {"notiz": "Ohne Datum", "cents": 190_000}},
+    datei = _bestaende(config)
+    _datei(datei, {"as_of": "2026-09-30", "balances": [],
+                   "obligations": [{"name": "Darlehen X", "cents": 190_000,
+                                    "notiz": "Ohne Datum"}],
                    "notizen": BEREICH})
     assert {v["kennung"]: v["note"] for v in bestaende.verpflichtungen(
-        bestaende.basisdatei(), bestaende.overlay()["verpflichtungen"])} == {
-        "darlehen-x": "Ohne Datum"}
+        bestaende.lesen())} == {"darlehen-x": "Ohne Datum"}
 
     client.post("/api/verpflichtung", json={"name": "Darlehen X", "cents": 180_000})
     client.post("/api/verpflichtung", json={"name": "Darlehen X", "note": "Ohne Datum"})
-    x = _gelesen(eigen)["verpflichtungen"]["darlehen-x"]
+    [x] = _gelesen(datei)["obligations"]
     assert (x["notiz"], "notiz_vom" in x, x["cents"]) == ("Ohne Datum", False, 180_000)
-    assert _gelesen(eigen)["notizen"] == BEREICH
+    assert _gelesen(datei)["notizen"] == BEREICH
 
     client.post("/api/verpflichtung", json={"name": "Darlehen X", "note": "Neu"})
-    x = _gelesen(eigen)["verpflichtungen"]["darlehen-x"]
+    [x] = _gelesen(datei)["obligations"]
     assert (x["notiz"], x["notiz_vom"], "note" in x) == ("Neu", HEUTE, False)
+
+
+def test_striking_a_liability_takes_the_entry_with_its_note_out_of_the_file(config):
+    datei = _bestaende(config)
+    assert client.post("/api/verpflichtung", json={"kennung": "darlehen-x",
+                                                   "remove": True}).json()["ok"]
+    assert _gelesen(datei)["obligations"] == []
+    assert bestaende.verpflichtungen(bestaende.lesen()) == []
 
 
 def test_a_liability_cannot_be_called_like_a_field_of_a_note(config):
@@ -151,50 +171,93 @@ def test_a_liability_cannot_be_called_like_a_field_of_a_note(config):
 
 
 def _ziele(config: Path) -> Path:
-    _datei(config / "goals.yaml", {"ziele": [
+    return _datei(config / "goals.yaml", {"ziele": [
         {"id": "reserve", "name": "Reserve", "cents": 1_000_000, "stichtag": "2030-12-31",
-         "notiz": "Aus der Basis", "notiz_vom": "2026-02-01"}]})
-    return config / "ziele_custom.yaml"
+         "notiz": "Aus der Datei", "notiz_vom": "2026-02-01"}]})
 
 
 def test_saving_a_goal_without_a_change_changes_nothing(config):
-    eigen = _ziele(config)
-    # Die Seite schickt Betrag, Termin und Notiz so, wie sie sie zeigt.
-    body = {"id": "reserve", "cents": 1_000_000, "stichtag": "2030-12-31",
-            "notiz": "Aus der Basis"}
+    datei = _ziele(config)
+    # Die Seite schickt Name, Betrag, Termin und Notiz so, wie sie sie zeigt.
+    body = {"id": "reserve", "name": "Reserve", "cents": 1_000_000, "stichtag": "2030-12-31",
+            "notiz": "Aus der Datei", "basis": []}
+    vorher = datei.read_bytes()
     assert client.post("/api/ziel", json=body).json()["ok"]
-    assert "notiz" not in (_gelesen(eigen).get("ziele") or {}).get("reserve", {})
-
-    vorher = eigen.read_bytes()
-    assert client.post("/api/ziel", json=body).json()["ok"]
-    assert eigen.read_bytes() == vorher
+    assert datei.read_bytes() == vorher
 
 
 def test_a_goal_note_follows_the_date_rule_and_the_block_survives(config):
-    eigen = _ziele(config)
-    _datei(eigen, {"ziele": {"reserve": {"notiz": "Ohne Datum", "cents": 900_000}},
+    datei = _ziele(config)
+    _datei(datei, {"ziele": [{"id": "reserve", "notiz": "Ohne Datum", "cents": 900_000}],
                    "reihenfolge": ["reserve"], "notizen": BEREICH})
     body = {"id": "reserve", "cents": 950_000, "notiz": "Ohne Datum"}
     assert client.post("/api/ziel", json=body).json()["ok"]
-    r = _gelesen(eigen)["ziele"]["reserve"]
+    [r] = _gelesen(datei)["ziele"]
     assert (r["notiz"], "notiz_vom" in r, r["cents"]) == ("Ohne Datum", False, 950_000)
-    assert _gelesen(eigen)["notizen"] == BEREICH and _gelesen(eigen)["reihenfolge"] == ["reserve"]
+    assert _gelesen(datei)["notizen"] == BEREICH and _gelesen(datei)["reihenfolge"] == ["reserve"]
 
     client.post("/api/ziel", json={**body, "notiz": "Neu"})
-    r = _gelesen(eigen)["ziele"]["reserve"]
+    [r] = _gelesen(datei)["ziele"]
     assert (r["notiz"], r["notiz_vom"]) == ("Neu", HEUTE)
 
-    # Leer blendet die Notiz der Basis aus (wie bisher bei den Zielen).
+    # Leer loescht die Notiz samt Datum.
     client.post("/api/ziel", json={**body, "notiz": ""})
-    assert _gelesen(eigen)["ziele"]["reserve"]["notiz"] == ""
+    assert "notiz" not in _gelesen(datei)["ziele"][0]
 
 
 def test_a_new_goal_keeps_the_note_it_is_created_with(config):
-    eigen = _ziele(config)
+    datei = _ziele(config)
     assert client.post("/api/ziel", json={"neu": True, "name": "Reise", "cents": 100_000,
                                           "notiz": "Eingetragen"}).json()["ok"]
-    reise = _gelesen(eigen)["ziele"]["reise"]
-    assert (reise["notiz"], reise["notiz_vom"]) == ("Eingetragen", HEUTE)
+    reise = next(g for g in _gelesen(datei)["ziele"] if g["id"] == "reise")
+    assert (reise["name"], reise["notiz"], reise["notiz_vom"]) == ("Reise", "Eingetragen", HEUTE)
+    assert next(iter(reise)) == "id"            # Kennung und Name stehen vorn
+
+
+def test_a_goal_without_a_name_shows_its_id_and_saving_writes_no_name(config):
+    datei = _datei(config / "goals.yaml", {"ziele": [{"id": "ohne-name", "cents": 5_000}]})
+    vorher = datei.read_bytes()
+    assert client.post("/api/ziel", json={"id": "ohne-name", "name": "ohne-name",
+                                          "cents": 5_000}).json()["ok"]
+    assert datei.read_bytes() == vorher
+    # Ein anderer Name wird geschrieben.
+    client.post("/api/ziel", json={"id": "ohne-name", "name": "Mit Namen"})
+    assert _gelesen(datei)["ziele"][0]["name"] == "Mit Namen"
+
+
+def test_the_default_of_an_emergency_fund_is_never_written_by_a_save(config, monkeypatch):
+    """Der Betrag und der Satz, die die Seite aus der Vorgabe zeigt, kommen nicht in die Datei,
+    solange niemand sie aendert."""
+    from finctl import assumptions as ann
+    from finctl.forecast import ziele as zl
+
+    monkeypatch.setattr(ann, "salary_floor_cents", lambda *a, **k: 250_000)
+    datei = _datei(config / "goals.yaml",
+                   {"ziele": [{"id": zl.PUFFER_ZIEL, "name": "Notgroschen"}]})
+    vorher = datei.read_bytes()
+    [angezeigt] = zl.aus_spec(_gelesen(datei))["ziele"]
+    assert client.post("/api/ziel", json={
+        "id": zl.PUFFER_ZIEL, "name": "Notgroschen", "cents": angezeigt["cents"],
+        "notiz": angezeigt["notiz"], "basis": []}).json()["ok"]
+    assert datei.read_bytes() == vorher
+    client.post("/api/ziel", json={"id": zl.PUFFER_ZIEL, "cents": 1_000_000})
+    assert _gelesen(datei)["ziele"][0]["cents"] == 1_000_000
+
+
+def test_the_order_dragged_on_the_page_is_a_key_of_the_goals_file(config):
+    datei = _ziele(config)
+    antwort = client.post("/api/ziele/reihenfolge", json={"ids": ["reserve", "reise"]})
+    assert antwort.json()["ok"]
+    spec = _gelesen(datei)
+    assert spec["reihenfolge"] == ["reserve", "reise"] and spec["ziele"][0]["id"] == "reserve"
+    assert not (config / "ziele_custom.yaml").exists()
+
+
+def test_a_goal_the_file_does_not_know_is_refused_and_deleting_removes_it_with_its_note(config):
+    datei = _ziele(config)
+    assert client.post("/api/ziel", json={"id": "erfunden", "cents": 1}).status_code == 404
+    assert client.post("/api/ziel", json={"id": "reserve", "loeschen": True}).json()["ok"]
+    assert _gelesen(datei)["ziele"] == []
 
 
 # ----------------------------------------------------------------- Klammer
@@ -286,13 +349,13 @@ LANG = "\n\n".join(f"Absatz {i}: " + "Begruendung. " * 30 for i in range(12)).st
 
 def test_a_long_multi_line_note_is_kept_whole_by_every_page_that_saves_one(config):
     assert len(LANG) > 4_000
-    eigen = _bestaende(config)
+    datei = _bestaende(config)
     # Bestand
     assert client.post("/api/bestand", json={"key": "Depot A", "note": LANG}).json()["ok"]
-    assert _gelesen(eigen)["overrides"]["Depot A"]["notiz"] == LANG
+    assert _position(datei, "Depot A")["notiz"] == LANG
     # Verpflichtung
     assert client.post("/api/verpflichtung", json={"name": "Darlehen X", "note": LANG}).json()["ok"]
-    assert _gelesen(eigen)["verpflichtungen"]["darlehen-x"]["notiz"] == LANG
+    assert _gelesen(datei)["obligations"][0]["notiz"] == LANG
     # Konto-Regel
     from finctl.web.basis import conn
 
@@ -312,8 +375,8 @@ def test_a_long_multi_line_note_is_kept_whole_by_every_page_that_saves_one(confi
 
 def test_a_note_sent_with_windows_line_breaks_is_the_same_note(config):
     """Ein Browser schickt `\\n`; wer `\\r\\n` schickt, aendert damit nichts an der Notiz."""
-    eigen = _bestaende(config)
+    datei = _bestaende(config)
     client.post("/api/bestand", json={"key": "Depot A", "note": "Eins.\n\nZwei."})
-    vorher = eigen.read_bytes()
+    vorher = datei.read_bytes()
     client.post("/api/bestand", json={"key": "Depot A", "note": "Eins.\r\n\r\nZwei."})
-    assert eigen.read_bytes() == vorher
+    assert datei.read_bytes() == vorher

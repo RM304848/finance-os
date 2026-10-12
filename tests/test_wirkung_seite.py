@@ -26,7 +26,7 @@ from finctl.web.basis import conn, euro
 from finctl.web.server import app
 
 client = TestClient(app)
-DATEI = CONFIG_DIR / "balances_custom.yaml"
+DATEI = CONFIG_DIR / "balances.yaml"
 
 
 def _stichtage() -> tuple[date, date]:
@@ -44,7 +44,7 @@ def _stand_von_damals(abweichung: int = 0) -> dict:
     _, davor = _stichtage()
     c = conn()
     try:
-        jetzt = best.zusammenfuehren(c, best.basisdatei())
+        jetzt = best.zusammenfuehren(c, best.lesen())
     finally:
         c.close()
     out: dict = {}
@@ -59,21 +59,18 @@ def _stand_von_damals(abweichung: int = 0) -> dict:
 
 @pytest.fixture
 def verlauf():
-    """Setzt `verlauf` in der Testkopie von balances_custom.yaml; danach wieder zurueck."""
-    vorher = DATEI.read_bytes() if DATEI.exists() else None
+    """Setzt `verlauf` in der Testkopie von balances.yaml; danach wieder zurueck."""
+    vorher = DATEI.read_bytes()
 
     def setzen(eintraege: dict | None) -> None:
-        spec = dict((yaml.safe_load(vorher.decode("utf-8")) if vorher else None) or {})
+        spec = dict(yaml.safe_load(vorher.decode("utf-8")) or {})
         spec.pop("verlauf", None)
         if eintraege is not None:
             spec["verlauf"] = eintraege
         DATEI.write_text(yaml.safe_dump(spec, allow_unicode=True), encoding="utf-8")
 
     yield setzen
-    if vorher is None:
-        DATEI.unlink(missing_ok=True)
-    else:
-        DATEI.write_bytes(vorher)
+    DATEI.write_bytes(vorher)
 
 
 def _abschnitt(heute: date | None = None):
@@ -88,7 +85,7 @@ def test_without_a_history_the_section_says_what_is_missing(verlauf):
     verlauf(None)
     c = conn()
     try:
-        fehlt = best.zum(c, _stichtage()[1], best.basisdatei())["fehlt"]
+        fehlt = best.zum(c, _stichtage()[1], best.lesen())["fehlt"]
     finally:
         c.close()
     if not fehlt:

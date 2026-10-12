@@ -6,9 +6,9 @@ eine Anfangsrestschuld rueckwaerts gerechnet wurde. Die andere schreibt das
 Dashboard, und sie enthaelt nur Zahlen. Beim Lesen gewinnt die zweite; die
 erste wird nie angefasst, sonst waere die Begruendung beim ersten Klick weg.
 
-`balances.yaml` / `balances_custom.yaml`, `goals.yaml` / `ziele_custom.yaml` --
-zweimal dasselbe, jedesmal neu geschrieben. Hier steht es einmal. (Schritt 5 legt
-die Paare Bereich fuer Bereich zusammen; `loans` und `properties` sind seit N.3c je
+`assumptions.yaml` / `settings_custom.yaml` -- dasselbe Muster, jedesmal neu
+geschrieben. Hier steht es einmal. (Schritt 5 legt die Paare Bereich fuer Bereich
+zusammen; `loans` und `properties` sind seit N.3c, `balances` und `goals` seit N.3d je
 eine Datei und stehen nicht mehr hier.)
 
 Die Kontountergrenzen und die Gehaltsuntergrenze schrieben direkt in die

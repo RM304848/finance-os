@@ -141,7 +141,7 @@ Es gibt dann eine Datei je Sache, und die App hält an, solange eine Umstellung 
 | `szenarien.yaml` | Klammern: Verpflichtungen und Pläne | ja (Reiter Planung) |
 | **`assumptions.yaml`** | **Alle Annahmen: Inflation, Rendite, Gehaltsfloor** | teilweise |
 | `forecast.yaml` | Was fortgeschrieben werden darf | nein |
-| `goals.yaml` | Ziele | Zielwerte: ja |
+| `goals.yaml` | Ziele; auch was auf /ziele angelegt oder geändert wurde | ja (/ziele) |
 | `scenarios.yaml` | Alternativszenarien | nein |
 | `adjustments.yaml` | Korrektur eines falsch gedruckten Saldos | nein |
 
@@ -444,9 +444,8 @@ rotes ○ davor und sie zählt oben bei „offen" mit.
   selbst setzt. Der Stand gehört zu jedem Wert: ein alter Bestand, der sagt, wann er alt
   ist, bleibt benutzbar.
 - **Die Notiz** ist bei jeder Position änderbar, auch bei Konten: dass ein Teil des
-  Saldos jemand anderem gehört, steht in keinem Auszug. Gespeichert wird in
-  `balances_custom.yaml`; „eigen" zeigt, was dort von `balances.yaml` abweicht, „zurück"
-  nimmt es wieder heraus.
+  Saldos jemand anderem gehört, steht in keinem Auszug. Gespeichert wird die
+  ganze Position in `balances.yaml`; eine leere Notiz löscht sie samt Datum.
 - **Renten laut Mitteilung** stehen hier nur zur Prüfung, ob das Schreiben aus diesem
   Jahr ist. Gepflegt werden sie unter [Renten](#renten).
 - **Rückkaufswert** (nur Rentenversicherungen): Unter der Zeile der Police stehen die
@@ -481,7 +480,7 @@ letzten drei Monate.
   Depots. Sie gehören nicht zur Wirkung, denn die läuft bis zum Stichdatum weiter.
 - **Der Verlauf** hält fest, was am Monatsabschluss stand. Für den Stichtag davor braucht
   die Seite den Stand jeder getippten Position von damals; jedes Speichern eines Stands legt
-  ihn in `balances_custom.yaml` unter `verlauf` ab, je Monat einen, bei einer
+  ihn in `balances.yaml` unter `verlauf` ab, je Monat einen, bei einer
   Rentenversicherung je Jahr. Gilt zweimal derselbe Monat, zählt der spätere. Das erste
   Speichern legt den Verlauf an.
 - **Fehlt ein Stand von damals**, nennt der Abschnitt ihn und sagt, ab wann es einen Vergleich
@@ -583,8 +582,8 @@ eingeschaltete Pläne eintreten. Erst beide zusammen sagen, ob du ankommst.
 - Die Karte nennt zwei **Monatsraten**: vorn die vorsichtige **ohne Rendite**, dahinter die
   **mit Rendite**, bei der Bestand und Rate mit den Sätzen der Hochrechnung wachsen. Satz
   und Herleitung stehen im **Rechenweg**.
-- Die **Notiz** hält die Herleitung fest: Ohne sie korrigiert in einem Jahr jemand die
-  Zahl, der sie nicht kennt.
+- Die **Notiz** hält die Herleitung fest, damit niemand die Zahl ohne sie „korrigiert“.
+  **Löschen** nimmt das Ziel samt Notiz aus `goals.yaml`.
 
 ### /planung
 

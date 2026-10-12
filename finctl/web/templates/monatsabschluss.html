@@ -179,8 +179,6 @@
       <button class="ghost" data-knopf onclick="standAblegen(this)"
         {%- if z.auszug or p.erledigt or z.cents is none %} hidden{% endif %}
         title="Denselben Wert mit heutigem Datum ablegen">unverändert</button>
-      {%- if z.eigen %} <button class="ghost" onclick="standZurueck(this)"
-        title="Zurück auf balances.yaml">zurück</button>{% endif %}
       <span class="meldung fein"></span>{% endif %}</td>
   </tr>
   {% if feld and g.id == 'jaehrlich' %}{% set r = z.rueckkauf %}
@@ -313,9 +311,8 @@ function standAblegen(knopf){
   if (!body){ standSagen(tr, 'keine Zahl', 'bad'); return; }
   standPost(tr, body);
 }
-function standZurueck(knopf){ const tr = knopf.closest('tr'); standPost(tr, {key: tr.dataset.key, remove: true}); }
 async function verbindlichkeitStreichen(kennung, name){
-  if (!confirm(name + ' aus dem Vermögen streichen? Die Begründung in balances.yaml bleibt.')) return;
+  if (!confirm(name + ' aus dem Vermögen streichen? Die Notiz geht mit.')) return;
   const box = document.getElementById('vm-streichen');
   const r = await fetch('/api/verpflichtung', {method:'POST',
     headers:{'Content-Type':'application/json'},
@@ -583,8 +580,7 @@ function wirkungZeigen(id){
 {% include "_klappzustand.html" %}
 {% import "_konfig.html" as kf %}
 {{ kf.fuss([
-  ('config/balances.yaml', 'Die Stände, deren Alter hier geprüft wird.'),
-  ('config/balances_custom.yaml', 'Was an Werten und Notizen hier geändert wurde.'),
+  ('config/balances.yaml', 'Die Stände, deren Alter hier geprüft wird; auch was hier an Werten und Notizen geändert wurde, samt den abgelegten Ständen je Monat.'),
   ('config/renten.yaml', 'Rentenquellen mit Art, Beginn, Betrag, Stand und Notiz, gepflegt auf /renten.'),
   ('config/accounts.yaml', 'Welche Konten einen Auszug liefern müssen.'),
   ('config/backup.yaml', 'Wohin das Backup schreibt und wie viele Stände bleiben.'),

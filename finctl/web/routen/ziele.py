@@ -4,14 +4,13 @@ from __future__ import annotations
 
 from datetime import date
 
-import yaml
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
 from finctl import bestaende
 from finctl import notizen as _notizen
 from finctl import person as _person
-from finctl.dateien import schreiben_wenn_geaendert, yaml_lesen
+from finctl.dateien import yaml_lesen, yaml_schreiben
 from finctl.forecast import jahre as _jm
 from finctl.forecast import rentenluecke as _rl
 from finctl.forecast import ziele as _ziele
@@ -23,6 +22,10 @@ from finctl.web.basis import (
 )
 
 router = APIRouter()
+
+
+#: Die Datei der Ziele: eine, die die Seite ganz schreibt.
+DATEI = "goals.yaml"
 
 
 def _lesen(name: str) -> dict:
@@ -51,12 +54,11 @@ def ziele(request: Request):
     * The salary floor is a planning input, not a target, and now lives with
       the scenarios.
     """
-    goals = _ziele.merge_edits(_lesen("goals.yaml"), _lesen("ziele_custom.yaml"))
+    goals = _ziele.aus_spec(_lesen(DATEI))
     today = date.today()
     c = conn()
     try:
-        merged = bestaende.zusammenfuehren(
-            c, _lesen("balances.yaml"), _lesen("balances_custom.yaml").get("overrides"))
+        merged = bestaende.zusammenfuehren(c, _lesen("balances.yaml"))
         # Der Horizont folgt dem spaetesten Stichtag, statt die Ziele auf ihn
         # zurechtzustutzen -- und reicht bis ins erste volle Rentenjahr, aus
         # dem die Rentenluecke ihren Bedarf nimmt.
@@ -125,7 +127,7 @@ def _karte(prog, goals: dict, luecke, today: date, zweite) -> dict:
                      if g.get("id") == prog.goal_id), {})
     return {
         "id": prog.goal_id, "notiz": declared.get("notiz") or "",
-        "eigen": bool(declared.get("eigen")), "fest": bool(declared.get("fest")),
+        "fest": bool(declared.get("fest")),
         "rechenweg": luecke.rechenweg if declared.get("fest") and luecke else [],
         "name": prog.name, "have": prog.have_cents,
         "basis": prog.basis, "basis_text": prog.basis_text,
@@ -221,22 +223,23 @@ def _rentenjahr() -> list[int]:
 
 @router.post("/api/ziel")
 async def api_ziel(request: Request):
-    """Edit a declared goal: amount, date and the reasoning beside it.
+    """Ein Ziel anlegen, aendern oder loeschen: Betrag, Stichtag und die Notiz daneben.
 
-    The reasoning is a first-class field rather than a comment in the YAML,
-    because it is the part that decays fastest. A target of 1.100.000 with no
-    note is unauditable in a year -- nobody will remember it came from yearly
-    spending times 25, inflated to the target year, and the number will get "corrected"
-    by someone who cannot reconstruct it.
+    Die Begruendung ist ein eigenes Feld des Ziels (`notiz`) und kein Kommentar in der
+    Datei, denn sie ist das, was am schnellsten verfaellt. Ein Ziel ohne Notiz ist nach
+    einem Jahr nicht mehr nachzuvollziehen: Niemand weiss, dass die Zahl aus den
+    Jahresausgaben mal 25 kam, und jemand "korrigiert" sie.
+
+    Gespeichert wird das ganze Ziel in `goals.yaml`. Gleiche Eingaben aendern nichts: Was
+    die Seite zeigt, ohne dass es in der Datei steht (der Name, der Betrag eines
+    Notgroschens ohne Betrag), wird erst dann geschrieben, wenn jemand es aendert.
     """
     body = await request.json()
-    path = CONFIG_DIR / "ziele_custom.yaml"
-    spec = _lesen("ziele_custom.yaml")
-    edits = spec.get("ziele") or {}
-    basis_ids = {g.get("id") for g in (_lesen("goals.yaml").get("ziele") or [])}
+    path = CONFIG_DIR / DATEI
+    spec = _lesen(DATEI)
+    ziele = [g for g in spec.get("ziele") or [] if isinstance(g, dict)]
+    ids = {str(g.get("id")) for g in ziele}
 
-    # Ein neues Ziel: nur hier angelegt, in ziele_custom.yaml. Betrag und
-    # Herleitung werden eingetragen, nicht berechnet.
     neu = bool(body.get("neu"))
     name = str(body.get("name") or "").strip()
     if neu:
@@ -245,7 +248,7 @@ async def api_ziel(request: Request):
         if body.get("cents") in (None, ""):
             return JSONResponse({"error": "Betrag fehlt"}, status_code=400)
         gid = _slug(name)
-        if gid in basis_ids or gid in edits or gid in _notizen.RESERVIERT:
+        if gid in ids or gid in _notizen.RESERVIERT:
             return JSONResponse({"error": f"„{gid}“ ist schon vergeben oder für Notizen "
                                           "reserviert"}, status_code=400)
     else:
@@ -253,7 +256,7 @@ async def api_ziel(request: Request):
         fehler = _ID_FEHLER.get(gid)
         if fehler:
             return JSONResponse({"error": fehler}, status_code=400)
-        if gid not in basis_ids and gid not in edits:
+        if gid not in ids:
             return JSONResponse({"error": f"unbekanntes Ziel {gid}"}, status_code=404)
     when = str(body.get("stichtag") or "").strip()
     if when:
@@ -264,88 +267,78 @@ async def api_ziel(request: Request):
                                 status_code=400)
 
     if body.get("loeschen"):
-        # Ein Ziel aus goals.yaml wird ausgeblendet, nicht aus der Datei
-        # geloescht -- dort steht seine Herleitung. Ein eigenes faellt ganz weg.
-        if gid in basis_ids:
-            edits[gid] = {"entfernt": True}
-        else:
-            edits.pop(gid, None)
-    elif body.get("zuruecksetzen"):
-        if gid not in basis_ids:
-            return JSONResponse({"error": "Ein eigenes Ziel wird gelöscht, nicht zurückgesetzt."},
-                                status_code=400)
-        edits.pop(gid, None)
+        # Das Ziel faellt samt seiner Notiz aus der Datei.
+        ziele = [g for g in ziele if str(g.get("id")) != gid]
     else:
-        entry = dict(edits.get(gid) or ({"name": name} if neu else {}))
-        if body.get("cents") not in (None, ""):
-            entry["cents"] = int(body["cents"])
-        if "basis" in body:
-            # Leere Auswahl heisst "gegen alles Liquide", also faellt der
-            # Eintrag weg statt als leere Liste stehenzubleiben -- sonst
-            # zaehlte das Ziel gegen nichts.
-            roh = body.get("basis") or []
-            gewaehlt = [str(x).strip().lower() for x in roh if str(x).strip()]
-            if gewaehlt:
-                entry["basis"] = gewaehlt
-            else:
-                entry.pop("basis", None)
-        if "stichtag" in body:
-            when = (body.get("stichtag") or "").strip()
-            if when:
-                entry["stichtag"] = when
-            else:
-                entry.pop("stichtag", None)
-        if "notiz" in body:
-            # Leer blendet die Notiz in goals.yaml aus; dieselbe Notiz wie dort ist
-            # keine Aenderung, und eine unveraenderte behaelt ihr Datum.
-            grund = next((g for g in _lesen("goals.yaml").get("ziele") or []
-                          if g.get("id") == gid), {})
-            _notizen.setzen(entry, str(body.get("notiz") or ""), basis=grund, ausblenden=True)
-        # Umbenennen aendert die Beschriftung, nicht die Kennung: an der
-        # haengen das Overlay, die Reihenfolge und die Stellen, die ein Ziel
-        # im Code suchen. Ein leeres Feld loescht den Namen nicht -- sonst
-        # stuende ein Ziel ohne Bezeichnung in der Liste.
-        if "name" in body and str(body["name"]).strip():
-            entry["name"] = str(body["name"]).strip()[:80]
-        if not entry:
-            return JSONResponse({"error": "nichts zu speichern"}, status_code=400)
-        edits[gid] = entry
-
-    _ziele_custom_schreiben(path, edits, spec.get("reihenfolge"))
+        eintrag = next((g for g in ziele if str(g.get("id")) == gid), None)
+        if eintrag is None:
+            eintrag = {"id": gid, "name": name[:80]}
+            ziele.append(eintrag)
+        angezeigt = next((g for g in _ziele.aus_spec({"ziele": ziele})["ziele"]
+                          if str(g.get("id")) == gid), eintrag)
+        _ziel_aendern(eintrag, angezeigt, body)
+    yaml_schreiben(path, {**spec, "ziele": ziele})
     return {"ok": True, "id": gid}
 
 
-#: Der Text, den die App ueber `ziele_custom.yaml` schreibt (`finctl/umstellen.py` kennt ihn).
-ZIELE_KOPF = (
-    "# Im Dashboard bearbeitete Ziele.\n"
-    "#\n"
-    "# Überschreibt goals.yaml je Ziel. Die Basisdatei bleibt unangetastet,\n"
-    "# weil dort die Herleitung jeder Zahl steht -- und die Herleitung ist\n"
-    "# das, was am schnellsten verfällt. Ein Ziel von 1.100.000 ohne Notiz\n"
-    "# ist in einem Jahr nicht mehr nachvollziehbar.\n"
-    "#\n"
-    "# Ziele, die es in goals.yaml nicht gibt, wurden hier angelegt;\n"
-    "# `entfernt: true` blendet eines aus goals.yaml aus. `reihenfolge` ist\n"
-    "# die auf der Seite gezogene Anordnung.\n\n")
+def _tag(wert) -> str:
+    """Ein Stichtag als JJJJ-MM-TT, ob die Datei ihn als Datum oder als Text haelt."""
+    return str(wert or "").strip()[:10]
 
 
-def _ziele_custom_schreiben(path, edits: dict, reihenfolge: list | None) -> None:
-    inhalt = {"ziele": edits}
-    if reihenfolge:
-        inhalt["reihenfolge"] = list(reihenfolge)
-    inhalt = _notizen.mit_bereichen(inhalt, path)
-    schreiben_wenn_geaendert(path, ZIELE_KOPF
-        + yaml.safe_dump(inhalt, allow_unicode=True, sort_keys=True))
+def _ziel_aendern(eintrag: dict, angezeigt: dict, body: dict) -> None:
+    """Die Felder aus `body` ins Ziel. `angezeigt` ist, was die Seite vorher zeigte.
+
+    Nur was sich gegenueber der Anzeige aendert, wird geschrieben: Die Seite schickt jedes Feld
+    mit, auch die, die sie aus einer Vorgabe zeigt.
+    """
+    if body.get("cents") not in (None, "") and int(body["cents"]) != angezeigt.get("cents"):
+        eintrag["cents"] = int(body["cents"])
+    _ziel_messen(eintrag, body)
+    if "notiz" in body:
+        text = _notizen.eingabe(body.get("notiz"))
+        # Die Vorgabe eines Notgroschens ist keine Notiz des Haushalts.
+        if text != _notizen.eingabe(angezeigt.get("notiz")):
+            _notizen.setzen(eintrag, text)
+    # Umbenennen aendert die Beschriftung, nicht die Kennung: an der haengen die Reihenfolge
+    # und die Stellen, die ein Ziel im Code suchen. Ein leeres Feld loescht den Namen nicht --
+    # sonst stuende ein Ziel ohne Bezeichnung in der Liste. Der Name, der nur die Kennung ist,
+    # wird nicht in die Datei geschrieben.
+    neuer = str(body.get("name") or "").strip()[:80]
+    if neuer and neuer != str(angezeigt.get("name") or angezeigt.get("id")):
+        eintrag["name"] = neuer
+
+
+def _ziel_messen(eintrag: dict, body: dict) -> None:
+    """Gegen was und bis wann ein Ziel misst: `basis` und `stichtag`."""
+    if "basis" in body:
+        # Leere Auswahl heisst "gegen alles Liquide", also faellt der Eintrag weg, statt als
+        # leere Liste stehenzubleiben -- sonst zaehlte das Ziel gegen nichts. Dieselben Arten
+        # in anderer Reihenfolge sind dieselbe Basis.
+        gewaehlt = [str(x).strip().lower() for x in body.get("basis") or [] if str(x).strip()]
+        bisher = [str(x).strip().lower() for x in eintrag.get("basis") or []]
+        if sorted(gewaehlt) != sorted(bisher):
+            if gewaehlt:
+                eintrag["basis"] = gewaehlt
+            else:
+                eintrag.pop("basis", None)
+    if "stichtag" in body:
+        wann = str(body.get("stichtag") or "").strip()
+        if _tag(wann) != _tag(eintrag.get("stichtag")):
+            if wann:
+                eintrag["stichtag"] = wann
+            else:
+                eintrag.pop("stichtag", None)
 
 
 @router.post("/api/ziele/reihenfolge")
 async def api_ziele_reihenfolge(request: Request):
-    """Die auf /ziele gezogene Reihenfolge."""
+    """Die auf /ziele gezogene Reihenfolge: `reihenfolge` in `goals.yaml`."""
     body = await request.json()
     ids = [str(x).strip() for x in (body.get("ids") or []) if str(x).strip()]
     if not ids or len(ids) != len(set(ids)):
         return JSONResponse({"error": "Reihenfolge ohne Ziele oder mit Doppelten"},
                             status_code=400)
-    _ziele_custom_schreiben(CONFIG_DIR / "ziele_custom.yaml",
-                            _lesen("ziele_custom.yaml").get("ziele") or {}, ids)
+    spec = _lesen(DATEI)
+    yaml_schreiben(CONFIG_DIR / DATEI, {**spec, "reihenfolge": ids})
     return {"ok": True}

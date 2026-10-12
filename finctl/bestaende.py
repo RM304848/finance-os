@@ -22,7 +22,7 @@ DER VERLAUF. Ein getippter Stand ueberschrieb bisher den alten, und damit war
 weg, was das Depot am Monatsende davor war. Wer ausrechnen will, wie sich eine
 Zahl der Hochrechnung seit dem Vormonat bewegt hat (`forecast/wirkung`), braucht
 diesen Stand. Deshalb bleibt je Position und Periode des Monatsabschlusses ein
-Eintrag stehen, in `balances_custom.yaml` unter `verlauf`. Das ist kein
+Eintrag stehen, in `balances.yaml` unter `verlauf`. Das ist kein
 gespeicherter Rechenstand, der veralten kann, sondern ein Beleg: "im
 Abschluss 09/2026 stand das Depot bei X". Belegte Staende kommen weiter aus dem
 Auszug; `zum` fuegt beides fuer einen frueheren Stichtag zusammen.
@@ -206,117 +206,82 @@ def kennung(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", str(name).strip().lower()).strip("-")
 
 
-def overlay(pfad: Path | None = None) -> dict:
-    """Was auf der Bestaendeseite eingetragen wurde.
+#: Die Datei der Positionen, Verpflichtungen und des Verlaufs: eine, die die Seiten ganz
+#: schreiben.
+DATEI = "balances.yaml"
 
-    An einer Stelle gelesen statt in jedem Aufrufer: vier Seiten lasen die
-    Datei je fuer sich, und der Monatsabschluss las sie gar nicht -- dort
-    zaehlte ein gerade abgelegter Stand deshalb nicht als abgelegt.
+
+def lesen(pfad: Path | None = None) -> dict:
+    """`balances.yaml`: die Positionen, die Verpflichtungen und der Verlauf, wie sie stehen.
+
+    An einer Stelle gelesen statt in jedem Aufrufer. Der Monatsabschluss las die Eintraege
+    der Seite einmal gar nicht -- dort zaehlte ein gerade abgelegter Stand deshalb nicht als
+    abgelegt.
     """
 
-    quelle = pfad or CONFIG_DIR / "balances_custom.yaml"
-    spec = (yaml_lesen(quelle) or {}) \
-        if quelle.exists() else {}
-    return {"overrides": _notizen.ohne(spec.get("overrides")),
-            "verpflichtungen": _notizen.ohne(spec.get("verpflichtungen")),
-            "verlauf": _notizen.ohne(spec.get("verlauf"))}
+    quelle = pfad or CONFIG_DIR / DATEI
+    return (yaml_lesen(quelle) or {}) if quelle.exists() else {}
 
 
-def basisdatei() -> dict:
-    """`balances.yaml`: die Positionen und Verpflichtungen, wie sie genannt sind."""
-
-    quelle = CONFIG_DIR / "balances.yaml"
-    return (yaml_lesen(quelle) or {}) \
-        if quelle.exists() else {}
+def verlauf(spec: dict) -> dict:
+    """Der Verlauf in der Datei: je Position und Periode der Stand, der damals getippt wurde."""
+    return _notizen.ohne(spec.get("verlauf"))
 
 
-def basis_position(basis: dict, schluessel_: str) -> dict:
-    """Der Eintrag einer Position in balances.yaml, oder ein leerer."""
-    return next((e for e in basis.get("balances") or []
-                 if schluessel(e) == schluessel_), {})
+def position(spec: dict, schluessel_: str) -> dict | None:
+    """Der Eintrag einer Position in der Datei -- das Objekt selbst, oder `None`."""
+    return next((e for e in spec.get("balances") or []
+                 if isinstance(e, dict) and schluessel(e) == schluessel_), None)
 
 
-def basis_verpflichtung(basis: dict, kennung_: str) -> dict:
-    """Der Eintrag einer Verpflichtung in balances.yaml, oder ein leerer."""
-    return next((e for e in basis.get("obligations") or []
-                 if kennung(e.get("name") or "") == kennung_), {})
+def verpflichtung(spec: dict, kennung_: str) -> dict | None:
+    """Der Eintrag einer Verpflichtung in der Datei -- das Objekt selbst, oder `None`."""
+    return next((e for e in spec.get("obligations") or []
+                 if isinstance(e, dict) and kennung(e.get("name") or "") == kennung_), None)
 
 
-def verpflichtungen(basis: dict, eigene: dict | None = None) -> list[dict]:
-    """Die Verbindlichkeiten aus balances.yaml, mit den eigenen Aenderungen.
+def verpflichtungen(spec: dict) -> list[dict]:
+    """Die Verbindlichkeiten aus der Datei, mit der Kennung, unter der man sie anspricht.
 
-    Geschluesselt ueber den Namen, weil die Basisdatei eine Liste fuehrt und
-    eine Liste keinen Schluessel hat. `geloescht` streicht eine Zeile, ohne
-    sie aus der Basisdatei zu nehmen -- eine getilgte Schuld verschwindet,
-    ihre Begruendung bleibt.
+    Geschluesselt ueber den Namen, weil die Datei eine Liste fuehrt und eine Liste keinen
+    Schluessel hat. Eine getilgte Verbindlichkeit steht nicht mehr darin.
     """
-    eigene = {kennung(k): v for k, v in _notizen.ohne(eigene).items()}
-    out, gesehen = [], set()
-    for eintrag in basis.get("obligations") or []:
-        k = kennung(eintrag.get("name") or "")
-        gesehen.add(k)
-        eigen = eigene.get(k) or {}
-        if eigen.get("geloescht"):
+    out = []
+    for eintrag in spec.get("obligations") or []:
+        if not isinstance(eintrag, dict):
             continue
-        zeile = {**eintrag, **{f: eigen[f] for f in ("cents", "name") if f in eigen},
-                 "kennung": k, "eigen": bool(eigen)}
+        zeile = {**eintrag, "kennung": kennung(eintrag.get("name") or "")}
         out.append(_notizen.in_zeile(
-            zeile, _notizen.lesen(eigen, eintrag, alt=NOTIZ_ALT), NOTIZ_ALT))
-    for k, eigen in eigene.items():
-        if k in gesehen or not eigen or eigen.get("geloescht"):
-            continue
-        out.append(_notizen.in_zeile(
-            {"name": eigen.get("name") or k, "cents": eigen.get("cents"), "note": "",
-             "kennung": k, "eigen": True, "neu": True},
-            _notizen.lesen(eigen, alt=NOTIZ_ALT), NOTIZ_ALT))
+            zeile, _notizen.lesen(eintrag, alt=NOTIZ_ALT), NOTIZ_ALT))
     return out
 
 
-def zusammenfuehren(conn: sqlite3.Connection, basis: dict,
-                    overrides: dict | None = None,
-                    eigene_verpflichtungen: dict | None = None) -> dict:
-    """balances.yaml mit den Overlays -- und Konten mit Auszug aus dem Auszug.
+def zusammenfuehren(conn: sqlite3.Connection, spec: dict) -> dict:
+    """Die Datei, mit den Staenden der Konten mit Auszug aus dem Auszug.
 
     Eine Stelle statt vier: /ziele, /annahmen, der Monatsabschluss und die
-    Bestaendeseite fuehrten dieselbe Zusammenfuehrung je fuer sich. Ein
-    Overlay fuer ein Konto mit Auszug wird ignoriert.
+    Bestaendeseite fuehrten dieselbe Zusammenfuehrung je fuer sich. Wo es einen Auszug gibt,
+    gilt nur er: Wert und Stichtag eines solchen Kontos stehen nie in der Datei.
     """
-    gespeichert = overlay()
-    if overrides is None:
-        overrides = gespeichert["overrides"]
-    if eigene_verpflichtungen is None:
-        eigene_verpflichtungen = gespeichert["verpflichtungen"]
-    overrides = {str(k): v for k, v in (overrides or {}).items()}
-    items = basis.get("balances") or []
+    items = spec.get("balances") or []
     geparst = geparste_konten(conn)
     staende = auszugsstaende(conn, [i["account_id"] for i in items
                                     if aus_auszug(i, geparst)])
     out = []
     for item in items:
         row = dict(item)
-        over = overrides.get(row.get("account_id") or row.get("name") or "") or {}
         if aus_auszug(row, geparst):
             stand = staende[row["account_id"]]
             row.update(cents=stand["cents"], as_of=stand["as_of"],
                        auszug_bis=stand["auszug_bis"], aus_auszug=True)
-        elif over:
-            row["cents"] = over.get("cents", row.get("cents"))
-            if over.get("as_of"):
-                row["as_of"] = over["as_of"]
-            # Wie viel vom Depotwert Gewinn ist: gehoert zum Wert und kommt
-            # mit ihm aus demselben Blick in die Depot-App.
-            if "gewinn_cents" in over:
-                row["gewinn_cents"] = over["gewinn_cents"]
-            row.update({f: over[f] for f in RUECKKAUF_FELDER if f in over})
         # DIE NOTIZ GILT AUCH FUER KONTEN MIT AUSZUG. Der Wert ist belegt, die
         # Notiz ist eine Aussage des Eigentuemers -- "davon gehoert ein Teil
         # jemand anderem" steht in keinem Auszug und muss trotzdem aenderbar
         # sein, sonst lebt sie fuer immer in einer Datei.
-        _notizen.in_zeile(row, _notizen.lesen(over, row, alt=NOTIZ_ALT), NOTIZ_ALT)
+        _notizen.in_zeile(row, _notizen.lesen(row, alt=NOTIZ_ALT), NOTIZ_ALT)
         rueckkauf(row)              # ein falsches Feld faellt hier auf, nicht in der Anzeige
         out.append(row)
-    return {**basis, "balances": out,
-            "obligations": verpflichtungen(basis, eigene_verpflichtungen)}
+    return {**spec, "balances": out, "obligations": verpflichtungen(spec)}
 
 
 # ------------------------------------------------------------------- Verlauf
@@ -351,7 +316,7 @@ def stand_von(zeile: dict, vorgabe=None) -> dict | None:
 
     Betrag, Datum und, wo bekannt, der Gewinn im Wert -- die drei Dinge, die
     zusammen EINEN getippten Stand ausmachen. `vorgabe` ist das Datum der
-    Basisdatei fuer Positionen ohne eigenes. None fuer eine Zeile, die aus dem
+    Datei fuer Positionen ohne eigenes. None fuer eine Zeile, die aus dem
     Auszug kommt, ohne Betrag oder ohne Datum ist.
     """
     tag = _tag(zeile.get("as_of")) or _tag(vorgabe)
@@ -363,8 +328,8 @@ def stand_von(zeile: dict, vorgabe=None) -> dict | None:
     return out
 
 
-def verlauf_fortschreiben(spec: dict, basis: dict, vorher: dict, nachher: dict,
-                          key: str, heute: date) -> bool:
+def verlauf_fortschreiben(spec: dict, vorher: dict, nachher: dict, key: str,
+                          heute: date) -> bool:
     """Haelt in `spec["verlauf"]` fest, was ein Speichern am Stand von `key` aendert.
 
     `vorher` und `nachher` sind `zusammenfuehren` vor und nach dem Speichern.
@@ -379,7 +344,7 @@ def verlauf_fortschreiben(spec: dict, basis: dict, vorher: dict, nachher: dict,
 
     Gibt zurueck, ob `spec` sich geaendert hat.
     """
-    vorgabe = basis.get("as_of")
+    vorgabe = spec.get("as_of")
     alt = {schluessel(z): z for z in vorher.get("balances") or []}
     zeile = next((z for z in nachher.get("balances") or [] if schluessel(z) == key), None)
     stand = stand_von(zeile, vorgabe) if zeile else None
@@ -396,8 +361,7 @@ def verlauf_fortschreiben(spec: dict, basis: dict, vorher: dict, nachher: dict,
     return True
 
 
-def zum(conn: sqlite3.Connection, stichtag: date,
-        basis: dict | None = None) -> dict:
+def zum(conn: sqlite3.Connection, stichtag: date, spec: dict | None = None) -> dict:
     """Die Bestaende zu einem frueheren Stichtag.
 
     Belegte aus dem Hauptbuch (`stichtag.saldo_zum`), getippte aus dem Verlauf:
@@ -427,12 +391,12 @@ def zum(conn: sqlite3.Connection, stichtag: date,
     from finctl.forecast import abgleich as _ag
     from finctl.forecast import stichtag as _st
 
-    if basis is None:
-        basis = basisdatei()
+    if spec is None:
+        spec = lesen()
     folge = _ag.folgetag(stichtag)
     ende = folge - timedelta(days=1)
-    heute = zusammenfuehren(conn, basis)
-    verlauf = overlay()["verlauf"]
+    heute = zusammenfuehren(conn, spec)
+    belege = verlauf(spec)
     zeilen, fehlt, grund, ab = [], [], {}, []
     for zeile in heute["balances"]:
         zeile = dict(zeile)
@@ -448,7 +412,7 @@ def zum(conn: sqlite3.Connection, stichtag: date,
                          as_of=ende.isoformat())
             zeile.pop("auszug_bis", None)
         elif zeile.get("cents") is not None:
-            eintraege = verlauf.get(schluessel(zeile)) or {}
+            eintraege = belege.get(schluessel(zeile)) or {}
             eintrag = eintraege.get(periode(zeile.get("kind"), folge))
             if eintrag is None:
                 fehlt.append(name)

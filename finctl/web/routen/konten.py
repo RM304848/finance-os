@@ -10,7 +10,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from finctl import konten as _kn
 from finctl import notizen as _notizen
 from finctl.bestaende import NOTIZ_ALT, RUECKKAUF_FELDER
-from finctl.dateien import schreiben_wenn_geaendert, yaml_lesen
+from finctl.dateien import yaml_lesen, yaml_schreiben
 from finctl.ledger import db as ledger
 from finctl.web import diagramm as _dg
 from finctl.web.basis import (
@@ -226,7 +226,7 @@ def policen_im_notfall() -> list[dict]:
     steuersatz = _ann.vorabpauschale()[1]
     c = conn()
     try:
-        merged = _best.zusammenfuehren(c, _basis_lesen())
+        merged = _best.zusammenfuehren(c, _best.lesen(CONFIG_DIR / _best.DATEI))
     finally:
         c.close()
     out = []
@@ -426,13 +426,9 @@ def bestaende_daten() -> dict:
     """
     from datetime import date as _date
 
+    from finctl import bestaende as _best
 
-    base = CONFIG_DIR / "balances.yaml"
-    spec = (yaml_lesen(base) or {}) if base.exists() else {}
-    custom_path = CONFIG_DIR / "balances_custom.yaml"
-    custom = (yaml_lesen(custom_path) or {}) \
-        if custom_path.exists() else {}
-    overrides = {str(k): v for k, v in (custom.get("overrides") or {}).items()}
+    spec = _best.lesen(CONFIG_DIR / _best.DATEI)
 
     # Grouped by kind, because that is how they are maintained: a depot has one
     # statement with one total, a policy has its own Standmitteilung with its
@@ -445,15 +441,11 @@ def bestaende_daten() -> dict:
               "rentenversicherung": "Rentenversicherungen", "": "Sonstiges"}
     order = ["giro", "tagesgeld", "depot", "rentenversicherung", ""]
 
-    from finctl import bestaende as _best
-
     c = conn()
     try:
-        merged = _best.zusammenfuehren(c, spec, overrides)
+        merged = _best.zusammenfuehren(c, spec)
     finally:
         c.close()
-    basis = {(i.get("account_id") or i.get("name") or ""): i
-             for i in spec.get("balances") or []}
     rows = []
     for item in merged["balances"]:
         key = item.get("account_id") or item.get("name") or ""
@@ -471,13 +463,7 @@ def bestaende_daten() -> dict:
             # Konten mit Auszug: Wert und Stichtag belegt, nicht aenderbar.
             "aus_auszug": aus_auszug,
             "auszug_bis": item.get("auszug_bis") or "",
-            "overridden": not aus_auszug and key in overrides,
-            "base_cents": (basis.get(key) or {}).get("cents"),
             "note": (item.get("note") or "").strip(),
-            # Steht die Notiz im Overlay, gilt sie statt der aus der
-            # Basisdatei -- und die Zeile sagt das, wie sie es beim Betrag tut.
-            "note_eigen": bool(_notizen.lesen(overrides.get(key), alt=NOTIZ_ALT)),
-            "base_note": _notizen.lesen(basis.get(key), alt=NOTIZ_ALT).text,
         })
 
     groups = []
@@ -500,70 +486,46 @@ def bestaende_daten() -> dict:
             "obligations": merged["obligations"]}
 
 
-#: Ein Kopf fuer balances_custom.yaml, gleich welcher Knopf schreibt. Mit
-#: zwei Koepfen ersetzte jeder Stand und jede Verbindlichkeit den der anderen,
-#: und die Datei zeigte Diffs, in denen sich nichts geaendert hatte.
-OVERLAY_KOPF = (
-    "# Bestände und Verbindlichkeiten, die im Dashboard erfasst wurden.\n"
-    "#\n"
-    "# Überschreibt balances.yaml je Position — Wert, Stichtag und Notiz.\n"
-    "# Die Basisdatei bleibt unangetastet, weil dort die Begründung zu\n"
-    "# jeder Position steht. Ein Dashboard, das sie neu schreibt, löscht\n"
-    "# das beim ersten Klick.\n"
-    "#\n"
-    "# as_of gehört zu jedem Wert. Ein veralteter Bestand, der sagt, wann\n"
-    "# er veraltet ist, bleibt benutzbar; einer, der Aktualität behauptet,\n"
-    "# nicht.\n"
-    "#\n"
-    "# verlauf hält je Position und Abschluss fest, was damals stand: Belege\n"
-    "# für den Vergleich mit dem Vormonat, kein Wert, der gilt.\n\n")
-
-
-def _overlay_schreiben(path, spec: dict) -> None:
-    import yaml as _y
-
-    schreiben_wenn_geaendert(
-        path, OVERLAY_KOPF + _y.safe_dump(spec, allow_unicode=True, sort_keys=True))
-
-
 def _leer_heisst_weg(entry: dict, feld: str, wert) -> None:
-    """Ein leerer Wert nimmt das Feld aus dem Overlay, statt ihn leer zu speichern."""
+    """Ein leerer Wert nimmt das Feld aus dem Eintrag, statt ihn leer zu speichern."""
     if wert in (None, ""):
         entry.pop(feld, None)
     else:
         entry[feld] = wert
 
 
-def _bestand_eintrag(entry: dict, body: dict, basis: dict | None = None) -> dict | None:
-    """Der Overlay-Eintrag einer Position nach dem Speichern -- None, wenn der Betrag fehlt.
+def _tag(wert) -> str:
+    """Ein Datum als JJJJ-MM-TT, ob die Datei es als Datum oder als Text haelt."""
+    return str(wert or "").strip()[:10]
 
-    Eine leere Notiz loescht die Notiz, statt die Begruendung aus balances.yaml
-    unsichtbar zu machen. Ein leerer Gewinn heisst "nicht bekannt": dann gilt
-    der Wert als Einstand. `basis` ist der Eintrag der Position in balances.yaml: Die
-    Notiz, die dort schon steht, ist keine Aenderung.
+
+def _bestand_aendern(entry: dict, body: dict) -> bool:
+    """Die Felder aus `body` in den Eintrag der Position. `False`, wenn der Betrag fehlt.
+
+    Ein leerer Gewinn heisst "nicht bekannt": dann gilt der Wert als Einstand. Ein Datum, das
+    dasselbe sagt wie das in der Datei, aendert nichts.
     """
     if "note" in body:
-        _notizen.setzen(entry, _notizen.eingabe(body.get("note")),
-                        basis=basis, alt=NOTIZ_ALT)
+        _notizen.setzen(entry, _notizen.eingabe(body.get("note")), alt=NOTIZ_ALT)
     if "cents" in body:
         if body.get("cents") in (None, ""):
-            return None
+            return False
         entry["cents"] = int(body["cents"])
     elif not any(f in body for f in ("note", "gewinn_cents", *RUECKKAUF_FELDER)):
-        return None
-    if body.get("as_of"):
+        return False
+    if body.get("as_of") and _tag(body["as_of"]) != _tag(entry.get("as_of")):
         entry["as_of"] = str(body["as_of"])
     if "gewinn_cents" in body:
         wert = body["gewinn_cents"]
         _leer_heisst_weg(entry, "gewinn_cents", None if wert in (None, "") else int(wert))
     _rueckkauf_eintragen(entry, body)
-    return entry
+    return True
 
 
 def _rueckkauf_eintragen(entry: dict, body: dict) -> None:
     """Rueckkaufswert, eingezahlte Beitraege und die Policenwerte der Mitteilung.
 
-    Ein leerer Rueckkaufswert nimmt alle vier Felder aus dem Overlay: ohne ihn
+    Ein leerer Rueckkaufswert nimmt alle vier Felder aus dem Eintrag: ohne ihn
     sind die anderen Angaben nichts wert. Ein leeres anderes Feld heisst "nicht
     bekannt".
     """
@@ -578,25 +540,20 @@ def _rueckkauf_eintragen(entry: dict, body: dict) -> None:
     for feld in RUECKKAUF_FELDER:
         if feld in body:
             wert = body[feld]
-            _leer_heisst_weg(entry, feld, str(wert).strip() if feld == "rueckkauf_as_of"
-                             else (None if wert in (None, "") else int(wert)))
-
-
-def _basis_lesen() -> dict:
-    """balances.yaml, wie sie in `zusammenfuehren` als Basis gebraucht wird."""
-
-    quelle = CONFIG_DIR / "balances.yaml"
-    return (yaml_lesen(quelle) or {}) if quelle.exists() else {}
+            if feld == "rueckkauf_as_of":
+                if _tag(wert) != _tag(entry.get(feld)):
+                    _leer_heisst_weg(entry, feld, str(wert).strip())
+            else:
+                _leer_heisst_weg(entry, feld, None if wert in (None, "") else int(wert))
 
 
 @router.post("/api/bestand")
 async def api_bestand(request: Request):
-    """Record a stated holding, without touching the documented base file.
+    """Einen getippten Stand ablegen: Wert, Datum, Gewinn, Rueckkaufswert und die Notiz.
 
-    Written to balances_custom.yaml for the same reason planned obligations
-    are: balances.yaml carries the reasoning for every position -- why the
-    ETFs are zero, whose money part of a balance is -- and a dashboard that
-    rewrites it would destroy that on the first edit.
+    Gespeichert wird die ganze Position in `balances.yaml`, mit ihrer Notiz -- die Begruendung,
+    warum die ETFs null sind und wessen Geld ein Teil des Kontos ist, steht im Eintrag und geht
+    beim Speichern nicht verloren. Speichern ohne Aenderung aendert die Datei nicht.
     """
 
     body = lies_texte(await request.json(), dict.fromkeys(
@@ -605,15 +562,14 @@ async def api_bestand(request: Request):
     if not key:
         return JSONResponse({"error": "key required"}, status_code=400)
 
-    path = CONFIG_DIR / "balances_custom.yaml"
-    spec = (yaml_lesen(path) or {}) if path.exists() else {}
-    overrides = spec.get("overrides") or {}
-
     # Konten mit Auszug -- Girokonten, Tagesgeld -- kommen aus dem Auszug. Ein
     # getippter Stand daneben waere eine zweite Wahrheit.
     from finctl import bestaende as _best
 
-    basis = _basis_lesen()
+    spec = _best.lesen(CONFIG_DIR / _best.DATEI)
+    eintrag = _best.position(spec, key)
+    if eintrag is None:
+        return JSONResponse({"error": f"unbekannte Position {key}"}, status_code=404)
     c = conn()
     try:
         geparst = _best.geparste_konten(c)
@@ -622,34 +578,22 @@ async def api_bestand(request: Request):
         if key in geparst and ("cents" in body or body.get("as_of")):
             return JSONResponse({"error": f"Wert und Stichtag von {key} kommen aus dem "
                                           "Kontoauszug"}, status_code=400)
-        eintrag = None
-        if not body.get("remove"):
-            eintrag = _bestand_eintrag(dict(overrides.get(key) or {}), body,
-                                       _best.basis_position(basis, key))
-            if eintrag is None:
-                return JSONResponse({"error": "amount required"}, status_code=400)
-        vorher = _best.zusammenfuehren(c, basis, overrides)
+        vorher = _best.zusammenfuehren(c, spec)
+        alt = next((z for z in vorher["balances"] if _best.schluessel(z) == key), None)
+        if not _bestand_aendern(eintrag, body):
+            return JSONResponse({"error": "amount required"}, status_code=400)
         try:
-            alt = next((z for z in vorher["balances"] if _best.schluessel(z) == key), None)
-            if eintrag and alt is not None:
+            if alt is not None:
                 _best.policenwert_festhalten(alt, eintrag)
-            overrides = {k: v for k, v in overrides.items() if k != key}
-            if eintrag:
-                overrides[key] = eintrag
-            nachher = _best.zusammenfuehren(c, basis, overrides)
+            nachher = _best.zusammenfuehren(c, spec)
         except ValueError as fehler:        # ein falsches Rueckkaufs-Feld, wie beim Lesen
             return JSONResponse({"error": str(fehler)}, status_code=400)
     finally:
         c.close()
 
-    # Die ganze Datei zurueckschreiben, nicht nur die Staende: sonst ging mit
-    # jedem gespeicherten Stand eine gestrichene Verbindlichkeit verloren, und
-    # sie zog danach wieder ab.
-    spec["overrides"] = overrides
-    _best.verlauf_fortschreiben(spec, basis, vorher, nachher, key,
-                                _dtm.date.today())
-    _overlay_schreiben(path, spec)
-    return {"ok": True, "count": len(overrides)}
+    _best.verlauf_fortschreiben(spec, vorher, nachher, key, _dtm.date.today())
+    yaml_schreiben(CONFIG_DIR / _best.DATEI, spec)
+    return {"ok": True, "count": len(spec.get("balances") or [])}
 
 
 @router.post("/api/verpflichtung")
@@ -658,8 +602,8 @@ async def api_verpflichtung(request: Request):
 
     Sie zieht vom liquiden Vermögen ab und liegt im selben Topf wie eigenes
     Geld -- genau deshalb muss sie sich pflegen lassen, ohne eine Datei zu
-    öffnen. Getilgt wird sie gestrichen; ihre Begründung bleibt in
-    balances.yaml stehen.
+    öffnen. Getilgt wird sie gestrichen: Sie fällt samt ihrer Notiz aus
+    `balances.yaml`.
     """
 
     from finctl import bestaende as _best
@@ -673,26 +617,22 @@ async def api_verpflichtung(request: Request):
         return JSONResponse({"error": f"„{kennung}“ ist für Notizen reserviert"},
                             status_code=400)
 
-    path = CONFIG_DIR / "balances_custom.yaml"
-    spec = (yaml_lesen(path) or {}) if path.exists() else {}
-    eigene = spec.get("verpflichtungen") or {}
-    eintrag = dict(eigene.get(kennung) or {})
-
+    spec = _best.lesen(CONFIG_DIR / _best.DATEI)
+    eintrag = _best.verpflichtung(spec, kennung)
+    liste = [e for e in spec.get("obligations") or [] if isinstance(e, dict)]
     if body.get("remove"):
-        eintrag = {"geloescht": True}
+        liste = [e for e in liste if e is not eintrag]
     else:
-        eintrag.pop("geloescht", None)
-        if name:
+        if eintrag is None:
+            eintrag = {"name": name or kennung}
+            liste.append(eintrag)
+        if name and name != eintrag.get("name"):
             eintrag["name"] = name
         if "cents" in body:
             if body.get("cents") in (None, ""):
                 return JSONResponse({"error": "Betrag fehlt"}, status_code=400)
             eintrag["cents"] = int(body["cents"])
         if "note" in body:
-            _notizen.setzen(eintrag, _notizen.eingabe(body.get("note")),
-                            basis=_best.basis_verpflichtung(_basis_lesen(), kennung),
-                            alt=NOTIZ_ALT)
-    eigene[kennung] = eintrag
-    spec["verpflichtungen"] = eigene
-    _overlay_schreiben(path, spec)
+            _notizen.setzen(eintrag, _notizen.eingabe(body.get("note")), alt=NOTIZ_ALT)
+    yaml_schreiben(CONFIG_DIR / _best.DATEI, {**spec, "obligations": liste})
     return {"ok": True}

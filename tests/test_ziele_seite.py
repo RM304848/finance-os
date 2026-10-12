@@ -1,8 +1,7 @@
 """Ziele im Dashboard anlegen und loeschen.
 
-Der Betrag wird eingetragen, nicht berechnet. Ein Ziel aus goals.yaml wird nur
-ausgeblendet -- dort steht seine Herleitung, und die darf ein Klick nicht
-loeschen.
+Der Betrag wird eingetragen, nicht berechnet. Die Seite schreibt das ganze Ziel in
+goals.yaml, mit seiner Notiz; ein geloeschtes Ziel faellt samt Notiz aus der Datei.
 """
 
 from __future__ import annotations
@@ -14,18 +13,15 @@ from fastapi.testclient import TestClient
 from finctl.web.server import app
 
 client = TestClient(app)
-PFAD = Path("config/ziele_custom.yaml")
+PFAD = Path("config/goals.yaml")
 
 
 def _gesichert(lauf) -> None:
-    vorher = PFAD.read_text(encoding="utf-8") if PFAD.exists() else None
+    vorher = PFAD.read_bytes()
     try:
         lauf()
     finally:
-        if vorher is None:
-            PFAD.unlink(missing_ok=True)
-        else:
-            PFAD.write_text(vorher, encoding="utf-8")
+        PFAD.write_bytes(vorher)
 
 
 def test_a_goal_can_be_added_and_removed_from_the_page():
@@ -58,26 +54,27 @@ def _erstes_basisziel() -> str:
     return ziele[0]
 
 
-def test_a_base_goal_is_hidden_and_goals_yaml_stays_untouched():
+def test_a_deleted_goal_is_gone_from_goals_yaml_with_its_note():
+    import yaml
+
     def lauf():
         gid = _erstes_basisziel()
-        basis = Path("config/goals.yaml").read_text(encoding="utf-8")
         assert client.post("/api/ziel", json={"id": gid, "loeschen": True}).status_code == 200
-        assert Path("config/goals.yaml").read_text(encoding="utf-8") == basis
+        spec = yaml.safe_load(PFAD.read_text(encoding="utf-8")) or {}
+        assert gid not in [g.get("id") for g in spec.get("ziele") or []]
         assert f'id="z-cents-{gid}"' not in client.get("/ziele").text
     _gesichert(lauf)
 
 
 def test_a_new_goal_needs_a_name_an_amount_and_a_real_date():
     def lauf():
-        vorher = PFAD.read_text(encoding="utf-8") if PFAD.exists() else None
+        vorher = PFAD.read_bytes()
         for body in ({"neu": True, "cents": 100},
                      {"neu": True, "name": "Pytest ohne Betrag"},
                      {"neu": True, "name": "Pytest Datum", "cents": 100,
                       "stichtag": "2035-13-01"}):
             assert client.post("/api/ziel", json=body).status_code == 400, body
-        nachher = PFAD.read_text(encoding="utf-8") if PFAD.exists() else None
-        assert nachher == vorher, "eine abgelehnte Eingabe schreibt nichts"
+        assert PFAD.read_bytes() == vorher, "eine abgelehnte Eingabe schreibt nichts"
     _gesichert(lauf)
 
 

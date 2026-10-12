@@ -291,10 +291,12 @@ def test_every_field_of_the_inputs_is_swapped_or_checked():
 
 # -------------------------------------------------------- der Weg durch die Seite
 
+#: `balances.yaml` nach dem Tippen im Maerz: das Depot steht bei 12.000. Den Verlauf davor setzt
+#: die Fixture `seite` (`monkeypatch.setitem`).
 BASIS = {"as_of": date(2026, 2, 1), "balances": [
     {"account_id": "a", "name": "A", "kind": "giro"},
-    {"account_id": "depot-a", "name": "Depot A", "cents": 10_000_00,
-     "as_of": date(2026, 2, 1), "kind": "depot"}],
+    {"account_id": "depot-a", "name": "Depot A", "cents": 12_000_00,
+     "as_of": "2026-03-02", "kind": "depot"}],
     "obligations": []}
 
 ZIELE = {"ziele": [
@@ -305,13 +307,10 @@ ZIELE = {"ziele": [
 @pytest.fixture
 def seite(haushalt, tmp_path, monkeypatch):
     """Das Hauptbuch bis Ende 02/2026, heute der 4. Maerz, ein getipptes Depot mit Verlauf."""
-    monkeypatch.setattr(best, "CONFIG_DIR", tmp_path)
     _heute_ist(monkeypatch, date(2026, 3, 4))
 
     def verlauf(eintraege):
-        (tmp_path / "balances_custom.yaml").write_text(yaml.safe_dump({
-            "overrides": {"depot-a": {"cents": 12_000_00, "as_of": "2026-03-02"}},
-            "verlauf": eintraege}), encoding="utf-8")
+        monkeypatch.setitem(BASIS, "verlauf", eintraege)
 
     verlauf({"depot-a": {"2026-02": {"cents": 10_000_00, "as_of": "2026-02-03"},
                          "2026-03": {"cents": 12_000_00, "as_of": "2026-03-02"}}})
@@ -409,7 +408,6 @@ def test_no_ledger_no_comparison(tmp_path):
 def test_an_account_read_in_later_is_missing_unless_it_started_empty(tmp_path, monkeypatch):
     """Ein Konto, dessen erster Auszug nach dem Stichtag davor beginnt, erschiene sonst als
     grosser Zufluss. Beginnt er mit Saldo null, war es wirklich leer."""
-    monkeypatch.setattr(best, "CONFIG_DIR", tmp_path)
     c = _hauptbuch(tmp_path, _monate("2025-11", "2026-02", RUHIG))
     try:
         _konto(c, "b")
@@ -437,15 +435,12 @@ def test_an_account_read_in_later_is_missing_unless_it_started_empty(tmp_path, m
 
 
 def test_the_default_for_a_stand_with_a_later_entry_is_that_entries_month(tmp_path, monkeypatch):
-    monkeypatch.setattr(best, "CONFIG_DIR", tmp_path)
     c = _hauptbuch(tmp_path, _monate("2025-11", "2026-02", RUHIG))
     try:
         basis = {"as_of": date(2026, 1, 5), "balances": [
             {"account_id": "depot-a", "name": "Depot A", "cents": 10_000_00,
-             "as_of": date(2026, 1, 5), "kind": "depot"}], "obligations": []}
-        (tmp_path / "balances_custom.yaml").write_text(yaml.safe_dump({
-            "verlauf": {"depot-a": {"2026-04": {"cents": 1, "as_of": "2026-04-02"}}}}),
-            encoding="utf-8")
+             "as_of": date(2026, 1, 5), "kind": "depot"}], "obligations": [],
+            "verlauf": {"depot-a": {"2026-04": {"cents": 1, "as_of": "2026-04-02"}}}}
         z = best.zum(c, date(2026, 1, 31), basis)
         assert z["fehlt"] == ["Depot A"]
         assert z["fehlt_ab"] == date(2026, 4, 30)
@@ -608,11 +603,8 @@ def test_percent_of_the_goal_before_and_after(seite):
 
 def _seite_mit(c, tmp_path, monkeypatch, eintraege):
     """Wie die Fixture `seite`, fuer ein Hauptbuch, das der Test selbst gebaut hat."""
-    monkeypatch.setattr(best, "CONFIG_DIR", tmp_path)
     _heute_ist(monkeypatch, date(2026, 3, 4))
-    (tmp_path / "balances_custom.yaml").write_text(yaml.safe_dump({
-        "overrides": {"depot-a": {"cents": 12_000_00, "as_of": "2026-03-02"}},
-        "verlauf": eintraege}), encoding="utf-8")
+    monkeypatch.setitem(BASIS, "verlauf", eintraege)
     return _annahmen(tmp_path, inflation=0.02)
 
 
