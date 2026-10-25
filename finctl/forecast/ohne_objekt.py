@@ -40,9 +40,10 @@ from finctl.forecast import abgleich as ag
 #: gibt es ihn nicht, und die Kennung laeuft ins Leere statt etwas zu treffen.
 GEMESSEN_OHNE = frozenset({ag.OBJEKT, ag.EINMALIG, "investment"})
 GEMEINSCHAFTSKONTO = "familie/gemeinschaftskonto"
-#: Etiketten aus /konten, die Geld zwischen eigenen Konten bewegen.
-_UMBUCHUNG = ("budget:", "budget/", "Auffüllung ", "Übertrag von ",
-              "transfer/", "investment/")
+#: Kategorien, die kein Cashflow sind: Geld zwischen eigenen Konten und was ins
+#: Depot geht. Eine Umbuchung zwischen zwei projizierten Konten erkennt `zaehlt`
+#: am Merkmal des Postens (`Posten.umbuchung`), nicht an seinem Etikett.
+_KEIN_CASHFLOW = ("transfer/", "investment/")
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,15 +99,18 @@ def zaehlt(label: str, herkunft: dict | None, klammer: str | None = None,
 
     `einmalig` sind die Kategorien mit dem Merkmal: eine Planzeile darauf ist
     kein Cashflow, wie die Buchungen dort gemessen keiner sind."""
-    if label.startswith(_UMBUCHUNG):
-        return False
     herkunft = herkunft or {}
+    if herkunft.get("umbuchung"):
+        return False
+    # Ein gemessener Posten heisst wie seine Kategorie, eine Planzeile traegt
+    # sie im Rechenweg: Geld zwischen eigenen Konten oder ein Depotverkauf ist
+    # auch als Planzeile kein Cashflow.
+    kategorie = str(herkunft.get("kategorie") or label)
+    if kategorie.startswith(_KEIN_CASHFLOW):
+        return False
     if herkunft.get("quelle") != "plan":
         return True
-    # Planzeilen tragen ihre Kategorie: eine Umbuchung zwischen eigenen
-    # Konten oder ein Depotverkauf ist auch als Planzeile kein Cashflow.
-    kategorie = str(herkunft.get("kategorie") or "")
-    if kategorie.startswith(("transfer/", "investment/")) or kategorie in einmalig:
+    if kategorie in einmalig:
         return False
     if not klammer:
         return True

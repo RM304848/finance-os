@@ -438,7 +438,8 @@ def _zusammen(bisher: Posten | None, neu: Posten) -> Posten:
         return neu
     return Posten(label=neu.label, cents=bisher.cents, quelle=bisher.quelle,
                   herleitung=f"{bisher.herleitung} | {neu.herleitung}",
-                  verweis=bisher.verweis, kategorie=bisher.kategorie)
+                  verweis=bisher.verweis, kategorie=bisher.kategorie,
+                  umbuchung=bisher.umbuchung or neu.umbuchung)
 
 
 def _herkunft_konto(conn, fcfg: dict, recurring, one_offs, schedules,
@@ -762,7 +763,7 @@ def account_forecast(conn, account: str, *, months: int = HORIZON_DEFAULT,
                 amount_cents=-int(cents), category="transfer/eigenkonto",
                 herkunft=Posten(
                     label=f"budget:{account_id}", cents=-int(cents),
-                    quelle="regel", verweis="account_budgets",
+                    quelle="regel", verweis="account_budgets", umbuchung=True,
                     herleitung=f"Dauerauftrag an {account_id} laut "
                                "forecast.yaml (account_budgets)")))
         if account_id != account or not cents:
@@ -772,7 +773,7 @@ def account_forecast(conn, account: str, *, months: int = HORIZON_DEFAULT,
             amount_cents=int(cents), category="transfer/eigenkonto",
             herkunft=Posten(
                 label="budget/zuweisung", cents=int(cents), quelle="regel",
-                verweis="account_budgets",
+                verweis="account_budgets", umbuchung=True,
                 herleitung="feste Zuweisung je Monat aus forecast.yaml "
                            "(account_budgets), nicht gemessen")))
 
@@ -1028,7 +1029,7 @@ def household_accounts(conn, *, months: int = HORIZON_DEFAULT) -> list[dict]:
                        amount_cents=short, day=1,
                        herkunft=Posten(
                            label=label, cents=short, quelle="regel",
-                           verweis=operator,
+                           verweis=operator, umbuchung=True,
                            herleitung=f"Tiefpunkt läge unter dem Floor; "
                                       f"{operator} füllt am 1. auf")))
             operator_cost.append(
@@ -1036,7 +1037,7 @@ def household_accounts(conn, *, months: int = HORIZON_DEFAULT) -> list[dict]:
                        amount_cents=-short, day=1,
                        herkunft=Posten(
                            label=label, cents=-short, quelle="regel",
-                           verweis=account_id,
+                           verweis=account_id, umbuchung=True,
                            herleitung=f"an {account_id}, damit dessen "
                                       "Floor hält — vor dem Abräumen")))
 
@@ -1055,6 +1056,7 @@ def household_accounts(conn, *, months: int = HORIZON_DEFAULT) -> list[dict]:
                     herkunft=Posten(
                         label=f"Übertrag von {operator}",
                         cents=row["swept_cents"], quelle="regel", verweis=operator,
+                        umbuchung=True,
                         herleitung=f"was auf {operator} über dem Deckel "
                                    "liegt, am Monatsende abgeräumt")))
 

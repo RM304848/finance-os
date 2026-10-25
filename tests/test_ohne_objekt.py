@@ -20,10 +20,15 @@ OBJEKT = "inselhaus"
 def test_transfers_object_lines_and_purchases_do_not_count():
     assert ob.zaehlt("einkommen/gehalt", {"quelle": "annahme"}, OBJEKT)
     assert ob.zaehlt("loan:002", {"quelle": "vertrag"}, OBJEKT)
-    # Geld zwischen eigenen Konten hebt sich im Haushalt auf.
+    # Geld zwischen eigenen Konten hebt sich im Haushalt auf: der Posten sagt es
+    # selbst, sein Etikett gilt nichts.
     for label in ("budget:c24", "budget/zuweisung", "Auffüllung sparda-giro",
-                  "Übertrag von dkb-giro", "transfer/eigenkonto"):
-        assert not ob.zaehlt(label, {"quelle": "regel"}, OBJEKT), label
+                  "Übertrag von dkb-giro"):
+        assert not ob.zaehlt(label, {"quelle": "regel", "umbuchung": True}, OBJEKT), label
+    assert ob.zaehlt("Auffüllung sparda-giro", {"quelle": "regel"}, OBJEKT)
+    # Eine gemessene Umbuchung oder Anlage heisst wie ihre Kategorie.
+    for label in ("transfer/eigenkonto", "investment/sparplan"):
+        assert not ob.zaehlt(label, {"quelle": "gemessen"}, OBJEKT), label
     # Planzeilen: die Klammer des Objekts, Umbuchungen und Kaufraten fallen
     # heraus, eine echte Einnahme aus einer anderen Klammer zaehlt.
     assert not ob.zaehlt("Grundsteuer", {"quelle": "plan",
@@ -61,14 +66,14 @@ def test_without_a_configured_bracket_plan_lines_still_count():
 def test_the_forecast_sums_counting_items_across_accounts():
     views = [
         {"id": "dkb-giro",
-         "herkunft": {"budget:c24": {"quelle": "regel"},
+         "herkunft": {"budget:c24": {"quelle": "regel", "umbuchung": True},
                       "familie/gemeinschaftskonto": {"quelle": "gemessen"},
                       "einkommen/gehalt": {"quelle": "annahme"}},
          "rows": [{"month": "2026-10-01", "detail": {
              "budget:c24": -5000, "familie/gemeinschaftskonto": -30000,
              "einkommen/gehalt": 300000}}]},
         {"id": "c24",
-         "herkunft": {"budget/zuweisung": {"quelle": "regel"},
+         "herkunft": {"budget/zuweisung": {"quelle": "regel", "umbuchung": True},
                       "abo/video": {"quelle": "gemessen"}},
          "rows": [{"month": "2026-10-01", "detail": {
              "budget/zuweisung": 5000, "abo/video": -1000}}]},

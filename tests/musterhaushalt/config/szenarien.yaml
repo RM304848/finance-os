@@ -122,6 +122,13 @@ szenarien:
     kategorie: einkommen/zinsen
     konto: tagesgeld
     ende: '2031-08-01'
+  - label: Tanken entfaellt
+    art: wegfall
+    amount_cents: 0
+    frequenz: monatlich
+    start: '{J+1}-01-01'
+    kategorie: mobilitaet/kraftstoff
+    konto: alltag
 - id: verkauf-sued
   name: Verkauf Wohnung Sued
   aktiv: false

@@ -380,6 +380,73 @@ Ordner nicht umgestellt werden muss.
   Eingabe.
 - Keine Zahl ändert sich: `pruefen` meldet „Gleich“.
 
+**Umgesetzt am 25.10.2026, E.1 (Sonnet).** Der Test steht in `tests/test_paritaet.py`.
+- **Wie er vergleicht:**
+  - Er rechnet `household_accounts` über den langen Horizont von `/konten` (60 Monate) und die
+    Jahresrechnung wie die Route `/ziele` (Tempo „schnitt“).
+  - Verglichen werden die vollen Kalenderjahre im Horizont (heute 2027 bis 2030), je Block der
+    Jahresrechnung vor der Kaskade. Das Basisjahr zählt nur, wenn von ihm nichts im Bestand steckt.
+  - Zuordnung nach E.0, Frage 5: ein Posten in den Block seiner Kategorie (`abgleich.bloecke`, über
+    `prognosebasis._block_fuer`), ein Vertrag in den Block der Kategorie seines Vertrags, `loan:…` in
+    `kredit`, eine Planzeile in `einmalig`.
+  - `zinsen` ist ein zwölfter Eintrag neben den Blöcken: gemessene Zinsen, Kapitalertragsteuer und
+    die Korrekturzeilen darauf gegen die Rendite des Tagesgelds minus die Steuer auf Zinsen in
+    `posten["rendite"]`. Sie fehlen damit in `einkommen_sonst`, `steuern` und `einmalig`.
+  - Die Toleranz ist ein Euro je Block und Jahr (`RUNDUNG_CENTS`). Termine gleichen sich über ein
+    Jahr aus, also braucht der Test keine weitere.
+- **Das Merkmal für Umbuchungen** ist `Posten.umbuchung` (`forecast/herkunft.py`). Gesetzt wird es dort,
+  wo die Posten entstehen (`forecast/konten.py`): Dauerauftrag an ein Konto und Zuweisung auf ihm
+  (`account_budgets`), Auffüllung (beide Seiten) und Abräumen („Übertrag von …“). `als_herkunft` gibt
+  `umbuchung` nur aus, wenn es gesetzt ist; die Herkunft der übrigen Posten ist unverändert.
+  - `forecast/ohne_objekt.py` liest das Merkmal und nicht mehr die Vorsilben (`_UMBUCHUNG` entfällt).
+    Geblieben ist die Regel nach Kategorie: Was `transfer/` oder `investment/` heißt, ist kein Cashflow,
+    gemessen wie als Planzeile. Die Zahlen sind gleich (`pruefen`, Suite).
+  - Eine Planzeile mit der Kategorie `transfer/` trägt das Merkmal nicht: Ihre Gegenseite liegt nicht in
+    der Projektion, und die Jahresrechnung zählt sie in `einmalig`.
+- **Die Bilanzprobe** (`test_nothing_is_counted_twice_or_not_at_all`) hat zwei Gleichungen. Anfang plus
+  externe Flüsse plus Umbuchungen im Detail minus Abgeräumtes ergibt das Ende, und das Detail jedes
+  Monats ergibt Kosten plus Einnahmen. Dazu heben sich die Umbuchungen auf: Was als Übertrag auf dem
+  Zielkonto steht, hat das Betriebskonto abgegeben.
+- **Die Liste bekannter Unterschiede** (`BEKANNT`), je Block die Gründe mit ihrem Teilschritt:
+
+  | Block | Grund | Teilschritt |
+  |---|---|---|
+  | `gehalt` | Untergrenze gegen Median; die Untergrenze steigt im Monatsmodell nicht | E.3 |
+  | `gehalt` | Nebentätigkeit nur im Monatsmodell (der Block liest die Jahresrechnung nicht aus der Basis) | E.5 |
+  | `miete`, `einkommen_sonst`, `fixkosten`, `immobilie`, `konsum`, `steuern` | Fenster, Divisor und Verfahren | E.2 |
+  | dieselben | Steigerung: stufenweise ab Projektionsstart gegen stetig ab der Fenstermitte | E.2b |
+  | `fixkosten` | Verträge nominal nach Termin gegen gemessen mit Inflation; Kündigungen auf zwei Wegen | E.2b |
+  | `einkommen_sonst` | Schenkung nur in der Jahresrechnung | E.5 |
+  | `objekt` | Prognose nur in der Jahresrechnung | E.4 |
+  | `immobilie` | Objekt mit Prognose: im Monatsmodell zählen seine gemessenen Buchungen | E.4 |
+  | `einmalig` | Wegfall-Zeilen: Fenster, Divisor und Verfahren (E.2) und Steigerung (E.2b) | E.2, E.2b |
+  | `zinsen` | gemessen mit Korrekturzeilen gegen gerechnet aus Stand und Satz | E.6 |
+
+  `kredit` und `rente` weichen nicht ab und stehen nicht in der Liste. Auf Dauer anders bleiben nur die
+  Kaskade (der Test vergleicht die Blöcke davor) und die Planzeilen „nur Kontoprognose“ (Abnahme E.0,
+  Nummer 10). Der Test nimmt sie aus `einmalig` heraus und führt sie in `DAUERHAFT`, nicht in der Liste.
+  Die Anlagen (`investment/`) nimmt er heraus, weil die Jahresrechnung sie aus der Basis nimmt.
+- **Wie die Liste kürzer wird:** Ein Block, der abweicht und nicht in ihr steht, lässt den Test
+  fehlschlagen (`test_every_difference_is_known`). Ebenso einer, der in ihr steht, im Haushalt
+  vorkommt und nicht mehr abweicht (`test_a_listed_block_that_no_longer_differs_leaves_the_list`).
+  Ein Block ohne Zahl auf beiden Seiten gilt als nicht vorhanden: Die Liste gilt für beide Datensätze,
+  und der Musterhaushalt hat zum Beispiel keine sonstigen Einnahmen. Jeder Teilschritt streicht seine
+  Gründe und, wenn der Block danach gleich ist, den ganzen Eintrag.
+- **Musterhaushalt:** Es fehlte nur der Wegfall. In der aktiven Klammer „Korrektur Forecast“
+  (`tests/musterhaushalt/config/szenarien.yaml`) steht jetzt die Wegfall-Zeile „Tanken entfaellt“ ab dem
+  nächsten Kalenderjahr; `tests/musterhaushalt/bauen.py` trägt die Buchungen der Reihe nach dem Einlesen
+  ein, wie bei der Police. Objekt mit Prognose, Planzeilen, Vertrag, Kredit, Zinsen (gemessen, Satz und
+  Korrekturzeile) und Umbuchungen (Zuweisungen, Abräumen) hatte er schon. Auf beiden Datensätzen
+  weichen `gehalt`, `miete`, `objekt`, `fixkosten`, `immobilie`, `konsum` und `zinsen` ab; `einmalig`
+  nur noch mit dem Wegfall; `steuern` nur im Musterhaushalt (in der Kopie ist es beide Male null);
+  `einkommen_sonst` nur in der Kopie. `kredit` und `rente` sind gleich.
+- **Was der Test heute zeigt:** `notizen/E.1_paritaet.md` der Entwicklungskopie, mit den Beträgen je
+  Jahr und Block. Er stimmt mit den Zahlen aus `notizen/E.0_bestand.md` überein, sobald man dort die
+  Zinszeilen in `zinsen` umstellt.
+- **Gleich:** `tests/referenz.py pruefen` meldet „Gleich“ ohne `--nur-zahlen`. Suite auf der
+  Entwicklungskopie und auf dem Musterhaushalt grün, `ruff` null Funde, `ZU_VERZWEIGT` unverändert.
+  Vorlagen, Routen und Skripte sind unberührt, die Browsertests liefen deshalb nicht.
+
 ### E.2 Fenster und Verfahren (gewollt)
 
 - Zwölf Monate und die Zwölfmonatssumme durch zwölf im Monatsmodell, nach
@@ -522,4 +589,26 @@ Ordner nicht umgestellt werden muss.
   `reihen_custom.yaml` und `zinssaetze_custom.yaml`: Nichts ist abgewählt, kein Takt gesetzt, kein
   Zinssatz eingetragen. E.5 und E.6 prüft man daran nur, wenn die Kopie die Einträge bekommt. → Opus:
   vor E.5 und E.6 in der Kopie eintragen (nach Angabe des Haushalts).
-
+- **E.1, Zinsen: der Vergleich vor der Kaskade geht nicht ganz auf.** Die Jahresrechnung verzinst den Stand
+  des Topfs Tagesgeld zu Jahresbeginn, also nach der Kaskade des Vorjahres und mit allen Konten dieser
+  Art. Das Monatsmodell verzinst den vorausgerechneten Stand seiner Konten, in den das Abräumen eingeht,
+  nicht aber die Kaskade. Beide Stände laufen auseinander, auch wenn E.6 Satz und Steuer angleicht;
+  `zinsen` kann dann nicht auf null kommen, und E.8 („leer bis auf die Kaskade“) wäre nicht erreichbar.
+  → Opus: für E.6 festlegen, wie der Test Zinsen vergleicht (etwa Zins je Stand und Satz bei gleichem Stand,
+  oder `zinsen` als bleibender Unterschied wie die Kaskade).
+- **E.1, die Gründe einer Zeile sind nicht einzeln prüfbar.** Die Liste hat Gründe je Block, geprüft wird
+  nur der Block: Streicht ein Teilschritt einen Grund, obwohl der Block seinetwegen noch abweicht,
+  merkt der Test es nicht; er merkt erst, wenn der Block gleich ist und noch dasteht. Ein Block, der
+  bis zuletzt abweicht, hält so einen schon erledigten Grund. → Opus: bei der Abnahme jedes Teilschritts
+  die Reste im Block ansehen (`notizen/E.1_paritaet.md` hat die Zerlegung für 2027).
+- **E.1, `einkommen_sonst` fehlt im Musterhaushalt.** Weder eine sonstige Einnahme noch eine
+  Nebentätigkeit oder Schenkung steht dort. Der Test greift auf diesen Blöcken nur in der Kopie. E.5
+  braucht beides im Musterhaushalt (erfundene, runde Beträge), sonst bleibt `einkommen_sonst` dort
+  ungeprüft. → E.5.
+- **E.1, `steuern` weicht nur im Musterhaushalt ab.** In der Kopie liegt die Kapitalertragsteuer in
+  `zinsen`, und `steuern` ist dort null. Der Eintrag in der Liste (E.2, E.2b) gilt für den
+  Musterhaushalt. Die Liste in E.0 hatte `steuern` unter E.6, weil sie die Zinsen noch nicht abgetrennt hatte.
+- **E.1, Muster-Planzeilen mit festen Jahreszahlen.** Die Klammern „Ferienhaus“ und „Korrektur Forecast“
+  im Musterhaushalt stehen auf 2030 und 2031. Der Musterhaushalt rechnet relativ zu heute, diese Zeilen
+  nicht; ab 2031 fielen sie aus dem Horizont. Die neue Wegfall-Zeile nutzt `{J+1}`. Kein Fehler von E.1,
+  aber der Test für `einmalig` hängt daran.

@@ -55,6 +55,12 @@ class Posten:
     #: Nur bei Planposten: die Kategorie der Planzeile, damit die Kennzahl
     #: "ohne Objekt" sie von Kaufnebenkosten unterscheiden kann.
     kategorie: str | None = None
+    #: Geld zwischen zwei Konten, die die Prognose beide rechnet: Dauerauftrag
+    #: und Zuweisung, Auffuellung, Abraeumen. Es steht auf beiden Seiten im
+    #: Haushalt und ist weder Einnahme noch Ausgabe. Wer ueber Konten summiert
+    #: (`ohne_objekt`, `tests/test_paritaet.py`), erkennt es an diesem Merkmal und
+    #: nicht am Etikett des Postens.
+    umbuchung: bool = False
 
     def __post_init__(self) -> None:
         if self.quelle not in QUELLEN:
@@ -67,12 +73,15 @@ class Posten:
 
     def als_herkunft(self) -> dict:
         """Der Rechenweg, wie ihn die Kontoprognose ausgibt: je Etikett drei
-        Schluessel, bei Planposten dazu die Kategorie. Die Seite, ihre
-        Schnittstelle und die Kennzahl lesen genau diese Schluessel."""
+        Schluessel, bei Planposten dazu die Kategorie, bei einer Umbuchung
+        `umbuchung`. Die Seite, ihre Schnittstelle und die Kennzahl lesen genau
+        diese Schluessel."""
         out = {"quelle": self.quelle, "herleitung": self.herleitung,
                "verweis": self.verweis}
         if self.quelle == "plan":
             out["kategorie"] = self.kategorie
+        if self.umbuchung:
+            out["umbuchung"] = True
         return out
 
 
