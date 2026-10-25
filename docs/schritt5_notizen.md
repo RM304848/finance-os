@@ -1363,6 +1363,33 @@ Die Tabelle `settings` und der Abgleich bleiben (Abnahme N.3f).
 
 **Erlaubnis für N.4c (Haushalt, 25.10.2026):** Die Probe darf zusätzlich an einer Kopie des echten Datenordners laufen. Die Kopie liegt im Scratchpad, der Ordner selbst wird nur einmal zum Kopieren gelesen (Prüfsumme vorher und nachher). Echte Werte stehen nur in `notizen/` der Entwicklungskopie.
 
+**Umgesetzt am 25.10.2026, N.4c (Sonnet).** Nur gelesen und geprobt: kein Code, kein Test, keine Referenz und kein anderes Dokument geändert. Jeder Aufruf lief mit `FINCTL_DATEN` auf eine Kopie im Scratchpad. Die Befunde mit echten Werten stehen in `notizen/N.4c_probe_echter_ordner.md` der Entwicklungskopie.
+
+**Teil A, Probe an der Sicherung.** Frische Kopie: `config/` aus `sicherung_vor_schritt5/`, `data/` aus der Entwicklungskopie.
+- Ein Lauf `finctl umstellen`: 22 Dateien umgewandelt, 11 Paare zusammengelegt. `config/` gleicht der schrittweise umgestellten Entwicklungskopie **Byte für Byte** (`diff -r`: 26 Dateien, kein Unterschied).
+- `tests/referenz.py pruefen` auf dieser Kopie: „Gleich“, ohne `--nur-zahlen`.
+- Zweiter Lauf: „Nichts umzustellen“, Prüfsumme über `config/`, `data/`, `archiv/` und `notizen/` unverändert.
+- `--probe`: Prüfsumme über dieselben vier Ordner vorher und nachher gleich, an einer frischen, noch nicht umgestellten Kopie. Die Probe-Kopie in `config/` gleicht der Entwicklungskopie ebenfalls Byte für Byte.
+
+**Teil B, Probe an einer Kopie des echten Ordners.** Prüfsumme (SHA-1 über die Einzelsummen, ohne `.DS_Store`) vor und nach dem Kopieren gleich, für `config/` (f7fca9c87a92…), `data/` ohne `statements/` (613bd97a4031…), `data/statements/` (e4138148dda0…) und `notizen/` (bf3d2faaa7df…). Danach wurde der echte Ordner nicht mehr gelesen. Kopiert wurden `config/`, `data/depots`, `data/statements`, `finance.db` (es gab weder `-wal` noch `-shm`) und `notizen/`, ohne `data/referenz*`; `tests/referenz.py` lief an dieser Kopie deshalb nicht.
+- **Umstellen.** `--probe` ließ den Ordner unberührt (Prüfsumme vorher und nachher gleich); dann ein Lauf, dann „Nichts umzustellen“. Dieselben 22 Dateien und elf Paare wie in der Entwicklungskopie. Die Probe-Kopie gleicht dem Ergebnis bis auf eine leere Sperrdatei (siehe unten).
+- **`init`, Befehle, `validate`.** `finctl update` gibt es nicht. Ich ließ die Folge laufen, die das Handbuch nennt: `init`, `ingest run`, `categorize`, `validate`. Alle vier liefen ohne Fehler, `validate` meldet „All invariants hold.“, `ingest run` fand nichts Neues, `categorize` wendete die Handentscheidungen wieder an. Transaktionen, Kredite, Objekte und die Tabelle `settings` sind danach gleich; `rules` und `splits` unterscheiden sich nur in Kennungen und Zeitstempeln (Abweichung 3).
+- **Nachführen aus 4.6.** Läuft beim ersten Befehl: Meldung „Nachgefuehrt: config/taxonomy.yaml: immobilie/kaufnebenkosten traegt jetzt `einmalig: true`“, in `taxonomy.yaml` ändert sich genau diese eine Zeile, in der Datenbank hat danach genau diese Kategorie das Merkmal. Die Spalte `einmalig` stand in der Datenbank des echten Ordners schon (Abweichung 1); in einer Wegwerfkopie ohne die Spalte legte der Start der App sie an. Die App hielt dabei nicht an.
+- **Die App vor dem Umstellen.** Sie hält an, nennt `finctl umstellen --probe` und `finctl umstellen`, und `config/` bleibt unberührt; `finctl init` hält ebenso an.
+- **Seiten.** Alle 42 Seiten, die `tests/referenz.py` kennt (38 feste und vier Objektseiten), antworten mit 200: nach `init` und noch einmal in der Wegwerfkopie, wo der Start der App der erste Befehl nach dem Umstellen war.
+- **Die Liste aus dem Gesamtplan, an dieser Kopie.**
+  - *Ausgeblendete Einträge:* Eine einzige gestrichene Verpflichtung (`geloescht: true` in `balances_custom.yaml`). Sie fällt aus der Datei, die Notiz steht beim Bereich. Kein Abo, keine Versicherung, kein Kredit, kein Objekt, kein Ziel, keine Regel, kein Konto ist ausgeblendet.
+  - *„kein Leser kannte“:* leer. Der Bericht hat den Abschnitt nicht; auch „Konto mit Auszug: galt nicht“ kommt nicht vor.
+  - *Tabelle `settings`:* drei Zeilen, alle mit demselben Wert in `settings_custom.yaml`; `tabelle_gegen_datei` meldet nichts, der Lauf hält nicht an. Das Konto mit dem überschriebenen Mindeststand trägt danach den Wert der Seite, der Basiswert steht in der Notiz.
+  - *`floor_from_loan`:* ein einziges, und es trägt die Kennung eines Kredits, der in `loans.yaml` steht. Kein `true`.
+  - *`szenarien.yaml`:* sieben Klammern, eine Zeile ohne `start` (die Klammer „Teilzeit“, die erlaubte Ausnahme).
+  - *Die vier Seitendateien aus N.3e* (Regeln, Konten, Lebensplan, Sicherung) gibt es im echten Ordner nicht; dort ist nichts zu prüfen.
+
+**Was der Haushalt vor oder beim Umstieg tun muss, das noch nicht in der Liste steht.**
+- Nach dem Umstellen als Erstes `finctl init`, dann `finctl ingest run`, `finctl categorize`, `finctl validate`. Ein Befehl `update` existiert nicht; das Handbuch (N.4d) soll diese Folge nennen.
+- Die eine gestrichene Verpflichtung bestätigen: Sie steht danach nur noch in der Sicherung und in der Notiz des Bereichs.
+- Wissen, dass `taxonomy.yaml` beim ersten Befehl eine Zeile bekommt (das Merkmal `einmalig`), und dass `init` die Datenbank dort angleicht, wo sie älter ist als die Dateien (Abweichung 3).
+
 ## Gefundene Abweichungen
 
 (Hier trägt jede Sitzung ein, was nicht in den Plan passt.)
@@ -1487,3 +1514,12 @@ Die Tabelle `settings` und der Abgleich bleiben (Abnahme N.3f).
 2. **Vier statt drei `umstellen*`-Module:** `umstellen_lagen.py` gibt es auch (Kommentarlagen). Der Test nimmt alle `finctl/umstellen*.py` aus.
 3. **`bereich_setzen` und `bereiche` bleiben,** obwohl nur Tests (und der Umwandler) sie rufen, siehe oben. → Opus: bestaetigen oder fuer Schritt 8 vormerken.
 4. **`module.erststart(config_dir)` prueft den uebergebenen Ordner, schreibt aber nach `module.CONFIG_DIR`** (vorher `overlays.CONFIG_DIR`; im Betrieb derselbe Ordner). Nicht angefasst, weil gleich bleiben sollte; ein Test (`test_init_reports_what_it_brought_forward`) haengt daran und biegt jetzt `module.CONFIG_DIR` um.
+
+**N.4c, 25.10.2026 (Sonnet).**
+
+1. **Die Spalte `einmalig` stand in der Datenbank des echten Ordners schon.** Der Plan (Umstieg) sagt, das Hauptbuch bekomme sie beim ersten Befehl. Im echten Ordner ist sie seit dem 07.10. da; neu ist dort nur die Zeile in `taxonomy.yaml` und das Neuladen der Kategorien. Das Anlegen der Spalte selbst habe ich an einer Wegwerfkopie gesehen, aus der ich sie vorher entfernt hatte. Kein Fehler; die Beschreibung im Gesamtplan stimmt für einen Ordner, dessen Datenbank älter ist.
+2. **Es gibt kein `finctl update`.** Der Auftrag fragte danach. Nach dem Umstellen genügt, was das Handbuch schon nennt (`init`, `ingest run`, `categorize`, `validate`). → N.4d: die Folge in den Abschnitt zum Umstieg.
+3. **`init` ändert in der Kopie des echten Ordners die Tabelle `accounts`.** Zwei Konten tragen dort einen älteren Namen des Auszugsleser-Profils als `accounts.yaml`. Die Datenbank ist älter als die Datei; mit dem Umstieg hat das nichts zu tun, aber wer vor und nach `init` die Datenbank vergleicht, sieht es. `rules` und `splits` unterscheiden sich nur in Kennungen und Zeitstempeln.
+4. **Im echten `config/` liegt eine leere Datei `overrides.yaml.lock`.** Der Umwandler kopiert `*.lock` weder in die Sicherung noch in die `--probe`-Kopie (`umstellen.py`, `copytree`) und lässt sie im Ordner liegen. Ein `diff -r` zwischen `--probe`-Kopie und umgestelltem Ordner zeigt sie deshalb als einzigen Unterschied. Harmlos; im Handbuch (N.4d) erwähnen, falls dort verglichen wird.
+5. **`--probe` an einem schon umgestellten Ordner meldet „Nichts umzustellen“ und schreibt trotzdem eine Kopie und einen Bericht** in den Ordner, den man ihm gab. Der Datenordner bleibt unberührt, also kein Fehler; die Meldung und der Inhalt des Ordners passen nur nicht zueinander.
+6. **Der Änderungstag von `data/` im echten Ordner liegt am 25.10. vor meiner Probe;** `finance.db` selbst ist seit dem 07.10. unverändert. Vermutlich eine frühere Probe am selben Tag (die Notiz `probe_echter_ordner_2026-10-25.md` liegt in `notizen/` der Entwicklungskopie).
