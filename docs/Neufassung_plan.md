@@ -464,7 +464,8 @@ durchsehen, Einmaliges setzen und die beendeten Verträge prüfen.
 
 Von Hand zu übertragen (Schritt 4b), weil die Entwicklungskopie sie nur für
 sich hat:
-- Je Police `kosten_pa`, `beitrag` und `pruefwert` in `renten_custom.yaml`.
+- Je Police `kosten_pa`, `beitrag` und `pruefwert`, nach dem Umstellen an die
+  Quelle in `renten.yaml`. `renten_custom.yaml` gibt es danach nicht mehr.
 - Im Monatsabschluss Rückkaufswert, eingezahlt, Policenwert laut Mitteilung
   und Stand.
 
