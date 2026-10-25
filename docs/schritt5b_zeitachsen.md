@@ -678,13 +678,29 @@ und `notizen/E.2_paritaet.md` der Entwicklungskopie.
   Referenz); `ruff` null Funde; `ZU_VERZWEIGT` unverändert. Vorlagen, Routen und Skripte sind nicht berührt, die Browsertests liefen
   nicht.
 
+**E.2c abgenommen am 25.10.2026 (Opus), Referenz neu geschrieben.** `pruefen --nur-zahlen` zeigte zehn Unterschiede, alle im Monatsmodell. `hauptbuch/` und die Jahresrechnung blieben gleich. `test_durchlaufend` und der Paritätstest sind auf beiden Datensätzen grün. Zu den Abweichungen:
+1. **Richtung:** zur Kenntnis. In diesem Haushalt trägt das durchlaufende Konto netto mehr Eingänge. Richtig ist es trotzdem.
+2. **Teile ohne Kategorie:** Beide Modelle zählen sie, im Monatsmodell wie in der Jahresrechnung unter einem eigenen Schlüssel. Geld, das geflossen ist, gehört in die Prognose, auch wenn es noch keine Kategorie hat. Ein eigener kleiner Teilschritt **E.2e**.
+3. **`fixkosten`:** angenommen. Den Rest beseitigt E.2d.
+4. **Verträge und Planzeilen auf einem durchlaufenden Konto:** kommen zu E.2d. Sie zählen auf dem deckenden Konto.
+5. **`/konten` nennt das durchlaufende Konto im Rechenweg nicht:** Schritt 6.
+
 ### E.2d Verträge (gewollt)
 
 - Der Vorrat eines Vertrags gilt in beiden Modellen (Abnahme E.2b, Nummer 2).
 - Mitzahler zählen in beiden über den Vertrag. Ihre Buchungen fallen aus der
   Messung.
 - Eine gekündigte Reihe mit Wegfall-Zeile zählt in beiden an derselben Stelle.
+- Ein Vertrag oder eine Planzeile auf einem durchlaufenden Konto zählt auf
+  dem deckenden Konto (Abnahme E.2c, Nummer 4).
 - Der Grund unter `fixkosten` in `BEKANNT` fällt.
+
+### E.2e Teile ohne Kategorie (gewollt)
+
+- Das Monatsmodell zählt Teile ohne Kategorie, wie die Jahresrechnung
+  (Abnahme E.2c, Nummer 2). Sie erscheinen in den Posten unter einem eigenen,
+  sichtbaren Namen, nicht unter einem leeren.
+- Der Grund „Teile ohne Kategorie“ fällt aus `BEKANNT`.
 
 ### E.3 Gehalt (gewollt)
 
