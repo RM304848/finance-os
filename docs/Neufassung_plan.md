@@ -452,10 +452,14 @@ Am besten direkt nach einem Monatsabschluss:
 3. Dann `finctl umstellen`. Es sichert `config/` noch einmal nach
    `archiv/vor_umstellung_<Datum>/` und schreibt den Bericht nach
    `notizen/`.
+4. Danach `finctl init`, `finctl ingest run`, `finctl categorize` und
+   `finctl validate` (N.4c: so an einer Kopie des echten Ordners geprobt,
+   alle 42 Seiten antworten). Einen Befehl `update` gibt es nicht.
 
 Was der Code dabei von selbst nachführt, beim ersten Befehl oder Start der App
 mit dem echten Ordner (`finctl/nachfuehren.py`, aus Schritt 4.6): Das
-Hauptbuch bekommt die Spalte `einmalig`. Kennt `taxonomy.yaml` das Merkmal
+Hauptbuch hat die Spalte `einmalig` schon (seit dem 07.10.2026; ein älteres
+bekäme sie beim Start). Kennt `taxonomy.yaml` das Merkmal
 nirgends, bekommt Kaufnebenkosten eine Zeile mit `einmalig: true`; die
 Kommentare bleiben. Danach werden die Kategorien neu geladen. Von Hand ist nichts zu
 tun. Steht die Zeile in einer Form, die sich nicht selbst ändern lässt, sagt

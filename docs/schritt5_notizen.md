@@ -1390,6 +1390,14 @@ Die Tabelle `settings` und der Abgleich bleiben (Abnahme N.3f).
 - Die eine gestrichene Verpflichtung bestätigen: Sie steht danach nur noch in der Sicherung und in der Notiz des Bereichs.
 - Wissen, dass `taxonomy.yaml` beim ersten Befehl eine Zeile bekommt (das Merkmal `einmalig`), und dass `init` die Datenbank dort angleicht, wo sie älter ist als die Dateien (Abweichung 3).
 
+**N.4c abgenommen am 25.10.2026 (Opus).** Teil A habe ich selbst wiederholt: Aus einer frischen Kopie von `sicherung_vor_schritt5/config` ergibt ein einziger `finctl umstellen` Byte für Byte dieselbe `config/` wie die schrittweise umgestellte Entwicklungskopie (`diff -rq`). Teil B deckt sich mit meiner eigenen Probe am echten Ordner vom selben Tag (`notizen/probe_echter_ordner_2026-10-25.md`): dieselben Paare, dieselbe gestrichene Verpflichtung, nichts unter „kein Leser kannte“. Zu den Abweichungen:
+1. Die Spalte `einmalig` gibt es im echten Hauptbuch schon: Der Abschnitt „Umstieg“ im Gesamtplan ist berichtigt.
+2. Kein `finctl update`: N.4d nennt die Folge `init`, `ingest run`, `categorize`, `validate`.
+3. Ältere Profilnamen in der Tabelle `accounts`: `init` gleicht sie an, das gehört nicht zum Umstieg. Lassen.
+4. `overrides.yaml.lock` bleibt im Ordner: harmlos. Lassen.
+5. `--probe` an einem umgestellten Ordner schreibt trotzdem Kopie und Bericht: unschön, aber harmlos. Schritt 8 räumt auf.
+6. Der Änderungstag von `data/` im echten Ordner (12:24) liegt vor meiner Probe (14:06). Er kommt nicht von einer der Proben, denn beide haben die Datenbank nur in einem Ordner außerhalb gelesen (`tabelle_gegen_datei` kopiert in ein temporäres Verzeichnis). Wahrscheinlich hat ihn die App von `basis` gesetzt, mit der der Haushalt im Alltag arbeitet.
+
 ## Gefundene Abweichungen
 
 (Hier trägt jede Sitzung ein, was nicht in den Plan passt.)
