@@ -515,4 +515,7 @@ schrieb `/api/kredit-anschluss` die Datei nur mit `anschluss` neu. Dabei gingen
 die auf `/kredite` angelegten Kredite und Vorlagen verloren. `basis` hat den
 Fehler weiterhin. Bis zum Umstieg dort deshalb keine Anschlusskondition
 speichern. Fehlen `kredite:` oder `vorlagen:`, die eine ältere Sicherung noch
-hat, werden sie aus der Sicherung zurückgeholt.
+hat, werden sie aus der Sicherung zurückgeholt. *Geprüft am 25.10.2026 (Opus,
+mit dem Haushalt):* Die drei laufenden Kredite stehen alle in `loans.yaml`,
+die Vorlage steht in `loans_custom.yaml`. Auf `/kredite` angelegte Kredite gab
+es keine. Verloren ist nichts.
