@@ -1205,6 +1205,43 @@ Entscheidungen zu den Abweichungen:
 - `backup`: `directory` und `keep` in der Notiz, und ob unter „kein Leser kannte“ ein Schluessel steht (`backup.<name>`).
 - Fuer alle vier: der Abschnitt „Notizen, die zusammentrafen“ und die Notiz des Bereichs.
 
+**Abgenommen am 25.10.2026 (Opus), Referenz neu geschrieben.**
+
+Nachgeprüft an der Entwicklungskopie:
+- `finctl umstellen --probe` meldet „Nichts umzustellen“. Es gibt keine neue
+  Sicherung. Übrig sind nur `geteilt_custom.yaml` (bleibt, keine Basis) und
+  `settings_custom.yaml` (N.3f).
+- `pruefen --nur-zahlen` meldet dieselben fünf Seiten. Jede Zahlenzeile ist
+  die Zahl im Fuß (Art 3), der Text ist nur der Fuß. `hauptbuch/` und
+  `ableitung/` sind gleich. Die Ausgabe liegt in
+  `notizen/N.3e_referenz_vor_neuschreiben.txt`.
+- Die Tests der Paare, Regeln, Grundschicht, Person, Sicherung, Konten,
+  Notizen, `test_jahre`, `test_module`, `test_leck`, `test_namen`, `test_lint`
+  und `test_design` sind auf beiden Daten grün.
+- Danach habe ich die Referenz neu geschrieben. `pruefen` meldet „Gleich“.
+
+Entscheidungen zu den Abweichungen:
+1. **`allgemeine_regeln_aus`:** bestätigt. Er steht neben dem Schalter
+   `allgemeine_regeln`, und kein Leser der Liste `rules` sieht einen Eintrag
+   ohne Bedingung.
+2. **Eine geänderte mitgelieferte Regel ist eingefroren:** angenommen. Für
+   einen Haushalt ist das gleich. Ob sie bei einer Weitergabe nur ihre
+   Abweichung tragen soll, steht als offene Frage in
+   `docs/Generalization_plan.md`, Phase 4.
+3. **Grundschicht aus, Seite kennt eine mitgelieferte Kennung:** gleich ist
+   gleich, angenommen. Die Liste für den Umstieg im Gesamtplan nennt den Fall.
+4. **Ein leerer Wert nimmt die Angabe heraus:** angenommen.
+5. **Sicherungsziel mit `~`:** angenommen.
+6. **„Speichern“ der Module auf `/einrichtung` legt `module_custom.yaml` an,
+   auch ohne Änderung:** Das ist ein Fehler der Konvention „Speichern ohne
+   Änderung ändert nichts“. N.3f behebt ihn nebenbei, auf derselben Seite, und
+   nimmt `/einrichtung` dann ganz in den Browsertest auf.
+7. **Die Zahl im Fuß zählt die genannten Dateien:** so gewollt.
+8. **`test_jahre`:** angenommen.
+9. **`darf_fehlen` nennt Seitendateien, die es nicht mehr gibt:** N.3f räumt
+   die Liste auf, wenn das letzte Paar zusammengelegt ist.
+10. **Für N.4:** angenommen, wie eingetragen.
+
 ### N.4 Den Umstieg proben (gleich)
 
 - Eine frische Kopie aus `sicherung_vor_schritt5/` wird mit einem einzigen

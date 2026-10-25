@@ -248,6 +248,13 @@ ein Test fällt um, wenn jemand es kaputt macht.
 - **Updates:** Eine neue App-Version ersetzt den git-Weg, der Datenordner bleibt
   unberührt. Beim Start bringt ein Migrationsschritt die YAML-Dateien auf den
   neuen Stand; `config/taxonomy_migrations.yaml` zeigt das Muster schon.
+- **Offen vor der ersten Weitergabe: mitgelieferte Regeln, die ein Haushalt
+  geändert hat.** Seit dem 12.10.2026 (Neufassung Schritt 5, N.3e) steht eine
+  solche Regel ganz in `rules.yaml`, und eine bessere Fassung aus einem Update
+  erreicht sie nicht mehr. Vorher stand nur die Abweichung in der Seitendatei.
+  Für einen Haushalt ist das gleich. Bei vielen Haushalten und vielen Updates
+  ist es das nicht. Dann wird entschieden, ob eine geänderte Regel nur ihre
+  Abweichung trägt.
 
 ### Phase 5: Veröffentlichen
 - Neues Repository mit frischem Verlauf aus dem bereinigten Stand.

@@ -485,7 +485,17 @@ Eintrag in `properties.yaml` oder wird gelöscht. Ebenso (N.3d): gelöschte
 Ziele und gestrichene Verpflichtungen fallen aus der Datei. Ein Stand, den
 die Seite für ein Konto mit Auszug trug, galt nie und steht danach nur in der
 Notiz. Ein Stand zu einer Position, die `balances.yaml` nicht hat, steht unter
-„kein Leser kannte“.
+„kein Leser kannte“. Dazu, falls es die Seitendateien gibt (N.3e):
+- **Regeln:** geänderte mitgelieferte Regeln stehen danach ganz in `rules.yaml`;
+  ausgeblendete unter `allgemeine_regeln_aus`. Bei ausgeschalteter Grundschicht
+  ist eine Regel der Seite mit der Kennung einer mitgelieferten eine eigene
+  Regel ohne Bedingung und fängt jede Buchung. So las es die App schon vorher.
+  Steht so eine im Bericht, vorher auf `/regeln` löschen.
+- **Konten:** ausgeblendete Konten und ein Wechsel von `ingest_mode` durch die
+  Seite.
+- **Lebensplan:** Danach zeigt `/einrichtung` dasselbe Geburtsdatum, dieselbe
+  Krankenversicherung und dasselbe Rentenalter wie vorher.
+- **Sicherung:** Ziel und Zahl der Stände.
 
 Vor dem Umstieg die echte `loans_custom.yaml` prüfen (Schritt 5, N.1): Bis N.1
 schrieb `/api/kredit-anschluss` die Datei nur mit `anschluss` neu. Dabei gingen
