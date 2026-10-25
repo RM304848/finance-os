@@ -55,8 +55,6 @@ BLOECKE = ("gehalt", "miete", "einkommen_sonst", "objekt", "fixkosten", "immobil
 
 _DURCHLAUFEND = (("Durchlaufendes Konto: das Monatsmodell projiziert es nicht, die "
                   "Jahresrechnung misst seine Buchungen"), "E.8")
-_STEIGERUNG = (("Steigerung: stufenweise ab Projektionsstart gegen stetig ab der Mitte "
-                "des Messfensters"), "E.2b")
 
 #: Die Liste bekannter Unterschiede: je Block die Gruende, jeder mit dem Teilschritt
 #: von Schritt 5b (`docs/schritt5b_zeitachsen.md`), der ihn beseitigt. DARF NUR
@@ -71,25 +69,22 @@ BEKANNT: dict[str, list[tuple[str, str]]] = {
     ],
     "miete": [
         ("Objekt mit Prognose: im Monatsmodell zaehlen seine gemessenen Mieten", "E.4"),
-        _STEIGERUNG,
     ],
-    "einkommen_sonst": [_STEIGERUNG],
     "objekt": [
         ("Prognose des Objekts steht nur in der Jahresrechnung", "E.4"),
     ],
     "fixkosten": [
-        _STEIGERUNG,
-        (("Vertraege: im Monatsmodell nominal nach Termin, in der Jahresrechnung "
-          "gemessen mit Inflation; Kuendigungen auf zwei Wegen"), "E.2b"),
+        (("Vertraege: die Messung der Reihe eines Vertrags (Vorrat, Mitzahler, Kuendigung "
+          "mit Wegfall-Zeile) gegen den Betrag am Vertrag"), "E.8"),
     ],
     "immobilie": [
         ("Objekt mit Prognose: im Monatsmodell zaehlen seine gemessenen Buchungen", "E.4"),
-        _STEIGERUNG,
     ],
-    "konsum": [_DURCHLAUFEND, _STEIGERUNG],
-    "steuern": [_STEIGERUNG],
+    "konsum": [_DURCHLAUFEND],
     "einmalig": [
-        ("Wegfall-Zeilen: Steigerung der Reihe, die endet", "E.2b"),
+        (("Wegfall-Zeilen: die Jahresrechnung zieht den gemessenen Betrag flach ab, waehrend "
+          "die Reihe in der Basis mit der Inflation steigt; das Monatsmodell zieht, was es "
+          "bucht"), "E.8"),
         (("Wegfall-Zeilen: das Monatsmodell nimmt heraus, was es fuer die ganze Reihe "
           "bucht, die Jahresrechnung die Messung der zugeordneten Buchungen"), "E.8"),
     ],

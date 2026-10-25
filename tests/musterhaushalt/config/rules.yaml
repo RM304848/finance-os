@@ -96,6 +96,12 @@ rules:
     match: {text: ["Kuestenamt"]}
     set: {mgmt: immobilie/nebenkosten, tax: anlage_v/nebenkosten, property: ferienhaus}
 
+  - id: ferienhaus-miete
+    priority: 20
+    name: Ferienhaus -- Mieteingang
+    match: {text: ["Miete Ferienhaus"], sign: "+"}
+    set: {mgmt: immobilie/mieteinnahme, tax: anlage_v/mieteinnahmen, property: ferienhaus}
+
   - id: gehalt
     priority: 30
     name: Gehalt

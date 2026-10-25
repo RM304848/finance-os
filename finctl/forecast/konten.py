@@ -15,9 +15,9 @@ from datetime import date, timedelta
 
 from finctl import notizen as _notizen
 from finctl.dateien import yaml_lesen
-from finctl.forecast import messung, verfahren
+from finctl.forecast import messung, verfahren, wachstum
 from finctl.forecast.fortschreibung import Vorschau
-from finctl.forecast.herkunft import Posten
+from finctl.forecast.herkunft import Posten, eur_genau, prozent
 from finctl.forecast.stichtag import saldo_zum as _saldo_zum
 from finctl.forecast.stichtag import stichtag as _stichtag
 from finctl.forecast.takt import Reihen
@@ -375,7 +375,7 @@ def wegfall_posten(conn, account: str, klammern: list, abgeleitet: list,
     def betrag(posten: list, wann) -> int:
         # Wie `engine.project`: ein Override ist eine gesetzte Zahl.
         return sum(overrides[p.label] if p.label in overrides
-                   else p.amount_in(wann, start)
+                   else p.amount_in(wann)
                    for p in posten if p.due_in(wann))
 
     out = []
@@ -510,6 +510,34 @@ def steigerung(escalation_pa: float | None) -> float:
         return float(_ann.inflation_pa())
     except Exception:
         return 0.0
+
+
+def messfenster(conn: sqlite3.Connection, heute: date):
+    """Das Messfenster, wie es `heute` (der erste offene Monat) sieht: die letzten
+    zwoelf vollstaendigen Monate des Haushalts. None, wenn nichts gemessen ist."""
+    from finctl.forecast import abgleich as _ag
+
+    return _ag.fenster(conn, bis=heute - timedelta(days=1))
+
+
+def police_vertraege() -> frozenset[str]:
+    """Die Vertraege, die eine Police speisen. Ihr Beitrag bleibt nominal fest, in
+    beiden Modellen (`jahre._beitragsposten`)."""
+    from finctl import renten as _renten
+
+    return frozenset(q.beitrag for q in _renten.quellen() if q.beitrag and q.konto)
+
+
+def vertragsbetrag(abo: dict, faellig: date, *, mitte: float | None, rate: float,
+                   police: frozenset[str]) -> int:
+    """Was ein Vertrag an seinem Termin kostet: der Betrag am Vertrag, mit der Inflation
+    seit der Mitte des Messfensters fortgeschrieben wie eine gemessene Reihe
+    (`wachstum`). Ein Policenbeitrag bleibt flach. Ohne Fenster (`mitte` None) gibt es
+    nichts, wovon aus zu steigern."""
+    if mitte is None or abo["id"] in police:
+        return abo["betrag_cents"]
+    return wachstum.fortschreiben(abo["betrag_cents"], mitte,
+                                  wachstum.monatsmitte(faellig), rate)
 
 
 def hashes_aus(ohne: Iterable[Mapping] | None) -> frozenset[str]:
@@ -697,6 +725,45 @@ def forecast_config() -> dict:
     return _kr.aus_spec((yaml_lesen(pfad) or {}) if pfad.exists() else {})
 
 
+def _vertragsposten(conn: sqlite3.Connection, account: str, abos: list, ab: date,
+                    bis: date) -> list:
+    """Die Termine der erklaerten Vertraege eines Kontos, mit der Steigerung der Messung.
+
+    Ein Vertrag steigt wie eine gemessene Reihe (`vertragsbetrag`); sein Beitrag in eine
+    Police bleibt fest.
+    """
+    from finctl import abos as _ab
+    from finctl.forecast import engine as fc
+
+    fenster = messfenster(conn, _erster_offener_monat(conn, account))
+    mitte, rate, police = (fenster.mitte if fenster else None, steigerung(None),
+                           police_vertraege())
+    out = []
+    for termin in _ab.posten(abos, account, ab=ab, bis=bis):
+        abo = termin["abo"]
+        cents = vertragsbetrag(abo, termin["faellig"], mitte=mitte, rate=rate, police=police)
+        if abo["id"] in police:
+            zusatz = "; nominal fest (Beitrag in eine Police)"
+        elif mitte is not None and rate:
+            zusatz = (f"; Betrag am Vertrag {eur_genau(abo['betrag_cents'])}, steigt mit "
+                      f"{prozent(rate)} Inflation im Jahr, stetig ab der Mitte des "
+                      "Messfensters, wie eine gemessene Reihe")
+        else:
+            zusatz = ""
+        out.append(fc.OneOff(
+            label=f"abo:{abo['id']}", account_id=account,
+            month=termin["faellig"], amount_cents=cents,
+            day=termin["faellig"].day,
+            herkunft=Posten(
+                label=f"abo:{abo['id']}", cents=cents,
+                quelle="vertrag", verweis=f"abo:{abo['id']}",
+                herleitung=f"Termin und Betrag aus "
+                           f"{_ab.ARTEN[abo.get('art', 'abo')][0]}; die "
+                           "zugeordneten Buchungen zählen dafür nicht "
+                           "mehr in der Messung" + zusatz)))
+    return out
+
+
 def account_forecast(conn, account: str, *, months: int = HORIZON_DEFAULT,
                      extra_one_offs: list | None = None,
                      allow_sweep: bool = True, reihen: Reihen | None = None) -> dict:
@@ -828,19 +895,8 @@ def account_forecast(conn, account: str, *, months: int = HORIZON_DEFAULT,
     # Tag ab und nicht mit 10 im Monat, und die Senke liest den Tag.
     horizont_abos = fc.add_months(_date.fromisoformat(as_of).replace(day=1),
                                   months + 1)
-    for termin in _ab.posten(erklaerte_abos, account,
-                             ab=_date.fromisoformat(as_of), bis=horizont_abos):
-        one_offs.append(fc.OneOff(
-            label=f"abo:{termin['abo']['id']}", account_id=account,
-            month=termin["faellig"], amount_cents=termin["betrag_cents"],
-            day=termin["faellig"].day,
-            herkunft=Posten(
-                label=f"abo:{termin['abo']['id']}", cents=termin["betrag_cents"],
-                quelle="vertrag", verweis=f"abo:{termin['abo']['id']}",
-                herleitung=f"Termin und Betrag aus "
-                           f"{_ab.ARTEN[termin['abo'].get('art', 'abo')][0]}; die "
-                           "zugeordneten Buchungen zählen dafür nicht "
-                           "mehr in der Messung")))
+    one_offs.extend(_vertragsposten(conn, account, erklaerte_abos, _date.fromisoformat(as_of),
+                                    horizont_abos))
 
     # Und was Mitzahler noch schulden -- nur der offene Teil, im Einsammel-
     # Monat. Ist das Geld da, faellt der Posten von selbst heraus.

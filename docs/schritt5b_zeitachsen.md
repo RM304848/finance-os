@@ -538,6 +538,49 @@ und `notizen/E.2_paritaet.md` der Entwicklungskopie.
 - Verträge steigen auch in der Jahresrechnung; eine Kündigung wirkt in beiden
   über denselben Weg.
 
+**Umgesetzt am 25.10.2026, E.2b (Sonnet).** Die Beträge stehen in `notizen/E.2b_paritaet.md` und
+`notizen/E.2b_pruefen_unterschiede.md` der Entwicklungskopie.
+- **Eine Rechnung:** `forecast/wachstum.py` hält sie für beide Modelle: Ein gemessener Betrag steigt stetig
+  von der Mitte des Messfensters (`abgleich.Fenster.mitte`) bis zum Zeitpunkt, an dem er fällt, mit
+  `assumptions.grow`. Die Jahresrechnung nimmt als Zeitpunkt die Mitte des Jahres (`jahresmitte`, wie bisher,
+  nur über die gemeinsame Funktion), das Monatsmodell die Mitte des Monats (`monatsmitte`). Die zwölf
+  Monatsmitten eines Jahres mitteln sich auf die Jahresmitte; ein Test hält fest, dass zwölf Monate bis auf
+  die Rundung den Jahresbetrag ergeben (`tests/test_steigerung.py`).
+- **Gemessene Posten:** `RecurringItem.amount_in(month)` steigt stetig je Monat, nicht mehr stufenweise ab
+  dem Start der Projektion. Der Posten trägt die Mitte seines Fensters (`mitte`); eine Steigerung ohne sie ist
+  ein Fehler. Gehaltsuntergrenze (Override), Kreditraten und Planzeilen bleiben flach. Der Treffer-Check
+  (`forecast/treffer.py`) rechnet dieselbe Steigerung, sonst prüfte er ein anderes Modell als die Prognose.
+- **Verträge:** `konten._vertragsposten` bucht den Betrag am Vertrag mit der Inflation seit der Mitte des
+  Fensters (`konten.vertragsbetrag`). Ein Beitrag in eine Police bleibt fest (`konten.police_vertraege`: die
+  Verträge, die eine Rentenquelle mit Konto als `beitrag` nennt), wie `jahre._beitragsposten`. Die Herkunft
+  eines Vertrags sagt es im Text. Kündigung: Das Monatsmodell hört am Termin auf zu buchen, die Jahresrechnung
+  zieht die gemessene Reihe ab (`_vertragsende_posten`, mit derselben Inflation wie die Basis). Beide kommen auf
+  dieselbe Steigerung; was bleibt, steht unter Abweichungen.
+- **Texte:** Rechenweg der Reihen („steigt mit … im Jahr, stetig ab der Mitte des Fensters“) und der Verträge
+  (`konten.py`, `verfahren.py`), `HANDBUCH.md` (mit der Kopie im Paket) unter /vertraege, `prognosebasis.py`.
+  Den Rest erneuert Schritt 6.
+- **Paritätstest:** Der Grund „Steigerung“ ist aus allen Blöcken gestrichen. `einkommen_sonst` und `steuern`
+  fallen ganz heraus. `fixkosten` hat noch einen Grund (Messung der Reihe eines Vertrags gegen den Betrag am
+  Vertrag, E.8), `einmalig` einen neuen für die Wegfall-Zeile in der Jahresrechnung (E.8, siehe Abweichungen).
+  Ohne Inflation (Kopie mit `inflation_pa: 0`) ist jeder Block nach E.2b so wie nach E.2. Was je Block und
+  Jahr übrig ist: `notizen/E.2b_paritaet.md`.
+- **Musterhaushalt:** `miete` ist dort ohne Steigerung gleich geworden, steht aber wegen der gemessenen Miete
+  eines Objekts mit Prognose (E.4) in der Liste. Das Ferienhaus bekam eine erfundene, runde Mietbuchung
+  (`tests/musterhaushalt/bauen.py`, Regel `ferienhaus-miete`), damit der Grund auch dort besteht.
+- **Gemessen (`pruefen --nur-zahlen`):** vorher „Gleich“, nachher 10 Unterschiede, alle im Monatsmodell:
+  `ableitung/` (Posten je Konto, nur im Text des Rechenwegs; Kontoprognose auf 12 und 60 Monate; Treffer-Check;
+  `prognosebasis.json` bleibt gleich) und `seiten/` (`konten`, `annahmen`, `prognosebasis`,
+  `start`, `bestaende`, `monatsabschluss`). `hauptbuch/`, die Jahresrechnung (`/ziele`, `/hochrechnung`,
+  `/renten`) und alle anderen Seiten sind gleich. Größenordnung: Die Kosten der Konten steigen über 12 Monate
+  um ein bis zwei Prozent, über 60 Monate bis gut zwei Prozent, die Einnahmen ähnlich; die Tiefpunkte des
+  Betriebskontos und des Trade-Kontos liegen tiefer (kurzer Horizont: Betriebskonto um einige zehn Euro, Trade-Konto
+  um rund 200); das Soll des Treffer-Checks liegt rund ein Prozent höher. Das Monatsmodell wird also
+  pessimistischer, die Jahresrechnung bewegt sich nicht.
+- **Tests:** Suite auf der Entwicklungskopie und auf dem Musterhaushalt grün bis auf `test_referenz`
+  (bis zum Neuschreiben der Referenz); `ruff` null Funde; `ZU_VERZWEIGT` unverändert. Alte Tests der stufenweisen
+  Steigerung sind durch stetige ersetzt (`test_forecast.py`), der Wegfall-Test erwartet den gesteigerten Betrag
+  (`test_wegfall.py`). Vorlagen, Routen und Skripte sind nicht berührt, die Browsertests liefen nicht.
+
 ### E.2c Durchlaufende Konten (gewollt)
 
 - Ausgaben über ein Konto mit der Rolle `durchlaufend` zählt das Monatsmodell
@@ -723,6 +766,31 @@ und `notizen/E.2_paritaet.md` der Entwicklungskopie.
 - **E.2, `zinsen`: gemessen über zwölf Monate.** Die gemessenen Zinsen zählen jetzt über das längere
   Fenster, die Korrekturzeilen darauf laufen unverändert bis 08/2027. Der Unterschied 2028 bis 2030 wird
   dadurch größer, nicht kleiner; E.6 löst beides ab.
+- **E.2b, `einmalig`: Wegfall-Zeilen sind in der Jahresrechnung flach.** `szenarien.jahreswirkung` zieht den
+  gemessenen Betrag einer Wegfall-Zeile ohne Inflation ab, während die Reihe in der Basis mit der Inflation
+  steigt (`jahre._vertragsende_posten` tut es mit Inflation, genau wegen dieses „wachsenden Rests“). Das
+  Monatsmodell zieht ab, was es bucht, und das steigt jetzt. Ohne Inflation ist `einmalig` jedes Jahr gleich;
+  mit ihr wandert es um rund 80 im Jahr (2027 bis 2030 von -167 auf +76). Das ist der alte Grund „Steigerung
+  der Reihe, die endet“, und E.2b beseitigt ihn nicht, weil dafür die Jahresrechnung ändern müsste. Er steht
+  jetzt in `BEKANNT` unter `einmalig` mit E.8. → Opus: Wegfall-Zeilen in der Jahresrechnung mit der Inflation der
+  Basis abziehen (ändert `/ziele`, `/hochrechnung`, Planung) oder als bleibend annehmen.
+- **E.2b, `fixkosten` bleibt aus anderen Gründen als der Steigerung.** Vorher verdeckte die Steigerung den Rest.
+  Jetzt zeigt sich: Der Vorrat eines Vertrags (bezahlt bis zu einem Datum) kennt nur das Monatsmodell; die
+  Jahresrechnung zählt die Messung weiter. Eine gekündigte Reihe mit Wegfall-Zeile führt die Jahresrechnung in
+  `einmalig`, das Monatsmodell nimmt sie aus `fixkosten`. Bei Verträgen mit Mitzahlern zählt die Jahresrechnung
+  deren Zahlungen als Reihe mit Takt, das Monatsmodell nur den Betrag am Vertrag und die offenen Rückzahlungen.
+  Die Kündigung selbst (`gekuendigt_zum`) wirkt in beiden gleich, wo sie allein steht. Der Grund steht in
+  `BEKANNT` unter `fixkosten` mit E.8. → Opus: ob der Vorrat in die Jahresrechnung gehört und wie Mitzahler
+  in beiden zählen.
+- **E.2b, Reihen mit Takt steigen im Monatsmodell an ihrem Termin.** Ein Jahresbeitrag im Januar steigt weniger
+  als einer im Dezember; die Jahresrechnung rechnet beide zur Jahresmitte. Der Unterschied liegt bei gut einem
+  halben Prozent des Betrags (bei einer Kfz-Versicherung wenige Euro im Jahr), mit dem Vorzeichen des Termins.
+  Das ist gewollt (ein Betrag steigt zu seinem Datum) und bleibt unter der Toleranz, wo nur kleine Jahresposten
+  im Block stehen. → Opus: bei einem großen Jahresposten in einem sonst gleichen Block würde der Test anschlagen.
+- **E.2b, Musterhaushalt: Das Ferienhaus hatte keine gemessene Miete.** Der Test verlangt, dass ein Grund in
+  `BEKANNT` auf beiden Datensätzen besteht; `miete` (E.4) stand nur in der Kopie. Gelöst mit einer erfundenen
+  Mietbuchung. Gilt künftig für jeden Grund, der nur in einem Datensatz besteht.
+
 - **E.2, vier Tests zu `reihen_custom.yaml` schlagen auf der Entwicklungskopie fehl, nicht wegen E.2.**
   `test_reihen.py::test_a_decision_through_the_page_is_written_once_and_taken_back`,
   `::test_einmalig_through_the_page_lists_the_booking_and_takes_it_back` und die beiden

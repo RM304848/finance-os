@@ -27,7 +27,7 @@ import sqlite3
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
-from finctl.forecast import messung
+from finctl.forecast import messung, wachstum
 from finctl.pfade import CONFIG_DIR
 
 
@@ -250,7 +250,7 @@ class Fenster:
     @property
     def mitte(self) -> float:
         """Die Mitte des Fensters als Jahreszahl, fuer die Inflation."""
-        return self.von.year + (self.von.month - 1) / 12 + self.monate / 24
+        return wachstum.fenstermitte(self.von, self.monate)
 
     def monatsliste(self) -> list[date]:
         return [_plus_monate(self.von, i) for i in range(self.monate)]

@@ -108,7 +108,11 @@ def test_a_yearly_item_falls_away_in_its_own_month(db):
     """Das Jahresabo geht im Dezember ab; der Wegfall steht im Dezember, nicht
     als Zwoelftel in jedem Monat."""
     posten = _posten(db, "karte", _klammer(_wegfall(["w1"], kategorie="abo/cloud")))
-    assert [(p.month, p.amount_cents) for p in posten] == [(date(2026, 12, 1), 1200)]
+    # Genau das, was die Prognose im Dezember bucht: der Jahresbetrag, mit der Steigerung.
+    [abo] = [p for p in _ableiten(db, "karte") if p.label == "abo/cloud"]
+    assert [(p.month, p.amount_cents) for p in posten] == [
+        (date(2026, 12, 1), -abo.amount_in(date(2026, 12, 1)))]
+    assert -abo.amount_in(date(2026, 12, 1)) > 1200
     assert posten[0].reduces_cost
 
 

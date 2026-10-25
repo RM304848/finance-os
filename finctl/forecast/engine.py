@@ -25,7 +25,7 @@ import sqlite3
 from dataclasses import dataclass, field
 from datetime import date
 
-from finctl.forecast import fortschreibung
+from finctl.forecast import fortschreibung, wachstum
 from finctl.forecast.herkunft import Posten
 from finctl.forecast.takt import Reihen
 from finctl.forecast.verfahren import add_months
@@ -55,6 +55,9 @@ class RecurringItem:
     #: eine Prognose, die das behauptet, sieht in Monat 50 praezise aus und
     #: liegt systematisch zu niedrig.
     escalation_pa: float = 0.0
+    #: Die Mitte des Messfensters als Jahreszahl (`wachstum`): von hier an steigt der
+    #: Betrag, je Monat. Pflicht, sobald es eine Steigerung gibt.
+    mitte: float | None = None
     #: Der Monat, ab dem gerechnet statt gemessen wird. Nur zur Anzeige --
     #: `/konten` markiert damit, wo die Zahlen aufhoeren, aus Auszuegen zu
     #: stammen.
@@ -62,19 +65,19 @@ class RecurringItem:
     #: Woher der Betrag kommt, derselbe Rechenweg-Typ wie in der Hochrechnung.
     herkunft: Posten | None = None
 
-    def amount_in(self, month: date, anchor: date) -> int:
-        """Der Betrag in diesem Monat, mit der Steigerung seit `anchor`.
+    def amount_in(self, month: date) -> int:
+        """Der Betrag in diesem Monat, mit der Steigerung seit der Mitte des Messfensters.
 
-        Jaehrlich gestuft statt monatlich verzinst: ein Abo steigt zum
-        Vertragsjahr, nicht kontinuierlich, und eine glatte Kurve wuerde eine
-        Genauigkeit vortaeuschen, die die Sache nicht hat.
+        Stetig, je Monat, mit derselben Rechnung wie die Jahresrechnung
+        (`wachstum.fortschreiben`): gemessen ist der Betrag zur Mitte des Fensters,
+        und der Monat steht dort, wo seine Mitte liegt.
         """
         if not self.escalation_pa:
             return self.amount_cents
-        jahre = (month.year - anchor.year) + (month.month - anchor.month) / 12.0
-        if jahre <= 0:
-            return self.amount_cents
-        return int(round(self.amount_cents * (1.0 + self.escalation_pa) ** int(jahre)))
+        if self.mitte is None:
+            raise ValueError(f"{self.label}: eine Steigerung braucht die Mitte des Fensters")
+        return wachstum.fortschreiben(self.amount_cents, self.mitte,
+                                      wachstum.monatsmitte(month), self.escalation_pa)
 
     def due_in(self, month: date) -> bool:
         if self.starts and month < self.starts.replace(day=1):
@@ -310,10 +313,12 @@ def derive_recurring(
 def recurring_items(conn: sqlite3.Connection, account_id: str,
                     vorschau: fortschreibung.Vorschau) -> list[RecurringItem]:
     """Die Fortschreibung eines Kontos als Posten der Kontoprognose."""
+    mitte = wachstum.fenstermitte(date.fromisoformat(vorschau.since),
+                                  vorschau.fenster_monate or 0)
     return [RecurringItem(
         label=p.kategorie, account_id=account_id, amount_cents=p.ergebnis.cents,
-        category=p.kategorie, escalation_pa=vorschau.steigerung, ends=p.ende,
-        measured_until=p.gemessen_bis, herkunft=p.ergebnis.herkunft,
+        category=p.kategorie, escalation_pa=vorschau.steigerung, mitte=mitte,
+        ends=p.ende, measured_until=p.gemessen_bis, herkunft=p.ergebnis.herkunft,
         starts=p.ergebnis.starts, every_months=p.ergebnis.every_months)
         for p in fortschreibung.fortschreibung(
             conn, vorschau, konten=frozenset({account_id}))]
@@ -426,7 +431,7 @@ def project(
             # 4.500 mit Tariferhoehung.
             amount = overrides.get(item.label)
             if amount is None:
-                amount = item.amount_in(month, start)
+                amount = item.amount_in(month)
             add(UNDATED_COST_DAY if amount < 0 else UNDATED_INCOME_DAY,
                 amount, item.label)
 

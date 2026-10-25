@@ -220,19 +220,22 @@ def konten(conn: sqlite3.Connection, monate: list[date]) -> list[KontoMonat]:
         "SELECT id FROM accounts WHERE ingest_mode='parsed' AND active=1 ORDER BY id")
         if r["id"] not in durchlaufend]
 
+    rate, police = ops.steigerung(None), ops.police_vertraege()
     out = []
     for m in monate:
         naechster = ag._plus_monate(m, 1)
         ist_je_konto = _ist_je_konto(conn, m, konten_ids)
         # Die Reihen, wie sie am Ende des Vormonats standen: einmal je Monat.
         reihen = ops.reihen_vor(conn, m, abos)
+        fenster = ops.messfenster(conn, m)
+        mitte = fenster.mitte if fenster else None
         for konto in konten_ids:
             soll = 0
             for item in ops.abgeleitete_posten(conn, konto, fcfg, abos, stichtag=m,
                                                reihen=reihen):
                 if not item.due_in(m):
                     continue
-                soll += overrides.get(item.label, item.amount_cents)
+                soll += overrides.get(item.label, item.amount_in(m))
             # Wie in der Jahresbasis: ein Tilgungsplan, der erst spaeter
             # beginnt, kann diesen Monat nicht nachbilden. Dann bleiben die
             # Kreditbuchungen auf BEIDEN Seiten draussen.
@@ -245,7 +248,8 @@ def konten(conn: sqlite3.Connection, monate: list[date]) -> list[KontoMonat]:
                                 if (p.month.year, p.month.month) == (m.year, m.month))
             for termin in _ab.posten(abos, konto, ab=m, bis=fc.add_months(m, 1)):
                 if termin["faellig"] < naechster:
-                    soll += termin["betrag_cents"]
+                    soll += ops.vertragsbetrag(termin["abo"], termin["faellig"], mitte=mitte,
+                                               rate=rate, police=police)
             ist = sum(z.cents for z in ist_je_konto.get(konto, ())
                       if _ist_zaehlt(z, ohne_kredit))
             if soll or ist:

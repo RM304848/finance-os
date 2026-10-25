@@ -187,7 +187,8 @@ def schnitt(kategorie: str, monate: list[str], betraege: list[int],
     text = (f"Summe {eur_genau(sum(betraege))} über {cfg.fenster_monate} vollständige "
             f"Monate, im Monat {eur_genau(durchschnitt)} ({len(verlauf)} mit Buchung): "
             + ", ".join(f"{_mm(m)} {eur_genau(c)}" for m, c in verlauf)
-            + (f"; steigt jährlich um {prozent(cfg.rate)}" if cfg.rate else ""))
+            + (f"; steigt mit {prozent(cfg.rate)} im Jahr, stetig ab der Mitte des Fensters"
+               if cfg.rate else ""))
     return Ergebnis(durchschnitt, _gemessen(kategorie, durchschnitt, text))
 
 

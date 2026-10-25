@@ -55,6 +55,7 @@ from finctl.forecast import policen as _pol
 from finctl.forecast import szenarien as _sz
 from finctl.forecast import takt as _tk
 from finctl.forecast import verfahren as _vf
+from finctl.forecast import wachstum
 from finctl.forecast import zinsen as _zn
 from finctl.forecast.herkunft import Posten, eur, eur_genau, faktor, monat, prozent, summe
 from finctl.pfade import CONFIG_DIR
@@ -2180,7 +2181,8 @@ def rechnen(e: Eingaben, *, end_year: int = 2045,
         # Die Messung ist im Mittel ein halbes Jahr alt. Fortgeschrieben wird
         # von der Mitte des Fensters zur Mitte des Jahres; ab heute gerechnet
         # laege jede laufende Position rund ein Prozent zu niedrig.
-        return (year + 0.5 - f.mitte) if f else float(year - base_year)
+        return (wachstum.seit_messung(f.mitte, wachstum.jahresmitte(year)) if f
+                else float(year - base_year))
 
     # Vom Basisjahr sind Monate bereits vergangen, und sie stecken schon im
     # Anfangsbestand. Sie ein zweites Mal zu projizieren zaehlt sie doppelt --

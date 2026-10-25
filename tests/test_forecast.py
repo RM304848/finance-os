@@ -362,18 +362,20 @@ def test_a_derived_item_rises_with_inflation():
 
     Die Stromrechnung von 2031 ist nicht die von heute, und eine Prognose,
     die das behauptet, sieht in Monat 50 präzise aus und liegt systematisch
-    zu niedrig.
+    zu niedrig. Gemessen ist der Betrag zur Mitte des Fensters; der Monat steht
+    dort, wo seine Mitte liegt.
     """
     from datetime import date
 
     from finctl.forecast.engine import RecurringItem
 
     item = RecurringItem(label="strom", account_id="x", amount_cents=-5000,
-                         escalation_pa=0.02)
-    anker = date(2026, 10, 1)
-    assert item.amount_in(anker, anker) == -5000
-    assert item.amount_in(date(2027, 10, 1), anker) == -5100
-    assert item.amount_in(date(2031, 10, 1), anker) == -5520
+                         escalation_pa=0.02, mitte=2026.0)
+    # Die Mitte des Messfensters ist der 1.1.2026; die Mitte des Oktobers 2026 liegt neun
+    # Monate und einen halben dahinter.
+    assert item.amount_in(date(2026, 10, 1)) == round(-5000 * 1.02 ** (9.5 / 12))
+    assert item.amount_in(date(2027, 10, 1)) == round(-5000 * 1.02 ** (1 + 9.5 / 12))
+    assert item.amount_in(date(2031, 10, 1)) == round(-5000 * 1.02 ** (5 + 9.5 / 12))
 
 
 def test_a_flat_item_stays_flat():
@@ -382,21 +384,31 @@ def test_a_flat_item_stays_flat():
     from finctl.forecast.engine import RecurringItem
 
     item = RecurringItem(label="x", account_id="x", amount_cents=-5000)
-    assert item.amount_in(date(2031, 10, 1), date(2026, 10, 1)) == -5000
+    assert item.amount_in(date(2031, 10, 1)) == -5000
 
 
-def test_escalation_steps_yearly_not_continuously():
-    """Ein Abo steigt zum Vertragsjahr, nicht kontinuierlich. Eine glatte
-    Kurve täuschte eine Genauigkeit vor, die die Sache nicht hat."""
+def test_escalation_rises_every_month_not_in_yearly_steps():
+    """Wie die Jahresrechnung steigt der Betrag stetig: Das Vertragsjahr ist keine
+    Stufe, sondern jeder Monat ein wenig mehr."""
     from datetime import date
 
     from finctl.forecast.engine import RecurringItem
 
-    item = RecurringItem(label="x", account_id="x", amount_cents=-1000,
-                         escalation_pa=0.10)
-    anker = date(2026, 1, 1)
-    assert item.amount_in(date(2026, 11, 1), anker) == -1000
-    assert item.amount_in(date(2027, 1, 1), anker) == -1100
+    item = RecurringItem(label="x", account_id="x", amount_cents=-100_000,
+                         escalation_pa=0.10, mitte=2026.0)
+    betraege = [item.amount_in(date(2027, m, 1)) for m in range(1, 13)]
+    assert betraege == sorted(betraege, reverse=True)
+    assert len(set(betraege)) == 12
+
+
+def test_an_item_with_an_escalation_needs_the_middle_of_its_window():
+    from datetime import date
+
+    from finctl.forecast.engine import RecurringItem
+
+    item = RecurringItem(label="x", account_id="x", amount_cents=-1000, escalation_pa=0.02)
+    with pytest.raises(ValueError, match="Mitte"):
+        item.amount_in(date(2027, 1, 1))
 
 
 def test_an_override_is_not_escalated():

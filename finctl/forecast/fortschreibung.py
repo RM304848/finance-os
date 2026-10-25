@@ -52,7 +52,8 @@ class Vorschau:
     #: Ende des Fensters, einschliesslich. None: kein Ende.
     until: str | None = None
     #: Jaehrliche Steigerung. Die Kontoprognose bucht damit (`escalation_pa`
-    #: jedes Postens); im Verfahren erscheint sie nur im Text des Rechenwegs.
+    #: jedes Postens, stetig ab der Mitte des Fensters); im Verfahren erscheint sie
+    #: nur im Text des Rechenwegs.
     steigerung: float = 0.0
     #: Kategorien, die NACH der Messung herausfallen (Kredite, Abwahl).
     ausser: frozenset[str] = frozenset()

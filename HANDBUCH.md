@@ -946,6 +946,8 @@ Gespeichert wird in `reihen_custom.yaml`; Speichern ohne Änderung ändert keine
 
 Verträge mit festem Termin, in zwei Reitern: **Abos** und **Versicherungen**. Die
 Prognose erwartet sie am Tag, an dem sie abgehen, statt sie als Zwölftel zu mitteln.
+Ihr Betrag steigt mit der Inflation wie eine gemessene Reihe, stetig ab der Mitte des
+Messfensters; der Beitrag in eine Police bleibt fest.
 
 - Einem Vertrag werden **seine Buchungen zugeordnet**. Er ersetzt sie dann in der
   Prognose, statt neben ihnen zu stehen, und die jüngste zeigt, ob der Betrag noch

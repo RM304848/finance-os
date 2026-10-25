@@ -3,7 +3,7 @@
 Zwei Rechnungen, eine Basis. /konten und die Jahresrechnung messen dieselben
 zwoelf Monate und nehmen die Zwoelfmonatssumme je Kategorie; /konten teilt sie
 durch zwoelf und bucht sie auf dem Konto, auf dem gemessen wurde. Was die beiden
-noch trennt, ist keine Frage der Basis (das Gehalt, Zinsen, die Steigerung), aber
+noch trennt, ist keine Frage der Basis (das Gehalt, Zinsen), aber
 eine Differenz, deren Grund niemand sieht, sieht aus wie ein Fehler oder wird fuer
 keinen gehalten.
 
