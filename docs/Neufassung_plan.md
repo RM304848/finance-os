@@ -349,6 +349,17 @@ Arbeitsplan: `docs/schritt5_notizen.md` (N.0 bis N.4). Die Umwandlung ist
 ein Befehl, `finctl umstellen`, und derselbe Befehl stellt beim Umstieg den
 echten Datenordner um.
 
+**Abgeschlossen am 25.10.2026.** N.0 bis N.4d sind abgenommen. Die
+Entwicklungskopie ist umgestellt, und eine einzelne Umstellung der Sicherung von
+vor Schritt 5 ergibt Byte für Byte dasselbe. Eine Kopie des echten Ordners ließ
+sich umstellen, und alle Seiten antworten. Handbuch (Abschnitt 2b) und
+`CHANGELOG.md` beschreiben den Umstieg. Offen für später:
+- **Schritt 6:** Text des Umwandlers ohne Umlaute; das Feld „Warum“ auf
+  Verträge; „Budgettopf“ im Handbuch; die Rückfragen beim Entfernen.
+- **Schritt 8:** die Tabelle `settings` samt Abgleich; `--probe` schreibt auch
+  dann eine Kopie, wenn nichts umzustellen ist oder eine Prüfung scheitert; eine
+  Notiz in der Tabelle lässt sich nur mit SQL löschen.
+
 ### 5b. Ein Haushalt, zwei Zeitachsen (gewollt)
 
 Arbeitsplan: `docs/schritt5b_zeitachsen.md` (E.0 bis E.8). Zinsen aus dem

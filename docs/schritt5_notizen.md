@@ -1430,6 +1430,8 @@ Die Tabelle `settings` und der Abgleich bleiben (Abnahme N.3f).
 - *Berichtigt:* Der Eintrag zu den Anschlusskonditionen sprach von „der Datei der Seite“; er sagt jetzt, was der Haushalt verlor. In den Einträgen zu den Policen und zum Verlauf heißt der Ort jetzt `balances.yaml` statt der Seitendatei. `reihen_custom.yaml` blieb, denn die Datei heißt weiter so.
 - Nicht aufgenommen, weil nur Entwickler es merken oder weil es erst mit Schritt 6 sichtbar wird: die Textdateien, die Tabelle `settings`, `anschluss_eingegeben`, die Rückfragen ohne Hinweis auf die Notiz.
 
+**N.4d abgenommen am 25.10.2026 (Opus). Schritt 5 ist abgeschlossen.** Abschnitt 2b im Handbuch und die Einträge in `CHANGELOG.md` gelesen: Sie stimmen mit den Abnahmen überein und sind in Worten des Haushalts geschrieben. Die zwei Handbücher sind gleich, und `test_paket`, `test_design`, `test_leck`, `test_namen` und `test_dateinamen` sind grün. Zu den Funden: 1 bis 3 und 6 gehören zu Schritt 6, 4 zu Schritt 8 (wie N.4c, Nummer 5). 5 ist so gewollt. Auch für Schritt 8: Eine Notiz in der Tabelle `settings` lässt sich nur mit SQL löschen; in diesem Haushalt gibt es keine. Beides steht im Gesamtplan.
+
 ## Gefundene Abweichungen
 
 (Hier trägt jede Sitzung ein, was nicht in den Plan passt.)
