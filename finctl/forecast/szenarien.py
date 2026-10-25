@@ -484,8 +484,12 @@ def _gleiches_vorzeichen(a: int, b: int) -> bool:
     return (a >= 0) == (b >= 0)
 
 
-def restbetrag_je_termin(line: Line, m: dict) -> int:
+def restbetrag_je_termin(line: Line, m: dict, steigerung: float = 1.0) -> int:
     """Was die Zeile an EINEM ihrer Termine noch beitraegt.
+
+    `steigerung` ist der Faktor, um den das Gemessene bis zu diesem Termin gestiegen
+    ist (`wachstum.faktor`): Die Reihe steigt in der Basis, und was die Zeile von ihr
+    abzieht, steigt mit. Der geplante Betrag ist eine gesetzte Zahl und bleibt flach.
 
     Dieselbe Rechnung wie `restwirkung_monatlich`, nur nicht auf den Monat
     geglaettet: die Kontoprognose braucht den Tag, an dem das Geld geht. Eine
@@ -496,14 +500,15 @@ def restbetrag_je_termin(line: Line, m: dict) -> int:
     if line.kind in NUR_JAHRESRECHNUNG or line.nur_kontoprognose:
         return 0
     if line.kind == "wegfall":
-        return round(-m["cents"] / n) if n else 0
+        return round(-m["cents"] / n * steigerung) if n else 0
     if line.frequency == "einmalig":
         return 0 if line.buchungen else line.amount_cents
     if not n:
         return line.amount_cents
     # Gemessen wird je Monat; ein Termin deckt so viele Monate, wie sein Takt
     # lang ist. Sonst zoege eine Jahreszeile einen Monatswert ab.
-    rest = line.amount_cents - round(m["cents"] / n * _STEP.get(line.frequency, 1))
+    rest = line.amount_cents - round(
+        m["cents"] / n * _STEP.get(line.frequency, 1) * steigerung)
     return rest if rest and _gleiches_vorzeichen(rest, line.amount_cents) else 0
 
 
@@ -519,8 +524,13 @@ def restwirkung_monatlich(line: Line, m: dict) -> int:
 
 
 def jahreswirkung(line: Line, m: dict, year: int, after_month: int,
-                  horizon_end: date) -> int:
-    """Was die Zeile in einem projizierten Jahr beitraegt, im Kreis gerechnet."""
+                  horizon_end: date, steigerung: float = 1.0) -> int:
+    """Was die Zeile in einem projizierten Jahr beitraegt, im Kreis gerechnet.
+
+    `steigerung` ist der Faktor, um den das Gemessene von der Mitte des Messfensters bis
+    zur Mitte des Jahres gestiegen ist (`wachstum.faktor`), wie die Reihe in der Basis.
+    Der geplante Betrag ist gesetzt und steigt nicht.
+    """
     if line.kind in NUR_JAHRESRECHNUNG:
         return 0              # wirkt ueber jahre.verkaeufe bzw. das Gehalt
     if line.nur_kontoprognose:
@@ -537,12 +547,12 @@ def jahreswirkung(line: Line, m: dict, year: int, after_month: int,
     if not aktiv:
         return 0
     if line.kind == "wegfall":
-        return round(-gemessen_je_monat(m) * len(aktiv)) if n else 0
+        return round(-gemessen_je_monat(m) * steigerung * len(aktiv)) if n else 0
     geplant = sum(line.amount_cents for w in line.months(horizon_end)
                   if w.year == year and w.month > after_month)
     if not n:
         return geplant
-    rest = geplant - round(gemessen_je_monat(m) * len(aktiv))
+    rest = geplant - round(gemessen_je_monat(m) * steigerung * len(aktiv))
     return rest if rest and _gleiches_vorzeichen(rest, geplant) else 0
 
 

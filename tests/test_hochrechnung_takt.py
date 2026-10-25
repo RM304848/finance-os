@@ -12,6 +12,7 @@ Oktobers 2026 schon am 30.09. gebucht.
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 from datetime import date
 from pathlib import Path
@@ -24,6 +25,7 @@ from finctl.forecast import fortschreibung as fs
 from finctl.forecast import jahre as jm
 from finctl.forecast import szenarien as sz
 from finctl.forecast import treffer as tr
+from finctl.forecast import wachstum
 from finctl.ledger.db import connect, init_db
 
 STICHTAG = date(2026, 9, 30)
@@ -249,6 +251,65 @@ def test_the_outlier_of_a_series_leaves_with_its_wegfall_through_the_rest(hausha
     m = sz.messung(haushalt, _wegfall(kennungen), f, jm._reihen_laden(haushalt, f, None))
     assert (m["takt_jahr"], m["rest_cents"]) == (12 * MIETE, -300_000)
     assert sz.jahreswirkung(_wegfall(kennungen), m, 2027, 0, date(2027, 12, 1)) == 1_500_000
+
+
+def _mit_klammer(haushalt, line: sz.Line):
+    """Die Eingaben der Jahresrechnung mit einer Klammer, die nur diese Zeile hat."""
+    klammer = sz.Scenario(id="k", name="K", active=True, lines=[line])
+    e = jm.eingaben(haushalt, base_year=2026, bis=STICHTAG)
+    f = _fenster(haushalt)
+    m = sz.messung(haushalt, line, f, jm._reihen_laden(haushalt, f, None))
+    return dataclasses.replace(
+        e, szenarien=[klammer],
+        planzeilen=dataclasses.replace(e.planzeilen, messungen={("k", 0): m})), m
+
+
+def _miete_und_plan(lauf, jahr: int) -> tuple[int, int]:
+    y = next(y for y in lauf.years if y.year == jahr)
+    return (sum(p.cents for p in y.posten["fixkosten"] if p.verweis == "wohnen/miete"),
+            sum(p.cents for p in y.posten[ag.EINMALIG]))
+
+
+def test_a_wegfall_that_replaces_the_whole_series_leaves_nothing_in_any_year(haushalt):
+    """Die Reihe steigt in der Basis mit der Inflation, der Wegfall nimmt sie mit der
+    Inflation heraus: In jedem Jahr bleibt null, nicht ein mit den Jahren wachsender Rest."""
+    assert jm.ann.inflation_pa() > 0
+    e, _ = _mit_klammer(haushalt, _wegfall(_miete_rutscht(haushalt)))
+    lauf = jm.rechnen(e, end_year=2031)
+    for jahr in range(2027, 2032):
+        miete, plan = _miete_und_plan(lauf, jahr)
+        assert miete < 12 * MIETE * 0.99, "die Reihe steigt in der Basis"
+        assert abs(miete + plan) <= 1, (jahr, miete, plan)
+
+
+def test_a_plan_line_takes_the_rising_measurement_off_a_flat_amount(haushalt):
+    """Der geplante Betrag ist eine gesetzte Zahl und steigt nicht, die Messung steigt mit
+    der Inflation. Ist beides zunaechst gleich, bleibt nichts; liegt der gesetzte Betrag zehn
+    Prozent darueber, schrumpft der Rest mit jedem Jahr, bis die Messung ihn eingeholt hat."""
+    rate = jm.ann.inflation_pa()
+    assert rate > 0
+    kennungen = _miete_rutscht(haushalt)
+    f = _fenster(haushalt)
+    horizont = date(2031, 12, 1)
+
+    def zeile(betrag: int) -> sz.Line:
+        return sz.Line(label="Miete geplant", amount_cents=betrag, kind="betrag",
+                       frequency="monatlich", start=date(2025, 10, 1),
+                       buchungen=kennungen[:1])
+
+    def rest(line: sz.Line, jahr: int) -> int:
+        m = sz.messung(haushalt, line, f, jm._reihen_laden(haushalt, f, None))
+        steigt = wachstum.faktor(f.mitte, wachstum.jahresmitte(jahr), rate)
+        return sz.jahreswirkung(line, m, jahr, 0, horizont, steigt)
+
+    assert [rest(zeile(MIETE), j) for j in (2027, 2028, 2029)] == [0, 0, 0]
+    mehr = zeile(round(MIETE * 1.1))
+    for jahr in (2027, 2028, 2029):
+        steigt = wachstum.faktor(f.mitte, wachstum.jahresmitte(jahr), rate)
+        erwartet = 12 * mehr.amount_cents - round(12 * MIETE * steigt)
+        assert 0 > erwartet > 12 * mehr.amount_cents * 0.1
+        assert rest(mehr, jahr) == erwartet
+    assert rest(mehr, 2027) < rest(mehr, 2028) < rest(mehr, 2029) < 0
 
 
 # ------------------------------------------------------------- Vertragsende

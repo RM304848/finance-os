@@ -300,6 +300,7 @@ def _planposten(conn, account: str, fcfg: dict, as_of: str, months: int) -> list
     zeilen = {(s.id, i): line for s in _sz.active(geladen)
               for i, line in enumerate(s.lines)}
     gemessen = {k: _sz.messung(conn, line, fenster) for k, line in zeilen.items()}
+    rate = steigerung(None)
     horizon = fc.add_months(_date.fromisoformat(as_of).replace(day=1), months + 1)
 
     betrieb = _operating_account(fcfg)
@@ -313,7 +314,9 @@ def _planposten(conn, account: str, fcfg: dict, as_of: str, months: int) -> list
         # where a rate is debited unless stated otherwise, and dropping it
         # would make a plan look free.
         schluessel = (row["scenario_id"], row["zeile"])
-        betrag = _sz.restbetrag_je_termin(zeilen[schluessel], gemessen[schluessel])
+        steigt = (wachstum.faktor(fenster.mitte, wachstum.monatsmitte(row["month"]), rate)
+                  if fenster else 1.0)
+        betrag = _sz.restbetrag_je_termin(zeilen[schluessel], gemessen[schluessel], steigt)
         if (row["account_id"] or betrieb) != account or not betrag:
             continue
         out.append(fc.OneOff(

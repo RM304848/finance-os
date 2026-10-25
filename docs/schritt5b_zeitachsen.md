@@ -587,6 +587,40 @@ und `notizen/E.2_paritaet.md` der Entwicklungskopie.
 3. **Reihen mit Takt steigen an ihrem Termin:** gewollt. Schlägt der Test wegen eines großen Jahrespostens an, wird es dann entschieden.
 4. **Erfundene Miete im Musterhaushalt:** angenommen. Ein Grund in `BEKANNT` muss auf beiden Datensätzen bestehen.
 
+**Umgesetzt am 25.10.2026, E.2b-N (Sonnet).** Die Beträge stehen in `notizen/E.2b-N_paritaet.md` und
+`notizen/E.2b-N_pruefen_unterschiede.md` der Entwicklungskopie.
+- **Jahresrechnung:** `szenarien.jahreswirkung` bekommt den Faktor des Jahres (`steigerung`, `wachstum.faktor`: Inflation
+  von der Mitte des Messfensters zur Jahresmitte) und zieht das Gemessene damit gesteigert ab: bei einer Wegfall-Zeile die
+  ganze Messung, bei einer laufenden Planzeile mit zugeordneten Buchungen den Teil in `rest = geplant − gemessen`.
+  Der geplante Betrag bleibt flach, er ist eine gesetzte Zahl. `jahre._planposten` reicht denselben Faktor weiter, den
+  die Reihen der Basis haben (`fakt` in `rechnen`); die Herleitung nennt die Steigerung mit. Ausgenommen sind
+  Wegfall-Zeilen über den Beitrag in eine Police (`jahre._beitrags_wegfaelle`, `Planzeilen.nominal`): Die Ausgabe dafür
+  ist nominal fest (`_beitragsposten`), also zieht die Zeile sie nominal ab; sonst bliebe ein Rest stehen
+  (`test_policen` hielt es fest und schlug beim ersten Versuch an).
+- **Monatsmodell:** `konten.wegfall_posten` zog das Gemessene schon gesteigert ab (es rechnet die Ableitung mit und ohne
+  die Reihe, beide über `amount_in`); dort war nichts zu tun. Die Planzeilen mit Rest (`restbetrag_je_termin`) zogen es
+  noch flach ab. Das ist angeglichen: `konten._planposten` rechnet den Faktor je Monatsmitte. Die Seite
+  `/planung` (`restwirkung_monatlich`) bleibt ohne Faktor, siehe Abweichungen.
+- **Paritätstest:** Der Grund „Wegfall-Zeilen: die Jahresrechnung zieht flach ab“ ist aus `einmalig` gestrichen. Der
+  Block bleibt mit dem anderen Grund (Wegfall-Zeile mit der großen Reihe, E.0 §7 Nummer 6). Die Differenz wandert nicht
+  mehr (vorher von negativ nach positiv), sie wächst nur noch mit der Inflation um rund 2 Prozent im Jahr. Im
+  Musterhaushalt war der gestrichene Grund der einzige: `einmalig` ist dort gleich. Weil der Test verlangt, dass ein
+  Block, der nicht mehr abweicht, die Liste verlässt, gibt es `NUR_IM_HAUSHALT_DES_NUTZERS` (nur `einmalig`): Dort gilt die
+  Forderung auf dem Musterhaushalt nicht. Die Menge darf nur kürzer werden (siehe Abweichungen).
+- **Gemessen (`pruefen --nur-zahlen`):** vorher „Gleich“, nachher 9 Unterschiede, `hauptbuch/` gleich: in `ableitung/`
+  `hochrechnung_jahre`, `kontoprognose_12`, `kontoprognose_60`, in `seiten/` `ziele`, `hochrechnung`, `bestaende`,
+  `start`, `monatsabschluss`, `konten`. Alles in der Jahresrechnung kommt aus dem Block `einmalig`: Die zwei Wegfall-Zeilen
+  der aktiven Klammer wirken 2027 um gut zwei Prozent höher, 2030 um gut acht, danach weiter mit der Inflation; kein anderer
+  Block bewegt sich. Der Endstand der Jahresrechnung steigt über die Kaskade um einige hundert Euro (2028) bis einige tausend
+  (2035) und bis 2044 um rund zwei Prozent des Stands; das Ziel wird zwei bis drei Monate früher erreicht. Im Monatsmodell
+  bewegen sich nur die Korrekturzeilen auf Zinsen eines Kontos um wenige Euro bis 08/2027.
+- **Tests:** zwei neue in `tests/test_hochrechnung_takt.py`: Eine Wegfall-Zeile, die die ganze Reihe ersetzt, lässt in
+  jedem Jahr null übrig, mit Inflation. Eine Planzeile mit demselben Betrag wie die Messung lässt nichts übrig; liegt ihr
+  gesetzter Betrag zehn Prozent darüber, schrumpft der Rest mit jedem Jahr, weil die Messung steigt und der gesetzte Betrag
+  nicht. Suite auf der Entwicklungskopie grün bis auf `test_referenz` (bis zum Neuschreiben der Referenz), auf dem
+  Musterhaushalt ganz grün; `ruff` null Funde; `ZU_VERZWEIGT` nicht länger (`test_lint` grün). Vorlagen, Routen und
+  Skripte sind nicht berührt, die Browsertests liefen nicht.
+
 ### E.2c Durchlaufende Konten (gewollt)
 
 - Ausgaben über ein Konto mit der Rolle `durchlaufend` zählt das Monatsmodell
@@ -780,7 +814,7 @@ und `notizen/E.2_paritaet.md` der Entwicklungskopie.
 - **E.2, `zinsen`: gemessen über zwölf Monate.** Die gemessenen Zinsen zählen jetzt über das längere
   Fenster, die Korrekturzeilen darauf laufen unverändert bis 08/2027. Der Unterschied 2028 bis 2030 wird
   dadurch größer, nicht kleiner; E.6 löst beides ab.
-- **E.2b, `einmalig`: Wegfall-Zeilen sind in der Jahresrechnung flach.** `szenarien.jahreswirkung` zieht den
+- **E.2b, `einmalig`: Wegfall-Zeilen sind in der Jahresrechnung flach.** *(Erledigt in E.2b-N.)* `szenarien.jahreswirkung` zieht den
   gemessenen Betrag einer Wegfall-Zeile ohne Inflation ab, während die Reihe in der Basis mit der Inflation
   steigt (`jahre._vertragsende_posten` tut es mit Inflation, genau wegen dieses „wachsenden Rests“). Das
   Monatsmodell zieht ab, was es bucht, und das steigt jetzt. Ohne Inflation ist `einmalig` jedes Jahr gleich;
@@ -788,6 +822,21 @@ und `notizen/E.2_paritaet.md` der Entwicklungskopie.
   der Reihe, die endet“, und E.2b beseitigt ihn nicht, weil dafür die Jahresrechnung ändern müsste. Er steht
   jetzt in `BEKANNT` unter `einmalig` mit E.8. → Opus: Wegfall-Zeilen in der Jahresrechnung mit der Inflation der
   Basis abziehen (ändert `/ziele`, `/hochrechnung`, Planung) oder als bleibend annehmen.
+- **E.2b-N, `/planung` zeigt das Gemessene weiter flach.** `restwirkung_monatlich` ist die Zahl der Seite „je Monat noch
+  übrig“ und hat keinen Zeitpunkt; sie rechnet mit der Messung, wie sie im Fenster steht. Die Prognosen (Jahresrechnung
+  und Monatsmodell) steigern. Die Seite wäre nur mit einem gewählten Zeitpunkt gleich. → Opus: so lassen oder die Seite
+  zeigt den Rest zum ersten Monat nach dem Fenster.
+- **E.2b-N, `einmalig` im Musterhaushalt gleich.** Der verbliebene Grund (E.0 §7 Nummer 6) ist eine Eingabe des Haushalts
+  des Nutzers (eine Wegfall-Zeile, die nur vier Buchungen einer Reihe mit vielen nennt) und besteht im Musterhaushalt
+  nicht. Ich habe ihn dort nicht erfunden (das hätte Buchungen und Zahlen des Musterhaushalts verändert, auf denen andere
+  Tests stehen), sondern `NUR_IM_HAUSHALT_DES_NUTZERS` in `tests/test_paritaet.py` eingeführt. → Opus: so lassen, bis die
+  Eingabe geklärt ist (E.8; dann fällt die Menge mit dem Grund weg), oder den Fall im Musterhaushalt nachbauen.
+- **E.2b-N, ein Rest in `einmalig` wächst weiter mit der Inflation.** Er ist der andere Grund (Wegfall-Zeile mit der
+  großen Reihe, E.0 §7 Nummer 6) und bleibt in `BEKANNT`; er fällt mit der Entscheidung dazu (E.8).
+- **E.2b-N, Korrekturzeilen auf Zinsen bewegen sich im Monatsmodell.** `restbetrag_je_termin` steigert für jede Planzeile mit
+  Rest, also auch für die Korrekturzeilen auf Zinsen und Steuer (E.6, bis 08/2027). Wenige Euro; der Block `zinsen` bleibt
+  aus dem Grund E.6 in `BEKANNT`.
+
 - **E.2b, `fixkosten` bleibt aus anderen Gründen als der Steigerung.** Vorher verdeckte die Steigerung den Rest.
   Jetzt zeigt sich: Der Vorrat eines Vertrags (bezahlt bis zu einem Datum) kennt nur das Monatsmodell; die
   Jahresrechnung zählt die Messung weiter. Eine gekündigte Reihe mit Wegfall-Zeile führt die Jahresrechnung in

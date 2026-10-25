@@ -769,17 +769,27 @@ def _szenarien_laden(spec_path: Path | str | None = None) -> list:
     return _sz.load(yaml_lesen(path) or {})
 
 
+_STEIGT_TEXT = (", das Gemessene mit der Inflation seit der Mitte des Messfensters "
+                "fortgeschrieben")
 _FREQ_TEXT = {"monatlich": "monatlich", "quartalsweise": "quartalsweise",
               "jaehrlich": "jährlich"}
 
 
 def _planposten(geladen: list, messungen: dict, year: int, after_month: int,
-                depotkonten: frozenset[str] = frozenset()) -> tuple[
+                depotkonten: frozenset[str] = frozenset(),
+                steigerung: float = 1.0,
+                nominal: frozenset[tuple[str, int]] = frozenset()) -> tuple[
                     list[Posten], int, list[Posten]]:
     """Je Planzeile ein Posten -- und die Einmalabfluesse, fuer die Rendite.
 
     Der Betrag kommt aus `szenarien.jahreswirkung`, die Herleitung wird
     daneben nur beschrieben. So bleibt es EINE Rechnung.
+
+    `steigerung` ist der Faktor des Jahres seit der Mitte des Messfensters, derselbe
+    wie fuer die Reihen der Basis: Was eine Zeile von der Messung abzieht, steigt mit
+    ihr. Der geplante Betrag steigt nicht. Eine Wegfall-Zeile ueber den Beitrag in eine
+    Police (`nominal`) zieht ihn nominal ab, denn die Ausgabe dafuer ist nominal fest
+    (`_beitragsposten`).
 
     Die zweite Zahl sind die einmaligen Auszahlungen des Jahres, jede mit dem
     Teil des Jahres gewichtet, in dem das Geld schon weg ist -- siehe
@@ -802,7 +812,8 @@ def _planposten(geladen: list, messungen: dict, year: int, after_month: int,
             if not gilt_in_hochrechnung(line):
                 continue
             m = messungen.get((s.id, i), leer)
-            cents = _sz.jahreswirkung(line, m, year, after_month, horizon)
+            steigt = 1.0 if (s.id, i) in nominal else steigerung
+            cents = _sz.jahreswirkung(line, m, year, after_month, horizon, steigt)
             if not cents:
                 continue
             n = m.get("monate") or 0
@@ -819,13 +830,15 @@ def _planposten(geladen: list, messungen: dict, year: int, after_month: int,
                             and (line.end is None or date(year, mm, 1) <= line.end))
                 text = (f"entfällt: {_gemessen_text(m)} "
                         f"({len(m.get('buchungen') or [])} zugeordnete Buchungen) "
-                        f"× {aktiv}/{12 if 'takt_jahr' in m else n}")
+                        f"× {aktiv}/{12 if 'takt_jahr' in m else n}"
+                        + _STEIGT_TEXT * (steigt != 1.0))
             else:
                 text = (f"{len(termine)} × {eur(line.amount_cents)} "
                         f"{_FREQ_TEXT.get(line.frequency, line.frequency)}")
                 if n and _sz.gemessen_je_monat(m):
                     text += (f", abzüglich des schon gemessenen Teils "
-                             f"({_gemessen_text(m, mit_fenster=True)})")
+                             f"({_gemessen_text(m, mit_fenster=True)})"
+                             + _STEIGT_TEXT * (steigt != 1.0))
             if aufs_depot:
                 text += f", vom Depot ({line.account_id})"
             (aus_depot if aufs_depot else out).append(
@@ -1740,6 +1753,9 @@ class Planzeilen:
     verkaeufe: tuple[Verkauf, ...]
     #: Die Ausgabe je Vertrag, der eine Police speist (`_beitragsausgaben`).
     beitraege: tuple[dict, ...] = ()
+    #: Die Wegfall-Zeilen (Klammer, Nummer) ueber den Beitrag in eine Police: sie ziehen
+    #: ihn nominal ab (`_beitragsposten`).
+    nominal: frozenset[tuple[str, int]] = frozenset()
 
 
 @dataclass(frozen=True, slots=True)
@@ -1938,7 +1954,8 @@ def _eingaben(conn: sqlite3.Connection, tempi: tuple[Tempo, ...], *,
             # und das ist in jedem Tempo gleich.
             enden=tuple(_vertragsenden(conn, f, geladen, erste, reihen, policen)),
             verkaeufe=tuple(verkaeufe(conn, base_year, szenarien, bis=bis)),
-            beitraege=tuple(_beitragsausgaben(conn, f, erste, reihen, policen))),
+            beitraege=tuple(_beitragsausgaben(conn, f, erste, reihen, policen)),
+            nominal=_beitrags_wegfaelle(conn, quellen, geladen)),
         annahmen=Annahmen(
             inflation=inflation,
             rendite_tagesgeld=ann.rendite_nominal_pa(assumptions),
@@ -1972,6 +1989,36 @@ def _eingaben(conn: sqlite3.Connection, tempi: tuple[Tempo, ...], *,
             for t, (basis, letzte, zerlegt) in basen.items()}
 
 
+def _wegfall_zeilen(conn: sqlite3.Connection, geladen: list, vertraege: Mapping,
+                    ) -> list[tuple[tuple[str, int], _sz.Line, set[str]]]:
+    """Die eingeschalteten Wegfall-Zeilen der Jahresrechnung mit ihren Buchungen der Reihe,
+    wenn es Vertraege gibt, die eine Police speisen."""
+    from finctl.ledger import reihe as _reihe
+
+    return [((s.id, i), line, set(_reihe.hashes(conn, line.buchungen)))
+            for s in _sz.active(geladen) for i, line in enumerate(s.lines)
+            if vertraege and line.kind == "wegfall" and line.start
+            and line.frequency != "einmalig" and not line.nur_kontoprognose
+            and gilt_in_hochrechnung(line)]
+
+
+def _beitrags_wegfaelle(conn: sqlite3.Connection, quellen: tuple, geladen: list,
+                        ) -> frozenset[tuple[str, int]]:
+    """Die Wegfall-Zeilen, die den Beitrag in eine Police abziehen: (Klammer, Nummer)."""
+    from finctl import abos as _ab
+    from finctl.ledger import reihe as _reihe
+
+    vertraege = ({a["id"]: a for a in _ab.alle_vertraege()}
+                 if any(q.beitrag for q in quellen) else {})
+    treffer: set[str] = set()
+    for q in quellen:
+        a = vertraege.get(q.beitrag or "")
+        if q.konto and a is not None:
+            treffer |= set(_reihe.hashes(conn, a["buchungen"], a["betrag_cents"]))
+    return frozenset(schluessel for schluessel, _, hashes
+                     in _wegfall_zeilen(conn, geladen, vertraege) if hashes & treffer)
+
+
 def _policen_lesen(conn: sqlite3.Connection, quellen: tuple, beginne: Mapping[str, date | None],
                    geladen: list) -> dict[str, _pol.Police]:
     """Je Rentenquelle mit Position eine Police -- samt dem Beitrag ihres Vertrags.
@@ -1986,11 +2033,7 @@ def _policen_lesen(conn: sqlite3.Connection, quellen: tuple, beginne: Mapping[st
 
     vertraege = ({a["id"]: a for a in _ab.alle_vertraege()}
                  if any(q.beitrag for q in quellen) else {})
-    wegfaelle = [(line, set(_reihe.hashes(conn, line.buchungen)))
-                 for s in _sz.active(geladen) for line in s.lines
-                 if vertraege and line.kind == "wegfall" and line.start
-                 and line.frequency != "einmalig" and not line.nur_kontoprognose
-                 and gilt_in_hochrechnung(line)]
+    wegfaelle = [(line, hashes) for _, line, hashes in _wegfall_zeilen(conn, geladen, vertraege)]
     out = {}
     for q in quellen:
         if not q.konto:
@@ -2215,7 +2258,8 @@ def rechnen(e: Eingaben, *, end_year: int = 2045,
         posten["kredit"] = _kreditposten(e.tilgungsplaene, year, nach, kredit_endet)
         (posten[ag.EINMALIG], abfluss,
          posten["depotentnahme"]) = _planposten(e.szenarien, e.planzeilen.messungen,
-                                                year, nach, e.depotkonten)
+                                                year, nach, e.depotkonten, fakt,
+                                                e.planzeilen.nominal)
 
         posten[ag.OBJEKT] = _objektposten(e.objektprognosen, year, base_year,
                                           nach, a.inflation)

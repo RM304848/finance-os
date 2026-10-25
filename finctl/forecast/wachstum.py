@@ -38,6 +38,11 @@ def seit_messung(mitte: float, zeitpunkt: float) -> float:
     return zeitpunkt - mitte
 
 
+def faktor(mitte: float, zeitpunkt: float, rate: float) -> float:
+    """Um wie viel ein gemessener Betrag bis zum Zeitpunkt steigt, als Faktor."""
+    return (1.0 + rate) ** seit_messung(mitte, zeitpunkt)
+
+
 def fortschreiben(cents: int, mitte: float, zeitpunkt: float, rate: float) -> int:
     """Ein gemessener Betrag zum Zeitpunkt, mit der Rate seit der Mitte des Fensters."""
     return ann.grow(cents, seit_messung(mitte, zeitpunkt), rate)
