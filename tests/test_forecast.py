@@ -852,9 +852,15 @@ def test_a_wegfall_still_saves_money_in_year_nineteen():
                                     encoding="utf-8")
     yaml.safe_dump(spec, f, allow_unicode=True)
     f.close()
+    # Der Vergleich ohne den Wegfall laeuft ohne die Klammern des Haushalts, wie der mit
+    # ihm: Sonst misst er, was die Klammern tragen, nicht den Wegfall.
+    leer = tempfile.NamedTemporaryFile("w", suffix=".yaml", delete=False,
+                                       encoding="utf-8")
+    yaml.safe_dump({"szenarien": []}, leer)
+    leer.close()
 
     try:
-        ohne = jm.project(c, opening_cents=0, end_year=2040)
+        ohne = jm.project(c, opening_cents=0, end_year=2040, szenarien=leer.name)
         mit = jm.project(c, opening_cents=0, end_year=2040, szenarien=f.name)
         # Nicht nur im ersten Jahr: der Wegfall muss auch 2039 noch tragen.
         assert mit.year(2027).blocks["einmalig"] > 0
