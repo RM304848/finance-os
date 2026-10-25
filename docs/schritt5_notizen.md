@@ -1398,6 +1398,38 @@ Die Tabelle `settings` und der Abgleich bleiben (Abnahme N.3f).
 5. `--probe` an einem umgestellten Ordner schreibt trotzdem Kopie und Bericht: unschön, aber harmlos. Schritt 8 räumt auf.
 6. Der Änderungstag von `data/` im echten Ordner (12:24) liegt vor meiner Probe (14:06). Er kommt nicht von einer der Proben, denn beide haben die Datenbank nur in einem Ordner außerhalb gelesen (`tabelle_gegen_datei` kopiert in ein temporäres Verzeichnis). Wahrscheinlich hat ihn die App von `basis` gesetzt, mit der der Haushalt im Alltag arbeitet.
 
+**Umgesetzt am 25.10.2026, N.4d (Sonnet).** Geändert sind nur `HANDBUCH.md`, `finctl/HANDBUCH.md` (byteweise gleich), `CHANGELOG.md` und dieses Dokument; kein Code, kein Test, keine Referenz, kein Tag. Beide Läufe der Suite sind grün (2359 bestanden, 47 übersprungen auf der Entwicklungskopie, 2304 bestanden, 60 übersprungen auf dem Musterhaushalt), darin `test_leck`, `test_namen`, `test_design`, `test_paket` und `test_dateinamen`. Zum Prüfen habe ich `finctl umstellen --probe` an einer Kopie von `sicherung_vor_schritt5/config` im Scratchpad laufen lassen (nur zum Lesen des Berichts und der Terminalausgabe) und an einer Kopie der Entwicklungskopie mit neuen `#`-Kommentaren in verschiedenen Dateien `umstellen.halt_wenn_offen` aufgerufen.
+
+**Handbuch, Abschnitt 2b „Umstieg auf Notizen“** (neu, nach den Startdateien), in der Reihenfolge der Liste im Gesamtplan, allgemein formuliert und ohne die Befunde des echten Ordners:
+- *Wann:* nach einem Monatsabschluss; die App hält an, bis umgestellt ist; der Umstieg ändert keine Zahl.
+- *Ein paar Tage vorher:* `finctl umstellen --probe <ordner>`; was es schreibt (Kopie von `config/`, Bericht); die vier Stellen im Bericht: „Ausgeblendet gewesen“, „… die kein Leser je las“, „Basiswerte, die die Seite …“, „Notizen, die zusammentrafen“; dazu „Was die Seite brachte“ und „Weggefallen“.
+- *Was jeder Haushalt vorher prüft:* `szenarien.yaml` (Zeile ohne `start`), `floor_from_loan` mit Kennung, Kredite und Anschlusskonditionen, Regeln (vier Fälle aus N.3e), Konten, Lebensplan und Sicherung, Stände zu Konten mit Auszug.
+- *Wenn der Abgleich der Tabelle `settings` anhält:* was er vergleicht, was der Lauf dann tut (nichts umwandeln, jede Zeile nennen, Fehler; die App hält ebenfalls), und was der Haushalt tut (übernehmen und aus der Tabelle löschen).
+- *Am Tag selbst:* Datenordner kopieren (Sicherung und Stand für die ältere Fassung), `finctl umstellen`, dann `init`, `ingest run`, `categorize`, `validate`; kein `update`; Seiten durchsehen.
+- *Was beim ersten Befehl nachgeführt wird:* die Spalte `einmalig`, die Zeile in `taxonomy.yaml`, das Neuladen der Kategorien; danach `/reihen` durchsehen.
+- Die Anleitung ist Fließtext mit je einem Codeblock auf oberster Ebene, nicht als verschachtelte Liste: Der Handbuch-Leser der App (`finctl/web/handbuch.py`) kennt keinen Codeblock in einer Listenzeile und zeigte ihn mit „``“ im Text.
+
+**Handbuch, Abschnitt 2 „Wo was geändert wird“.**
+- Tabelle gegen `config/` der Entwicklungskopie und die Seiten geprüft. Weg sind `planned.yaml` (am 13.09.2026 entfallen) und `scenarios.yaml` (gibt es nicht; die Alternativen sind `assumptions.optimistisch.yaml` und `assumptions.pessimistisch.yaml`, `finctl jahre --szenario`). Neu in der Tabelle: `abos.yaml`, `versicherungen.yaml`, `balances.yaml`, `renten.yaml`, `lebensplan.yaml`, `backup.yaml`, `strom.yaml`, `energie.yaml`, `groups.yaml`, `server.yaml`; `forecast.yaml` ist nicht mehr „nein“, denn die Konto-Regel schreibt `/konten`.
+- Die sechs Dateien ohne Basis stehen darunter mit ihrem Zweck, geprüft an `OHNE_BASIS` in `tests/test_dateinamen.py`. Andere `_custom`-Namen stehen nirgends im Handbuch (der Test liest `finctl/HANDBUCH.md` mit).
+- Ausdrücklich: Wer eine Datei von Hand ändert, schreibt das Warum in `notiz`, nicht als `#`-Kommentar. Geprüft an `umstellen.halt_wenn_offen`: Ein neuer Kommentar hält die App an (Start, `finctl init`, Befehle mit Hauptbuch), und zwar in jeder Datei von `config/` außer `server.yaml`, `verbotene_namen.yaml`, `taxonomy_migrations.yaml` und `accounts.example.yaml` (`OHNE_SEITE`); den Kopf, den die App selbst schreibt, zählt der Lauf nicht. Ich habe es an Kopien von `goals`, `loans`, `rules`, `strom` (hält an) und den vier Ausnahmen (hält nicht an) gelaufen.
+
+**Handbuch, sonst berichtigt.**
+- „Ein Policenwert steht in `lebensplan.yaml`“ stimmte nie: Er steht in `balances.yaml`. „Herleitung“ ist jetzt „Notiz“.
+- Das Szenario nennt jetzt die Datei und den Befehl.
+- *Abschnitt 7:* zwei Zeilen: die App hält an („… ist noch nicht umgestellt“), und der Abgleich von `settings` hält den Lauf an.
+- */annahmen:* „ein leeres Feld nimmt die Angabe heraus“ war nur halb richtig: Bei einer Stellschraube ohne Vorgabewert der App (und ohne Teilzeit) lehnt die Seite ein leeres Feld ab (`assumptions.setzen`, `OPTIONAL`). Damit der Abschnitt unter 200 Wörtern bleibt (`test_a_handbook_section_stays_shorter_…`), fielen „etwa ein Aktionszins“ und der Satz „Gespeichert in `config/zinssaetze_custom.yaml`“ weg; die Datei steht jetzt in Abschnitt 2.
+- */monatsabschluss:* Streichen einer Verbindlichkeit nimmt die Notiz mit (die Rückfrage der Seite sagt es).
+- */vertraege:* „Löschen“ nimmt den Vertrag samt Notiz aus der Datei.
+- */kredite, /ziele, /renten, /regeln, /immobilien:* geprüft, nichts zu berichtigen.
+- Knöpfe und Pillen: Im Handbuch stand keiner der in Schritt 5 gefallenen („zurück“, „eigen“, „überschrieben“, „dokumentiert“, „angelegt“, „Ausblenden“, Herkunft); die Abschnitte waren in N.3 schon nachgezogen. Gefunden habe ich die Liste mit `git diff 871640c HEAD -- finctl/web/templates`; sie steht im CHANGELOG.
+
+**CHANGELOG, unter „Unveröffentlicht“.**
+- *Neu, in Worten des Haushalts:* „Begründungen stehen als Notizen am Eintrag“ (mit den mehrzeiligen Notizfeldern), „Eine Datei je Sache“, „Umstieg mit `finctl umstellen`“ (mit `--probe` und dem Halt der App), „Was auf den Seiten wegfällt“ (mit den Seiten, auf denen), „Entfernen nimmt die Notiz mit“.
+- *Fehler, die die Abnahmen bestätigen:* die Untergrenze aus dem Kredit (N.3f), Enter und der verlorene Klick im Monatsabschluss (N.3b), „Speichern“ der Module (N.3e, Nr. 6; N.3f), Kategorie umbenennen und löschen (N.3a, Punkte 4 und 5, „angenommen“). Die Kürzung auf 200 und 2000 Zeichen steht beim Eintrag zu den Notizen.
+- *Berichtigt:* Der Eintrag zu den Anschlusskonditionen sprach von „der Datei der Seite“; er sagt jetzt, was der Haushalt verlor. In den Einträgen zu den Policen und zum Verlauf heißt der Ort jetzt `balances.yaml` statt der Seitendatei. `reihen_custom.yaml` blieb, denn die Datei heißt weiter so.
+- Nicht aufgenommen, weil nur Entwickler es merken oder weil es erst mit Schritt 6 sichtbar wird: die Textdateien, die Tabelle `settings`, `anschluss_eingegeben`, die Rückfragen ohne Hinweis auf die Notiz.
+
 ## Gefundene Abweichungen
 
 (Hier trägt jede Sitzung ein, was nicht in den Plan passt.)
@@ -1531,3 +1563,12 @@ Die Tabelle `settings` und der Abgleich bleiben (Abnahme N.3f).
 4. **Im echten `config/` liegt eine leere Datei `overrides.yaml.lock`.** Der Umwandler kopiert `*.lock` weder in die Sicherung noch in die `--probe`-Kopie (`umstellen.py`, `copytree`) und lässt sie im Ordner liegen. Ein `diff -r` zwischen `--probe`-Kopie und umgestelltem Ordner zeigt sie deshalb als einzigen Unterschied. Harmlos; im Handbuch (N.4d) erwähnen, falls dort verglichen wird.
 5. **`--probe` an einem schon umgestellten Ordner meldet „Nichts umzustellen“ und schreibt trotzdem eine Kopie und einen Bericht** in den Ordner, den man ihm gab. Der Datenordner bleibt unberührt, also kein Fehler; die Meldung und der Inhalt des Ordners passen nur nicht zueinander.
 6. **Der Änderungstag von `data/` im echten Ordner liegt am 25.10. vor meiner Probe;** `finance.db` selbst ist seit dem 07.10. unverändert. Vermutlich eine frühere Probe am selben Tag (die Notiz `probe_echter_ordner_2026-10-25.md` liegt in `notizen/` der Entwicklungskopie).
+
+**N.4d, 25.10.2026 (Sonnet).** Funde im Code, nicht behoben:
+
+1. *Terminal und Bericht von `finctl umstellen` schreiben ohne Umlaute* („Pruefung“, „ueberschrieben“, „uebernommen“). Das Handbuch zitiert deshalb nur Wortanfänge. Alles andere in der App hat Umlaute.
+2. *Das Feld „Warum“ der Verträge* (`abos.html`) heißt noch so. CONTEXT.md nennt „Begründung“ als zu vermeidend (Notiz). Schritt 6.
+3. *Das Handbuch sagt in `/projekte`, `/salden` und `/geteilt/buchungen` „Budgettopf“,* CONTEXT.md nennt das Wort bei Themenkasse unter „Avoid“. Die Seiten selbst habe ich nicht gelesen. Schritt 6 (Oberfläche nach dem Glossar).
+4. *`--probe` mit einem Fehler der Prüfungen* (zum Beispiel dem Abgleich von `settings`) schreibt trotzdem schon die Kopie von `config/` in den Probeordner (`umstellen.probieren`, `_kopieren` vor `if plan.fehler`), nur ohne Umwandlung und ohne Bericht. Harmlos, aber der Probeordner sieht danach aus, als wäre etwas geschehen. Das Handbuch sagt „wandelt nichts um“.
+5. *Ein Kommentar, den der Umwandler als „wiederholt den Wert in Euro“ wegfallen ließe,* hält die App allein nicht an (`Umwandlung.anlass`) und bleibt, bis in der Datei etwas anderes zum Umstellen anfällt. Das ist so gewollt; ich nenne es, weil das Handbuch sagt, ein neuer Kommentar halte die App an: Es stimmt für jeden Kommentar, der als Notiz landen würde.
+6. *Die Rückfragen zu „Entfernen“ auf Kredite und Immobilien* sagen nicht, dass die Notiz mit geht (N.3c, Nr. 4; Schritt 6).

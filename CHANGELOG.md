@@ -6,13 +6,73 @@ macht daraus beim Veröffentlichen die neue Version.
 
 ## Unveröffentlicht
 
+- **Begründungen stehen als Notizen am Eintrag:** Was bisher als `#`-Kommentar in den Dateien
+  von `config/` stand, ist jetzt die **Notiz** des Eintrags: eines Kontos, Kredits, Objekts,
+  Ziels, einer Rente, eines Vertrags, einer Regel, einer Kategorie oder einer Position im
+  Monatsabschluss. Eine Einstellung ohne Kennung und eine ganze Datei tragen ihre Notiz unten in
+  der Datei unter `notizen:`. Eine Notiz bekommt ihr Datum, sobald du ihren Text änderst; die
+  übernommenen haben keins, denn wann ein Kommentar entstand, weiß niemand. Wer eine Datei von
+  Hand ändert, schreibt das Warum in `notiz`, nicht als Kommentar. Die Seiten schreiben die
+  ganze Datei samt Notizen, und Speichern ohne Änderung ändert nichts. Die Notizfelder auf
+  **Konten**, **Reihen**, **Ziele**, **Renten**, **Verträge** und im **Monatsabschluss** sind
+  mehrzeilig, behalten ihre Zeilenumbrüche und kürzen nichts mehr.
+- **Eine Datei je Sache:** Die zweite Datei, in die die Oberfläche bisher schrieb
+  (`*_custom.yaml`), gibt es nicht mehr. Verträge, Versicherungen, Stände, Ziele, Kredite,
+  Objekte, Renten, Kategorien, Regeln, Konten, Lebensplan, Sicherung und Annahmen stehen je in
+  der Datei, die du auch von Hand schreibst: `abos.yaml`, `versicherungen.yaml`,
+  `balances.yaml`, `goals.yaml`, `loans.yaml`, `properties.yaml`, `renten.yaml`,
+  `taxonomy.yaml`, `rules.yaml`, `accounts.yaml`, `lebensplan.yaml`, `backup.yaml`,
+  `forecast.yaml` und `assumptions.yaml`. Was du auf **Annahmen** gedreht oder auf **Konten**
+  als Untergrenze gesetzt hast, steht jetzt dort. Sechs Dateien ohne Gegenstück behalten ihren
+  Namen: Reihen, Geteilt, Zinssätze, Prognosebasis, Module und die CSV-Zuordnungen
+  (`reihen_custom.yaml` und die übrigen). Die Fußzeile der Seiten nennt entsprechend weniger
+  Dateien.
+- **Umstieg mit `finctl umstellen`:** Wer schon Daten hat, stellt den Datenordner einmal um.
+  Der Befehl sichert `config/` nach `archiv/vor_umstellung_<Datum>/`, macht aus den
+  Kommentaren Notizen, legt je zwei Dateien zu einer zusammen und schreibt einen Bericht nach
+  `notizen/umstellung_<Datum>.md`: jeder Kommentar und wo er jetzt steht, was weggefallen ist,
+  was beim Zusammenlegen mit der Seite geschah. Ein zweiter Lauf ändert nichts. Mit
+  `finctl umstellen --probe <ordner>` siehst du den Bericht vorher, ohne dass im Datenordner
+  etwas geschieht. Solange etwas umzustellen ist, hält die App an, nennt beide Befehle und
+  liest nicht still nur die halben Werte; sie tut es auch, wenn du später in einer Datei einen
+  neuen `#`-Kommentar schreibst. Kein Betrag, kein Datum und keine Buchung ändert sich.
+  Danach `finctl init`, `finctl ingest run`, `finctl categorize` und `finctl validate`; was
+  vorher zu prüfen ist, steht im Handbuch unter „Umstieg auf Notizen“.
+- **Was auf den Seiten wegfällt:** Es gibt keine zweite Datei mehr, die ein Wert überschreiben
+  könnte, und also nichts, wohin man „zurück“ könnte. Weg sind auf **Annahmen** die Pille
+  „überschrieben“ mit dem „dokumentierten“ Wert und der Knopf „zurück“ (ein leeres Feld nimmt
+  die Angabe heraus), auf **Monatsabschluss** und **Renten** der Knopf „zurück“, auf **Konten**
+  und **Ziele** die Pille „eigen“, auf **Verträge** die Pille „angelegt“ und das „Ausblenden“
+  (es gibt nur noch „Löschen“) und auf **Regeln** der Hinweis, ob eine Regel „hier geändert“
+  oder „hier angelegt“ wurde.
+- **Entfernen nimmt die Notiz mit:** „Entfernen“ auf **Kredite** und **Immobilien**, „Löschen“
+  auf **Verträge**, **Ziele** und **Renten** (jetzt für jede Rente) und „streichen“ einer
+  Verbindlichkeit im **Monatsabschluss** nehmen den Eintrag samt seiner Notiz aus der Datei.
+  Ein leeres Feld der Objektprognose nimmt die Angabe heraus. Was vorher mit „Ausblenden“ nur
+  versteckt war, steht nach dem Umstieg nicht mehr in der Datei, sondern in der Sicherung.
+- **Konten, die Untergrenze aus dem Kredit bleibt:** Wer auf **Konten** eine Kontokarte
+  speicherte, deren Untergrenze aus einem Kredit kommt, ersetzte dessen Kennung durch ein
+  bloßes „ja“; dann suchte die Prognose keinen Kredit mehr, und die Untergrenze fiel auf den
+  getippten Wert oder die Warnschwelle des Kontos zurück. Jetzt bleibt die Kennung stehen.
+- **Monatsabschluss, Notiz und Speichern:** In einer Notiz ist Enter ein Zeilenumbruch;
+  gespeichert wird mit Strg oder Cmd und Enter. Bisher speicherte Enter, und eine zweite Zeile
+  ließ sich nicht schreiben. Der Klick auf „Speichern“ ging verloren, wenn die Notiz länger als
+  zwei Zeilen war: Beim Klick schrumpfte sie, die Zeile wurde niedriger, und der Knopf rutschte
+  unter dem Zeiger weg.
+- **Einrichtung, Speichern ohne Änderung:** „Speichern“ bei den Modulen legte jedes Mal die
+  Datei der Module an, auch wenn sich nichts geändert hatte. Jetzt entsteht sie erst, wenn
+  sich die Auswahl ändert.
+- **Kategorien, Umbenennen und Löschen:** Eine Kategorie umbenennen behält jetzt ihre
+  Merkmale (`fix`, `tax`, `einmalig`); bisher blieb nur der Name. Eine Kategorie,
+  die schon in der Kategorienliste stand und die du auf **Kategorien** löschst, bleibt
+  gelöscht; bisher kam sie beim nächsten `finctl init` zurück.
 - **Anschlusskonditionen löschen keine anderen Kredite mehr:** Wer auf **Kredite** die
-  Anschlusskonditionen eines Vertrags speicherte, überschrieb dabei die Datei der Seite nur mit
-  diesem Anschluss: Selbst angelegte Kredite und die Konditionen der Vorlagen gingen verloren.
-  Jetzt bleibt alles andere stehen. Dazu: Ein Konto, ein Kredit, eine Kategorie, ein Abo, ein
-  Ziel oder eine Verpflichtung lässt sich nicht „notiz“, „notiz_vom“ oder „notizen“ nennen, denn
-  diese Wörter gehören den Notizen; und die Notiz einer Reihe auf **Reihen** bekommt kein
-  Datum, wenn nur der Takt geändert wird und sie keins hatte.
+  Anschlusskonditionen eines Vertrags speicherte, verlor dabei die selbst angelegten Kredite und
+  die Konditionen der Vorlagen: Gespeichert blieb nur dieser Anschluss. Jetzt bleibt alles
+  andere stehen. Dazu: Ein Konto, ein Kredit, eine Kategorie, ein Abo, ein Ziel oder eine
+  Verpflichtung lässt sich nicht „notiz“, „notiz_vom“ oder „notizen“ nennen, denn diese Wörter
+  gehören den Notizen; und die Notiz einer Reihe auf **Reihen** bekommt kein Datum, wenn nur
+  der Takt geändert wird und sie keins hatte.
 - **Betriebliche Altersvorsorge, Satz und Teilzeit sichtbar:** Eine betriebliche
   Altersvorsorge, die nur der Arbeitgeber zahlt, steht auf **Renten** jetzt mit Stand, Beitrag
   des Arbeitgebers je Jahr und dem **Satz**, mit dem beides zum eingetragenen Betrag wächst.
@@ -37,7 +97,7 @@ macht daraus beim Veröffentlichen die neue Version.
 - **Policen, Notfallwert und Prüfwert:** Im **Monatsabschluss** fragt jede Rentenversicherung
   unter ihrer Zeile den **Rückkaufswert**, die **eingezahlten** Beiträge, den Policenwert laut
   Mitteilung und den Stand der Mitteilung ab. Gespeichert wird wie beim Policenwert, in
-  `balances_custom.yaml`. Auf **Konten** zeigt der neue Abschnitt „Policen im Notfall“ je
+  `balances.yaml`. Auf **Konten** zeigt der neue Abschnitt „Policen im Notfall“ je
   Police den **Notfallwert**: Rückkaufswert minus Steuer auf den Ertrag (Rückkaufswert minus
   eingezahlt, nicht unter null). Ist der Policenwert neuer als die Mitteilung, gilt das
   Verhältnis aus Rückkaufswert und Policenwert der Mitteilung, angewandt auf den aktuellen
@@ -120,7 +180,7 @@ macht daraus beim Veröffentlichen die neue Version.
   der Depots. Gerechnet wird unter den heutigen Annahmen.
 - **Monatsabschluss, Verlauf der Stände:** Für den Vergleich merkt sich die App den
   Stand jeder getippten Position je Monat: Jedes Speichern im Monatsabschluss legt
-  ihn in `balances_custom.yaml` ab. Solange der Stand vom Monat davor fehlt, nennt
+  ihn in `balances.yaml` ab. Solange der Stand vom Monat davor fehlt, nennt
   der Abschnitt, was fehlt und ab wann es einen Vergleich gibt.
 - **Hochrechnung und Ziele, Tempo der letzten drei Monate:** Die Hochrechnung
   rechnet wahlweise im Tempo der letzten drei Monate statt im Schnitt der letzten

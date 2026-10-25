@@ -118,14 +118,21 @@ Beendet wird es dann über **Beenden** oben rechts.
 Alles Dauerhafte steht in `config/` als YAML. Bearbeitbar mit jedem Texteditor; nach
 jeder Änderung `finctl categorize` (bzw. `finctl init` bei Stammdaten).
 
+Es gibt **eine Datei je Sache**. Was die Oberfläche einträgt, steht in derselben Datei,
+in der du von Hand arbeitest; eine zweite Datei daneben gibt es nicht mehr.
+
 Das **Warum** steht als **Notiz** am Eintrag (`notiz`, dazu `notiz_vom` mit dem Datum der
 letzten Änderung), nicht als Kommentar. Eine Einstellung ohne Kennung und eine ganze Datei
 tragen ihre Notiz unter `notizen:` ganz unten, mit dem Schlüsselpfad (`kapital.rendite_depot_pa`)
 oder `bereich` als Ort. Eine Notiz ohne Datum stammt aus der Zeit vor den Notizen.
-Dateien, die noch Kommentare tragen, stellt `finctl umstellen` um; `--probe <Ordner>`
-zeigt vorher, wo jeder Kommentar landet, und schreibt nichts in den Datenordner. Dazu legt der
-Befehl zusammen, was die Oberfläche bisher in einer zweiten Datei (`*_custom.yaml`) ablegte:
-Es gibt dann eine Datei je Sache, und die App hält an, solange eine Umstellung aussteht.
+
+**Wer eine Datei von Hand ändert, schreibt das Warum in `notiz` und nicht als `#`-Kommentar.**
+Ein neuer Kommentar in einer Datei, die eine Seite hat, gilt als alte Form: Die App hält
+beim Start, bei `finctl init` und bei jedem Befehl mit Hauptbuch an und nennt
+`finctl umstellen`, das ihn zur Notiz macht. Der Kopf, den die App selbst über eine Datei
+schreibt, zählt nicht. Ausgenommen sind vier Dateien, die niemand in der Oberfläche bearbeitet
+und deren Kommentare die Form der Datei beschreiben: `server.yaml`, `taxonomy_migrations.yaml`,
+`accounts.example.yaml` und `verbotene_namen.yaml`.
 
 | Datei | Wofür | Auch im Frontend? |
 |---|---|---|
@@ -133,27 +140,44 @@ Es gibt dann eine Datei je Sache, und die App hält an, solange eine Umstellung 
 | `taxonomy.yaml` | Kategorien, Steuerpositionen, Merkmale `fix` und `einmalig`; auch was im Dashboard angelegt wurde | Kategorien: ja |
 | `taxonomy_migrations.yaml` | Umbenennungen und Zusammenlegungen | ja |
 | `overrides.yaml` | Deine Handkorrekturen (automatisch geschrieben) | ja |
-| `reihen_custom.yaml` | Takt einer Reihe, einmalig gesetzte Buchungen, zusammengeführte Schreibweisen | ja (/reihen) |
 | `accounts.yaml` | Konten, IBANs, Dispo-Grenzen; auch was in der Einrichtung angelegt wurde | Anlegen: ja |
+| `balances.yaml` | Stände der Positionen, Verpflichtungen und der Verlauf je Monat | ja (/monatsabschluss) |
+| `abos.yaml`, `versicherungen.yaml` | Verträge mit Betrag, Termin und Notiz | ja (/vertraege) |
+| `renten.yaml` | Rentenquellen mit Betrag, Beginn, Stand und Notiz | ja (/renten) |
+| `goals.yaml` | Ziele; auch was auf /ziele angelegt oder geändert wurde | ja (/ziele) |
 | `properties.yaml` | Objekte, AfA, Kaufdaten, Prognose; auch was im Dashboard angelegt oder eingetragen wurde | teilweise |
 | `loans.yaml` | Darlehen und Zinsbindungssegmente; auch was auf /kredite angelegt oder eingetragen wurde | teilweise |
-| `planned.yaml` | Datierte künftige Posten | ja (Reiter Planung) |
 | `szenarien.yaml` | Klammern: Verpflichtungen und Pläne | ja (Reiter Planung) |
 | **`assumptions.yaml`** | **Alle Annahmen: Inflation, Rendite, Gehaltsfloor** | teilweise |
-| `forecast.yaml` | Was fortgeschrieben werden darf | nein |
-| `goals.yaml` | Ziele; auch was auf /ziele angelegt oder geändert wurde | ja (/ziele) |
-| `scenarios.yaml` | Alternativszenarien | nein |
+| `assumptions.optimistisch.yaml`, `assumptions.pessimistisch.yaml` | Alternative Annahmen für `finctl jahre --szenario` | nein |
+| `forecast.yaml` | Was fortgeschrieben werden darf; Rolle, Budget und Untergrenze je Konto | Konten: ja (/konten) |
+| `lebensplan.yaml` | Geburtsdatum, Krankenversicherung, Rentenalter | ja (/einrichtung) |
+| `backup.yaml` | Sicherungsziel und Zahl der Stände | ja (/einrichtung) |
+| `strom.yaml`, `energie.yaml` | Zähler, Ablesungen und Vorräte | ja (/energie) |
+| `groups.yaml` | Vorgänge | nein |
 | `adjustments.yaml` | Korrektur eines falsch gedruckten Saldos | nein |
+| `server.yaml` | Adresse und Anmeldung (`finctl passwort`) | nein |
+
+Sechs Dateien tragen `_custom` im Namen, weil es zu ihnen keine Basisdatei gab, und
+behalten ihn: `reihen_custom.yaml` (Takt einer Reihe, einmalig gesetzte Buchungen,
+zusammengeführte Schreibweisen; /reihen), `geteilt_custom.yaml` (Projekte, Personen, geteilte
+Buchungen), `zinssaetze_custom.yaml` (datierte Zinssätze je Konto) und
+`prognosebasis_custom.yaml` (was unter Prognosebasis abgewählt ist), beide auf /annahmen,
+`module_custom.yaml` (welche Module an sind) und `csv_profile_custom.yaml` (selbst
+zugeordnete CSV-Exporte), beide in der Einrichtung. Eine Datei aus der Zeit davor, die noch
+`*_custom.yaml` heißt und zu einer der Dateien oben gehört, stellt
+Abschnitt 2b („Umstieg auf Notizen“) um.
 
 **`assumptions.yaml` ist die einzige Stelle für eine Annahme.** Alles, was die
 Prognose rechnet, kommt von dort: die Inflationsrate von 2 %, die nominale Rendite,
 der Gehaltsfloor. Fakten stehen woanders — ein Kreditzins steht in `loans.yaml`, eine
-AfA-Basis in `properties.yaml`, ein Policenwert in `lebensplan.yaml`, jeweils neben
-seiner Herleitung. Die Trennung ist der Zweck: ein Vertrag ist nicht verhandelbar,
+AfA-Basis in `properties.yaml`, ein Policenwert in `balances.yaml`, jeweils mit
+der Notiz, die sagt, woher er kommt. Die Trennung ist der Zweck: ein Vertrag ist nicht verhandelbar,
 eine Annahme schon.
 
-Ein **Szenario ist eine Kopie dieser Datei** mit anderen Werten. Kein Knopf, keine
-Tabelle, keine Oberfläche — eine Datei.
+Ein **Szenario ist eine Kopie dieser Datei** mit anderen Werten, zum Beispiel
+`config/assumptions.pessimistisch.yaml`; `finctl jahre --szenario <datei>` rechnet damit
+neben der Basis. Kein Knopf, keine Tabelle, keine Oberfläche — eine Datei.
 
 **`overrides.yaml` ist deine Versicherung.** Jede Handkorrektur wird dort über den
 `dedup_hash` der Buchung festgehalten, nicht über die ID. Die Datenbank darf also
@@ -176,6 +200,156 @@ Was `finctl init` anlegt, ist bewusst knapp. Die Regeln dahinter:
 - **Bestände** (`balances.yaml`): `kind: auszug` liest den Stand aus dem Kontoauszug,
   `kind: getippt` trägt ihn der Monatsabschluss ein.
 - **Lebensplan** (`lebensplan.yaml`): Ohne Geburtsjahr wird keine Altersschwelle ein Datum.
+
+---
+
+## 2b. Umstieg auf Notizen
+
+Wer einen Datenordner aus der Zeit vor den Notizen hat, stellt ihn **einmal** um. Das
+erkennst du an zwei Dingen: Kommentare in `config/` statt Notizen, und je Sache zwei
+Dateien, eine von Hand und eine (`*_custom.yaml`), die die Oberfläche schrieb. Ein neuer
+Haushalt braucht diesen Abschnitt nicht.
+
+Bis es geschehen ist, hält die App an: Sie liest diese Form nicht mehr und liest auch nicht
+still nur die halben Werte. Beim Start, bei `finctl init` und bei jedem Befehl mit Hauptbuch
+nennt sie, welche Dateien noch umzustellen sind, und die Befehle dafür. `config/` bleibt dabei
+unberührt. Der Umstieg ändert keinen Betrag, kein Datum und keine Buchung; verschoben werden
+nur die Begründungen und die Dateien.
+
+Am besten direkt nach einem Monatsabschluss.
+
+### Ein paar Tage vorher: ansehen
+
+```bash
+finctl umstellen --probe ~/umstieg-probe
+```
+
+Der Ordner muss außerhalb des Datenordners liegen. Der Befehl ändert im Datenordner nichts:
+Er schreibt eine umgewandelte Kopie von `config/` nach `~/umstieg-probe/config` und einen
+Bericht nach `~/umstieg-probe/umstellung_<Datum>.md`. Im Terminal steht, wie viele Dateien
+umgewandelt und welche Paare zusammengelegt würden. Scheitert eine Prüfung, wandelt der Befehl
+nichts um und nennt die Gründe.
+
+Im Bericht stehen zuerst die Paare, je eines unter „Zusammengelegt: …“, danach die
+Kommentarzeilen je Datei, was wegfällt und jeder Kommentar mit seinem neuen Ort. Bei den Paaren
+lohnen vier Stellen:
+
+- **„Ausgeblendet gewesen …“:** Ein Abo, eine Versicherung, ein Kredit, ein Objekt, ein Ziel
+  oder eine Verpflichtung, die auf der Seite ausgeblendet oder gestrichen war, steht nach dem
+  Umstieg nicht mehr in der Datei, nur noch in der Sicherung; die Notiz steht in der Notiz des
+  Bereichs. Ist einer davon noch gewollt, blende ihn vorher wieder ein.
+- **„… die kein Leser je las …“:** Einträge der Seite, die die App nie gelesen hat, etwa eine
+  Vorlage oder Anschlusskondition zu einem Kredit, den es nicht gibt, oder ein Stand zu einer
+  Position, die `balances.yaml` nicht kennt. Sie galten nie, gehen nicht in die neue Datei und
+  bleiben in der Sicherung. Was du davon willst, trägst du nach dem Umstieg ein.
+- **„Basiswerte, die die Seite …“:** Wo die Seite einen Wert der Handdatei ersetzt hatte, gilt
+  weiter der Wert der Seite. Der ersetzte Wert steht am Ende der Notiz („Bis zur Umstellung
+  stand in der Datei: …“). Prüfe, dass gilt, was du erwartest.
+- **„Notizen, die zusammentrafen …“:** Hatten Handdatei und Seite beide eine Notiz zu einem
+  Eintrag, steht jetzt eine: erst die der Handdatei, nach einer Leerzeile die der Seite. Streich
+  darin, was doppelt ist oder von einer Datei spricht, die es nicht mehr gibt; das tut die
+  Umwandlung nicht für dich.
+
+Unter „Was die Seite brachte“ stehen Einträge, die es nur auf der Seite gab; sie stehen danach
+in der Hauptdatei. Ein Objekt, das so ohne Namen angelegt war, lädt `finctl init` nicht: Es
+bekommt vorher einen Namen in `properties.yaml` oder wird gelöscht.
+
+Unter „Weggefallen“ stehen die Köpfe, die die App selbst über ihre Dateien schrieb, und
+Kommentare, die nur den Wert in Euro wiederholen. Alles andere steht als Notiz da.
+
+### Was jeder Haushalt vorher prüft
+
+- **`szenarien.yaml`:** Eine Zeile ohne `start` außerhalb der Klammer für die Teilzeit ist ein
+  Fehler beim Lesen; `/planung`, `/hochrechnung`, `/konten` und `/ziele` laden dann nicht.
+  Sie bekommt ein Datum oder wird gelöscht.
+- **Untergrenze aus dem Kredit:** In `forecast.yaml` trägt jedes `floor_from_loan` die Kennung
+  eines Kredits, nicht `true`. Ältere Fassungen machten beim Speichern der Kontokarte daraus
+  `true`; dann gilt die Untergrenze aus dem Kredit nicht mehr.
+- **Kredite:** Ältere Fassungen löschten beim Speichern einer Anschlusskondition auf
+  **Kredite** die dort angelegten Kredite und Vorlagen. Fehlen welche, die eine ältere Sicherung
+  noch hat, hol sie dort zurück. Bis zum Umstieg speicherst du mit der älteren Fassung keine
+  Anschlusskondition mehr.
+- **Regeln** (nur wenn es die Seitendatei gibt): Eine mitgelieferte Regel, die du geändert
+  hattest, steht danach ganz in `rules.yaml`; spätere Verbesserungen der App erreichen sie
+  nicht. Eine ausgeblendete steht unter `allgemeine_regeln_aus`. Ist die Grundschicht
+  ausgeschaltet und eine Regel der Seite trägt die Kennung einer mitgelieferten, ist sie eine
+  eigene Regel ohne Bedingung und fängt jede Buchung. So las es die App auch vorher. Steht
+  „Regel, in der Seite angelegt“ im Bericht, lösch sie vorher auf /regeln.
+- **Konten:** ausgeblendete Konten und ein Wechsel des Einlesens (`ingest_mode`), den die
+  Seite vorgenommen hatte.
+- **Lebensplan, Sicherung:** Danach zeigt die Einrichtung dasselbe Geburtsdatum, dieselbe
+  Krankenversicherung, dasselbe Rentenalter, dasselbe Sicherungsziel und dieselbe Zahl der
+  Stände wie vorher.
+- **Stände zu Konten mit Auszug:** Ein Stand, den die Seite für ein Konto mit Auszug trug, galt
+  nie und steht danach nur in der Notiz.
+
+### Wenn der Abgleich der Tabelle `settings` anhält
+
+Ältere Fassungen legten die Untergrenze je Konto (`floor_cents:<konto>`) und eine Notiz dazu
+zusätzlich in der Tabelle `settings` der Datenbank ab. Vor jedem Lauf, auch bei `--probe`,
+vergleicht `finctl umstellen` diese Tabelle mit der Datei der Einstellungen (`*_custom.yaml`).
+Steht in der Tabelle eine Zeile, die die Datei nicht hat, ein anderer Wert oder eine Notiz, die
+in keiner Datei steht, **wandelt der Befehl nichts um**, nennt jede Zeile („Tabelle settings,
+Zeile …“) und beendet sich mit einem Fehler. Die App hält aus demselben Grund an.
+
+Geh die genannten Zeilen durch. Was du behalten willst, trägst du in der Datei ein: den Wert
+unter `einstellungen:` mit seinem Schlüssel, eine Notiz unter `notizen:`. Danach löschst du die
+Zeile aus der Tabelle (`DELETE FROM settings WHERE key = '…'` in `data/finance.db`, nach der
+Kopie vom Tag des Umstiegs); mit einer Zeile, die du nicht willst, tust du dasselbe. Eine
+Notiz in der Tabelle hält den Abgleich immer an, auch wenn sie in der Datei steht. Danach
+läuft `--probe` noch einmal. Eine Zeile, die nur in der Datei steht, ist kein Fund, und nach
+dem Umstieg liest niemand die Tabelle.
+
+### Am Tag selbst
+
+**1. Kopieren.** Die App beenden und den **ganzen Datenordner kopieren** (`finctl ort` zeigt,
+welcher es ist), mit `config/`, `data/` und den Auszügen darin. Die Kopie ist die Sicherung und
+der Stand, den die ältere Fassung der App weiter lesen kann: Sie versteht den umgestellten
+Ordner nicht mehr, und zum Nachsehen zeigt `FINCTL_DATEN` dort auf die Kopie.
+
+**2. Umstellen.**
+
+```bash
+finctl umstellen
+```
+
+Der Befehl sichert `config/` noch einmal nach `archiv/vor_umstellung_<Datum>/`, wandelt die
+Dateien um, legt die Paare zusammen, entfernt die Seitendateien und schreibt den Bericht nach
+`notizen/umstellung_<Datum>.md`. Ein zweiter Lauf ändert nichts und meldet „Nichts
+umzustellen“.
+
+**3. Danach, in dieser Reihenfolge.**
+
+```bash
+finctl init
+finctl ingest run
+finctl categorize
+finctl validate
+```
+
+Einen Befehl `update` gibt es nicht. `init` gleicht die Datenbank an die Dateien an, wo sie
+älter ist (zum Beispiel den Namen des Auszugsprofils eines Kontos). `ingest run` findet nichts
+Neues, solange kein neuer Auszug dazukam, `categorize` wendet deine Handentscheidungen wieder
+an, `validate` sagt `All invariants hold.`
+
+**4. Die Seiten durchsehen.** Beträge, Stände und Prognosen müssen dieselben sein wie vor dem
+Umstieg; die Texte können sich ändern. Weicht eine Zahl ab, lies mit der Kopie aus Schritt 1
+nach.
+
+### Was beim ersten Befehl von selbst nachgeführt wird
+
+Der erste Befehl oder Start mit dem neuen Code führt nach, was der Code seither neu kennt. Du
+tust nichts dafür:
+
+- Dem Hauptbuch fehlt die Spalte `einmalig` bei den Kategorien: Sie wird angelegt.
+- Kennt `taxonomy.yaml` das Merkmal `einmalig` nirgends, bekommt die Kategorie
+  Kaufnebenkosten unter Immobilie die Zeile `einmalig: true`. Terminal oder Start melden
+  „Nachgefuehrt: config/taxonomy.yaml: …“; die Notizen bleiben. Danach werden die Kategorien
+  neu geladen. Steht die Zeile in einer Form, die sich nicht selbst ändern lässt, nennt die
+  Meldung sie, und du ergänzt sie von Hand.
+
+Danach auf [/reihen](#reihen) die Vorschläge zum Zusammenführen durchsehen, Einmaliges setzen
+und die beendeten Verträge prüfen.
 
 ---
 
@@ -368,6 +542,8 @@ finctl init && finctl ingest run && finctl categorize && finctl validate
 | `command not found: finctl` | Nicht installiert oder nicht im Pfad | `uv tool install` bzw. `pipx install` erneut, oder aus dem Quellcode-Ordner `.venv/bin/finctl`. |
 | `Kein config/ unter …` oder ein leeres Hauptbuch | Der falsche Datenordner | `finctl ort` zeigt, welcher es ist und warum. Stimmt er nicht: `finctl ort --setzen <ordner>`. |
 | Zahl ändert sich nach `init` | YAML überschreibt | So gewollt: YAML gewinnt, wo es etwas sagt. |
+| „… ist noch nicht umgestellt“ beim Start oder bei einem Befehl | Eine Datei trägt noch Kommentare, alte Feldnamen oder eine zweite Datei (`*_custom.yaml`) | `finctl umstellen --probe <ordner>` ansehen, dann `finctl umstellen`. Siehe Abschnitt 2b. |
+| `finctl umstellen` schreibt nichts und nennt „Tabelle settings, Zeile …“ | Die Tabelle kennt einen Wert oder eine Notiz, die in keiner Datei steht | Zeile in die Datei übernehmen und aus der Tabelle löschen. Siehe Abschnitt 2b. |
 
 Nichts wird automatisch umgeschrieben. Der Regelsatz ändert sich nur, wenn du ihn
 änderst — auch dann nicht, wenn du derselben Regel vierzigmal widersprochen hast. Sie
@@ -457,7 +633,7 @@ rotes ○ davor und sie zählt oben bei „offen" mit.
   beim Verkauf; leer gilt der ganze Wert als Einstand.
 - **Verbindlichkeiten** werden hier nicht gepflegt. Geld, das jemand anderem gehört,
   steht als Verpflichtung in der [Planung](#planung). Was noch in `balances.yaml` steht,
-  zieht weiter ab; die Seite nennt es, bis es gestrichen ist.
+  zieht weiter ab; die Seite nennt es, bis es gestrichen ist. Streichen nimmt die Notiz mit.
 
 ### /monatsabschluss — Wirkung auf die Ziele
 
@@ -634,14 +810,14 @@ Oben wird gedreht, darunter steht, was gemessen oder belegt ist und deshalb kein
 Eingabefeld hat. Jede Stellschraube nennt, was sie bewegt — nicht jede bewegt beide
 Rechnungen.
 
-- Gespeichert wird in `config/assumptions.yaml`; ein leeres Feld nimmt die Angabe heraus.
+- Gespeichert wird in `config/assumptions.yaml`. Ein leeres Feld nimmt die Angabe heraus, wo die App
+  einen eigenen Wert kennt; sonst lehnt die Seite es ab.
 - Was die Stellschrauben bewirken, zeigt die [Hochrechnung](#hochrechnung).
-- **Zinssätze je Konto**: Zeitraum und Satz, etwa ein Aktionszins. Ohne Eintrag zahlt ein
+- **Zinssätze je Konto**: Zeitraum und Satz. Ohne Eintrag zahlt ein
   Tagesgeld den langfristigen Satz, ein Girokonto nichts; nach dem Zeitraum gilt wieder der
   langfristige. Die Hochrechnung rechnet damit Zinsen und Steuer selbst, statt Gebuchtes
   fortzuschreiben. Eine Planzeile auf Zinsen oder Kapitalertragsteuer gilt deshalb nur für
-  /konten; der Satz ersetzt sie in der Hochrechnung. Gespeichert in
-  `config/zinssaetze_custom.yaml`.
+  /konten.
 - Was ein Objekt abwirft, steht am Objekt ([/immobilie](#immobilie), Prognose).
 - **Prognosebasis** (unten, aufklappbar) zeigt je Kategorie, worin sich die beiden
   Rechnungen unterscheiden: **Konten** fragt, ob ein Konto ins Minus rutscht — Reihen an
@@ -782,6 +958,7 @@ Prognose erwartet sie am Tag, an dem sie abgehen, statt sie als Zwölftel zu mit
 - **Gekündigt zum** genügt ebenso: beide Rechnungen hören am Stichtag auf. Eine
   Wegfall-Zeile brauchst du dafür nicht — die bleibt für Dinge ohne Vertrag. Hast du
   beides, zählt es einmal, und versprochen wird nie mehr als die Vertragsrate.
+- **Löschen** nimmt einen Vertrag samt Notiz aus `abos.yaml` bzw. `versicherungen.yaml`.
 - Unter **Geteilt** steht, wer mitzahlt. Rückzahlungen werden aus den Eingängen
   abgeglichen, nicht abgehakt: ein Haken wäre eine Behauptung neben den Daten.
 
