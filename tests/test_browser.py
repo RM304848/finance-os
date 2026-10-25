@@ -691,6 +691,7 @@ def test_reihen_oeffnen_festlegen_und_speichern_ohne_aenderung(seite, config, ad
     zeilen = seite.locator("table.reihen tr.klappbar")
     if zeilen.count() < 2:
         pytest.skip("/reihen: weniger als zwei Reihen mit festem Takt")
+    vorher = _reihen_eintraege()
     # Eine Zeile mit Bereich laesst sich nicht sortieren: der Bereich bliebe zurueck.
     expect(seite.locator("table.reihen th.sortable")).to_have_count(0)
     kennung = zeilen.first.get_attribute("id")
@@ -707,10 +708,21 @@ def test_reihen_oeffnen_festlegen_und_speichern_ohne_aenderung(seite, config, ad
     _speichern_und_warten(seite, panel.get_by_role("button", name="Speichern"))
     assert _dateien() == config
 
+    # Festgelegt wird eine Reihe ohne Takt: auf eine festgelegte schriebe der Test ueber,
+    # und dann kaeme kein Eintrag dazu. Ein Klick auf die offene Zeile schlösse sie.
+    frei = zeilen.filter(has_not=seite.locator(".pill", has_text="festgelegt"))
+    if frei.count() == 0:
+        pytest.skip("/reihen: jede Reihe hat schon einen festgelegten Takt")
+    kennung = frei.first.get_attribute("id")
+    panel = seite.locator(f"#p-{kennung}")
+    if panel.is_hidden():
+        frei.first.click()
+    expect(panel).to_be_visible()
+
     seite.locator(f"#t-{kennung}").select_option("12")
     seite.locator(f"#n-{kennung}").fill("von Hand")
     _speichern_und_warten(seite, panel.get_by_role("button", name="Speichern"))
-    [eintrag] = _reihen_eintraege()
+    [eintrag] = [e for e in _reihen_eintraege() if e not in vorher]
     assert (eintrag["takt"], eintrag["notiz"]) == (12, "von Hand")
 
     # Die Seite laedt neu und oeffnet dieselbe Reihe, nun als festgelegt.
@@ -723,7 +735,7 @@ def test_reihen_oeffnen_festlegen_und_speichern_ohne_aenderung(seite, config, ad
 
     _speichern_und_warten(seite, seite.locator(f"#p-{kennung}").get_by_role(
         "button", name="Festlegung zurücknehmen"))
-    assert _reihen_eintraege() == []
+    assert _reihen_eintraege() == vorher
 
 
 def test_reihen_einmalig_setzen_und_zuruecknehmen(seite, config, adresse):
@@ -731,17 +743,24 @@ def test_reihen_einmalig_setzen_und_zuruecknehmen(seite, config, adresse):
     zeilen = seite.locator("table.reihen tr.klappbar")
     if zeilen.count() == 0:
         pytest.skip("/reihen: keine Reihe mit festem Takt")
+    vorher = _reihen_eintraege()
+    # Eine Buchung, die schon einmalig ist, bleibt wie sie ist: der Knopf bliebe wirkungslos.
+    schon = {b for e in vorher if e.get("takt") == "einmalig" for b in e.get("buchungen") or []}
     kennung = zeilen.first.get_attribute("id")
     zeilen.first.click()
-    _speichern_und_warten(
-        seite, seite.locator(f"#p-{kennung}").get_by_role("button", name="einmalig").first)
-    [eintrag] = _reihen_eintraege()
-    assert eintrag["takt"] == "einmalig" and len(eintrag["buchungen"]) == 1
+    knoepfe = seite.locator(f"#p-{kennung}").get_by_role("button", name="einmalig", exact=True)
+    frei = [k for k in knoepfe.all() if k.get_attribute("data-buchung") not in schon]
+    if not frei:
+        pytest.skip("/reihen: jede Buchung der ersten Reihe ist schon einmalig")
+    buchung = frei[0].get_attribute("data-buchung")
+    _speichern_und_warten(seite, frei[0])
+    [eintrag] = [e for e in _reihen_eintraege() if e not in vorher]
+    assert eintrag["takt"] == "einmalig" and eintrag["buchungen"] == [buchung]
 
-    knopf = seite.locator("#einmalig ~ .wrap").get_by_role("button", name="Zurücknehmen")
+    knopf = seite.locator(f"#einmalig ~ .wrap button[data-buchung='{buchung}']")
     expect(knopf).to_have_count(1)
     _speichern_und_warten(seite, knopf)
-    assert _reihen_eintraege() == []
+    assert _reihen_eintraege() == vorher
 
 
 def _zusammen() -> dict:

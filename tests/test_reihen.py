@@ -480,12 +480,16 @@ def seite():
 
 
 def _kennung_der_ersten_reihe(html: str) -> tuple[str, str]:
-    """(Kennung im Markup, Kennung einer Buchung der Reihe) der ersten Reihe der Seite."""
-    treffer = re.search(
-        r'data-id="(r[0-9a-f]+)" data-buchung="([0-9a-f]+)"\s+onclick="festlegen', html)
-    if not treffer:
-        pytest.skip("keine Reihe in diesem Haushalt")
-    return treffer.group(1), treffer.group(2)
+    """(Kennung im Markup, Kennung einer Buchung der Reihe) der ersten Reihe der Seite, die
+    noch keinen Takt festgelegt hat: Auf eine festgelegte schriebe der Test ueber."""
+    for zeile in re.finditer(r'<tr id="(r[0-9a-f]+)" class="klappbar".*?</tr>', html, re.S):
+        if "festgelegt</span>" in zeile.group(0):
+            continue
+        treffer = re.search(
+            rf'data-id="{zeile.group(1)}" data-buchung="([0-9a-f]+)"\s+onclick="festlegen', html)
+        if treffer:
+            return zeile.group(1), treffer.group(1)
+    pytest.skip("keine Reihe ohne festgelegten Takt in diesem Haushalt")
 
 
 @kein_hauptbuch
@@ -508,10 +512,13 @@ def test_the_page_lists_fixed_series_and_all_shows_more(seite):
 def test_a_decision_through_the_page_is_written_once_and_taken_back(seite):
     _kennung, buchung = _kennung_der_ersten_reihe(seite.get("/reihen").text)
     pfad = reihen.CONFIG_DIR / reihen.DATEI
+    vorher = reihen.lesen()
     antwort = seite.post("/api/reihen/takt", json={"buchung": buchung, "takt": "12",
                                                    "notiz": "von Hand"})
     assert antwort.status_code == 200 and antwort.json() == {"ok": True, "geschrieben": True}
     assert "von Hand" in pfad.read_text(encoding="utf-8")
+    [neu] = [e for e in reihen.lesen() if e not in vorher]
+    assert (neu.buchungen, neu.takt, neu.notiz) == ((buchung,), 12, "von Hand")
     html = seite.get("/reihen").text
     assert "festgelegt" in html and "Festlegung zurücknehmen" in html and "von Hand" in html
 
@@ -522,25 +529,27 @@ def test_a_decision_through_the_page_is_written_once_and_taken_back(seite):
 
     zurueck = seite.post("/api/reihen/takt", json={"buchung": buchung, "takt": ""})
     assert zurueck.json()["geschrieben"] is True
-    assert reihen.lesen() == []
+    assert reihen.lesen() == vorher
 
 
 @kein_hauptbuch
 def test_einmalig_through_the_page_lists_the_booking_and_takes_it_back(seite):
+    vorher = reihen.einmalige_hashes()
     html = seite.get("/reihen").text
-    treffer = re.search(r'data-buchung="([0-9a-f]+)"\s+onclick="einmalig\(this, true\)"', html)
+    knopf = r'data-buchung="([0-9a-f]+)"\s+onclick="einmalig\(this, true\)"'
+    treffer = [b for b in re.findall(knopf, html) if b not in vorher]
     if not treffer:
-        pytest.skip("keine Buchung in einer Reihe")
-    buchung = treffer.group(1)
+        pytest.skip("keine Buchung in einer Reihe, die noch nicht einmalig gesetzt ist")
+    buchung = treffer[0]
     assert not re.search(rf'data-buchung="{buchung}"\s+onclick="einmalig\(this, false\)"', html)
     assert seite.post("/api/reihen/einmalig",
                       json={"buchung": buchung, "einmalig": True}).json()["geschrieben"]
-    assert reihen.einmalige_hashes() == {buchung}
+    assert reihen.einmalige_hashes() == vorher | {buchung}
     nach = seite.get("/reihen").text
     assert re.search(rf'data-buchung="{buchung}"\s+onclick="einmalig\(this, false\)"', nach)
     assert seite.post("/api/reihen/einmalig",
                       json={"buchung": buchung, "einmalig": False}).json()["geschrieben"]
-    assert reihen.einmalige_hashes() == frozenset()
+    assert reihen.einmalige_hashes() == vorher
 
 
 @pytest.fixture
