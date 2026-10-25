@@ -128,27 +128,6 @@ def test_an_empty_text_removes_the_note_of_the_entry():
     assert not notizen.setzen(eintrag, "", heute=HEUTE)
 
 
-def test_text_equal_to_the_base_is_no_deviation_and_empty_shows_the_base_again():
-    basis = {"notiz": "aus der Basis", "notiz_vom": "2026-01-01"}
-    eigen = {"notiz": "eigene", "notiz_vom": "2026-02-02", "cents": 5}
-    assert notizen.setzen(eigen, "aus der Basis", basis=basis, heute=HEUTE)
-    assert eigen == {"cents": 5}                         # die der Basis gilt wieder
-    assert not notizen.setzen(eigen, "aus der Basis", basis=basis, heute=HEUTE)
-    assert notizen.setzen(eigen, "wieder eigene", basis=basis, heute=HEUTE)
-    assert notizen.setzen(eigen, "", basis=basis, heute=HEUTE)
-    assert eigen == {"cents": 5}
-
-
-def test_hiding_writes_an_empty_text_over_the_base_note():
-    basis = {"notiz": "aus der Basis"}
-    eigen: dict = {}
-    assert notizen.setzen(eigen, "", basis=basis, ausblenden=True, heute=HEUTE)
-    assert eigen == {"notiz": ""}
-    assert notizen.lesen(eigen, basis) == Notiz()
-    # Ausgeblendet bleibt ausgeblendet.
-    assert not notizen.setzen(eigen, "", basis=basis, ausblenden=True, heute=HEUTE)
-
-
 def test_a_text_is_never_set_when_none_is_given():
     eintrag = {"notiz": "Text"}
     assert not notizen.setzen(eintrag, None, heute=HEUTE)

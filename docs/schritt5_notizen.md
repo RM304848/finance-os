@@ -1331,6 +1331,8 @@ eigener Abnahme:
 | N.4c | Die Probe: frische Kopie aus `sicherung_vor_schritt5/`, ein Lauf, Vergleich mit der Entwicklungskopie | Sonnet |
 | N.4d | Handbuch und `CHANGELOG.md`: was der Haushalt beim Umstieg tut | Sonnet |
 
+**Umgesetzt am 25.10.2026, N.4a (Haiku).** Weg sind die Parameter `basis` und `ausblenden` von `notizen.setzen` samt dem Code, der sie nutzte, und die zwei Tests, die nur sie prüften; keiner der übrigen Aufrufer übergab sie. Ganze Suite auf der Entwicklungskopie: 2347 bestanden, 47 übersprungen; auf dem Musterhaushalt: 2292 bestanden, 60 übersprungen.
+
 Die Tabelle `settings` und der Abgleich bleiben (Abnahme N.3f).
 
 ## Gefundene Abweichungen

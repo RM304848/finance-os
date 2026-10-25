@@ -219,32 +219,18 @@ def fortschreiben(bisher: Notiz, text: str | None, *, heute: date | None = None)
     return Notiz(neu, _heute(heute)) if neu else Notiz()
 
 
-def setzen(eintrag: dict, text: str | None, *, basis: Mapping | None = None,
-           alt: Sequence[str] = (), ausblenden: bool = False,
+def setzen(eintrag: dict, text: str | None, *, alt: Sequence[str] = (),
            heute: date | None = None) -> bool:
     """Den Text der Notiz am Eintrag setzen. `True`, wenn der Eintrag sich aenderte.
 
     Gilt der Text schon, bleibt der Eintrag unberuehrt: kein Datum, keine
     Umbenennung eines alten Namens. Ein neuer Text steht danach unter `notiz`, mit
     Datum, und die alten Namen sind aus dem Eintrag.
-
-    `basis` ist der Eintrag in der Basisdatei, wo der Eintrag eine Seitendatei ist, die
-    nur Abweichungen haelt (Schritt 5 legt die beiden Dateien zusammen, dann entfaellt
-    das). Derselbe Text wie dort ist keine Abweichung: Der Eintrag verliert seine Notiz.
-    Ein leerer Text loescht ebenfalls die Notiz des Eintrags, und dann gilt wieder die
-    der Basis -- eine Begruendung dort laesst sich nicht wegklicken. Mit `ausblenden`
-    traegt ein leerer Text statt dessen einen leeren Text ein, der die der Basis
-    verdeckt.
     """
     if text is None:
         return False
     namen = (NOTIZ, VOM, *alt)
-    if basis is not None and _text(text) == lesen(basis, alt=alt).text:
-        hatte = any(n in eintrag for n in namen)
-        for name in namen:
-            eintrag.pop(name, None)
-        return hatte
-    bisher = lesen(eintrag, basis, alt=alt)
+    bisher = lesen(eintrag, alt=alt)
     neu = fortschreiben(bisher, text, heute=heute)
     if neu == bisher:
         return False
@@ -252,8 +238,6 @@ def setzen(eintrag: dict, text: str | None, *, basis: Mapping | None = None,
         eintrag.pop(name, None)
     if neu:
         eintrag.update(neu.als_dict())
-    elif ausblenden and lesen(basis, alt=alt):
-        eintrag[NOTIZ] = ""
     return True
 
 
