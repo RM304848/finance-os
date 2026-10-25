@@ -8,21 +8,21 @@ szenarien:
     art: betrag
     amount_cents: -2000000
     frequenz: einmalig
-    start: '2030-10-01'
+    start: '{J+4}-10-01'
     kategorie: immobilie/kaufnebenkosten
     konto: tagesgeld
   - label: Zweite Baurate
     art: betrag
     amount_cents: -1500000
     frequenz: einmalig
-    start: '2031-04-01'
+    start: '{J+5}-04-01'
     kategorie: immobilie/kaufnebenkosten
     konto: tagesgeld
   - label: Jahresabgabe
     art: betrag
     amount_cents: -30000
     frequenz: jaehrlich
-    start: 2030-11
+    start: '{J+4}-11'
     kategorie: immobilie/nebenkosten
     konto: giro
 - id: steuererstattung
@@ -33,32 +33,32 @@ szenarien:
     art: betrag
     amount_cents: 120000
     frequenz: einmalig
-    start: 2030-06
+    start: '{J+4}-06'
     kategorie: steuern/einkommensteuer
     konto: giro
 - id: eigenheim
-  name: Eigenheim 2031
+  name: Eigenheim {J+5}
   aktiv: false
   zeilen:
   - label: Eigenkapital
     art: betrag
     amount_cents: -6000000
     frequenz: einmalig
-    start: 2031-07
+    start: '{J+5}-07'
     kategorie: wohnen/miete
     konto: tagesgeld
   - label: Miete entfaellt
     art: wegfall
     amount_cents: 0
     frequenz: monatlich
-    start: '2031-07-01'
+    start: '{J+5}-07-01'
     kategorie: wohnen/miete
     konto: giro
   - label: Hausgeld und Ruecklage
     art: betrag
     amount_cents: -40000
     frequenz: monatlich
-    start: 2031-07
+    start: '{J+5}-07'
     kategorie: wohnen/miete
     konto: giro
 - id: kinder
@@ -69,7 +69,7 @@ szenarien:
     art: betrag
     amount_cents: -25000
     frequenz: monatlich
-    start: '2030-03-01'
+    start: '{J+4}-03-01'
     kategorie: lebensmittel/supermarkt
     konto: giro
     ende: '2036-03-01'
@@ -88,20 +88,20 @@ szenarien:
     art: betrag
     amount_cents: -30000
     frequenz: monatlich
-    start: 2030-05
+    start: '{J+4}-05'
     kategorie: mobilitaet/kfz-finanzierung
     ende: 2034-05
   - label: Kraftstoff
     art: wegfall
     amount_cents: 0
     frequenz: monatlich
-    start: 2030-05
+    start: '{J+4}-05'
     kategorie: mobilitaet/kraftstoff
   - label: Versicherung
     art: betrag
     amount_cents: -50000
     frequenz: jaehrlich
-    start: 2030-05
+    start: '{J+4}-05'
     kategorie: mobilitaet/kfz-versicherung
 - id: korrektur
   name: Korrektur Forecast
@@ -111,17 +111,17 @@ szenarien:
     art: betrag
     amount_cents: 60000
     frequenz: einmalig
-    start: 2030-09
+    start: '{J+4}-09'
     kategorie: einkommen/gehalt-nebentaetig
     konto: tagesgeld
   - label: Weniger Zinsen
     art: betrag
     amount_cents: -2000
     frequenz: monatlich
-    start: '2030-09-01'
+    start: '{J+4}-09-01'
     kategorie: einkommen/zinsen
     konto: tagesgeld
-    ende: '2031-08-01'
+    ende: '{J+5}-08-01'
   - label: Tanken entfaellt
     art: wegfall
     amount_cents: 0
