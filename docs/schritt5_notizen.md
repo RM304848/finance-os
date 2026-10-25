@@ -1337,6 +1337,24 @@ eigener Abnahme:
 
 Die Tabelle `settings` und der Abgleich bleiben (Abnahme N.3f).
 
+**Umgesetzt am 25.10.2026, N.4b (Sonnet).** Beide Laeufe der Suite (2359 bestanden, 47 uebersprungen auf der Entwicklungskopie; 2304 und 60 auf dem Musterhaushalt) und die Browsertests (52 bestanden, 4 uebersprungen) sind gruen, `ruff` meldet nichts. `tests/referenz.py pruefen` meldet auf der Entwicklungskopie „Gleich“, ohne `--nur-zahlen`; die Referenz ist nicht neu geschrieben. Am Umwandler (`umstellen*.py`) und an seinen Tests (`tests/test_umstellen*.py`) hat sich nichts geaendert, bis auf einen Importpfad in `test_umstellen_paare.py`.
+
+**Weg.**
+- *`overlays.py`.* `lesen` und `schreiben` heissen jetzt `dateien.zuordnung_lesen(pfad, schluessel)` und `dateien.zuordnung_schreiben(pfad, schluessel, daten, kopf)` und nehmen den Pfad der Datei. `module.py`, `zinssaetze.py` und `forecast/prognosebasis.py` halten ihr `CONFIG_DIR` selbst (aus `pfade.py`), wie jedes andere Modul; die Tests biegen es am benutzenden Modul um (`module.CONFIG_DIR` statt `overlays.CONFIG_DIR`). `tests/test_pfade.py` fuehrt die drei Module statt `overlays`. `speichern ohne Aenderung` ist gleich: Der Code der beiden Funktionen ist derselbe.
+- *`notizen.lesen`* liest nur noch einen Eintrag (`lesen(eintrag, alt=())`). Kein Aufrufer hatte mehr als eine Schicht uebergeben, auch der Umwandler nicht; `_schicht` ist darin aufgegangen. Zwei Tests, die nur die Schichten pruefen, sind durch einen ersetzt (leerer Text, Feld ohne Wert und alter Name).
+- *`renten.BASIS`* heisst `renten.DATEI` wie die Konstante der uebrigen Module.
+- *Docstrings und Kommentare,* die eine `_custom`-Datei oder „Overlay“ als heutigen Ort nannten, sagen jetzt „eine zweite Datei“ oder nennen die Datei, die gilt (`konten`, `person`, `kontenregeln`, `abos`, `renten`, `assumptions`, `forecast/konten`, `web/routen/konten`, `tax/taxonomy`, `rules/regelwerk`, `forecast/szenarien`, `bestaende`, `forecast/jahre`, `forecast/ziele`, `cli`, Kommentar in `ziele.html`). Der Docstring von `/api/objekt-entfernen` sagte, die Basisdatei bleibe unangetastet; er sagt jetzt, was der Weg tut (Eintrag samt Notiz aus `properties.yaml`).
+- Nach `umstellen_paare.py` musste nichts umziehen: Ausser `notizen.lesen` kannte kein Leser ausserhalb der `umstellen*`-Module zwei Dateien. Gesucht habe ich mit einem Skript im Scratchpad: jeder Name auf oberster Ebene und jede Methode ausserhalb der `umstellen*`-Module, dessen einzige Aufrufer im Umwandler stehen. Treffer: nur `notizen.BEREICH` und `notizen.bereiche` (siehe unten).
+
+**Die `_custom`-Namen im Code** stehen nur noch in den `umstellen*`-Modulen und bei diesen sechs Dateien, die keine Basis haben (Entscheidung 5), geprueft an Code, `finctl/vorgaben/`, Musterhaushalt und `PAARE`: `geteilt_custom` (Projekte, Personen, geteilte Buchungen), `reihen_custom` (Takt und Schreibweisen der Reihen), `zinssaetze_custom` (datierte Zinssaetze), `prognosebasis_custom` (abgewaehlte Kategorien), `module_custom` (Schalter der Module), `csv_profile_custom` (selbst zugeordnete CSV-Exporte). Vorher nannten 26 Module einen solchen Namen; jetzt tun es 19 Dateien unter `finctl/` (Module, Vorlagen, Schema), alle mit einem dieser sechs Namen, dazu `HANDBUCH.md` (N.4d). **Test:** `tests/test_dateinamen.py` haelt das fest. `OHNE_BASIS` ist die Liste der sechs und darf nur kuerzer werden: Ein anderer `_custom`-Name im Code faellt auf, ein Name der Liste, der nirgends mehr steht, auch. Je Datei prueft er, dass es keine Basisdatei im Code, in den Startvorlagen oder im Musterhaushalt gibt und dass die Datei kein Paar in `PAARE` ist.
+
+**Bewusst gelassen.**
+- Die Tabelle `settings` im Schema und `umstellen.tabelle_gegen_datei`, `halt_wenn_offen`, `--probe` (Abnahme N.3f und Auftrag).
+- `notizen.bereiche` und `notizen.BEREICH` rufen nur der Umwandler und Tests; sie sind aber der Leser des neuen Formats, den Schritt 6 fuer die Anzeige braucht. `notizen.bereich_setzen` hat gar keinen Aufrufer ausser Tests, ebenfalls fuer Schritt 6.
+- `NOTIZ_ALT` (`note`) in `bestaende.py` und die `alt=`-Namen der Leser: Sie benennen das Feld, das die Seite schickt und liest, nicht eine alte Datei.
+- Die vierte Datei `umstellen_lagen.py` zaehle ich zu den `umstellen*`-Modulen; der Test nimmt alle vier aus.
+- `HANDBUCH.md` und `CHANGELOG.md` (N.4d). Das Handbuch nennt `*_custom.yaml` als Glob und die sechs Dateien.
+
 ## Gefundene Abweichungen
 
 (Hier trägt jede Sitzung ein, was nicht in den Plan passt.)
@@ -1454,3 +1472,10 @@ Die Tabelle `settings` und der Abgleich bleiben (Abnahme N.3f).
 4. **Ein Haken ohne Kredit** (`floor_from_loan` an einem Konto, das noch keinen hatte) schreibt weiter `true`, mit dem alten Verhalten; die Karte fragt nicht nach dem Kredit. → Opus: gewollt, die Karte um die Wahl des Kredits ergaenzen?
 5. **`/api/setting` lehnt einen unbekannten Schluessel ab** und meldet 400 fuer ein leeres Feld einer Angabe, ohne die nichts gerechnet wird. Vorher stellte „zurueck“ den dokumentierten Wert her; den gibt es nicht mehr.
 6. **Alte Zeilen in `settings` bleiben in einer vorhandenen `finance.db`** (auch in der Entwicklungskopie: vier). Sie sind harmlos und werden nicht gelesen; N.4 raeumt die Tabelle.
+
+**N.4b, 25.10.2026 (Sonnet).**
+
+1. **Ein gestuftes `git rm` ging in den Commit einer anderen Sitzung.** Ich habe `overlays.py` mit `git rm` entfernt, noch bevor der Rest fertig war. Die Opus-Sitzung hat darauf mit ihrem Commit „Plan: echte Kredite geprueft …“ (`8731ce0`) die Loeschung mitcommittet, ohne meine Aenderungen an `module.py`, `zinssaetze.py` und `prognosebasis.py`. Zwischen diesem Commit und meinem war `HEAD` nicht lauffaehig (Import von `overlays`). Danach habe ich die Arbeit in einem Commit mit ausdruecklichen Pfaden abgeschlossen.
+2. **Vier statt drei `umstellen*`-Module:** `umstellen_lagen.py` gibt es auch (Kommentarlagen). Der Test nimmt alle `finctl/umstellen*.py` aus.
+3. **`bereich_setzen` und `bereiche` bleiben,** obwohl nur Tests (und der Umwandler) sie rufen, siehe oben. → Opus: bestaetigen oder fuer Schritt 8 vormerken.
+4. **`module.erststart(config_dir)` prueft den uebergebenen Ordner, schreibt aber nach `module.CONFIG_DIR`** (vorher `overlays.CONFIG_DIR`; im Betrieb derselbe Ordner). Nicht angefasst, weil gleich bleiben sollte; ein Test (`test_init_reports_what_it_brought_forward`) haengt daran und biegt jetzt `module.CONFIG_DIR` um.

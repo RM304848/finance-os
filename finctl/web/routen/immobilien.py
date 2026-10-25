@@ -64,11 +64,10 @@ async def api_objekt_neu(request: Request):
 
 @router.post("/api/objekt-entfernen")
 async def api_objekt_entfernen(request: Request):
-    """Ein Objekt ausblenden -- der Weg, den ein neuer Nutzer zuerst braucht.
+    """Ein Objekt aus `properties.yaml` nehmen -- mit seiner Notiz.
 
-    Wer dieses Werkzeug uebernimmt, erbt sonst fremde Wohnungen in seiner
-    Vermoegensrechnung. Die Basisdatei bleibt unangetastet; ihre Herleitung
-    soll kein Klick loeschen.
+    Der Weg, den ein neuer Nutzer zuerst braucht: Wer dieses Werkzeug uebernimmt,
+    erbt sonst fremde Wohnungen in seiner Vermoegensrechnung.
     """
     from finctl import objekte as _obj
 

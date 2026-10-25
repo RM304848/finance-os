@@ -1671,7 +1671,7 @@ def _objektposten(prognosen, year: int, base_year: int, after_month: int,
 class Annahmen:
     """Die Saetze, mit denen gerechnet wird -- einmal gelesen.
 
-    `ann.inflate` und `ann.salary_*` lesen die Datei und das Overlay bei jedem
+    `ann.inflate` und `ann.salary_*` lesen die Datei bei jedem
     Aufruf. In der Jahresschleife waren das hunderte Lesevorgaenge; als Wert
     liest sie `eingaben` ein einziges Mal, und `rechnen` muss die Datei nicht
     kennen.

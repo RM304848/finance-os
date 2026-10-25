@@ -68,7 +68,7 @@ def load(path: Path | str = PATH) -> dict:
     """Die ganze Datei, wie sie steht.
 
     Seit Schritt 5 (N.3f) steht in ihr auch, was im Dashboard gesetzt wird; vorher legte
-    `settings_custom.yaml` es beim Lesen darueber. Ein Szenario ist ein anderer Pfad und
+    eine zweite Datei es beim Lesen darueber. Ein Szenario ist ein anderer Pfad und
     erbt nichts aus dieser Datei: Es beschreibt eine andere Welt.
     """
     return _load(str(path))

@@ -186,7 +186,7 @@ def init(
         else:
             skipped += 1
 
-        # Ueber das Register, nicht an der Basisdatei vorbei: sonst kaeme
+        # Ueber das Register der Objekte, nicht an ihm vorbei: sonst kaeme
         # ein auf /immobilien angelegtes oder entferntes Objekt hier nie an.
         from finctl import objekte as _objekte
 

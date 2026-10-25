@@ -2,7 +2,7 @@
 
 `rules.yaml` ist die eine Datei der Regeln. Die Seite /regeln schreibt sie ganz: den Eintrag
 der Regel samt ihrer Notiz (Schritt 5, N.3e; vorher stand, was die Seite aenderte, in
-`rules_custom.yaml`, damit die Kommentare in `rules.yaml` den Klick ueberstanden).
+einer zweiten Datei, damit die Kommentare in `rules.yaml` den Klick ueberstanden).
 
 Die Seite bearbeitet die haeufigen Felder. Alles andere einer Regel -- any_of,
 transfer_account, Aufteilungen -- bleibt beim Speichern unangetastet stehen und

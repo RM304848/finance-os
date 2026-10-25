@@ -287,7 +287,7 @@ def zusammenfuehren(conn: sqlite3.Connection, spec: dict) -> dict:
 # ------------------------------------------------------------------- Verlauf
 
 def schluessel(zeile: dict) -> str:
-    """Wie eine Position im Overlay und im Verlauf heisst."""
+    """Wie eine Position in `balances.yaml` und im Verlauf heisst."""
     return str(zeile.get("account_id") or zeile.get("name") or "")
 
 

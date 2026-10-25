@@ -3,8 +3,8 @@
 Jede Seite, die Handentscheidungen in `config/*.yaml` ablegt, schrieb die ganze
 Datei neu -- auch dann, wenn jemand auf Speichern drueckte, ohne etwas zu
 aendern. Meist kam derselbe Inhalt heraus; mal war es ein neuerer Kopfkommentar,
-mal ein Rundungsrest, mal ein Eintrag, der dem Vorgabewert gleicht und die
-Basisdatei danach uebertoent (`tests/test_browser.py`, "Speichern ohne
+mal ein Rundungsrest, mal ein Eintrag, der dem Vorgabewert gleicht und eine
+zweite Datei danach uebertoent (`tests/test_browser.py`, "Speichern ohne
 Aenderung aendert keine Datei").
 
 Verglichen wird, was in der Datei STEHT, nicht der Text: ein anderer Kopf
@@ -30,6 +30,8 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+
+from finctl import notizen as _notizen
 
 #: Eine Zuordnung oder Liste aus lauter einfachen Werten steht in einer Zeile,
 #: solange sie nicht laenger ist als das.
@@ -161,3 +163,28 @@ def yaml_text(daten: Any) -> str:
 def yaml_schreiben(pfad: Path, daten: Any) -> bool:
     """Die ganze Datei schreiben. `True`, wenn sich etwas geaendert hat."""
     return schreiben_wenn_geaendert(pfad, yaml_text(daten))
+
+
+def zuordnung_lesen(pfad: Path, schluessel: str) -> dict[str, Any]:
+    """Die Zuordnung unter `schluessel` in der Datei; ohne Datei oder ohne Schluessel leer.
+
+    Fuer Dateien, die nur ein Dashboard-Schreiber kennt: eine Zuordnung unter einem
+    Schluessel, dazu die Notizen des Bereichs.
+    """
+    if not pfad.exists():
+        return {}
+    spec = yaml_lesen(pfad) or {}
+    return spec.get(schluessel) or {}
+
+
+def zuordnung_schreiben(pfad: Path, schluessel: str, daten: dict[str, Any], kopf: str) -> None:
+    """Die Zuordnung unter `schluessel` mit dem Kopf der App schreiben, wenn sie etwas aendert.
+
+    Mit Kopf, damit die Datei erklaert, was sie ist: Wer sie in einem Jahr im Editor
+    oeffnet, soll nicht raten muessen, wer sie schreibt. Leere Werte fallen aus der
+    Datei, der Block `notizen:` bleibt, wie er ist.
+    """
+    sauber = {k: v for k, v in daten.items() if v not in (None, {}, "")}
+    schreiben_wenn_geaendert(
+        pfad, kopf + yaml.safe_dump(_notizen.mit_bereichen({schluessel: sauber}, pfad),
+                                    allow_unicode=True, sort_keys=True))

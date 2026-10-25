@@ -13,14 +13,13 @@ from pathlib import Path
 import pytest
 import yaml
 
-from finctl import overlays
 from finctl.forecast import prognosebasis as pb
 
 DB = Path("data/finance.db")
 
 
 def test_only_the_deviation_is_stored(tmp_path, monkeypatch):
-    monkeypatch.setattr(overlays, "CONFIG_DIR", tmp_path)
+    monkeypatch.setattr(pb, "CONFIG_DIR", tmp_path)
     assert pb.nicht_fortschreiben() == set()
     pb.setzen("einkommen/schenkung", False)
     spec = yaml.safe_load((tmp_path / pb.DATEI).read_text(encoding="utf-8"))

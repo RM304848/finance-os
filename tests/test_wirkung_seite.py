@@ -18,7 +18,7 @@ import yaml
 from fastapi.testclient import TestClient
 
 from finctl import bestaende as best
-from finctl import module
+from finctl import dateien, module
 from finctl import monatsabschluss as ma
 from finctl.forecast import abgleich as ag
 from finctl.pfade import CONFIG_DIR
@@ -177,11 +177,11 @@ def test_the_stichtag_the_closing_expects_is_the_end_of_the_month_before(verlauf
 
 def test_without_the_goals_module_there_is_no_section(verlauf):
     verlauf(_stand_von_damals())
-    datei = module.overlays.CONFIG_DIR / module.DATEI
+    datei = module.CONFIG_DIR / module.DATEI
     vorher = datei.read_text(encoding="utf-8") if datei.exists() else None
-    module.overlays.schreiben(
-        module.DATEI, module.SCHLUESSEL, {m.id: m.id != "ziele" for m in module.MODULE
-                                          if not m.basis}, "")
+    dateien.zuordnung_schreiben(
+        datei, module.SCHLUESSEL, {m.id: m.id != "ziele" for m in module.MODULE
+                                   if not m.basis}, "")
     try:
         assert _abschnitt() is None
         assert 'id="wirkung"' not in client.get("/monatsabschluss").text

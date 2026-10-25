@@ -26,11 +26,10 @@ Notiz aus der Zeit vor den Notizen stammt, und ein Speichern ohne Aenderung mach
 sie nicht jung. `fortschreiben` ist die Regel, alles andere ruft sie.
 
 WO KEINE NOTIZ STEHT. In einer Zuordnung, deren Schluessel selbst die Daten sind
-(das Budget je Konto, die Blaetter einer Kategorie, die Einstellungen von
-`settings_custom.yaml`, `remap`, die Zeilen der Zinssaetze, die Schreibweisen der
-Reihen, `overrides` und `enden` der Prognose): ein Schluessel `notiz` dort waere
-ein Konto, eine Kategorie, eine Einstellung. Die Leser dieser Zuordnungen rufen
-deshalb `ohne` auf.
+(das Budget je Konto, die Blaetter einer Kategorie, `remap`, die Zeilen der
+Zinssaetze, die Schreibweisen der Reihen, `overrides` und `enden` der Prognose): ein
+Schluessel `notiz` dort waere ein Konto, eine Kategorie, eine Einstellung. Die Leser
+dieser Zuordnungen rufen deshalb `ohne` auf.
 """
 
 from __future__ import annotations
@@ -105,37 +104,21 @@ def eingabe(wert: Any) -> str:
     return _text(wert).replace("\r\n", "\n").replace("\r", "\n")[:MAX]
 
 
-def _schicht(schicht: Mapping | None, alt: Sequence[str]) -> Notiz | None:
-    """Die Notiz einer Schicht, oder None, wenn sie keine sagt.
+def lesen(eintrag: Mapping | None, alt: Sequence[str] = ()) -> Notiz:
+    """Die Notiz eines Eintrags, wie die Datei sie haelt; ohne Notiz eine leere.
 
-    `notiz` gilt vor jedem alten Namen. Ein Feld mit leerem Text sagt etwas: Es
-    blendet die Notiz der darunterliegenden Schicht aus.
+    `notiz` gilt vor jedem alten Namen, und nur ihr Datum zaehlt. `alt` sind die
+    Namen, unter denen dieselbe Sache bisher stand (`herleitung`, `note`, `warum`):
+    Sie gelten, wo `notiz` fehlt, und ohne Datum.
     """
-    if not isinstance(schicht, Mapping):
-        return None
+    if not isinstance(eintrag, Mapping):
+        return Notiz()
     for name in (NOTIZ, *alt):
-        wert = schicht.get(name)
+        wert = eintrag.get(name)
         if wert is None:
             continue
         text = _text(wert)
-        return Notiz(text, _datum(schicht.get(VOM)) if name == NOTIZ and text else "")
-    return None
-
-
-def lesen(*schichten: Mapping | None, alt: Sequence[str] = ()) -> Notiz:
-    """Die Notiz eines Eintrags, die oberste Schicht zuerst.
-
-    Eine Schicht ist ein Eintrag, wie eine Datei ihn haelt: erst die Seitendatei,
-    dann die Basisdatei, solange es beide gibt. Das Datum kommt aus der Schicht,
-    aus der der Text kommt, nie aus einer anderen (sonst trueg ein neuer Text das
-    Datum des alten). `alt` sind die Namen, unter denen dieselbe Sache bisher
-    stand (`herleitung`, `note`, `warum`): Sie gelten, wo `notiz` fehlt, und ohne
-    Datum.
-    """
-    for schicht in schichten:
-        gelesen = _schicht(schicht, alt)
-        if gelesen is not None:
-            return gelesen
+        return Notiz(text, _datum(eintrag.get(VOM)) if name == NOTIZ and text else "")
     return Notiz()
 
 
@@ -155,7 +138,7 @@ def bereiche(spec: Mapping | None, datei: str = "") -> dict[str, Notiz]:
     for ort, eintrag in roh.items():
         if not isinstance(eintrag, Mapping):
             raise ValueError(f"{wo}{BEREICHE}.{ort}: erwartet `{NOTIZ}` und `{VOM}`")
-        gelesen = _schicht(eintrag, ())
+        gelesen = lesen(eintrag)
         if gelesen:
             aus[str(ort)] = gelesen
     return aus
@@ -171,12 +154,11 @@ def ohne(zuordnung: Mapping | None) -> dict:
 
 
 def in_zeile(zeile: dict, notiz: Notiz, alt: Sequence[str] = ()) -> dict:
-    """Die geltende Notiz in eine Zeile fuer eine Seite schreiben, und die Zeile zurueck.
+    """Die Notiz in eine Zeile fuer eine Seite schreiben, und die Zeile zurueck.
 
-    Die Zeile entsteht aus einem Eintrag der Basisdatei und traegt dessen Notiz;
-    gilt die einer anderen Schicht, steht hier die, die gilt. Wo die Seite die Notiz
-    noch unter ihrem alten Namen liest (`note`), steht sie auch dort -- mit dem
-    Text, den die Seite heute sieht. Bis Schritt 6 aendert sich keine Beschriftung.
+    Wo die Seite die Notiz noch unter ihrem alten Namen liest (`note`), steht sie auch
+    dort -- mit dem Text, den die Seite heute sieht. Bis Schritt 6 aendert sich keine
+    Beschriftung.
     """
     for name in (NOTIZ, VOM):
         zeile.pop(name, None)

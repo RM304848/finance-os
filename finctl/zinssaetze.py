@@ -11,9 +11,10 @@ from __future__ import annotations
 
 from datetime import date
 
+from finctl import dateien
 from finctl import notizen as _notizen
-from finctl import overlays
 from finctl.forecast.zinsen import Zinssatz
+from finctl.pfade import CONFIG_DIR
 
 DATEI = "zinssaetze_custom.yaml"
 SCHLUESSEL = "zinssaetze"
@@ -56,7 +57,7 @@ def _satz(konto: str, roh) -> Zinssatz:
 
 def lesen() -> dict[str, tuple[Zinssatz, ...]]:
     """Je Konto die Saetze, nach `ab` sortiert."""
-    roh = _notizen.ohne(overlays.lesen(DATEI, SCHLUESSEL))
+    roh = _notizen.ohne(dateien.zuordnung_lesen(CONFIG_DIR / DATEI, SCHLUESSEL))
     return {str(konto): tuple(sorted((_satz(str(konto), z) for z in zeilen or ()),
                                      key=lambda z: z.ab))
             for konto, zeilen in roh.items() if zeilen}
@@ -71,7 +72,7 @@ def zeilen() -> list[dict]:
 
 
 def _schreiben(daten: dict[str, tuple[Zinssatz, ...]]) -> None:
-    overlays.schreiben(DATEI, SCHLUESSEL, {
+    dateien.zuordnung_schreiben(CONFIG_DIR / DATEI, SCHLUESSEL, {
         konto: [{"ab": z.ab.strftime("%Y-%m"),
                  **({"bis": z.bis.strftime("%Y-%m")} if z.bis else {}),
                  "satz": z.satz} for z in saetze]

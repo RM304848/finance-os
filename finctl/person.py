@@ -4,7 +4,7 @@ Drei Angaben, aus denen jede Altersschwelle eine Jahreszahl wird. Sie stehen in
 `config/lebensplan.yaml` (`person.birth_date`, `person.krankenversicherung`,
 `schwellen.grv_ab_alter`, mit ihrer Notiz unter `notizen:`) und lassen sich auf
 /einrichtung setzen; die Seite schreibt die Datei ganz (Schritt 5, N.3e; vorher stand, was
-sie setzte, in `lebensplan_custom.yaml` unter anderen Namen). Wer das Werkzeug uebernimmt,
+sie setzte, in einer zweiten Datei unter anderen Namen). Wer das Werkzeug uebernimmt,
 traegt hier seine eigenen ein.
 
 Die Fristen sind Gesetz, keine Annahme, und stehen deshalb hier und nicht in

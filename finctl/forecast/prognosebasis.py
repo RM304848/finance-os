@@ -22,10 +22,10 @@ import sqlite3
 from datetime import date
 
 from finctl import notizen as _notizen
-from finctl import overlays
 from finctl.dateien import yaml_lesen
 from finctl.forecast import abgleich as _ag
 from finctl.forecast import messung
+from finctl.pfade import CONFIG_DIR
 
 DATEI = "prognosebasis_custom.yaml"
 SCHLUESSEL = "nicht_fortschreiben"
@@ -48,7 +48,7 @@ REGELMAESSIG_AB = 6
 
 def nicht_fortschreiben() -> set[str]:
 
-    pfad = overlays.CONFIG_DIR / DATEI
+    pfad = CONFIG_DIR / DATEI
     if not pfad.exists():
         return set()
     spec = yaml_lesen(pfad) or {}
@@ -65,7 +65,7 @@ def setzen(kategorie: str, fortschreiben: bool) -> set[str]:
         aus.discard(kategorie)
     else:
         aus.add(kategorie)
-    pfad = overlays.CONFIG_DIR / DATEI
+    pfad = CONFIG_DIR / DATEI
     spec = _notizen.mit_bereichen({SCHLUESSEL: sorted(aus)} if aus else {}, pfad)
     if not spec:
         pfad.unlink(missing_ok=True)

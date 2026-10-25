@@ -280,7 +280,7 @@ async def api_floor(account_id: str, request: Request):
 
     Die Untergrenze steht in `forecast.yaml`, am Eintrag des Kontos (`account_roles.<konto>`),
     wie jede andere Kontenregel. Fruehere Stationen waren die Tabelle `settings` und
-    `settings_custom.yaml`; seit Schritt 5 (N.3f) gibt es nur noch die eine Datei, denn die
+    eine zweite Datei; seit Schritt 5 (N.3f) gibt es nur noch die eine Datei, denn die
     Datenbank ist aus ihr ableitbar und die Zahl steht in keinem Auszug.
     """
     from finctl import kontenregeln as _kr

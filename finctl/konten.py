@@ -8,8 +8,8 @@ an genau dieser Stelle seine Nutzer verloren.
 
 EINE DATEI: `accounts.yaml` traegt die Konten und die Notiz zu jedem -- warum PayPal ein
 Konto ist und kein Haendler, warum ein Konto nicht geparst wird. Die Seite schreibt sie
-ganz (Schritt 5, N.3e; vorher stand, was sie anlegte, in `accounts_custom.yaml`, damit
-die Kommentare den Klick ueberstanden).
+ganz (Schritt 5, N.3e; vorher stand, was sie anlegte, in einer zweiten Datei, damit die
+Kommentare den Klick ueberstanden).
 
 DER UPSERT STEHT HIER, NICHT IN `cli.init`. Beide Wege -- die Seite /konten
 und `finctl init` -- schreiben dasselbe Konto in dieselbe Tabelle. Zweimal

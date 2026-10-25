@@ -52,7 +52,7 @@ def test_a_missing_date_stays_missing_when_reading():
     assert notizen.lesen({"notiz": "alt"}) == Notiz("alt", "")
 
 
-# ------------------------------------------------------------- Schichten
+# ------------------------------------------------------------- alte Namen
 
 
 def test_the_note_comes_first_under_its_name_then_under_the_old_one():
@@ -65,22 +65,10 @@ def test_the_note_comes_first_under_its_name_then_under_the_old_one():
     assert notizen.lesen({"warum": "alt"}) == Notiz()
 
 
-def test_the_first_layer_with_a_note_wins_and_brings_its_own_date():
-    seite = {"notiz": "von der Seite"}
-    basis = {"notiz": "aus der Basis", "notiz_vom": "2026-01-01"}
-    # Das Datum der Basis gehoert nicht zum Text der Seite.
-    assert notizen.lesen(seite, basis) == Notiz("von der Seite", "")
-    assert notizen.lesen({}, basis) == Notiz("aus der Basis", "2026-01-01")
-    assert notizen.lesen(None, basis, alt=("note",)).text == "aus der Basis"
-    # Auch ein alter Name in der oberen Schicht gewinnt gegen `notiz` darunter.
-    assert notizen.lesen({"note": "oben"}, basis, alt=("note",)) == Notiz("oben", "")
-
-
-def test_an_empty_text_in_the_upper_layer_hides_the_lower_one():
-    basis = {"notiz": "aus der Basis"}
-    assert notizen.lesen({"notiz": ""}, basis) == Notiz()
-    # `notiz:` ohne Wert (None) sagt nichts, die Schicht darunter gilt.
-    assert notizen.lesen({"notiz": None}, basis).text == "aus der Basis"
+def test_an_empty_text_is_no_note_and_a_field_without_value_lets_the_old_name_speak():
+    assert notizen.lesen({"notiz": ""}) == Notiz()
+    # `notiz:` ohne Wert (None) sagt nichts, ein alter Name gilt dann.
+    assert notizen.lesen({"notiz": None, "note": "alt"}, alt=("note",)).text == "alt"
 
 
 # ----------------------------------------------------------- Datumsregel

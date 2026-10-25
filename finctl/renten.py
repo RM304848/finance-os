@@ -3,7 +3,7 @@
 Jede Quelle steht in `config/renten.yaml`, mit ihrer Notiz. Betrag und Stand kommen
 aus einem Schreiben, das jedes Jahr neu kommt -- Renteninformation, Standmitteilung --,
 und werden auf /renten eingetragen; die Seite schreibt den ganzen Eintrag in dieselbe
-Datei (Schritt 5, N.3b: davor lagen sie in `renten_custom.yaml`).
+Datei (Schritt 5, N.3b: davor lagen sie in einer zweiten Datei).
 
 KAUFKRAFT. Die DRV nennt ihre Zahl in heutiger Kaufkraft ("ohne
 Rentenanpassungen"), eine Standmitteilung meist nominal. Beides wird so
@@ -26,7 +26,7 @@ from finctl import notizen as _notizen
 from finctl.dateien import yaml_lesen, yaml_schreiben
 from finctl.pfade import CONFIG_DIR
 
-BASIS = "renten.yaml"
+DATEI = "renten.yaml"
 ARTEN = {"rente": "Monatsrente", "kapital": "Kapital"}
 KAUFKRAFT = ("heute", "nominal")
 
@@ -109,7 +109,7 @@ def quellen(config_dir: Path | None = None) -> list[Quelle]:
     eintragen koennen: Ohne Datei gibt es keine Quellen.
     """
     config_dir = config_dir or CONFIG_DIR
-    aus = aus_spec(_yaml(config_dir / BASIS))
+    aus = aus_spec(_yaml(config_dir / DATEI))
     _vertraege_pruefen(aus, config_dir)
     return aus
 
@@ -374,7 +374,7 @@ _FELDER = {"cents": _betrag, "ab": _bezug_ab, "stand": _stand, "kosten_pa": _kos
 
 
 def _spec(config_dir: Path) -> dict:
-    return _yaml(config_dir / BASIS)
+    return _yaml(config_dir / DATEI)
 
 
 def _eintrag_zu(spec: dict, kennung: str) -> dict | None:
@@ -461,4 +461,4 @@ def loeschen(kennung: str, config_dir: Path | None = None) -> None:
 
 def _schreiben(config_dir: Path, spec: dict) -> None:
     """Die ganze Datei schreiben, mit allen Notizen; nur wenn sie etwas anderes sagt."""
-    yaml_schreiben(config_dir / BASIS, spec)
+    yaml_schreiben(config_dir / DATEI, spec)

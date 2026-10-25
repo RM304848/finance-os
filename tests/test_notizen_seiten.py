@@ -16,7 +16,8 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
-from finctl import bestaende, kontenregeln, kredite, objekte, overlays, renten
+from finctl import bestaende, kontenregeln, kredite, module, objekte, renten, zinssaetze
+from finctl.forecast import prognosebasis
 from finctl.web.routen import konten as konten_seite
 from finctl.web.routen import kredite as kredite_seite
 from finctl.web.routen import planung as planung_seite
@@ -42,8 +43,8 @@ def _gelesen(pfad: Path) -> dict:
 def config(tmp_path, monkeypatch) -> Path:
     ordner = tmp_path / "config"
     ordner.mkdir()
-    for modul in (bestaende, kontenregeln, overlays, renten, konten_seite, kredite_seite,
-                  ziele_seite, kredite, objekte):
+    for modul in (bestaende, kontenregeln, module, zinssaetze, prognosebasis, renten,
+                  konten_seite, kredite_seite, ziele_seite, kredite, objekte):
         monkeypatch.setattr(modul, "CONFIG_DIR", ordner)
     monkeypatch.setattr(planung_seite, "SZENARIEN_PATH", ordner / "szenarien.yaml")
     return ordner

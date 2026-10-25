@@ -2572,7 +2572,7 @@ def test_settings_init_writes_nothing_into_the_settings_table(tmp_path, monkeypa
     """Nach dem Zusammenlegen liest niemand die Tabelle mehr, und `init` fuellt sie nicht."""
     from typer.testing import CliRunner
 
-    from finctl import cli, nachfuehren, overlays
+    from finctl import cli, module, nachfuehren
 
     wurzel = _settings_ordner(tmp_path / "w")
     config = wurzel / "config"
@@ -2584,7 +2584,7 @@ def test_settings_init_writes_nothing_into_the_settings_table(tmp_path, monkeypa
     db = tmp_path / "t.db"
     monkeypatch.setattr(cli, "DB_PATH", db)
     monkeypatch.setattr(cli, "CONFIG_DIR", config)
-    monkeypatch.setattr(overlays, "CONFIG_DIR", config)
+    monkeypatch.setattr(module, "CONFIG_DIR", config)
     monkeypatch.setattr(nachfuehren, "CONFIG_DIR", config)
     lauf = CliRunner().invoke(cli.app, ["init", "--json"])
     assert lauf.exit_code == 0, lauf.output

@@ -69,7 +69,7 @@ def _as_due(value) -> date | None:
     """A date from YAML, which may arrive parsed or as a string.
 
     goals.yaml is read by the YAML loader and yields date objects; the
-    dashboard overlay writes ISO strings. Accepting only the former is why a
+    dashboard may write ISO strings. Accepting only the former is why a
     date typed into the page vanished the moment it was saved.
     """
     if isinstance(value, date):

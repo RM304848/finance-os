@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from finctl import overlays, zinssaetze
+from finctl import zinssaetze
 from finctl.forecast import fortschreibung as fs
 from finctl.forecast import jahre as jm
 from finctl.forecast import messung, zinsen
@@ -125,7 +125,7 @@ def test_a_giro_account_in_the_pot_lowers_its_rate():
 
 @pytest.fixture
 def ordner(tmp_path, monkeypatch):
-    monkeypatch.setattr(overlays, "CONFIG_DIR", tmp_path)
+    monkeypatch.setattr(zinssaetze, "CONFIG_DIR", tmp_path)
     return tmp_path
 
 

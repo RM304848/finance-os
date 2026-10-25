@@ -21,7 +21,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from finctl import abos, geteilt, kontenregeln, objekte, overlays, renten, strom, zinssaetze
+from finctl import abos, geteilt, kontenregeln, module, objekte, renten, strom, zinssaetze
 from finctl import konten as konten_register
 from finctl.forecast import prognosebasis
 from finctl.forecast import ziele as ziele_mod
@@ -50,7 +50,7 @@ def config(tmp_path, monkeypatch) -> Path:
     """Ein leerer `config/`-Ordner, auf den die Module zeigen, die ihn selbst suchen."""
     ordner = tmp_path / "config"
     ordner.mkdir()
-    for modul in (kontenregeln, overlays):
+    for modul in (kontenregeln, module, zinssaetze, prognosebasis):
         monkeypatch.setattr(modul, "CONFIG_DIR", ordner)
     return ordner
 
@@ -511,7 +511,7 @@ def test_a_setting_written_to_the_assumptions_keeps_its_notes(config):
 
 
 def test_files_without_entries_keep_their_block_when_a_page_writes_them(config, tmp_path):
-    # Zinssaetze (ueber `overlays`) und die Basis der Prognose.
+    # Zinssaetze und die Prognosebasis.
     zins = _datei(config / "zinssaetze_custom.yaml", {
         "zinssaetze": {"tag": [{"ab": "2026-01", "bis": "2026-06", "satz": 0.02}]},
         "notizen": BEREICH})

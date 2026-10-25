@@ -234,7 +234,7 @@ def _start_der_zeile(raw: dict, item: dict, kind: str) -> tuple[date | None, boo
 
 
 def load(spec: dict) -> list[Scenario]:
-    """Read scenarios_custom.yaml into objects, skipping nothing silently."""
+    """Read the scenarios of szenarien.yaml into objects, skipping nothing silently."""
     out = []
     for raw in mit_teilzeit(spec).get("szenarien") or []:
         lines = []

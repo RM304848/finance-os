@@ -329,14 +329,14 @@ def test_a_command_that_needs_the_ledger_brings_the_household_forward(tmp_path, 
 
 
 def test_init_reports_what_it_brought_forward(tmp_path, monkeypatch):
-    from finctl import cli, overlays
+    from finctl import cli, module
 
     pfad = _alt(tmp_path)
     monkeypatch.setattr(cli, "DB_PATH", pfad)
     monkeypatch.setattr(cli, "CONFIG_DIR", tmp_path / "config")
-    # `init` schreibt die Schalterdatei der Module ueber `overlays`, nicht ueber den
+    # `init` schreibt die Schalterdatei der Module an `module.CONFIG_DIR`, nicht in den
     # Ordner, den es bekommt (`module.erststart`): ohne das stuende sie in der Testkopie.
-    monkeypatch.setattr(overlays, "CONFIG_DIR", tmp_path / "config")
+    monkeypatch.setattr(module, "CONFIG_DIR", tmp_path / "config")
     monkeypatch.setattr(nf, "CONFIG_DIR", tmp_path / "config")
     lauf = CliRunner().invoke(cli.app, ["init", "--json"])
     assert lauf.exit_code == 0, lauf.output

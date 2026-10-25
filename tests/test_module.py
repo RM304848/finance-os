@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from finctl import module
+from finctl import dateien, module
 
 PAKET = Path(module.__file__).resolve().parent
 WURZEL = PAKET.parent
@@ -165,7 +165,7 @@ def test_jede_seite_gehoert_einem_modul_oder_der_app():
 
 @pytest.fixture
 def leer(tmp_path, monkeypatch):
-    monkeypatch.setattr(module.overlays, "CONFIG_DIR", tmp_path)
+    monkeypatch.setattr(module, "CONFIG_DIR", tmp_path)
     return tmp_path
 
 
@@ -219,10 +219,10 @@ def test_erststart_nur_ohne_konten(leer):
 @pytest.fixture
 def nur_basis():
     """Die Schalterdatei in der Testkopie, danach wieder weg."""
-    datei = module.overlays.CONFIG_DIR / module.DATEI
+    datei = module.CONFIG_DIR / module.DATEI
     vorher = datei.read_text(encoding="utf-8") if datei.exists() else None
-    module.overlays.schreiben(module.DATEI, module.SCHLUESSEL,
-                              {m.id: False for m in module.MODULE if not m.basis}, "")
+    dateien.zuordnung_schreiben(datei, module.SCHLUESSEL,
+                                {m.id: False for m in module.MODULE if not m.basis}, "")
     try:
         yield
     finally:

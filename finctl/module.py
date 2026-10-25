@@ -27,7 +27,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from finctl import overlays
+from finctl import dateien as _dateien
+from finctl.pfade import CONFIG_DIR
 
 DATEI = "module_custom.yaml"
 SCHLUESSEL = "module"
@@ -58,7 +59,7 @@ class Modul:
 
 
 #: Immer da, gehoert keinem Modul. Darf nur sich selbst importieren.
-KERN = ("finctl/__init__.py", "finctl/pfade.py", "finctl/overlays.py", "finctl/dateien.py",
+KERN = ("finctl/__init__.py", "finctl/pfade.py", "finctl/dateien.py",
         "finctl/notizen.py", "finctl/kalender.py", "finctl/module.py", "finctl/ledger/",
         "finctl/vorgaben/", "finctl/migrate/", "finctl/recurring/")
 
@@ -130,9 +131,10 @@ NACH_ID = {m.id: m for m in MODULE}
 
 def _schalter() -> dict[str, bool] | None:
     """Was in der Datei steht. None, wenn es sie nicht gibt: dann ist alles an."""
-    if not (overlays.CONFIG_DIR / DATEI).exists():
+    if not (CONFIG_DIR / DATEI).exists():
         return None
-    return {str(k): bool(v) for k, v in overlays.lesen(DATEI, SCHLUESSEL).items()}
+    return {str(k): bool(v)
+            for k, v in _dateien.zuordnung_lesen(CONFIG_DIR / DATEI, SCHLUESSEL).items()}
 
 
 def aktive() -> set[str]:
@@ -180,8 +182,8 @@ def setzen(wahl: dict[str, bool]) -> set[str]:
     # Speichern ohne Aenderung legt die Datei nicht an und aendert sie nicht: Ohne Datei ist
     # alles an, und mit ihr sagt sie nichts anderes, als schon gilt.
     if an != vorher:
-        overlays.schreiben(DATEI, SCHLUESSEL,
-                           {m.id: m.id in an for m in MODULE if not m.basis}, KOPF)
+        _dateien.zuordnung_schreiben(CONFIG_DIR / DATEI, SCHLUESSEL,
+                                     {m.id: m.id in an for m in MODULE if not m.basis}, KOPF)
     return an
 
 
@@ -204,8 +206,8 @@ def erststart(config_dir) -> bool:
         return False
     if (config_dir / "accounts.yaml").exists():
         return False
-    overlays.schreiben(DATEI, SCHLUESSEL,
-                       {m.id: False for m in MODULE if not m.basis}, KOPF)
+    _dateien.zuordnung_schreiben(CONFIG_DIR / DATEI, SCHLUESSEL,
+                                 {m.id: False for m in MODULE if not m.basis}, KOPF)
     return True
 
 
@@ -232,4 +234,4 @@ def seite_an(*pfade: str, aktiv: set[str] | None = None) -> bool:
 def eingetragen(m: Modul) -> list[str]:
     """Welche seiner Dateien in config/ etwas enthalten -- fuer den Hinweis beim Ausschalten."""
     return [n for n in m.eintraege
-            if (overlays.CONFIG_DIR / n).exists() and (overlays.CONFIG_DIR / n).stat().st_size > 0]
+            if (CONFIG_DIR / n).exists() and (CONFIG_DIR / n).stat().st_size > 0]

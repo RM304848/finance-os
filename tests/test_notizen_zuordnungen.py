@@ -19,7 +19,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from finctl import kontenregeln, notizen, overlays, reihen, zinssaetze
+from finctl import kontenregeln, notizen, reihen, zinssaetze
 from finctl.forecast import konten as prognose_konten
 from finctl.ledger.db import connect, init_db
 from finctl.tax import taxonomy as tx
@@ -88,7 +88,7 @@ def test_a_note_in_remap_is_no_renaming(tmp_path, monkeypatch):
 
 def test_a_note_in_the_interest_rates_is_no_account(tmp_path, monkeypatch):
     # `_satz` scheiterte an einem Text, wo eine Liste von Saetzen steht.
-    monkeypatch.setattr(overlays, "CONFIG_DIR", tmp_path)
+    monkeypatch.setattr(zinssaetze, "CONFIG_DIR", tmp_path)
     _datei(tmp_path / "zinssaetze_custom.yaml", {
         "zinssaetze": {"tag": [{"ab": "2026-01", "satz": 0.02}], **FALSCH}})
     assert set(zinssaetze.lesen()) == {"tag"}

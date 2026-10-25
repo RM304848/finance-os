@@ -14,8 +14,8 @@ Kontenseite und nicht bei den Annahmen.
 
 EINE DATEI, `config/forecast.yaml`. Die Seite schreibt den ganzen Eintrag des Kontos dorthin;
 die Begruendung dazu steht als Notiz im selben Eintrag (`finctl/notizen.py`) und uebersteht
-das Schreiben. Bis Schritt 5 stand, was die Seite setzte, in einer zweiten Datei
-(`forecast_custom.yaml`); `finctl umstellen` hat beide zusammengelegt.
+das Schreiben. Bis Schritt 5 stand, was die Seite setzte, in einer zweiten Datei;
+`finctl umstellen` hat beide zusammengelegt.
 """
 
 from __future__ import annotations

@@ -6,7 +6,7 @@ Frage, die die Tabellenkalkulation vorher beantwortet hat.
 
 EINE DATEI je Art: `config/abos.yaml` (Versicherungen: `versicherungen.yaml`) haelt jeden
 Vertrag mit seiner Notiz, und die Seite `/vertraege` schreibt den ganzen Eintrag dorthin
-(Schritt 5, N.3b: davor lag alles, was die Seite aenderte, in einer `*_custom.yaml`).
+(Schritt 5, N.3b: davor lag alles, was die Seite aenderte, in einer zweiten Datei).
 
 DER DOPPELZAEHL-SCHUTZ ist der eigentliche Inhalt. Ein Abo ERSETZT seine
 Buchungen in der Prognose, statt neben ihnen zu stehen. Welche das sind,

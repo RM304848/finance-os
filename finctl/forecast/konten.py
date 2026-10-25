@@ -158,7 +158,7 @@ def _floor_for(account: str, fcfg: dict, acct, month=None) -> int:
 
     Danach die deklarierte Rolle in `forecast.yaml`, auch der im Dashboard
     getippte Wert: Seit Schritt 5 (N.3f) schreibt /konten dorthin und nirgends
-    sonst hin (vorher in `settings`, davor in `settings_custom.yaml`). Die
+    sonst hin (vorher in der Tabelle `settings`). Die
     accounts-Tabelle kommt zuletzt -- init schreibt sie bei jedem Lauf aus
     accounts.yaml neu, und so stand ein morgens gesetzter Floor nachmittags
     wieder auf dem alten Wert.

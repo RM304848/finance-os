@@ -2,7 +2,7 @@
 
 One file. The dashboard writes its changes there, into the entry they belong to, and the
 reasoning for a category stands next to it as a note (`finctl/notizen.py`). Until step 5
-the changes went to a second file, `taxonomy_custom.yaml`; `finctl umstellen` merged both.
+the changes went to a second file; `finctl umstellen` merged both.
 
 Both trees are exactly two levels deep. That is a deliberate constraint rather
 than an incidental one: deeper trees make rules fiddly to write and reports
