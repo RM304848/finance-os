@@ -449,6 +449,17 @@ dass der Code keinen Einzelfall mehr kennt.
 
 ## Umstieg
 
+**Geschehen am 25.10.2026 (Opus, mit dem Haushalt).** Den ganzen Datenordner
+kopiert nach `Finance OS vor Umstieg 2026-10-25`, alle Dateien gleich. Dann
+`finctl umstellen`, und das Ergebnis gleicht der Probe vom selben Tag. Danach
+liefen `init` (mit dem Nachführen von `einmalig`), `ingest`, `categorize` und
+`validate` ohne Fehler, und alle 42 Seiten antworten. Die Policenwerte aus P.2
+stehen in `renten.yaml` und `balances.yaml`. Bei Versicherer sind 2.300 € Honorar
+zu „eingezahlt“ addiert, mit einer Notiz an der Position. Die Menüleisten-App
+ist aus `main` neu gebaut, und die alte liegt als `Finance OS (alt).app`
+daneben. Was unten steht, ist damit erledigt; es bleibt als Anleitung für einen
+anderen Ordner.
+
 Wenn Schritt 5 durch ist, kann der Alltag auf `main` wechseln: Der echte
 Datenordner wird einmal umgestellt (Sicherung vorher), der Arbeitsbaum
 `basis` bleibt zum Nachsehen stehen.

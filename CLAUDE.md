@@ -26,10 +26,12 @@ Start: `.venv/bin/finctl serve`, dann http://127.0.0.1:8765.
 
 ## Neufassung: zwei Datenordner
 
-Seit dem 04.10.2026 (`docs/Neufassung_plan.md`) gibt es zwei Stände. Der Alltag
-läuft aus dem Arbeitsbaum `~/Projects/finctl-basis` (Tag `basis`, eigenes
-`.venv`) mit dem echten Datenordner. Hier entsteht die Neufassung, und sie
-arbeitet auf einer Kopie: `export FINCTL_DATEN="$HOME/Library/Application
+Seit dem 25.10.2026 läuft der Alltag auf `main`: Der echte Datenordner ist mit
+`finctl umstellen` umgestellt (Schritt 5), und `/Applications/Finance OS.app` ist
+aus `main` gebaut. Zum Nachsehen im alten Stand gibt es den Arbeitsbaum
+`~/Projects/finctl-basis` (Tag `basis`, eigenes `.venv`) mit
+`FINCTL_DATEN="$HOME/Library/Application Support/Finance OS vor Umstieg 2026-10-25"`.
+Er versteht den umgestellten Ordner nicht. Entwickelt wird weiter auf einer Kopie: `export FINCTL_DATEN="$HOME/Library/Application
 Support/Finance OS Entwicklung"` vor jedem `finctl`, `pytest` und
 `tests/referenz.py`. `finctl ort` zeigt, welcher Ordner gilt. Ohne die Variable
 liest und schreibt dieser Checkout die echten Daten (`ort.txt`), und was der
