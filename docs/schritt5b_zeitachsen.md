@@ -351,6 +351,22 @@ Folge: Ein Konto, das jünger als zwölf Monate ist, trägt nur den Teil, den es
 Jahresrechnung schon heute. Die Datei darf die alten Schlüssel weiter enthalten (ignoriert), damit der echte
 Ordner nicht umgestellt werden muss.
 
+**E.0 abgenommen am 25.10.2026 (Opus).** Die Antworten belegen jede Eingabe mit Datei und Funktion. Die Beträge stehen nur in `notizen/E.0_bestand.md`. Die Entscheidungen zu den Abweichungen:
+1. **Steigerung:** ein eigener Teilschritt **E.2b**, gleich nach E.2, denn jeder Teilschritt ändert eine Eingabe. Es gilt die Regel der Jahresrechnung: Die Steigerung läuft stetig ab der Mitte des Messfensters, im Monatsmodell je Monat. Verträge steigen in beiden Modellen mit der Inflation wie gemessene Posten. Policenbeiträge, Kreditraten und die Gehaltsuntergrenze (die hat E.3) bleiben flach. Ohne E.2b wäre die Liste in E.8 nicht leer.
+2. **Saisonfaktoren:** bleiben. E.4 rechnet in beiden Modellen mit der Kurve; heute ist jede Kurve 1,0.
+3. **Divisor:** Jedes Konto teilt durch die Fenstermonate des Haushalts (`f.monate`), in E.2. Ein jüngeres Konto trägt damit nur den Teil, den es gemessen hat, wie in der Jahresrechnung.
+4. **Erwartete Einnahme:** eine neue Art der Planzeile in E.5. Ihre zugeordneten Buchungen fallen aus beiden Messungen, und die Zeile zählt voll. Die bestehenden Arten bleiben, wie sie sind. „Erwartete Einnahme“ kommt in `CONTEXT.md`.
+5. **Block `gehalt`:** nur noch genau `einkommen/gehalt`. Eine Unterkategorie geht dann in keinem Modell mehr verloren. Die Nebentätigkeit wird trotzdem nach Entscheidung 3 eine erwartete Einnahme, ihre Buchungen sind ihr zugeordnet. Beides in E.5.
+6. **Konto der Objektmiete:** wie vorgeschlagen, in E.4. Es ist das Konto, auf dem die Mieten des Objekts zuletzt gebucht wurden, sonst das Betriebskonto. Ein Feld `prognose.konto` gibt es nur, wenn der Haushalt davon abweicht.
+7. **Verkauf eines Objekts mit Prognose:** in E.4. Die Objektposten enden mit dem Verkauf, und `jahre.verkaeufe` zieht für ein solches Objekt nichts aus `miete` und `immobilie` ab.
+8. **Art eines Kontos für den Zins:** kommt in beiden Modellen aus `kind` in `balances.yaml`, wie in der Jahresrechnung. `accounts.account_type` bleibt für das Einlesen. Festgelegt vor E.6.
+9. **Umbuchungen:** Der Test erkennt sie an einem Merkmal am Posten statt an einer Liste von Vorsilben. Das baut E.1.
+10. **Zeilen „nur Kontoprognose“:** bleiben gewollt in der Liste bekannter Unterschiede. Sie sind neben der Kaskade die zweite erlaubte Ausnahme in E.8.
+11. **Anfangsstand eines Kontos ohne Auszug:** jede Position unter ihrem eigenen Datum in `balance_snapshots`, und die Jahresrechnung nimmt für ein Konto mit Auszug, aber ohne Auszug bis zum Stichtag, denselben Stand. Heute wirkt das bei keinem Konto. Umgesetzt in E.7, wo der Stand eines Kontos zum Stichtag zählt.
+12. **Handentscheidungen für E.5 und E.6:** Auch der echte Ordner hat weder Abwahl noch Takt noch Zinssätze. Bevor E.5 und E.6 beginnen, fragt Opus den Haushalt nach Schenkung, Nebentätigkeit und Zinssätzen und trägt sie in der Entwicklungskopie ein.
+13. **Tote Schlüssel in `forecast.yaml`** (`window_months`, `min_occurrences`, `variable_kosten`, `window_months_fixkosten`): E.2 liest sie nicht mehr, und der Code duldet sie. Aus der Datei des Haushalts nimmt Opus sie mit dessen Zustimmung heraus.
+14. **Was wie ein Eingabefehler aussieht** (Zeile „Steuererstattung“ monatlich ohne Ende, eine einmalige Gutschrift unter Mobilfunk): Opus hat beides dem Haushalt vorgelegt. Ist es korrigiert, zieht Opus die Entwicklungskopie neu und schreibt die Referenz neu, bevor E.2 misst.
+
 ### E.1 Paritätstest (gleich)
 
 - Ein Test vergleicht je Kalenderjahr im Horizont von `/konten` und je Block
@@ -371,6 +387,14 @@ Ordner nicht umgestellt werden muss.
 - `window_months` in `forecast.yaml` entfällt oder gilt für beide. E.0
   schlägt vor, was davon bleibt.
 - `/prognosebasis` zeigt danach eine Basis statt zwei.
+
+### E.2b Steigerung (gewollt)
+
+- Abgeleitete Posten und Verträge steigen im Monatsmodell stetig ab der Mitte
+  des Messfensters, je Monat, wie in der Jahresrechnung (Abnahme E.0, Nummer 1).
+- Policenbeiträge, Kreditraten und die Gehaltsuntergrenze bleiben flach.
+- Verträge steigen auch in der Jahresrechnung; eine Kündigung wirkt in beiden
+  über denselben Weg.
 
 ### E.3 Gehalt (gewollt)
 
