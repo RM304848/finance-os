@@ -521,6 +521,15 @@ und `notizen/E.2_paritaet.md` der Entwicklungskopie.
   `ZU_VERZWEIGT` um `prognosebasis._grund` kürzer, sonst unverändert. Vorlagen und Routen sind berührt
   (`annahmen.html`, `routen/konten.py`): Browsertests auf der Kopie bis auf zwei dieser vier grün.
 
+**E.2 abgenommen am 25.10.2026 (Opus), Referenz neu geschrieben.** `pruefen --nur-zahlen` zeigte elf Unterschiede, alle im Monatsmodell: `ableitung/` mit Posten, Kontoprognose, Prognosebasis und Treffern, dazu `/konten`, `/annahmen`, `/prognosebasis` und das Konten-Signal auf `/start`, `/bestaende` und `/monatsabschluss`. `hauptbuch/` und jede Seite der Jahresrechnung blieben gleich. Der Paritätstest ist auf beiden Datensätzen grün. Die Referenz ist danach neu geschrieben (`notizen/E.2_referenz_vor_neuschreiben.txt`). Zu den Abweichungen:
+1. **`miete`:** angenommen. Die gemessene Miete des Objekts mit Prognose verschwindet mit E.4.
+2. **Schenkung:** angenommen. E.5 ersetzt „gemessen in beiden“ durch die erwartete Einnahme.
+3. **Durchlaufendes Konto:** Das Monatsmodell zählt seine Ausgaben auf dem Konto, das es deckt. Dafür gibt es einen eigenen Teilschritt **E.2c**, denn auch das ist eine Eingabe. Ohne ihn fehlten diese Ausgaben im Monatsmodell, und das wäre zu optimistisch.
+4. **Wegfall-Zeile mit einer großen Reihe** (E.0, `notizen/E.0_bestand.md` §7 Nummer 6): Das ist eine Frage der Eingabe. Opus legt sie dem Haushalt vor. Bis dahin bleibt der Grund mit E.8 in der Liste.
+5. **`zinsen`:** angenommen. Das löst E.6.
+6. **Tests, die eine leere `reihen_custom.yaml` annehmen:** ein eigener kleiner Auftrag (Haiku). Die Tests prüfen danach, was sich gegenüber vorher ändert, statt eine leere Datei vorauszusetzen.
+7. **Unruhiger Browsertest auf dem Musterhaushalt:** beobachten. Fällt er in E.2b wieder auf, bekommt er einen eigenen Auftrag.
+
 ### E.2b Steigerung (gewollt)
 
 - Abgeleitete Posten und Verträge steigen im Monatsmodell stetig ab der Mitte
@@ -528,6 +537,14 @@ und `notizen/E.2_paritaet.md` der Entwicklungskopie.
 - Policenbeiträge, Kreditraten und die Gehaltsuntergrenze bleiben flach.
 - Verträge steigen auch in der Jahresrechnung; eine Kündigung wirkt in beiden
   über denselben Weg.
+
+### E.2c Durchlaufende Konten (gewollt)
+
+- Ausgaben über ein Konto mit der Rolle `durchlaufend` zählt das Monatsmodell
+  auf dem Konto, das es deckt, wie die Jahresrechnung sie misst (Abnahme E.2,
+  Nummer 3). Die Umbuchung, die das durchlaufende Konto ausgleicht, zählt nicht
+  noch einmal.
+- Der Grund „durchlaufendes Konto“ fällt aus `konsum` in `BEKANNT`.
 
 ### E.3 Gehalt (gewollt)
 
