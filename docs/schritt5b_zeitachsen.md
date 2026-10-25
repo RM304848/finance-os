@@ -581,6 +581,12 @@ und `notizen/E.2_paritaet.md` der Entwicklungskopie.
   Steigerung sind durch stetige ersetzt (`test_forecast.py`), der Wegfall-Test erwartet den gesteigerten Betrag
   (`test_wegfall.py`). Vorlagen, Routen und Skripte sind nicht berührt, die Browsertests liefen nicht.
 
+**E.2b abgenommen am 25.10.2026 (Opus), Referenz neu geschrieben.** `pruefen --nur-zahlen` zeigte zehn Unterschiede, alle im Monatsmodell. `hauptbuch/` und die Jahresrechnung blieben gleich. Der Paritätstest und `test_steigerung` sind auf beiden Datensätzen grün. Zu den Abweichungen:
+1. **Wegfall-Zeilen in der Jahresrechnung flach:** Das wird angeglichen, in einem Nachtrag **E.2b-N**. Die Jahresrechnung zieht eine Wegfall-Zeile mit derselben Steigerung ab wie die Reihe in der Basis, über `forecast/wachstum.py`. Sonst wüchse ein Rest, den es nicht gibt. Das ist dieselbe Eingabe wie E.2b, deshalb ein Nachtrag und kein neuer Teilschritt.
+2. **`fixkosten`, Vorrat und Mitzahler:** ein eigener Teilschritt **E.2d Verträge**. Der Vorrat eines Vertrags (bezahlt bis zu einem Datum) gilt auch in der Jahresrechnung, denn er ist eine Tatsache des Vertrags. Mitzahler zählen in beiden Modellen über den Vertrag: der Betrag am Vertrag und die Rückzahlungen der Mitzahler. Ihre Buchungen fallen dafür aus der Messung, wie die eigene Reihe des Vertrags. Eine gekündigte Reihe mit Wegfall-Zeile zählt in beiden Modellen an derselben Stelle.
+3. **Reihen mit Takt steigen an ihrem Termin:** gewollt. Schlägt der Test wegen eines großen Jahrespostens an, wird es dann entschieden.
+4. **Erfundene Miete im Musterhaushalt:** angenommen. Ein Grund in `BEKANNT` muss auf beiden Datensätzen bestehen.
+
 ### E.2c Durchlaufende Konten (gewollt)
 
 - Ausgaben über ein Konto mit der Rolle `durchlaufend` zählt das Monatsmodell
@@ -588,6 +594,14 @@ und `notizen/E.2_paritaet.md` der Entwicklungskopie.
   Nummer 3). Die Umbuchung, die das durchlaufende Konto ausgleicht, zählt nicht
   noch einmal.
 - Der Grund „durchlaufendes Konto“ fällt aus `konsum` in `BEKANNT`.
+
+### E.2d Verträge (gewollt)
+
+- Der Vorrat eines Vertrags gilt in beiden Modellen (Abnahme E.2b, Nummer 2).
+- Mitzahler zählen in beiden über den Vertrag. Ihre Buchungen fallen aus der
+  Messung.
+- Eine gekündigte Reihe mit Wegfall-Zeile zählt in beiden an derselben Stelle.
+- Der Grund unter `fixkosten` in `BEKANNT` fällt.
 
 ### E.3 Gehalt (gewollt)
 
