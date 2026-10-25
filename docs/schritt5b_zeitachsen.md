@@ -621,6 +621,11 @@ und `notizen/E.2_paritaet.md` der Entwicklungskopie.
   Musterhaushalt ganz grün; `ruff` null Funde; `ZU_VERZWEIGT` nicht länger (`test_lint` grün). Vorlagen, Routen und
   Skripte sind nicht berührt, die Browsertests liefen nicht.
 
+**E.2b-N abgenommen am 25.10.2026 (Opus), Referenz neu geschrieben.** `pruefen --nur-zahlen` zeigte neun Unterschiede, alle aus dem Block `einmalig` und aus den Korrekturzeilen auf Zinsen. `hauptbuch/` blieb gleich. Der Paritätstest und die neuen Tests sind auf beiden Datensätzen grün. Zu den Abweichungen:
+1. **`/planung` zeigt das Gemessene flach:** lassen. „Je Monat noch übrig“ ist der Stand der Messung, keine Prognose. Schritt 6 kann es benennen.
+2. **`NUR_IM_HAUSHALT_DES_NUTZERS`:** angenommen, bis der Haushalt die Wegfall-Zeile mit der großen Reihe geklärt hat. Die Menge darf nur kürzer werden und fällt mit dem Grund weg.
+3. **Rest in `einmalig`, Korrekturzeilen auf Zinsen:** angenommen. Sie fallen mit der Klärung der Eingabe und mit E.6.
+
 ### E.2c Durchlaufende Konten (gewollt)
 
 - Ausgaben über ein Konto mit der Rolle `durchlaufend` zählt das Monatsmodell
