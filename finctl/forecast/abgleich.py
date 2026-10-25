@@ -303,7 +303,13 @@ def letzter_vollstaendiger_monat(conn: sqlite3.Connection,
     return min(ende, _month_end(bis)) if bis is not None else ende
 
 
-def fenster(conn: sqlite3.Connection, monate: int = 12,
+#: Wie viele Monate das Messfenster umfasst. Kontoprognose und Hochrechnung messen
+#: beide darueber (`fenster`): zwoelf Monate sehen jede Jahrespraemie und glaetten
+#: einzelne grosse Buchungen.
+FENSTER_MONATE = 12
+
+
+def fenster(conn: sqlite3.Connection, monate: int = FENSTER_MONATE,
             bis: date | None = None) -> Fenster | None:
     """Die letzten `monate` vollstaendigen Monate -- oder weniger, wenn das
     Ledger juenger ist. None, wenn nichts gemessen ist. Mit `bis` die

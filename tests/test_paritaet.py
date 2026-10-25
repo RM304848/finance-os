@@ -53,8 +53,8 @@ RUNDUNG_CENTS = 100
 BLOECKE = ("gehalt", "miete", "einkommen_sonst", "objekt", "fixkosten", "immobilie",
            "konsum", "steuern", "kredit", "einmalig", "rente", "zinsen")
 
-_FENSTER = (("Fenster, Divisor und Verfahren: sechs Monate und Median je Konto gegen "
-             "zwoelf Monate und Summe je Kategorie"), "E.2")
+_DURCHLAUFEND = (("Durchlaufendes Konto: das Monatsmodell projiziert es nicht, die "
+                  "Jahresrechnung misst seine Buchungen"), "E.8")
 _STEIGERUNG = (("Steigerung: stufenweise ab Projektionsstart gegen stetig ab der Mitte "
                 "des Messfensters"), "E.2b")
 
@@ -69,29 +69,29 @@ BEKANNT: dict[str, list[tuple[str, str]]] = {
         (("Nebentaetigkeit steht nur im Monatsmodell: der Block `gehalt` liest die "
           "Jahresrechnung nicht aus der Basis"), "E.5"),
     ],
-    "miete": [_FENSTER, _STEIGERUNG],
-    "einkommen_sonst": [
-        _FENSTER, _STEIGERUNG,
-        (("Schenkung steht nur in der Jahresrechnung (fortgeschrieben, im Monatsmodell "
-          "fehlt sie im Median)"), "E.5"),
+    "miete": [
+        ("Objekt mit Prognose: im Monatsmodell zaehlen seine gemessenen Mieten", "E.4"),
+        _STEIGERUNG,
     ],
+    "einkommen_sonst": [_STEIGERUNG],
     "objekt": [
         ("Prognose des Objekts steht nur in der Jahresrechnung", "E.4"),
     ],
     "fixkosten": [
-        _FENSTER, _STEIGERUNG,
+        _STEIGERUNG,
         (("Vertraege: im Monatsmodell nominal nach Termin, in der Jahresrechnung "
           "gemessen mit Inflation; Kuendigungen auf zwei Wegen"), "E.2b"),
     ],
     "immobilie": [
         ("Objekt mit Prognose: im Monatsmodell zaehlen seine gemessenen Buchungen", "E.4"),
-        _FENSTER, _STEIGERUNG,
+        _STEIGERUNG,
     ],
-    "konsum": [_FENSTER, _STEIGERUNG],
-    "steuern": [_FENSTER, _STEIGERUNG],
+    "konsum": [_DURCHLAUFEND, _STEIGERUNG],
+    "steuern": [_STEIGERUNG],
     "einmalig": [
-        ("Wegfall-Zeilen: Fenster, Divisor und Verfahren der Reihe, die endet", "E.2"),
         ("Wegfall-Zeilen: Steigerung der Reihe, die endet", "E.2b"),
+        (("Wegfall-Zeilen: das Monatsmodell nimmt heraus, was es fuer die ganze Reihe "
+          "bucht, die Jahresrechnung die Messung der zugeordneten Buchungen"), "E.8"),
     ],
     "zinsen": [
         (("Zinsen und Steuer gemessen, dazu Korrekturzeilen in Planung; die "
@@ -99,8 +99,10 @@ BEKANNT: dict[str, list[tuple[str, str]]] = {
     ],
 }
 
-#: Die Teilschritte von 5b, die einen Grund beseitigen koennen.
-_SCHRITTE = ("E.2", "E.2b", "E.3", "E.4", "E.5", "E.6", "E.7")
+#: Die Teilschritte von 5b, die einen Grund beseitigen koennen. E.8 ist kein Angleichen,
+#: sondern die Entscheidung, die ein Grund noch braucht, weil kein Teilschritt ihn
+#: beseitigt (Plan, "Gefundene Abweichungen").
+_SCHRITTE = ("E.2", "E.2b", "E.3", "E.4", "E.5", "E.6", "E.7", "E.8")
 
 #: Was auf Dauer anders bleibt und deshalb nicht in `BEKANNT` steht:
 #:

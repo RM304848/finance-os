@@ -105,12 +105,12 @@ def test_only_the_assigned_booking_is_replaced_not_the_rest_of_amazon():
     assert [i.amount_cents for i in items] == [-2500]
 
 
-def test_one_ticked_booking_takes_the_whole_contract_out_of_the_median():
+def test_one_ticked_booking_takes_the_whole_contract_out_of_the_measurement():
     """Ein Haken ist ein Beispiel, keine Inventur.
 
     Der Ausschluss ging frueher genau ueber die angehakten Buchungen. Ein
     Vertrag, von dem nur eine Handvoll Buchungen erklaert war, liess deshalb
-    den ganzen Rest im Median stehen und buchte seinen Termin zusaetzlich:
+    den ganzen Rest in der Messung stehen und buchte seinen Termin zusaetzlich:
     derselbe Beitrag zweimal, Monat fuer Monat, ohne dass eine Seite es sagte.
     """
     conn = sqlite3.connect(":memory:")
@@ -141,11 +141,10 @@ def test_one_ticked_booking_takes_the_whole_contract_out_of_the_median():
                buchungen=["beitrag6"])
     items = derive_recurring(conn, "a", since="2026-01-01", escalation_pa=0.0,
                              ohne=abos.ausschluesse(conn, [pkv]))
-    # Kein Beitrag mehr im Median -- der Vertrag bucht ihn ja mit Termin. Die
-    # Erstattung bleibt gemessen, aber eine einzelne Gutschrift erreicht als Einnahme
-    # die Mindestzahl nicht: Sie kommt nicht wieder, und eine Dispo-Warnung darf nicht
-    # auf ihr bauen. Als Posten stuende sie nur, wenn sie eine Reihe mit Takt waere.
-    assert items == []
+    # Kein Beitrag mehr im Rest -- der Vertrag bucht ihn ja mit Termin. Die
+    # Erstattung bleibt gemessen und zaehlt wie jede Summe des Fensters mit ihrem
+    # Anteil: ein Sechstel der Gutschrift in diesem Fenster von sechs Monaten.
+    assert [i.amount_cents for i in items] == [round(104500 / 6)]
 
 
 def test_a_transfer_to_a_pass_through_account_is_spending():

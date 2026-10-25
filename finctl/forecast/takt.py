@@ -144,7 +144,7 @@ def takt_name(takt: Takt) -> str:
 
 
 def _median(werte: list[int]) -> int:
-    """Bei gerader Anzahl das obere mittlere Element, wie `verfahren.median`:
+    """Bei gerader Anzahl das obere mittlere Element:
     ein Betrag, der wirklich gebucht wurde."""
     return sorted(werte)[len(werte) // 2]
 

@@ -89,7 +89,7 @@ def test_the_block_belongs_to_the_key_when_asked_for(conn):
         "einkommen/gehalt": "gehalt", "konsum/essen": "konsum"}
 
 
-def test_a_household_series_without_its_window_is_refused(conn):
+def test_a_preview_without_its_window_is_refused(conn):
     _buche(conn, "2026-03-05", "a", "konsum/essen", -50)
     with pytest.raises(ValueError, match="fenster_monate"):
         fortschreibung(conn, _haushalt(fenster_monate=None))
@@ -119,34 +119,34 @@ def test_the_last_measured_month_is_the_last_one_with_a_booking(conn):
 def test_the_kontoprognose_preset_drops_uncategorised_parts_and_names_its_table():
     v = vorschau_konto(
         since="2026-04-01", until="2026-09-30",
-        min_occurrences=5, exclude={"kredit/zinsen"}, include_transfers=False,
+        fenster_monate=6, exclude={"kredit/zinsen"}, include_transfers=False,
         durchlaufend={"pp"}, escalation_pa=0.0, ends=None,
-        ohne=[{"dedup_hashes": ["x", "y"]}, {"dedup_hashes": ["y", "z"]}],
-        variabel_als_schnitt=True)
-    assert v.reihe == "konto" and not v.je_block
-    assert v.regeln == vf.kontoprognose_regeln(variabel_als_schnitt=True)
+        ohne=[{"dedup_hashes": ["x", "y"]}, {"dedup_hashes": ["y", "z"]}])
+    assert v.reihe == "konto" and not v.je_block and v.fenster_monate == 6
+    assert v.regeln == vf.KONTOPROGNOSE
     assert v.ausschluss == Ausschluss(
         umbuchung="art", durchlaufend=frozenset({"pp"}), ohne_kategorie=False,
         hashes=frozenset({"x", "y", "z"}))
     assert v.ausser == {"kredit/zinsen"} and v.steigerung == 0.0
 
 
-def test_the_window_is_worked_out_once_per_account_not_once_per_series(conn):
-    """Das Fenster haengt am Konto. Je Kategorie nachgefragt, kostete jede
-    Reihe eine Abfrage auf `statements`."""
+def test_every_account_divides_by_the_months_of_the_household_window(conn):
+    """Das Fenster ist das des Haushalts. Ein Konto, das juenger ist, traegt nur, was es
+    gemessen hat; ueber die Konten summiert ergibt sich die Zahl der Hochrechnung."""
     conn.execute("CREATE TABLE statements (account_id TEXT, period_start TEXT, status TEXT)")
     conn.execute("INSERT INTO statements VALUES ('a', '2026-01-01', 'imported')")
-    conn.execute("INSERT INTO statements VALUES ('b', '2026-02-01', 'imported')")
-    for konto in ("a", "b"):
-        for kategorie in ("konsum/essen", "konsum/kleidung", "einkommen/gehalt"):
-            _buche(conn, "2026-03-05", konto, kategorie, -50)
+    conn.execute("INSERT INTO statements VALUES ('b', '2026-06-01', 'imported')")
+    _buche(conn, "2026-06-05", "a", "konsum/essen", -1200)
+    _buche(conn, "2026-06-06", "b", "konsum/essen", -1200)
     abfragen: list[str] = []
     conn.set_trace_callback(lambda sql: abfragen.append(sql) if "statements" in sql else None)
-    posten = fortschreibung(conn, Vorschau(
-        reihe="konto", regeln=vf.kontoprognose_regeln(variabel_als_schnitt=True),
-        ausschluss=Ausschluss(), je_block=False, since="2026-01-01", until="2026-07-31"))
-    assert len(posten) == 6
-    assert len(abfragen) == 2
+    v = Vorschau(reihe="konto", regeln=vf.KONTOPROGNOSE, ausschluss=Ausschluss(),
+                 je_block=False, since="2026-01-01", until="2026-07-31", fenster_monate=7)
+    posten = fortschreibung(conn, v)
+    assert [(p.konto, p.ergebnis.cents) for p in posten] == [("a", -171), ("b", -171)]
+    assert not abfragen
+    jahr = fortschreibung(conn, _haushalt())
+    assert abs(jahr[0].ergebnis.cents - 12 * sum(p.ergebnis.cents for p in posten)) <= 12
 
 
 def _importe(pfad: Path) -> set[str]:

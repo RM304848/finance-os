@@ -6,15 +6,13 @@ Verfahren in der Vergangenheit falsch lag. Die Zahlen sind rund und erfunden.
 
 from __future__ import annotations
 
-from datetime import date
-
 import pytest
 
 from finctl.forecast import verfahren as vf
 
 
 def _cfg(**anders) -> vf.Einstellung:
-    werte = dict(rate=0.0, min_occurrences=3, since="2026-04-01",
+    werte = dict(rate=0.0, since="2026-04-01",
                  ende_monat="2026-09", fenster_monate=6, is_fixed=set())
     werte.update(anders)
     return vf.Einstellung(**werte)
@@ -22,42 +20,6 @@ def _cfg(**anders) -> vf.Einstellung:
 
 def _reihe(*paare: tuple[str, int]) -> tuple[list[str], list[int]]:
     return [m for m, _ in paare], [c for _, c in paare]
-
-
-# --- Median ----------------------------------------------------------------
-
-
-def test_median_takes_the_upper_middle_of_an_even_count():
-    """Bei gerader Anzahl das obere mittlere Element der Sortierung, kein
-    Mittelwert: ein Betrag, der wirklich gebucht wurde. Bei Kosten, die
-    negativ sind, ist das der kleinere Betrag."""
-    monate, betraege = _reihe(("2026-04", -1000), ("2026-05", -2000),
-                              ("2026-06", -3000), ("2026-07", -4000))
-    erg = vf.median("x", monate, betraege, _cfg(), ende=None)
-    assert erg.cents == -2000
-
-
-def test_median_of_an_odd_count_is_the_middle_value_whatever_the_order():
-    monate, betraege = _reihe(("2026-04", -9000), ("2026-05", -1000),
-                              ("2026-06", -5000))
-    erg = vf.median("x", monate, betraege, _cfg(), ende=None)
-    assert erg.cents == -5000
-
-
-def test_median_of_zero_is_no_item():
-    monate, betraege = _reihe(("2026-04", 0), ("2026-05", 0), ("2026-06", 100))
-    assert vf.median("x", monate, betraege, _cfg(), ende=None) is None
-
-
-def test_median_names_window_rate_and_end_in_its_text():
-    monate, betraege = _reihe(("2026-04", -1000), ("2026-05", -1000),
-                              ("2026-06", -1000))
-    erg = vf.median("x", monate, betraege, _cfg(rate=0.025), ende=date(2027, 3, 1))
-    assert erg.herkunft.herleitung == (
-        "Median −10,00 € aus 3 Monaten mit Buchungen (Fenster ab 04/2026, "
-        "mindestens 3): 04/2026 −10,00 €, 05/2026 −10,00 €, 06/2026 −10,00 €"
-        "; steigt jährlich um 2,50 %; endet 03/2027")
-    assert erg.herkunft.verweis == "x"
 
 
 # --- Jüngst ----------------------------------------------------------------
@@ -109,7 +71,7 @@ def test_juengst_counts_a_cost_that_was_net_positive_in_the_window_as_income():
     der drei Monate: Eine Erstattung im Fenster bleibt beim Schnitt."""
     tabelle = vf.HOCHRECHNUNG_JUENGST
     monate, betraege = _reihe(("2026-04", 9000), ("2026-08", -1000))
-    erg = vf.wahl("x", monate, betraege, _cfg(), None, tabelle)
+    erg = vf.wahl("x", monate, betraege, _cfg(), tabelle)
     assert erg.cents == vf.summe_aufs_jahr(8000, 6)
     assert "über 6 Monate" in erg.herkunft.herleitung
 
@@ -123,15 +85,15 @@ def test_the_juengst_table_changes_only_the_costs():
 def test_wahl_follows_the_juengst_window_of_the_rule_for_costs():
     monate, betraege = _reihe(("2026-04", -9000), ("2026-08", -1000),
                               ("2026-09", -1000))
-    schnitt_ = vf.wahl("x", monate, betraege, _cfg(), None, vf.HOCHRECHNUNG)
-    juengst_ = vf.wahl("x", monate, betraege, _cfg(), None, vf.HOCHRECHNUNG_JUENGST)
+    schnitt_ = vf.wahl("x", monate, betraege, _cfg(), vf.HOCHRECHNUNG)
+    juengst_ = vf.wahl("x", monate, betraege, _cfg(), vf.HOCHRECHNUNG_JUENGST)
     assert schnitt_.cents == vf.summe_aufs_jahr(-11000, 6)
     assert juengst_.cents == vf.summe_aufs_jahr(-2000, 3)
 
 
 def test_the_juengst_window_is_only_for_the_sum():
     with pytest.raises(ValueError, match="juengst"):
-        vf.Regel("median", fenster="juengst")
+        vf.Regel("schnitt", fenster="juengst")
 
 
 # --- Schnitt ---------------------------------------------------------------
@@ -142,7 +104,8 @@ def test_schnitt_counts_months_without_booking_as_zero():
     monate, betraege = _reihe(("2026-05", -3000), ("2026-08", -3000))
     erg = vf.schnitt("x", monate, betraege, _cfg())
     assert erg.cents == -1000
-    assert "über 6 vollständige Monate (2 mit Buchung)" in erg.herkunft.herleitung
+    assert erg.herkunft.herleitung.startswith(
+        "Summe −60,00 € über 6 vollständige Monate, im Monat −10,00 € (2 mit Buchung)")
 
 
 def test_schnitt_rounds_half_to_even():
@@ -176,53 +139,52 @@ def test_summe_aufs_jahr_rounds_once_on_the_summed_cents():
 
 def _wahl(kategorie, paare, regeln, **anders):
     monate, betraege = _reihe(*paare)
-    return vf.wahl(kategorie, monate, betraege, _cfg(**anders), None, regeln)
+    return vf.wahl(kategorie, monate, betraege, _cfg(**anders), regeln)
 
 
-def test_the_kontoprognose_table_sends_variable_costs_to_schnitt_when_asked():
-    regeln = vf.kontoprognose_regeln(variabel_als_schnitt=True)
-    erg = _wahl("laden", [("2026-05", -3000), ("2026-08", -3000)], regeln)
+def test_the_kontoprognose_table_works_out_costs_and_income_alike():
+    """Kosten wie Einnahmen: die Summe des Fensters durch seine Monate, auch eine
+    Kategorie, die nur zweimal vorkam. Es gibt keine Mindestzahl."""
+    erg = _wahl("laden", [("2026-05", -3000), ("2026-08", -3000)], vf.KONTOPROGNOSE)
     assert erg.cents == -1000
+    lohn = _wahl("lohn", [("2026-05", 3000), ("2026-08", 3000)], vf.KONTOPROGNOSE)
+    assert lohn.cents == 1000
 
 
-def test_the_kontoprognose_table_keeps_the_median_without_that_wish():
-    regeln = vf.kontoprognose_regeln(variabel_als_schnitt=False)
+def test_the_kontoprognose_table_is_the_hochrechnung_sum_per_month():
+    """Dieselbe Rechnung wie `HOCHRECHNUNG`, nur nicht aufs Jahr: Ueber die Konten
+    summiert ergibt sie die Zahl der Hochrechnung bis auf die Rundung eines Cents."""
+    reihen = [
+        [("2026-04", -1000), ("2026-05", -2000), ("2026-06", -3000)],
+        [("2026-05", -3000), ("2026-08", -3000)],
+        [("2026-07", 7000)],
+        [("2026-04", -7), ("2026-09", -8)],
+    ]
+    for paare in reihen:
+        monat = _wahl("x", paare, vf.KONTOPROGNOSE)
+        jahr = _wahl("x", paare, vf.HOCHRECHNUNG)
+        assert monat is not None and jahr is not None
+        assert abs(monat.cents * 12 - jahr.cents) <= 6
+
+
+def test_the_kontoprognose_table_without_months_in_the_window_is_no_item():
     paare = [("2026-04", -1000), ("2026-05", -2000), ("2026-06", -3000)]
-    assert _wahl("laden", paare, regeln).cents == -2000
-
-
-def test_a_cost_seen_too_rarely_for_the_median_drops_out():
-    regeln = vf.kontoprognose_regeln(variabel_als_schnitt=False)
-    assert _wahl("laden", [("2026-05", -3000), ("2026-08", -3000)], regeln) is None
-
-
-def test_an_income_needs_the_minimum_even_when_costs_use_schnitt():
-    regeln = vf.kontoprognose_regeln(variabel_als_schnitt=True)
-    assert _wahl("lohn", [("2026-05", 3000), ("2026-08", 3000)], regeln) is None
-
-
-def test_schnitt_without_months_in_the_window_falls_back_to_the_median():
-    regeln = vf.kontoprognose_regeln(variabel_als_schnitt=True)
-    paare = [("2026-04", -1000), ("2026-05", -2000), ("2026-06", -3000)]
-    erg = _wahl("laden", paare, regeln, fenster_monate=0)
-    assert erg.cents == -2000
+    assert _wahl("laden", paare, vf.KONTOPROGNOSE, fenster_monate=0) is None
 
 
 def test_the_kontoprognose_table_has_no_row_for_fixkosten():
     """Der Takt der Fixkosten steckt in den Reihen (`takt.py`); was davon im Rest
     bleibt, rechnet wie jede Kategorie."""
-    assert set(vf.kontoprognose_regeln(variabel_als_schnitt=True)) == {vf.KOSTEN, vf.EINNAHME}
+    assert set(vf.KONTOPROGNOSE) == {vf.KOSTEN, vf.EINNAHME}
+    assert {r.verfahren for r in vf.KONTOPROGNOSE.values()} == {"schnitt"}
 
 
 def test_the_rest_of_a_fixkosten_category_is_worked_out_like_any_cost_or_income():
-    regeln = vf.kontoprognose_regeln(variabel_als_schnitt=True)
-    kosten = _wahl("vers", [("2026-05", -3000), ("2026-08", -3000)], regeln, is_fixed=FIX)
+    kosten = _wahl("vers", [("2026-05", -3000), ("2026-08", -3000)], vf.KONTOPROGNOSE,
+                   is_fixed=FIX)
     assert kosten.cents == -1000 and kosten.every_months == 1 and kosten.starts is None
-    median = vf.kontoprognose_regeln(variabel_als_schnitt=False)
-    paare = [("2026-04", -1000), ("2026-05", -1000), ("2026-06", -1000)]
-    assert _wahl("vers", paare, median, is_fixed=FIX).cents == -1000
-    erstattung = [("2026-04", 500), ("2026-05", 500), ("2026-06", 500)]
-    assert _wahl("vers", erstattung, regeln, is_fixed=FIX).cents == 500
+    erstattung = [("2026-04", 600), ("2026-05", 600), ("2026-06", 600)]
+    assert _wahl("vers", erstattung, vf.KONTOPROGNOSE, is_fixed=FIX).cents == 300
 
 
 def test_the_hochrechnung_table_knows_one_verfahren_for_every_kind():
@@ -237,8 +199,8 @@ def test_the_kind_of_a_category_follows_the_flag_and_the_sign():
 
 
 def test_wahl_with_the_hochrechnung_table_sums_every_kind_onto_the_year():
-    """Ohne Mindestzahl, ohne Median: jede Art Kategorie
-    wird zur Summe des Fensters aufs Jahr, auch eine, die nur einmal vorkam."""
+    """Ohne Mindestzahl: jede Art Kategorie wird zur Summe des Fensters aufs Jahr,
+    auch eine, die nur einmal vorkam."""
     kosten = _wahl("laden", [("2026-05", -3000)], vf.HOCHRECHNUNG)
     assert kosten.cents == vf.summe_aufs_jahr(-3000, 6) == -6000
     einnahme = _wahl("lohn", [("2026-04", 100), ("2026-05", 100), ("2026-06", 100),

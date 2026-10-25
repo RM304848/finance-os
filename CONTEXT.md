@@ -209,7 +209,7 @@ Was Kontoprognose und Hochrechnung aus der Vergangenheit in die Zukunft überneh
 _Avoid_: Basis, Baseline, Prognosebasis
 
 **Verfahren**:
-Wie eine Fortschreibung aus vergangenen Monaten einen Monatsbetrag macht: Median, Schnitt oder Jüngst; der Haushalt wählt es, und die Vorschau sagt, welches gilt.
+Wie eine Fortschreibung aus vergangenen Monaten einen Monatsbetrag macht: die Summe der letzten zwölf Monate, in der Kontoprognose durch zwölf geteilt, oder Jüngst; der Haushalt wählt das Tempo, und die Vorschau sagt, welches gilt.
 _Avoid_: Methode, Modus, Basis
 
 **Jüngst**:

@@ -6,9 +6,6 @@ exclude_from_recurring:
   - transfer/eigenkonto
   - sonstiges/nicht-zugeordnet
 overrides: {}
-min_occurrences: 5
-variable_kosten: schnitt
-window_months: 6
 account_budgets:
   alltag: 40000
   ratenkonto: 52000

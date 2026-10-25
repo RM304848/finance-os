@@ -1,11 +1,11 @@
 """Worauf die beiden Prognosen stehen -- je Kategorie, nebeneinander.
 
-Zwei Rechnungen, zwei Basen, und keine sagte es. /konten nimmt je Konto den
-Median der letzten Monate, mit einer Mindestzahl an Vorkommen, und setzt fuer
-das Gehalt den Floor ein. Die Jahresrechnung nimmt die Zwoelfmonatssumme je
-Kategorie und fuer das Gehalt den Median. Beides ist gewollt -- die eine fragt
-nach dem Dispo, die andere nach dem Vermoegen --, aber eine Differenz, deren
-Grund niemand sieht, sieht aus wie ein Fehler oder wird fuer keinen gehalten.
+Zwei Rechnungen, eine Basis. /konten und die Jahresrechnung messen dieselben
+zwoelf Monate und nehmen die Zwoelfmonatssumme je Kategorie; /konten teilt sie
+durch zwoelf und bucht sie auf dem Konto, auf dem gemessen wurde. Was die beiden
+noch trennt, ist keine Frage der Basis (das Gehalt, Zinsen, die Steigerung), aber
+eine Differenz, deren Grund niemand sieht, sieht aus wie ein Fehler oder wird fuer
+keinen gehalten.
 
 Hier steht je Kategorie: die gemessenen Monate, was /konten daraus macht, was
 die Jahresrechnung daraus macht, und warum beide verschieden sind.
@@ -44,6 +44,10 @@ KOPF = """# Unter Prognosebasis (/annahmen) abgewaehlte Kategorien.
 #: Mindestens so viele Monate mit Buchungen, sonst gilt eine Kategorie als
 #: unregelmaessig -- sofern sie keine Fixkosten sind, die jaehrlich kommen.
 REGELMAESSIG_AB = 6
+
+#: Bis hierhin gilt eine Differenz je Kategorie als Rundung: /konten rundet die
+#: Monatsrate je Konto auf den Cent, die Jahresrechnung einmal auf der Summe.
+RUNDUNG_CENTS = 5
 
 
 def nicht_fortschreiben() -> set[str]:
@@ -148,7 +152,6 @@ def vergleich(conn: sqlite3.Connection) -> dict:
     konten, kontext = _konten_je_kategorie(conn)
     fcfg = kontext["fcfg"]
     ausgeschlossen_konten = set(fcfg.get("exclude_from_recurring") or [])
-    min_vorkommen = int(fcfg.get("min_occurrences", 5))
     fixkosten = {r[0] for r in conn.execute(
         "SELECT id FROM mgmt_categories WHERE fixkosten = 1")}
     namen = {r["id"]: r["name"] for r in conn.execute(
@@ -189,15 +192,13 @@ def vergleich(conn: sqlite3.Connection) -> dict:
             "delta": ((jahr_wirksam or 0) - (konto_wirksam or 0)),
             "grund": GERECHNET_GRUND if kategorie in jm.GERECHNET else _grund(
                 kategorie, block, konto, jahr, abgewaehlt, ausgeschlossen_konten,
-                min_vorkommen, kontext, fcfg.get("window_months"),
-                str(fcfg.get("variable_kosten") or "") == "schnitt"),
+                kontext),
             "unregelmaessig": unregelmaessig, "abgewaehlt": abgewaehlt,
             "abwaehlbar": block in jm.FROM_BASE,
         })
     return {"fenster": f, "monate": monatsliste, "zeilen": zeilen,
             "summe_konten": sum(z["konten"] or 0 for z in zeilen),
-            "summe_jahr": sum(z["jahr"] or 0 for z in zeilen),
-            "min_vorkommen": min_vorkommen, "fenster_konten": fcfg.get("window_months")}
+            "summe_jahr": sum(z["jahr"] or 0 for z in zeilen)}
 
 
 def _block_fuer(conn: sqlite3.Connection, kategorie: str) -> str | None:
@@ -225,28 +226,28 @@ def _grund_vertrag(konto, ohne_zuordnung: bool) -> str:
     """
     if ohne_zuordnung:
         return ("Vertrag ohne zugeordnete Buchung: zählt doppelt, solange "
-                "seine Buchungen im Median stehen — eine genügt")
+                "seine Buchungen in der Messung stehen — eine genügt")
     if konto is None:
-        return "auf /konten als Vertrag mit Termin, nicht als Median"
+        return "auf /konten als Vertrag mit Termin, nicht aus der Messung"
     return ("Vertrag mit Termin für seine Reihe; was daneben in der "
             "Kategorie liegt, bleibt gemessen")
 
 
-#: Beide Rechnungen schreiben eine Reihe mit festem Takt mit ihrem Betrag je Termin
-#: fort; sie unterscheiden sich nur in dem, was in keiner Reihe steht.
-_REIHEN_GRUND = "Reihen mit festem Takt: in beiden Betrag je Termin. Der Rest: "
+#: Der Grund einer Differenz, der nur am Block der Kategorie hängt.
+_GRUND_JE_BLOCK = {
+    "kredit": "Kreditraten kommen in beiden Rechnungen aus dem Tilgungsplan",
+    "investment": "Umschichtung, keine Ausgabe: in beiden Rechnungen nicht fortgeschrieben",
+    _ag.EINMALIG: "eigene Quelle: Planung bzw. Annahme, nicht die Messung",
+    _ag.OBJEKT: "eigene Quelle: Planung bzw. Annahme, nicht die Messung",
+}
 
 
 def _grund(kategorie, block, konto, jahr, abgewaehlt, ausgeschlossen_konten,
-           min_vorkommen, kontext, fenster_konten, schnitt: bool = False) -> str:
+           kontext) -> str:
     if abgewaehlt:
         return "abgewählt: in keiner Prognose fortgeschrieben"
-    if block == "kredit":
-        return "Kreditraten kommen in beiden Rechnungen aus dem Tilgungsplan"
-    if block == "investment":
-        return "Umschichtung, keine Ausgabe: in beiden Rechnungen nicht fortgeschrieben"
-    if block in (_ag.EINMALIG, _ag.OBJEKT):
-        return "eigene Quelle: Planung bzw. Annahme, nicht die Messung"
+    if block in _GRUND_JE_BLOCK:
+        return _GRUND_JE_BLOCK[block]
     if kategorie in kontext["overrides"]:
         return "Floor statt Median: /konten rechnet vorsichtig für die Dispo-Frage"
     if block == "gehalt":
@@ -256,16 +257,10 @@ def _grund(kategorie, block, konto, jahr, abgewaehlt, ausgeschlossen_konten,
     if kategorie in kontext["abo_kategorien"]:
         return _grund_vertrag(konto, kategorie in kontext["ohne_zuordnung"])
     if konto is None:
-        fenster = f"{fenster_konten} Monaten" if fenster_konten else "dem Fenster"
-        return (f"/konten: auf keinem Konto in mindestens {min_vorkommen} von "
-                f"{fenster} gebucht, deshalb nicht fortgeschrieben")
-    if jahr is None:
-        return ""
-    if schnitt and (konto or 0) < 0:
-        return (_REIHEN_GRUND + f"/konten Schnitt je Konto über "
-                f"{fenster_konten or 'alle'} Monate, Jahresrechnung Summe von zwölf Monaten")
-    return (_REIHEN_GRUND + "/konten Median je Konto über kürzeres Fenster, "
-            "Jahresrechnung Summe von zwölf Monaten")
+        return "/konten schreibt diese Kategorie auf keinem Konto fort"
+    if jahr is not None and abs(konto - jahr) <= RUNDUNG_CENTS:
+        return "gleiche Basis: Summe von zwölf Monaten; /konten rundet je Konto auf den Cent"
+    return ""
 
 
 def monat_text(d: date) -> str:

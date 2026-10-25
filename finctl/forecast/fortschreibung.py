@@ -51,7 +51,6 @@ class Vorschau:
     since: str
     #: Ende des Fensters, einschliesslich. None: kein Ende.
     until: str | None = None
-    min_occurrences: int = 5
     #: Jaehrliche Steigerung. Die Kontoprognose bucht damit (`escalation_pa`
     #: jedes Postens); im Verfahren erscheint sie nur im Text des Rechenwegs.
     steigerung: float = 0.0
@@ -59,8 +58,11 @@ class Vorschau:
     ausser: frozenset[str] = frozenset()
     #: Bekannte Enden je Kategorie.
     enden: Mapping[str, date] = field(default_factory=dict)
-    #: Die Monate des Fensters. None: ab dem ersten Auszug des Kontos zaehlen
-    #: (nur bei `reihe="konto"`); bei `reihe="haushalt"` muss sie gesetzt sein.
+    #: Die Monate des Fensters, durch die jede Summe geteilt wird: die des Haushalts
+    #: (`abgleich.Fenster.monate`), fuer jedes Konto gleich. Ein Konto, das juenger
+    #: ist, traegt nur, was es gemessen hat; ueber die Konten ergibt sich die Zahl
+    #: der Hochrechnung. Null: nichts gemessen, nichts zu teilen. Eine Vorschau
+    #: muss sie nennen.
     fenster_monate: int | None = None
     #: Eine eigene Tabelle fuer einzelne Bloecke; ein Block, der hier fehlt,
     #: nimmt `regeln`. Nur mit `je_block=True`: ohne Block gibt es keinen Schluessel.
@@ -194,7 +196,7 @@ def fortschreiben(conn: sqlite3.Connection, vorschau: Vorschau,
         summen, rest_monate, im_fenster = _rest(vorschau, gemessen.teile)
         reihen_posten = _reihen_posten(vorschau, im_fenster, letzter)
 
-    # Das Fenster haengt am Konto, nicht an der Kategorie: einmal rechnen.
+    # Das Fenster haengt am Konto (sein letzter Monat), nicht an der Kategorie: einmal rechnen.
     einstellungen: dict[str, verfahren.Einstellung] = {}
     ergebnis: list[Fortgeschrieben] = []
     for (konto, kategorie, block), gruppe in itertools.groupby(
@@ -205,11 +207,11 @@ def fortschreiben(conn: sqlite3.Connection, vorschau: Vorschau,
         ende = vorschau.enden.get(kategorie)
         if konto not in einstellungen:
             einstellungen[konto] = _einstellung(
-                conn, vorschau, konto, letzter.get(konto), is_fixed)
+                vorschau, letzter.get(konto), is_fixed)
         erg = verfahren.wahl(
             kategorie, [m for m, _ in monate_und_cents],
             [c for _, c in monate_und_cents], einstellungen[konto],
-            ende, vorschau.regeln_je_block.get(block, vorschau.regeln))
+            vorschau.regeln_je_block.get(block, vorschau.regeln))
         if erg is not None:
             ergebnis.append(Fortgeschrieben(
                 konto, kategorie, block, erg, ende, letzter.get(konto),
@@ -338,36 +340,11 @@ def _letzte_monate(zeilen: list[Monatssumme],
     return letzter
 
 
-def _einstellung(conn: sqlite3.Connection, v: Vorschau, konto: str,
-                 letzter: date | None, is_fixed: set[str]) -> verfahren.Einstellung:
-    if v.fenster_monate is not None:
-        monate = v.fenster_monate
-    elif v.reihe == "konto":
-        monate = _fenstermonate(conn, konto, v.since, v.until, letzter)
-    else:
-        raise ValueError("eine Haushaltsreihe braucht fenster_monate")
+def _einstellung(v: Vorschau, letzter: date | None, is_fixed: set[str]) -> verfahren.Einstellung:
+    if v.fenster_monate is None:
+        raise ValueError("eine Vorschau braucht fenster_monate")
     return verfahren.Einstellung(
-        rate=v.steigerung, min_occurrences=v.min_occurrences, since=v.since,
+        rate=v.steigerung, since=v.since,
         ende_monat=(v.until[:7] if v.until else
                     (f"{letzter.year}-{letzter.month:02d}" if letzter else "")),
-        fenster_monate=monate, is_fixed=is_fixed)
-
-
-def _fenstermonate(conn: sqlite3.Connection, account_id: str, since: str,
-                   until: str | None, letzter: date | None) -> int:
-    """Wie viele Monate das Fenster umfasst -- ab dem ersten Auszug des Kontos."""
-    if letzter is None and until is None:
-        return 0
-    von = date.fromisoformat(since).replace(day=1)
-    try:
-        erster = conn.execute(
-            "SELECT MIN(period_start) FROM statements WHERE account_id = ? "
-            "AND status = 'imported'", (account_id,)).fetchone()[0]
-    except sqlite3.OperationalError:
-        erster = None
-    if erster:
-        e = date.fromisoformat(erster)
-        voll = e if e.day == 1 else add_months(e.replace(day=1), 1)
-        von = max(von, voll)
-    bis = date.fromisoformat(until).replace(day=1) if until else letzter
-    return max(0, (bis.year - von.year) * 12 + bis.month - von.month + 1)
+        fenster_monate=v.fenster_monate, is_fixed=is_fixed)

@@ -462,6 +462,65 @@ Ordner nicht umgestellt werden muss.
   schlägt vor, was davon bleibt.
 - `/prognosebasis` zeigt danach eine Basis statt zwei.
 
+**Umgesetzt am 25.10.2026, E.2 (Sonnet).** Die Beträge stehen in `notizen/E.2_pruefen_unterschiede.md`
+und `notizen/E.2_paritaet.md` der Entwicklungskopie.
+- **Fenster:** `abgleich.FENSTER_MONATE` (12) ist die eine Konstante und Vorgabe von `abgleich.fenster`.
+  `konten.kontoprognose` und `jahre._hochrechnung` nehmen beide `abgleich.fenster` und damit dasselbe
+  Fenster (`von`, `bis`, `monate`). Das Monatsmodell misst bis zum Monatsende des Tages vor dem ersten
+  offenen Monat, wie bisher. Ein Test hält beides fest
+  (`test_the_kontoprognose_measures_over_the_window_of_the_hochrechnung`).
+- **Verfahren:** `verfahren.KONTOPROGNOSE` ersetzt `kontoprognose_regeln`: Kosten und Einnahmen rechnen mit
+  `schnitt`, der Summe des Fensters durch seine Monate. Das ist die Zwölfmonatssumme der Jahresrechnung
+  (`HOCHRECHNUNG`) als Monatsrate; ein Test (`test_the_kontoprognose_table_is_the_hochrechnung_sum_per_month`)
+  hält fest, dass beide bis auf einen Cent je Monat übereinstimmen. `verfahren.median`, `Regel("median")`
+  und `min_occurrences` (in `Einstellung`, `Vorschau`, `vorschau_konto`) entfallen, ebenso `wahl(..., ende)`,
+  das nur der Median brauchte. `HOCHRECHNUNG_JUENGST` ist unberührt: Es gehört der Jahresrechnung und kennt
+  nur die Summe aufs Jahr.
+- **Divisor:** `Vorschau.fenster_monate` ist für beide Reihen Pflicht (ohne sie: `ValueError`), und
+  `fortschreibung._fenstermonate` entfällt. Jedes Konto teilt durch die Monate des Haushaltsfensters; ein
+  jüngeres Konto trägt nur, was es gemessen hat (`test_every_account_divides_by_the_months_of_the_household_window`).
+  `engine.derive_recurring` (nur Tests rufen es) bekommt `fenster_monate`; ohne Angabe zählen die
+  Kalendermonate von `since` bis `until`.
+- **`forecast.yaml`:** `window_months`, `min_occurrences`, `variable_kosten` und `window_months_fixkosten`
+  liest kein Code mehr. Sie stehen nicht mehr im Musterhaushalt (`finctl/vorgaben/` hatte sie nie); die
+  Entwicklungskopie behält sie. Ein Test belegt, dass sie geduldet werden und nichts ändern
+  (`test_the_old_window_keys_of_forecast_yaml_are_tolerated_and_change_nothing`).
+- **Seiten:** `/annahmen#prognosebasis` zeigt `/konten` und Jahresrechnung weiter nebeneinander, aber mit
+  einer Basis: Kategorien ohne eigenen Unterschied tragen den Grund „gleiche Basis: Summe von zwölf Monaten“
+  (Differenz bis 5 Cent, `prognosebasis.RUNDUNG_CENTS`), die Gründe „Median je Konto über kürzeres Fenster“
+  und „nicht in mindestens N von M Monaten gebucht“ entfallen, ebenso die Schlüssel `min_vorkommen` und
+  `fenster_konten` der Seite. Berichtigt sind außerdem die Beschriftung von `forecast.yaml` und `abos.yaml`
+  in `annahmen.html`, die Rechenwege „ersetzt den Median“ und „zählen nicht mehr im Median“
+  (`konten.py`), der tote Schlüssel `median_monate` der Route `/konten`, `HANDBUCH.md` (mit der Kopie im
+  Paket) und der Begriff „Verfahren“ in `CONTEXT.md`. Der Rechenweg eines Rests lautet jetzt „Summe … über
+  12 vollständige Monate, im Monat …“. Den Rest des Textes erneuert Schritt 6.
+- **Paritätstest:** Der Grund „Fenster, Divisor und Verfahren“ (E.2) ist aus allen Blöcken gestrichen, auch
+  der aus `einmalig`; 21 Gründe wurden 16. Kein Block fällt ganz heraus, weil jeder noch aus einem anderen
+  Grund abweicht. Dazu stehen drei Gründe da, die der Median bisher verdeckt hat (siehe Abweichungen):
+  `miete` E.4, `konsum` und `einmalig` je E.8. Den Grund „Schenkung nur in der Jahresrechnung“ in
+  `einkommen_sonst` habe ich gestrichen, weil er nicht mehr stimmt. Was je Block und Jahr vorher und nachher
+  übrig ist, steht in `notizen/E.2_paritaet.md`, auch ohne Steigerung gerechnet (Inflation 0 auf einer Kopie):
+  dort bleibt von `konsum`, `miete`, `immobilie`, `einkommen_sonst` und `einmalig` nur, was die Gründe der
+  Liste nennen.
+- **Gemessen (`pruefen --nur-zahlen`):** vorher „Gleich“, nachher 11 Unterschiede: `ableitung/` (Posten je
+  Konto, Kontoprognose auf 12 und 60 Monate, Prognosebasis, Treffer-Check nur im Konten-Teil) und `seiten/`
+  (`konten`, `annahmen`, `prognosebasis`, `start`, `bestaende`, `monatsabschluss`). `hauptbuch/`, die
+  Jahresrechnung (`hochrechnung`, `/ziele`, `/hochrechnung`, `/renten`) und alle anderen Seiten sind gleich.
+  Jeder Posten, der keine Reihe mit Takt ist (Verträge, Kredite, Planzeilen, Gehaltsuntergrenze), ist
+  unverändert; der Rest von 32 auf 69 Posten: 32 ändern sich (29 Kosten durch das Fenster, 3 Einnahmen durch
+  das Verfahren), 37 kommen dazu (Kosten, die nur vor dem alten Fenster lagen, und Einnahmen unter der
+  Mindestzahl), keiner fällt weg. Die Größenordnung: Die Monatsrate des Rests ändert sich je Block um
+  einige Prozent bis einige hundert Euro im Monat; die Einnahmen im Rest steigen (Schenkung, Nebentätigkeit
+  und Kleinbeträge, die der Median wegließ) und überwiegen in dieser Kopie die zusätzlichen Kosten, sodass
+  der Cashflow ohne Objekt und der Tiefpunkt des Betriebskontos sich verbessern, nicht verschlechtern.
+  Das Konsumkonto liegt im kurzen Horizont um etwa ein Drittel weniger tief, das Betriebskonto um rund die
+  Hälfte weniger tief; ein Girokonto mit wenigen Posten, zu dem Kosten dazukommen, liegt um ein Mehrfaches
+  tiefer (von einem niedrigen Stand aus). Die Zahlen je Seite stehen in `notizen/E.2_pruefen_unterschiede.md`.
+- **Tests:** Suite auf der Entwicklungskopie und auf dem Musterhaushalt grün bis auf `test_referenz` (bis zum
+  Neuschreiben der Referenz) und vier Tests zu `reihen_custom.yaml` (Abweichung unten); `ruff` null Funde;
+  `ZU_VERZWEIGT` um `prognosebasis._grund` kürzer, sonst unverändert. Vorlagen und Routen sind berührt
+  (`annahmen.html`, `routen/konten.py`): Browsertests auf der Kopie bis auf zwei dieser vier grün.
+
 ### E.2b Steigerung (gewollt)
 
 - Abgeleitete Posten und Verträge steigen im Monatsmodell stetig ab der Mitte
@@ -619,3 +678,41 @@ Ordner nicht umgestellt werden muss.
   im Musterhaushalt stehen auf 2030 und 2031. Der Musterhaushalt rechnet relativ zu heute, diese Zeilen
   nicht; ab 2031 fielen sie aus dem Horizont. Die neue Wegfall-Zeile nutzt `{J+1}`. Kein Fehler von E.1,
   aber der Test für `einmalig` hängt daran.
+
+- **E.2, `miete`: Das Objekt mit Prognose zählt jetzt gemessen mit.** Seine eine gemessene Miete fiel im
+  Monatsmodell bisher heraus, weil der Median fünf Monate mit Buchung verlangte. Mit der Summe durch zwölf
+  steht ein Zwölftel davon auf dem Betriebskonto, bis E.4 die Buchungen des Objekts durch die Prognose
+  ersetzt. Der Grund steht jetzt unter `miete` in der Liste (E.4); in `immobilie` stand er schon. Die
+  Kosten des Objekts dagegen sinken im Monatsmodell, weil alle vier Buchungen in den letzten sechs Monaten
+  lagen und das Zwölfmonatsfenster sie verdünnt. Kein Fehler von E.2.
+- **E.2, `einkommen_sonst`: Die Schenkung steht jetzt in beiden Modellen.** Das Monatsmodell fortschreibt
+  sie als Summe durch zwölf, die Jahresrechnung tat es schon; die Differenz ist genau die Steigerung. Der
+  Grund „Schenkung nur in der Jahresrechnung“ (E.5) stimmt nicht mehr und ist gestrichen. E.5 ersetzt dann
+  nicht mehr „fehlt im Monatsmodell“, sondern „gemessen in beiden“ durch die Planzeile. → Opus: E.5
+  entsprechend lesen.
+- **E.2, `konsum`: Ein durchlaufendes Konto fehlt im Monatsmodell.** `household_accounts` lässt Konten mit
+  der Rolle `durchlaufend` aus, die Jahresrechnung misst ihre Buchungen mit; ein Konto der Kopie trägt so
+  einige zehn Euro im Jahr, quer durch Restaurant, Reise, Event und Geschenke. Vorher stand das hinter dem
+  Median. Jetzt gleich als Grund in der Liste, mit E.8 (kein Teilschritt beseitigt es). → Opus: entscheiden,
+  ob das Monatsmodell die Ausgaben über ein durchlaufendes Konto auf dem deckenden Konto zählt (dann sind
+  Karte und Girokonto im Haushaltsblock richtig, und der Unterschied fällt), oder ob es dauerhaft anders
+  bleibt (`DAUERHAFT`).
+- **E.2, `einmalig`: Die Wegfall-Zeile einer Reihe mit vielen Buchungen stimmt in beiden Modellen nicht
+  überein.** Das Monatsmodell nimmt heraus, was es für die ganze Reihe bucht (70 Buchungen in der Reihe),
+  die Jahresrechnung die Messung der vier zugeordneten Buchungen; das ist E.0 §7 Nummer 6 (Vorzeichen).
+  Beide Werte haben sich durch E.2 nicht geändert. Steht jetzt als Grund in der Liste, mit E.8. → Opus:
+  Eingabe klären (die Zeile den Buchungen der ganzen Reihe zuordnen oder die Gegenpartei trennen), dann
+  fällt der Grund weg.
+- **E.2, `zinsen`: gemessen über zwölf Monate.** Die gemessenen Zinsen zählen jetzt über das längere
+  Fenster, die Korrekturzeilen darauf laufen unverändert bis 08/2027. Der Unterschied 2028 bis 2030 wird
+  dadurch größer, nicht kleiner; E.6 löst beides ab.
+- **E.2, vier Tests zu `reihen_custom.yaml` schlagen auf der Entwicklungskopie fehl, nicht wegen E.2.**
+  `test_reihen.py::test_a_decision_through_the_page_is_written_once_and_taken_back`,
+  `::test_einmalig_through_the_page_lists_the_booking_and_takes_it_back` und die beiden
+  `test_browser.py`-Tests `test_reihen_oeffnen_festlegen_und_speichern_ohne_aenderung` und
+  `test_reihen_einmalig_setzen_und_zuruecknehmen` nehmen an, dass die Datei leer ist
+  (`reihen.lesen() == []`, `[eintrag] = _reihen_eintraege()`). Seit der Korrektur der Eingaben durch Opus
+  (16:08) steht dort ein Eintrag „einmalig“. Auf dem Stand vor E.2 fallen sie genauso (geprüft für die beiden
+  ersten); auf dem Musterhaushalt sind sie grün. → Opus: die Tests von der Datei des Haushalts entkoppeln.
+- **E.2, ein Browsertest ist auf dem Musterhaushalt unruhig.** `test_notiz_einer_kontenregel_ist_mehrzeilig`
+  wartete auf `#r-giro` und lief in die Zeitgrenze; auf dem Stand vor E.2 ebenso. Nicht von E.2.

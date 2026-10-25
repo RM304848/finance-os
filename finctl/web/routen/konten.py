@@ -10,7 +10,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from finctl import konten as _kn
 from finctl import notizen as _notizen
 from finctl.bestaende import NOTIZ_ALT, RUECKKAUF_FELDER
-from finctl.dateien import yaml_lesen, yaml_schreiben
+from finctl.dateien import yaml_schreiben
 from finctl.web import diagramm as _dg
 from finctl.web.basis import (
     CONFIG_DIR,
@@ -173,13 +173,6 @@ def konten(request: Request, months: int = 12, konto: str = ""):
                      "idle_cents": v.get("idle_cents") or 0}
                     for v in views]
     konto, verlauf = _verlauf(views, konto)
-    # Das Fenster des laufenden Medians steht in forecast.yaml und wird hier
-    # gelesen statt in den Text geschrieben -- sonst stimmt der Hinweis nach
-    # der ersten Aenderung nicht mehr.
-
-    _fp = CONFIG_DIR / "forecast.yaml"
-    median_monate = int(((yaml_lesen(_fp) or {})
-                         .get("window_months") or 0) if _fp.exists() else 0)
     # Ein geplanter Verkauf im Horizont ist hier NICHT eingerechnet -- er wirkt
     # nur in der Jahresrechnung. Das muss dastehen, sonst laeuft die Rate auf
     # dieser Seite weiter, ohne dass jemand weiss, warum.
@@ -201,7 +194,6 @@ def konten(request: Request, months: int = 12, konto: str = ""):
         "konto_optionen": [(ZUSAMMEN, "Giro + Tagesgeld zusammen")]
         + [(v["id"], v["id"]) for v in views],
         "ohne_objekt_diagramm": _diagramm_ohne_objekt(ohne_objekt),
-        "median_monate": median_monate,
         # Das Endjahr wird gerechnet, nicht getippt: im Text stand "2026 +
         # horizon_long // 12", und die 2026 darin waere im Januar falsch
         # gewesen, ohne dass jemand die Datei anfasst.

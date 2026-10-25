@@ -63,7 +63,7 @@ def db():
 def _ableiten(db, konto, ohne=frozenset()):
     reihen = reihen_vor(db, START, [], ohne_reihen=frozenset(ohne))
     return fc.derive_recurring(
-        db, konto, since="2026-04-01", until="2026-09-30", variabel_als_schnitt=True,
+        db, konto, since="2026-04-01", until="2026-09-30",
         ohne=[{"dedup_hashes": sorted(ohne)}] if ohne else None,
         reihen=reihen.fuer_konto(konto))
 

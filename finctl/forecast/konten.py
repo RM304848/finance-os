@@ -342,9 +342,8 @@ def wegfall_posten(conn, account: str, klammern: list, abgeleitet: list,
     """Die eingeschalteten Wegfall-Zeilen als datierte Posten DIESES Kontos.
 
     GENAU DAS, WAS DIE PROGNOSE FUER DIE REIHE BUCHT -- nicht mehr, nicht
-    weniger. Die Kontoprognose leitet ihre Posten anders her als die
-    Jahresrechnung: variable Kosten als Schnitt ueber sechs Monate,
-    Jahresposten an ihrem Termin. Bis 02.10.2026 zog ein Wegfall hier
+    weniger. Die Kontoprognose bucht einen Jahresposten an seinem Termin, die
+    Jahresrechnung zaehlt ihn aufs Jahr. Bis 02.10.2026 zog ein Wegfall hier
     trotzdem den Zwoelfmonatsschnitt der Jahresrechnung ab, und beides lief
     auseinander: etwa 12 Kraftstoff in der Prognose gegen 6 Wegfall, und
     eine Jahreszahlung gegen einen Abzug in jedem Monat.
@@ -474,7 +473,7 @@ def _herkunft_konto(conn, fcfg: dict, recurring, one_offs, schedules,
             out[label] = Posten(
                 label=label, cents=cents, quelle="regel", verweis=label,
                 herleitung=f"fest {eur(cents)} aus forecast.yaml "
-                           "(overrides), ersetzt den Median")
+                           "(overrides), ersetzt die Messung")
         elif label == "einkommen/gehalt":
             median = _jm.gehalt_median_cents(conn)
             out[label] = Posten(
@@ -523,27 +522,29 @@ def hashes_aus(ohne: Iterable[Mapping] | None) -> frozenset[str]:
                      for h in regel.get("dedup_hashes") or ())
 
 
-def vorschau_konto(*, since: str, until: str | None, min_occurrences: int,
+def vorschau_konto(*, since: str, until: str | None, fenster_monate: int,
                    exclude: set[str] | None, include_transfers: bool,
                    durchlaufend: set[str] | None, escalation_pa: float | None,
                    ends: Mapping[str, date] | None, ohne: Iterable[Mapping] | None,
-                   variabel_als_schnitt: bool, reihen: Reihen | None = None) -> Vorschau:
+                   reihen: Reihen | None = None) -> Vorschau:
     """Die Vorschau der Kontoprognose.
 
     Teile ohne Kategorie fallen heraus, Umbuchungen nach ihrer Art (ausser auf
     einem durchlaufenden Konto), und was `ohne` nennt, ersetzt der Vertrag.
+    `fenster_monate` sind die Monate des Haushaltsfensters (`abgleich.fenster`):
+    Jedes Konto teilt durch sie.
     `reihen` sind die Reihen dieses Kontos: Was in einer Reihe mit festem Takt steht,
     ist ein eigener Posten, der Rest rechnet nach der Tabelle.
     """
     return Vorschau(
         reihe="konto",
-        regeln=verfahren.kontoprognose_regeln(variabel_als_schnitt=variabel_als_schnitt),
+        regeln=verfahren.KONTOPROGNOSE,
         ausschluss=messung.Ausschluss(
             umbuchung="art", umbuchungen_zaehlen=include_transfers,
             durchlaufend=frozenset(durchlaufend or ()),
             ohne_kategorie=False, hashes=hashes_aus(ohne)),
         je_block=False, since=since, until=until or None,
-        min_occurrences=min_occurrences, steigerung=steigerung(escalation_pa),
+        fenster_monate=fenster_monate, steigerung=steigerung(escalation_pa),
         ausser=frozenset(exclude or ()), enden=dict(ends or {}), reihen=reihen)
 
 
@@ -582,15 +583,16 @@ def kontoprognose(conn: sqlite3.Connection, account: str, fcfg: dict,
                   ohne_reihen: frozenset[str], reihen: Reihen | None = None) -> Vorschau:
     """Die Vorschau eines Kontos aus `forecast.yaml`.
 
-    Rolling window, not a fixed start. A pattern that stopped -- an account
-    goes quiet when its standing orders move to another one -- has to decay out
-    of the baseline on its own, or the forecast keeps charging for spending
-    that no longer happens.
+    Das Fenster ist das der Jahresrechnung (`abgleich.fenster`): die letzten zwoelf
+    vollstaendigen Monate des Haushalts, und jedes Konto teilt durch seine Monate.
+    Was aufgehoert hat -- ein Konto wird still, wenn seine Dauerauftraege auf ein
+    anderes ziehen --, faellt aus dem Fenster; was frueher endet, sagt ein Wegfall
+    oder ein Vertragsende.
 
     NUR VOLLSTAENDIGE MONATE. Ab heute zurueckgerechnet lag der angebrochene
     Monat im Fenster: ein September mit Miete, aber noch ohne Gehalt, ging als
-    eigener Monat in den Median ein. `heute` ist deshalb der erste Monat nach
-    dem Stichtag, und das Fenster endet am Tag davor.
+    eigener Monat ein. `heute` ist deshalb der erste Monat nach dem Stichtag, und
+    das Fenster endet am Tag davor.
 
     `reihen` sind die Reihen des Haushalts zu diesem Stichtag (`reihen_vor`);
     fehlen sie, werden sie hier gebaut. Zahlungen mit festem Takt rechnen als Reihe
@@ -603,8 +605,7 @@ def kontoprognose(conn: sqlite3.Connection, account: str, fcfg: dict,
     from finctl.forecast import abgleich as _ag
     from finctl.forecast import prognosebasis as _pb
 
-    window = int(fcfg.get("window_months", 0) or 0)
-    since = add_months(heute, -window).isoformat() if window else "2026-01-01"
+    f = _ag.fenster(conn, bis=heute - timedelta(days=1))
     if erklaerte_abos is None:
         erklaerte_abos = _ab.alle_vertraege()
 
@@ -636,8 +637,9 @@ def kontoprognose(conn: sqlite3.Connection, account: str, fcfg: dict,
     # derselbe Betrag zweimal da, und der Floor stuende auch auf ihrem Termin.
     eigene_quelle = frozenset(_income_overrides(fcfg))
     return vorschau_konto(
-        since=since, until=(heute - timedelta(days=1)).isoformat(),
-        min_occurrences=int(fcfg.get("min_occurrences", 5)),
+        since=(f.von if f else add_months(heute, -_ag.FENSTER_MONATE)).isoformat(),
+        until=(f.bis if f else heute - timedelta(days=1)).isoformat(),
+        fenster_monate=f.monate if f else 0,
         exclude=(set(fcfg.get("exclude_from_recurring", []) or [])
                  | kredite | abgewaehlt | set(einmalig)),
         include_transfers=account in durchlaufend, durchlaufend=durchlaufend,
@@ -650,8 +652,6 @@ def kontoprognose(conn: sqlite3.Connection, account: str, fcfg: dict,
         # Haushalt einmalig gesetzt hat.
         ohne=[*_ab.ausschluesse(conn, erklaerte_abos),
               {"dedup_hashes": sorted(frozenset(ohne_reihen) | _reihen.einmalige_hashes())}],
-        # Variable Kosten als Schnitt ueber das Fenster, siehe `verfahren`.
-        variabel_als_schnitt=str(fcfg.get("variable_kosten") or "") == "schnitt",
         reihen=reihen.fuer_konto(account).ohne(eigene_quelle))
 
 
@@ -840,7 +840,7 @@ def account_forecast(conn, account: str, *, months: int = HORIZON_DEFAULT,
                 herleitung=f"Termin und Betrag aus "
                            f"{_ab.ARTEN[termin['abo'].get('art', 'abo')][0]}; die "
                            "zugeordneten Buchungen zählen dafür nicht "
-                           "mehr im Median")))
+                           "mehr in der Messung")))
 
     # Und was Mitzahler noch schulden -- nur der offene Teil, im Einsammel-
     # Monat. Ist das Geld da, faellt der Posten von selbst heraus.

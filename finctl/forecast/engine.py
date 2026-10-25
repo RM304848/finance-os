@@ -223,7 +223,6 @@ def derive_recurring(
     account_id: str,
     *,
     since: str = "2026-01-01",
-    min_occurrences: int = 5,
     exclude: set[str] | None = None,
     include_transfers: bool = False,
     durchlaufend: set[str] | None = None,
@@ -231,13 +230,15 @@ def derive_recurring(
     ends: dict[str, date] | None = None,
     ohne: list[dict] | None = None,
     until: str | None = None,
-    variabel_als_schnitt: bool = False,
+    fenster_monate: int | None = None,
     reihen: Reihen | None = None,
 ) -> list[RecurringItem]:
     """Build a recurring baseline from what actually happened.
 
-    Uses the MEDIAN of observed months per category rather than the mean, so a
-    single unusual month does not set the run rate.
+    Die Monatsrate ist die Summe des Fensters durch seine Monate, wie in der
+    Hochrechnung. `fenster_monate` sind die Monate des Haushaltsfensters; fehlen sie,
+    zaehlen die Kalendermonate von `since` bis `until` (ohne `until`: bis zur letzten
+    Buchung des Kontos). Die Kontoprognose nennt sie selbst (`konten.kontoprognose`).
 
     Abgeleitete Positionen bekommen eine STEIGERUNG und, wo eines bekannt ist,
     ein ENDE. Beides ist ueber zwoelf Monate entbehrlich und ueber sechzig
@@ -259,14 +260,9 @@ def derive_recurring(
     -- a fixed allocation in, observed spending out -- and it only works if the
     allocation is allowed to count.
 
-    `variabel_als_schnitt` rechnet Kosten als Schnitt ueber alle Monate des
-    Fensters, Monate ohne Buchung als null -- auch wenn sie seltener als
-    `min_occurrences` vorkamen. Der Median aus den Monaten MIT Buchung liess
-    Kleidung, Geschenke und Events ganz fallen und nahm bei gerader Anzahl den
-    kleineren Wert; der Treffer-Check zeigte die Konsumprognose dadurch Monat
-    fuer Monat um rund 1.000 zu niedrig. Einnahmen brauchen weiter die
-    Mindestzahl -- eine seltene Gutschrift ist kein Einkommen, auf das eine
-    Dispo-Warnung bauen darf.
+    Monate ohne Buchung zaehlen als null, Kosten wie Einnahmen. Ein Median aus den
+    Monaten MIT Buchung liess Kleidung, Geschenke und Events ganz fallen und zeigte
+    die Konsumprognose im Treffer-Check Monat fuer Monat um rund 1.000 zu niedrig.
 
     `reihen` sind die Reihen DIESES Kontos (`Reihen.fuer_konto`): Eine Reihe mit
     festem Takt wird ein eigener Posten mit ihrem Betrag je Termin und ihrem
@@ -296,11 +292,18 @@ def derive_recurring(
     # demselben Namen, und nur die zugeordnete Buchung gehoert zum Abo.
     from finctl.forecast.konten import vorschau_konto
 
+    if fenster_monate is None:
+        bis = until or conn.execute(
+            "SELECT MAX(booking_date) FROM transactions WHERE account_id = ?",
+            (account_id,)).fetchone()[0]
+        von = date.fromisoformat(since)
+        bis = date.fromisoformat(bis) if bis else None
+        fenster_monate = (max(0, (bis.year - von.year) * 12 + bis.month - von.month + 1)
+                          if bis else 0)
     vorschau = vorschau_konto(
-        since=since, until=until, min_occurrences=min_occurrences, exclude=exclude,
+        since=since, until=until, fenster_monate=fenster_monate, exclude=exclude,
         include_transfers=include_transfers, durchlaufend=durchlaufend,
-        escalation_pa=escalation_pa, ends=ends, ohne=ohne,
-        variabel_als_schnitt=variabel_als_schnitt, reihen=reihen)
+        escalation_pa=escalation_pa, ends=ends, ohne=ohne, reihen=reihen)
     return recurring_items(conn, account_id, vorschau)
 
 

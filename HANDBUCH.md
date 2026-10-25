@@ -454,9 +454,9 @@ mit ihrem **Betrag je Termin** an ihrem Termin, nicht auf Zwölftel geglättet, 
 Dispo-Warnung die richtige Talsohle sieht. Eine Reihe, deren nächster Termin lange
 überfällig ist, ist beendet und kommt nicht mehr vor; ein Dauerauftrag, der das Konto
 gewechselt hat, ist auf dem alten beendet und läuft auf dem neuen. Alles, was in keiner Reihe steht
-(ein Wocheneinkauf, eine Nachzahlung neben dem Abschlag), wird als **Median oder Schnitt
-der letzten Monate** im Fenster aus `forecast.yaml` fortgeschrieben, flach — heutige
-Preise, keine Indexierung. Das Gehalt hat seine eigene Quelle, die
+(ein Wocheneinkauf, eine Nachzahlung neben dem Abschlag), wird als **Summe der letzten
+zwölf Monate durch zwölf** fortgeschrieben, auf dem Konto, auf dem gemessen wurde, flach —
+heutige Preise, keine Indexierung. Dasselbe Fenster misst die Hochrechnung. Das Gehalt hat seine eigene Quelle, die
 Untergrenze aus den Annahmen.
 
 Nicht fortgeschrieben: Kredite (die kommen aus dem Tilgungsplan in `loans.yaml` und
@@ -820,10 +820,10 @@ Rechnungen.
   /konten.
 - Was ein Objekt abwirft, steht am Objekt ([/immobilie](#immobilie), Prognose).
 - **Prognosebasis** (unten, aufklappbar) zeigt je Kategorie, worin sich die beiden
-  Rechnungen unterscheiden: **Konten** fragt, ob ein Konto ins Minus rutscht — Reihen an
-  ihrem Termin, der Rest als Median oder Schnitt der letzten Monate, Gehalt mit
-  Untergrenze; die **Jahresrechnung** fragt, was sich anhäuft — Reihen mit Betrag je Termin
-  mal Termine je Jahr, der Rest als Summe von zwölf Monaten, Gehalt mit Median.
+  Rechnungen noch unterscheiden: **Konten** fragt, ob ein Konto ins Minus rutscht — Reihen an
+  ihrem Termin, Gehalt mit Untergrenze; die **Jahresrechnung** fragt, was sich anhäuft —
+  Reihen mit Betrag je Termin mal Termine je Jahr, Gehalt mit Median. Der Rest ist in beiden
+  die Summe der letzten zwölf Monate, in Konten durch zwölf geteilt.
   *unregelmäßig* heißt: in weniger als der Hälfte der Monate gebucht und trotzdem
   fortgeschrieben. Abgewählt gilt für **beide** Rechnungen.
 

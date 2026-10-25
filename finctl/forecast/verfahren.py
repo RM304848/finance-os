@@ -8,7 +8,7 @@ Rechenweg. Wer ein Verfahren aendern will, aendert es an einer Stelle und kann
 es mit einer erfundenen Reihe pruefen.
 
 Welches Verfahren fuer welche Art Kategorie gilt, steht NICHT in den Funktionen,
-sondern in einer Tabelle je Vorschau (`kontoprognose_regeln`, `HOCHRECHNUNG`).
+sondern in einer Tabelle je Vorschau (`KONTOPROGNOSE`, `HOCHRECHNUNG`).
 Die Vorschau reicht ihre Tabelle herein; die Verfahren wissen nichts davon,
 wer sie ruft.
 """
@@ -46,7 +46,6 @@ class Einstellung:
 
     #: Jaehrliche Steigerung, nur fuer den Text des Rechenwegs.
     rate: float
-    min_occurrences: int
     since: str
     ende_monat: str
     fenster_monate: int
@@ -75,14 +74,12 @@ class Ergebnis:
 class Regel:
     """Was fuer eine Art Kategorie gilt.
 
-    `verfahren`: "median", "schnitt" oder "summe". `fenster`: "juengst" zaehlt
-    von der Summe nur die letzten drei Monate des Fensters (`JUENGST_MONATE`)
-    und gilt deshalb nur fuer `verfahren="summe"`. Seltener als
-    `min_occurrences` vorkommende Kategorien fallen beim Median heraus: eine
-    seltene Gutschrift ist kein Einkommen, auf das eine Dispo-Warnung bauen darf.
+    `verfahren`: "schnitt" oder "summe". `fenster`: "juengst" zaehlt von der
+    Summe nur die letzten drei Monate des Fensters (`JUENGST_MONATE`) und gilt
+    deshalb nur fuer `verfahren="summe"`.
     """
 
-    verfahren: Literal["median", "schnitt", "summe"]
+    verfahren: Literal["schnitt", "summe"]
     fenster: Literal["kurz", "juengst"] = "kurz"
 
     def __post_init__(self) -> None:
@@ -111,20 +108,15 @@ HOCHRECHNUNG_JUENGST: Regeln = {
 #: Wie viele der letzten Monate Jüngst zaehlt.
 JUENGST_MONATE = 3
 
-
-def kontoprognose_regeln(*, variabel_als_schnitt: bool) -> Regeln:
-    """Die Tabelle der Kontoprognose, fuer das, was in keiner Reihe mit festem
-    Takt steht (den Rest).
-
-    Kosten: Schnitt ueber alle Monate des Fensters, wenn die Vorschau es so will,
-    sonst Median. Einnahmen: Median mit Mindestzahl. Eine Zeile fuer Fixkosten
-    gibt es nicht: Ihr Takt steckt in den Reihen, und was davon uebrig bleibt,
-    rechnet wie jede Kategorie (`wahl`).
-    """
-    return {
-        KOSTEN: Regel("schnitt" if variabel_als_schnitt else "median"),
-        EINNAHME: Regel("median"),
-    }
+#: Die Kontoprognose rechnet dieselbe Summe des Fensters wie `HOCHRECHNUNG`, nur als
+#: Monatsrate (`schnitt`) statt aufs Jahr: Summe durch die Monate des Fensters, fuer
+#: Kosten wie Einnahmen, und gilt fuer das, was in keiner Reihe mit festem Takt
+#: steht. Eine Zeile fuer Fixkosten gibt es nicht: Ihr Takt steckt in den Reihen,
+#: und was davon uebrig bleibt, rechnet wie jede Kategorie (`wahl`).
+KONTOPROGNOSE: Regeln = {
+    KOSTEN: Regel("schnitt"),
+    EINNAHME: Regel("schnitt"),
+}
 
 
 def art_der_kategorie(kategorie: str, betraege: list[int], is_fixed: set[str]) -> str:
@@ -181,36 +173,26 @@ def juengst(kategorie: str, monate: list[str], betraege: list[int],
 
 def schnitt(kategorie: str, monate: list[str], betraege: list[int],
             cfg: Einstellung) -> Ergebnis | None:
-    """Kosten als Schnitt ueber alle Monate des Fensters, Monate ohne Buchung als null."""
+    """Die Monatsrate: Summe des Fensters durch seine Monate, Monate ohne Buchung als null.
+
+    Dasselbe wie `summe`, nur nicht aufs Jahr: Ueber die Konten summiert ergibt sie
+    die Zahl des Haushalts. Ohne Monate im Fenster gibt es nichts zu teilen.
+    """
+    if not cfg.fenster_monate:
+        return None
     durchschnitt = round(sum(betraege) / cfg.fenster_monate)
     if not durchschnitt:
         return None
     verlauf = sorted(zip(monate, betraege, strict=True))
-    text = (f"Schnitt {eur_genau(durchschnitt)} über {cfg.fenster_monate} vollständige "
-            f"Monate ({len(verlauf)} mit Buchung): "
+    text = (f"Summe {eur_genau(sum(betraege))} über {cfg.fenster_monate} vollständige "
+            f"Monate, im Monat {eur_genau(durchschnitt)} ({len(verlauf)} mit Buchung): "
             + ", ".join(f"{_mm(m)} {eur_genau(c)}" for m, c in verlauf)
             + (f"; steigt jährlich um {prozent(cfg.rate)}" if cfg.rate else ""))
     return Ergebnis(durchschnitt, _gemessen(kategorie, durchschnitt, text))
 
 
-def median(kategorie: str, monate: list[str], betraege: list[int],
-           cfg: Einstellung, *, ende: date | None) -> Ergebnis | None:
-    """Der Median der beobachteten Monate, der Normalfall.
-
-    Bei gerader Anzahl das obere mittlere Element der Sortierung, nicht der
-    Mittelwert der beiden: ein Betrag, der wirklich gebucht wurde.
-    """
-    verlauf = sorted(zip(monate, betraege, strict=True))
-    sortiert = sorted(betraege)
-    mitte = sortiert[len(sortiert) // 2]
-    if mitte == 0:
-        return None
-    return Ergebnis(mitte, _herkunft_median(
-        kategorie, verlauf, mitte, cfg.since, cfg.min_occurrences, cfg.rate, ende))
-
-
 def wahl(kategorie: str, monate: list[str], betraege: list[int],
-         cfg: Einstellung, ende: date | None, regeln: Regeln) -> Ergebnis | None:
+         cfg: Einstellung, regeln: Regeln) -> Ergebnis | None:
     """Welcher Weg fuer diese Kategorie gilt -- nach der Tabelle der Vorschau.
 
     Eine Tabelle ohne Zeile fuer Fixkosten (die Kontoprognose) rechnet sie nach
@@ -222,29 +204,10 @@ def wahl(kategorie: str, monate: list[str], betraege: list[int],
         if regel.fenster == "juengst":
             return juengst(kategorie, monate, betraege, cfg)
         return summe(kategorie, betraege, cfg)
-    # Ohne Monate im Fenster gibt es nichts, wodurch ein Schnitt zu teilen waere.
-    if regel.verfahren == "schnitt" and cfg.fenster_monate:
-        return schnitt(kategorie, monate, betraege, cfg)
-    if len(betraege) < cfg.min_occurrences:
-        return None
-    return median(kategorie, monate, betraege, cfg, ende=ende)
+    return schnitt(kategorie, monate, betraege, cfg)
 
 
 def _gemessen(kategorie: str, cents: int, herleitung: str) -> Posten:
     """Der Rechenweg einer aus Monatssummen gemessenen Kategorie."""
     return Posten(label=kategorie, cents=cents, quelle="gemessen",
                   herleitung=herleitung, verweis=kategorie)
-
-
-def _herkunft_median(kategorie: str, verlauf: list[tuple[str, int]], mitte: int,
-                     since: str, mindestens: int, rate: float,
-                     ende: date | None) -> Posten:
-    """Wie ein Median entstand -- mit den Monatswerten, aus denen er stammt."""
-    werte = ", ".join(f"{_mm(m)} {eur_genau(c)}" for m, c in verlauf)
-    text = (f"Median {eur_genau(mitte)} aus {len(verlauf)} Monaten mit Buchungen "
-            f"(Fenster ab {_mm(since)}, mindestens {mindestens}): {werte}")
-    if rate:
-        text += f"; steigt jährlich um {prozent(rate)}"
-    if ende:
-        text += f"; endet {ende.month:02d}/{ende.year}"
-    return _gemessen(kategorie, mitte, text)

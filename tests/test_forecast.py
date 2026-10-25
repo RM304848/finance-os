@@ -553,7 +553,8 @@ def test_two_instalments_on_one_premium_are_not_a_half_yearly_contract():
 def test_an_ordinary_purchase_that_happened_twice_is_not_an_obligation():
     """Periodizität aus zwei Beobachtungen gewöhnlicher Ausgaben zu raten
     erfände Verpflichtungen. Nur das fixkosten-Flag macht daraus einen
-    Vertrag."""
+    Vertrag; sonst zählen die beiden Käufe als Summe des Fensters durch seine
+    Monate, ohne Termin."""
     import sqlite3
 
     from finctl.forecast.engine import derive_recurring
@@ -572,7 +573,8 @@ def test_an_ordinary_purchase_that_happened_twice_is_not_an_obligation():
         INSERT INTO splits VALUES (1,'konsum/moebel',-50000),
                                   (2,'konsum/moebel',-10000);
     """)
-    assert derive_recurring(conn, "a", since="2026-01-01") == []
+    [moebel] = derive_recurring(conn, "a", since="2026-01-01")
+    assert (moebel.amount_cents, moebel.every_months, moebel.starts) == (-15000, 1, None)
 
 
 def test_a_floor_is_topped_up_once_not_every_month():

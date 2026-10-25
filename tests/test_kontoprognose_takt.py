@@ -18,8 +18,10 @@ from datetime import date
 import pytest
 
 from finctl import reihen
+from finctl.forecast import abgleich as ag
 from finctl.forecast import engine as fc
 from finctl.forecast import fortschreibung as fs
+from finctl.forecast import jahre as jm
 from finctl.forecast import konten as ops
 from finctl.forecast import takt as tk
 from finctl.forecast import verfahren as vf
@@ -28,7 +30,7 @@ from finctl.forecast.messung import Ausschluss
 from finctl.ledger.db import connect, init_db
 
 HEUTE = date(2026, 9, 1)
-FCFG = {"window_months": 6, "min_occurrences": 5, "variable_kosten": "schnitt"}
+FCFG: dict = {}
 
 
 def _monate(erster: tuple[int, int], letzter: tuple[int, int]):
@@ -130,6 +132,36 @@ def test_a_running_series_that_is_overdue_comes_in_the_first_open_month(db):
     assert strom.starts == date(2026, 9, 1)
 
 
+def test_the_kontoprognose_measures_over_the_window_of_the_hochrechnung(db):
+    """Dasselbe Fenster und dieselben Monate zum Teilen: beide Bauer nehmen
+    `abgleich.fenster` und damit dieselbe Konstante."""
+    _jeden_monat(db, "a", (2025, 9), (2026, 8), 5, -3_000, "konsum/essen", "markt")
+    kontoprognose = ops.kontoprognose(db, "a", FCFG, [], abwahl=False, heute=HEUTE,
+                                      ohne_reihen=frozenset())
+    hochrechnung = jm._hochrechnung(ag.fenster(db, bis=date(2026, 8, 31)), None)
+    assert ag.FENSTER_MONATE == 12
+    # Die Auszuege enden am 28.: Juli ist der letzte volle Monat.
+    assert ((kontoprognose.since, kontoprognose.until, kontoprognose.fenster_monate)
+            == (hochrechnung.since, hochrechnung.until, hochrechnung.fenster_monate)
+            == ("2025-08-01", "2026-07-31", 12))
+
+
+def test_the_old_window_keys_of_forecast_yaml_are_tolerated_and_change_nothing(db):
+    """`window_months`, `min_occurrences`, `variable_kosten` und `window_months_fixkosten`
+    liest kein Code mehr. Steht einer in der Datei eines Haushalts, bleibt die Rechnung
+    dieselbe: zwoelf Monate, Summe durch zwoelf."""
+    _jeden_monat(db, "a", (2025, 9), (2026, 8), 5, -3_000, "konsum/essen", "markt")
+    _buche(db, "a", "2026-07-20", -60_000, "konsum/essen", "moebelhaus")
+    alt = {"window_months": 3, "min_occurrences": 12, "variable_kosten": "median",
+           "window_months_fixkosten": 6}
+    neu = ops.abgeleitete_posten(db, "a", FCFG, [], stichtag=HEUTE)
+    mit_alten = ops.abgeleitete_posten(db, "a", alt, [], stichtag=HEUTE)
+    assert ([(i.label, i.amount_cents) for i in mit_alten]
+            == [(i.label, i.amount_cents) for i in neu])
+    # Der Abschlag ist eine Reihe mit Termin, der Moebelkauf der Rest: ein Zwoelftel.
+    assert sorted(i.amount_cents for i in _von(neu, "konsum/essen")) == [-5_000, -3_000]
+
+
 def test_a_series_whose_next_termin_is_long_overdue_is_over(db):
     """Zuletzt am 15.05.: mehr als einen Takt plus einen Monat her. Sie hat keinen
     Posten, und ihre Buchungen im Fenster zaehlen auch nicht im Rest -- ohne Reihen
@@ -138,17 +170,17 @@ def test_a_series_whose_next_termin_is_long_overdue_is_over(db):
     assert _von(_posten(db), "wohnen/strom") == []
     ohne = ops.abgeleitete_posten(db, "a", FCFG, [], stichtag=HEUTE,
                                   reihen=tk.Reihen(date(2026, 8, 31), date(2024, 9, 1), (), "a"))
-    assert [i.amount_cents for i in _von(ohne, "wohnen/strom")] == [round(-12_000 / 6)]
+    assert [i.amount_cents for i in _von(ohne, "wohnen/strom")] == [round(-32_000 / 12)]
 
 
 def test_a_deviating_booking_next_to_a_termin_stays_in_the_rest(db):
     """Abschlag monatlich, im Juni eine Nachzahlung beim selben Empfaenger: Sie
-    kommt zusaetzlich und zaehlt im Rest ihrer Kategorie (Schnitt ueber das Fenster)."""
+    kommt zusaetzlich und zaehlt im Rest ihrer Kategorie (Summe durch zwoelf)."""
     _jeden_monat(db, "a", (2025, 11), (2026, 8), 15, -10_000, "wohnen/strom", "versorger")
     _buche(db, "a", "2026-06-20", -30_000, "wohnen/strom", "versorger")
     posten = _von(_posten(db), "wohnen/strom")
     assert sorted((i.amount_cents, i.every_months) for i in posten) == [
-        (-10_000, 1), (round(-30_000 / 6), 1)]
+        (-10_000, 1), (round(-30_000 / 12), 1)]
 
 
 def test_a_payment_that_moved_to_another_account_is_over_on_the_old_one(db):
@@ -194,7 +226,7 @@ def test_a_yearly_payment_in_two_spellings_is_one_item_once_the_household_merged
 
 def test_a_booking_the_household_set_to_einmalig_is_not_measured(db):
     kennung = _buche(db, "a", "2026-07-10", -60_000, "konsum/essen", "moebelhaus")
-    assert [i.amount_cents for i in _von(_posten(db), "konsum/essen")] == [-10_000]
+    assert [i.amount_cents for i in _von(_posten(db), "konsum/essen")] == [-5_000]
     reihen.einmalig_setzen(db, kennung, True)
     assert _von(_posten(db), "konsum/essen") == []
 
@@ -225,7 +257,7 @@ def test_the_gehalt_is_measured_once_and_the_floor_replaces_it_once(db):
     _gehalt_mit_quartalszahlung(db, "einkommen/gehalt")
     items = _von(_posten(db), "einkommen/gehalt")
     assert [(i.every_months, i.starts) for i in items] == [(1, None)]
-    assert items[0].herkunft.herleitung.startswith("Median ")
+    assert items[0].herkunft.herleitung.startswith("Summe ")
 
     floor = 450_000
     projektion = fc.project(account_id="a", opening_cents=0, start=HEUTE, months=3,
@@ -283,13 +315,13 @@ def test_a_preview_checks_that_the_series_belong_to_its_kind(db):
     haushalt = ops.reihen_vor(db, HEUTE, [])
     with pytest.raises(ValueError, match="Kontoprognose"):
         ops.vorschau_konto(
-            since="2026-03-01", until="2026-08-31", min_occurrences=5, exclude=None,
+            since="2025-09-01", until="2026-08-31", fenster_monate=12, exclude=None,
             include_transfers=False, durchlaufend=None, escalation_pa=0.0, ends=None,
-            ohne=None, variabel_als_schnitt=True, reihen=haushalt)
+            ohne=None, reihen=haushalt)
     with pytest.raises(ValueError, match="Kontoprognose"):
-        fs.Vorschau(reihe="konto", regeln=vf.kontoprognose_regeln(variabel_als_schnitt=True),
-                    ausschluss=Ausschluss(), je_block=False, since="2026-03-01",
-                    reihen=haushalt)
+        fs.Vorschau(reihe="konto", regeln=vf.KONTOPROGNOSE,
+                    ausschluss=Ausschluss(), je_block=False, since="2025-09-01",
+                    fenster_monate=12, reihen=haushalt)
 
 
 def test_two_items_under_one_label_are_described_together():
