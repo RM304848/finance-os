@@ -1355,6 +1355,14 @@ Die Tabelle `settings` und der Abgleich bleiben (Abnahme N.3f).
 - Die vierte Datei `umstellen_lagen.py` zaehle ich zu den `umstellen*`-Modulen; der Test nimmt alle vier aus.
 - `HANDBUCH.md` und `CHANGELOG.md` (N.4d). Das Handbuch nennt `*_custom.yaml` als Glob und die sechs Dateien.
 
+**N.4b abgenommen am 25.10.2026 (Opus).** `overlays.py` ist weg, `pruefen` meldet „Gleich“ ohne `--nur-zahlen`, und die schnelle Suite ist grün. `tests/test_dateinamen.py` hält die sechs Dateien ohne Basis fest; die Liste darf nur kürzer werden. Zu den Abweichungen:
+1. Die Löschung von `overlays.py` ging in meinen Commit `8731ce0` mit: Ich hatte `git add` und dann `git commit` ohne Pfade benutzt. Ab jetzt committe ich nur mit ausdrücklichen Pfaden.
+2. Vier `umstellen*`-Module: angenommen.
+3. `notizen.bereiche`, `BEREICH` und `bereich_setzen` bleiben für Schritt 6, der die Notizen zeigt.
+4. `module.erststart` prüft einen Ordner und schreibt in einen anderen: gleich gelassen; Schritt 8 räumt das auf.
+
+**Erlaubnis für N.4c (Haushalt, 25.10.2026):** Die Probe darf zusätzlich an einer Kopie des echten Datenordners laufen. Die Kopie liegt im Scratchpad, der Ordner selbst wird nur einmal zum Kopieren gelesen (Prüfsumme vorher und nachher). Echte Werte stehen nur in `notizen/` der Entwicklungskopie.
+
 ## Gefundene Abweichungen
 
 (Hier trägt jede Sitzung ein, was nicht in den Plan passt.)
