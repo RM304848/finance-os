@@ -417,6 +417,10 @@ danach nur noch „Text hin, Antwort zeigen“.
 „löschen“ einen Eintrag samt Notiz aus der Datei (Renten, Abos, Kredite,
 Objekte). Sobald die Notiz sichtbar ist, sagt die Rückfrage, dass sie mitgeht.
 
+**Die Kontokarte fragt nach dem Kredit.** Die Untergrenze aus einem Kredit ist
+ein Haken. Ohne Kredit schreibt er `true`, und das bewirkt nichts (Schritt 5,
+N.3f). Die Karte bietet stattdessen die Kredite zur Auswahl an.
+
 Kleine Umbenennungen dürfen schon mit den Schritten davor kommen; hier wird
 der Rest erledigt.
 
@@ -496,6 +500,14 @@ Notiz. Ein Stand zu einer Position, die `balances.yaml` nicht hat, steht unter
 - **Lebensplan:** Danach zeigt `/einrichtung` dasselbe Geburtsdatum, dieselbe
   Krankenversicherung und dasselbe Rentenalter wie vorher.
 - **Sicherung:** Ziel und Zahl der Stände.
+- **Einstellungen (N.3f):** Der Umwandler vergleicht die Tabelle `settings` der
+  `finance.db` mit `settings_custom.yaml` und hält an, wenn dort eine Zeile,
+  ein Wert oder eine Notiz nur in der Tabelle steht. Hält er an, wird jede
+  genannte Zeile vorher in die Datei übernommen oder bewusst verworfen.
+- **Untergrenze aus dem Kredit:** In `forecast.yaml` trägt jedes
+  `floor_from_loan` die Kennung eines Kredits, nicht `true`. Ein Fehler beim
+  Speichern der Kontokarte machte daraus `true`, und dann galt die Untergrenze
+  aus dem Kredit nicht mehr. `basis` hat den Fehler in älterer Form.
 
 Vor dem Umstieg die echte `loans_custom.yaml` prüfen (Schritt 5, N.1): Bis N.1
 schrieb `/api/kredit-anschluss` die Datei nur mit `anschluss` neu. Dabei gingen

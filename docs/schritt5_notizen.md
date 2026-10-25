@@ -1267,6 +1267,45 @@ Entscheidungen zu den Abweichungen:
 
 **Fuer den Umstieg im echten Datenordner,** vor dem Schreiben mit `--probe` ansehen: der Abgleich der Tabelle (haelt der Lauf an, steht die Zeile im Fehler; so eine Untergrenze oder Notiz steht nur in der Datenbank und muss vorher in die Datei); in beiden Abschnitten „Zusammengelegt: `settings_custom.yaml` in …“ die Basiswerte, die die Seite ueberschrieben hatte, „Was die Seite brachte“ (Teilzeit, Konten neu) und „Felder, die kein Leser kannte“ (unbekannte Schluessel, Untergrenzen ohne ganze Zahl); liegt zugleich ein `forecast_custom.yaml` da, stehen beide Paare fuer `forecast.yaml` im Bericht und beide ersetzten Werte in der Notiz; und ob eine Untergrenze zu einem Konto gehoert, das `accounts.yaml` nicht kennt.
 
+**Abgenommen am 25.10.2026 (Opus), Referenz neu geschrieben.**
+
+Nachgeprüft an der Entwicklungskopie:
+- Ein zweiter Lauf meldet „Nichts umzustellen“. Von den Seitendateien ist nur
+  `geteilt_custom.yaml` übrig, die keine Basis hat.
+- Gegen die Sicherung gelesen: Jede der vier Untergrenzen steht danach mit dem
+  Wert der Seite an der Konto-Regel. Bei drei Konten war er dort schon gleich,
+  bei einem steht der ersetzte Wert in der Notiz. Die Teilzeit steht unter
+  `erwerbseinkommen`. Die Szenariodateien sind Byte für Byte gleich, und
+  `floor_from_loan` trägt weiter die Kennung des Kredits.
+- Die Tabelle `settings` der `finance.db` hatte vor der Umstellung dieselben
+  vier Untergrenzen wie die Datei, ohne Notiz (vor der Bedingung an Sonnet
+  gesehen). Dass Sonnet vor dieser Bedingung umgestellt hat, hat also nichts
+  gekostet.
+- `pruefen` meldet `hauptbuch/settings.json` (die sechs Zeilen, Art 4), auf vier
+  Seiten den Fuß (Art 3), auf `/konten` die Notiz mit dem alten Wert (Art 2) und
+  auf `/annahmen` und `/prognosebasis` im Text „überschrieben“, „dokumentiert“
+  und „zurück“ (Art 1). Die Ausgabe liegt in
+  `notizen/N.3f_referenz_vor_neuschreiben.txt`.
+- Die Tests der Paare, des Umstellens, der Annahmen, der Notizen, der Prognose,
+  `test_module`, `test_design`, `test_leck`, `test_namen` und `test_lint` sind
+  auf beiden Daten grün. Die Tabelle `settings` liest nur noch der Abgleich in
+  `umstellen.py`.
+- Danach habe ich die Referenz neu geschrieben. `pruefen` meldet „Gleich“.
+
+Entscheidungen:
+- **Art 4, Zeilen der Tabelle `settings`:** erlaubt, nur für N.3f (Opus,
+  25.10.2026, auf Sonnets Halt).
+- **Abgleich von Tabelle und Datei vor jedem Lauf:** so gewollt. Er steht in
+  der Liste für den Umstieg im Gesamtplan.
+- **Der Fehler mit `floor_from_loan`:** angenommen, mit Test. Der Haushalt
+  prüft beim Umstieg, ob jedes `floor_from_loan` eine Kennung trägt; das steht
+  in der Liste.
+- **Ein Haken ohne Kredit schreibt `true`:** Schritt 6. Die Kontokarte bietet
+  dann die Kredite zur Auswahl an. Bis dahin bleibt es, wie es ist.
+- **Die Tabelle `settings` selbst:** Sie bleibt im Schema, und der Abgleich
+  bleibt in `umstellen.py`, bis der Umstieg im echten Ordner geschehen ist.
+  Der Abgleich braucht beides. Danach räumt Schritt 8 beides weg.
+
 ### N.4 Den Umstieg proben (gleich)
 
 - Eine frische Kopie aus `sicherung_vor_schritt5/` wird mit einem einzigen
@@ -1281,6 +1320,18 @@ Entscheidungen zu den Abweichungen:
 
 **Fertig wenn:** Alles oben gilt, und beide Läufe der Suite und die
 Browsertests sind grün.
+
+**Aufteilung (Opus, 25.10.2026).** Vier Aufträge, nacheinander, jeder mit
+eigener Abnahme:
+
+| Teil | Inhalt | Modell |
+|---|---|---|
+| N.4a | `notizen.setzen` ohne `ausblenden` und `basis` (keine Aufrufer mehr, N.3d Punkt 5, N.3e Punkt 10) | Haiku |
+| N.4b | Aufräumen: `overlays.py` weg; was nur dem Zusammenlegen diente, lebt nur noch in `umstellen.py` und `umstellen_paare.py` | Sonnet |
+| N.4c | Die Probe: frische Kopie aus `sicherung_vor_schritt5/`, ein Lauf, Vergleich mit der Entwicklungskopie | Sonnet |
+| N.4d | Handbuch und `CHANGELOG.md`: was der Haushalt beim Umstieg tut | Sonnet |
+
+Die Tabelle `settings` und der Abgleich bleiben (Abnahme N.3f).
 
 ## Gefundene Abweichungen
 
