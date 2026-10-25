@@ -491,7 +491,9 @@ Vorlagen und Anschlusskonditionen zu einem Kredit, den es nicht gibt, gehen
 nicht mit. Ein Objekt, das nur in `properties_custom.yaml` steht, hat keinen
 Namen; daran scheitert `finctl init` schon heute. Es bekommt vorher einen
 Eintrag in `properties.yaml` oder wird gelöscht. Ebenso (N.3d): gelöschte
-Ziele und gestrichene Verpflichtungen fallen aus der Datei. Ein Stand, den
+Ziele und gestrichene Verpflichtungen fallen aus der Datei. *Am echten Ordner
+geprüft (25.10.2026):* Es gibt genau eine gestrichene Verpflichtung, und der
+Haushalt hat bestätigt, dass das Streichen gewollt war. Ein Stand, den
 die Seite für ein Konto mit Auszug trug, galt nie und steht danach nur in der
 Notiz. Ein Stand zu einer Position, die `balances.yaml` nicht hat, steht unter
 „kein Leser kannte“. Dazu, falls es die Seitendateien gibt (N.3e):
