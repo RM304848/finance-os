@@ -447,6 +447,13 @@ Ordner nicht umgestellt werden muss.
   Entwicklungskopie und auf dem Musterhaushalt grün, `ruff` null Funde, `ZU_VERZWEIGT` unverändert.
   Vorlagen, Routen und Skripte sind unberührt, die Browsertests liefen deshalb nicht.
 
+**E.1 abgenommen am 25.10.2026 (Opus).** `pruefen` meldet „Gleich“, und `test_paritaet` und `test_ohne_objekt` sind auf beiden Datensätzen grün. Das Merkmal `Posten.umbuchung` ersetzt die Vorsilben. Zu den Abweichungen:
+1. **Zinsen:** `zinsen` bleibt auf Dauer anders, wie die Kaskade. Die Jahresrechnung verzinst den Topf nach der Kaskade, und dieser Stand ist ihr Ergebnis, keine Eingabe. E.6 belegt die Angleichung deshalb nicht im Paritätstest, sondern mit einem eigenen Test: Bei gleichem Stand und gleichem Satz rechnen beide Modelle für ein Jahr denselben Zins und dieselbe Steuer. Nach E.6 wandert `zinsen` von `BEKANNT` nach `DAUERHAFT`, mit diesem Grund.
+2. **Gründe je Block:** angenommen. Bei jeder Abnahme sehe ich mir die Reste im Block in `notizen/E.1_paritaet.md` an.
+3. **`einkommen_sonst` im Musterhaushalt:** E.5 bringt Schenkung und Nebentätigkeit dorthin.
+4. **`steuern`:** angenommen, wie beschrieben.
+5. **Feste Jahreszahlen im Musterhaushalt:** ein eigener kleiner Auftrag vor E.2 (Haiku). Die Zeilen bekommen Platzhalter relativ zu heute.
+
 ### E.2 Fenster und Verfahren (gewollt)
 
 - Zwölf Monate und die Zwölfmonatssumme durch zwölf im Monatsmodell, nach
