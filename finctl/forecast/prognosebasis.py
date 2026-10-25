@@ -101,10 +101,12 @@ def _konten_je_kategorie(conn: sqlite3.Connection) -> tuple[dict[str, int], dict
 
     fcfg = ops.forecast_config()
     abos = _ab.alle_vertraege()
+    durchlaufend = ops.durchlaufende_konten(fcfg)
     konten = [r["id"] for r in conn.execute(
-        "SELECT id FROM accounts WHERE ingest_mode='parsed' AND active=1")]
+        "SELECT id FROM accounts WHERE ingest_mode='parsed' AND active=1")
+        if r["id"] not in durchlaufend]
     summe: dict[str, float] = {}
-    reihen = ops.reihen_vor(conn, ops._erster_offener_monat(conn), abos)
+    reihen = ops.reihen_vor(conn, ops._erster_offener_monat(conn), abos, fcfg=fcfg)
     for konto in konten:
         for item in ops.abgeleitete_posten(conn, konto, fcfg, abos, abwahl=False,
                                            reihen=reihen):

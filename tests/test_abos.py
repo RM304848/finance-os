@@ -147,8 +147,9 @@ def test_one_ticked_booking_takes_the_whole_contract_out_of_the_measurement():
     assert [i.amount_cents for i in items] == [round(104500 / 6)]
 
 
-def test_a_transfer_to_a_pass_through_account_is_spending():
-    """Geld auf PayPal ist weg; Geld auf dem Tagesgeld nicht."""
+def test_a_pass_through_account_is_spent_on_the_account_that_covers_it():
+    """Was ueber PayPal gezahlt wird, zaehlt auf dem Konto, das es deckt. Die Umbuchung dorthin
+    zaehlt nicht noch einmal, die aufs Tagesgeld ebenso wenig."""
     conn = sqlite3.connect(":memory:")
     conn.row_factory = sqlite3.Row
     conn.executescript("""
@@ -159,6 +160,7 @@ def test_a_transfer_to_a_pass_through_account_is_spending():
         CREATE TABLE splits (transaction_id INTEGER, mgmt_category_id TEXT,
                              amount_cents INTEGER, transfer_account_id TEXT);
         INSERT INTO mgmt_categories VALUES ('transfer/eigenkonto', 'transfer', 0);
+        INSERT INTO mgmt_categories VALUES ('konsum/essen', 'expense', 0);
     """)
     for n, monat in enumerate(("01", "02", "03", "04", "05", "06"), start=1):
         conn.execute("INSERT INTO transactions VALUES (?, 'a', ?)", (n, f"2026-{monat}-10"))
@@ -166,9 +168,13 @@ def test_a_transfer_to_a_pass_through_account_is_spending():
         conn.execute("INSERT INTO transactions VALUES (?, 'a', ?)", (n + 100, f"2026-{monat}-12"))
         conn.execute("INSERT INTO splits VALUES (?, 'transfer/eigenkonto', -50000, 'scalable')",
                      (n + 100,))
+        conn.execute("INSERT INTO transactions VALUES (?, 'paypal', ?)",
+                     (n + 200, f"2026-{monat}-10"))
+        conn.execute("INSERT INTO splits VALUES (?, 'konsum/essen', -4000, NULL)", (n + 200,))
     items = derive_recurring(conn, "a", since="2026-01-01", escalation_pa=0.0,
-                             durchlaufend={"paypal"})
+                             deckung={"paypal": "a"})
     assert [i.amount_cents for i in items] == [-4000]
+    assert derive_recurring(conn, "a", since="2026-01-01", escalation_pa=0.0) == []
 
 
 def test_the_next_renewal_is_suggested_once_it_is_imported():

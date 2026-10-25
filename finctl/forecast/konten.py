@@ -341,7 +341,8 @@ def _klammern() -> list:
 
 def wegfall_posten(conn, account: str, klammern: list, abgeleitet: list,
                    ableiten, *, start, months: int,
-                   overrides: dict | None = None) -> list:
+                   overrides: dict | None = None,
+                   gedeckt: Iterable[str] = ()) -> list:
     """Die eingeschalteten Wegfall-Zeilen als datierte Posten DIESES Kontos.
 
     GENAU DAS, WAS DIE PROGNOSE FUER DIE REIHE BUCHT -- nicht mehr, nicht
@@ -363,7 +364,9 @@ def wegfall_posten(conn, account: str, klammern: list, abgeleitet: list,
     -- dieselbe Gegenpartei in derselben Kategorie --, und dort bleibt sie.
 
     `abgeleitet` sind die Posten, wie `abgeleitete_posten` sie liefert, ohne
-    Budgets; `ableiten(ohne)` rechnet sie ohne die genannten Buchungen.
+    Budgets; `ableiten(ohne)` rechnet sie ohne die genannten Buchungen. Eine Reihe liegt
+    auch dann auf dem Konto, wenn sie auf einem durchlaufenden Konto steht, das es deckt
+    (`gedeckt`).
     Zwei Zeilen auf dieselbe Reihe ziehen sie einmal ab: jede nimmt nur, was
     die vorigen noch nicht genommen haben.
     """
@@ -391,7 +394,7 @@ def wegfall_posten(conn, account: str, klammern: list, abgeleitet: list,
             if line.nur_kontoprognose and line.account_id != account:
                 continue
             reihe = set(_reihe.hashes(conn, line.buchungen)) - genommen
-            if not reihe or not _auf_konto(conn, account, reihe):
+            if not reihe or not _auf_konto(conn, {account, *gedeckt}, reihe):
                 continue
             genommen |= reihe
             nachher = ableiten(frozenset(genommen))
@@ -422,13 +425,13 @@ def wegfall_posten(conn, account: str, klammern: list, abgeleitet: list,
     return out
 
 
-def _auf_konto(conn, account: str, hashes: set[str]) -> bool:
-    """Liegt wenigstens eine dieser Buchungen auf dem Konto?"""
+def _auf_konto(conn, konten: set[str], hashes: set[str]) -> bool:
+    """Liegt wenigstens eine dieser Buchungen auf einem der Konten?"""
     platz = ",".join("?" * len(hashes))
     return conn.execute(
-        f"SELECT 1 FROM transactions WHERE account_id = ? "
+        f"SELECT 1 FROM transactions WHERE account_id IN ({','.join('?' * len(konten))}) "
         f"AND dedup_hash IN ({platz}) LIMIT 1",
-        (account, *sorted(hashes))).fetchone() is not None
+        (*sorted(konten), *sorted(hashes))).fetchone() is not None
 
 
 def _zusammen(bisher: Posten | None, neu: Posten) -> Posten:
@@ -543,6 +546,54 @@ def vertragsbetrag(abo: dict, faellig: date, *, mitte: float | None, rate: float
                                   wachstum.monatsmitte(faellig), rate)
 
 
+def durchlaufende_konten(fcfg: Mapping) -> set[str]:
+    """Die Konten mit der Rolle `durchlaufend`: Sie halten kein Geld, jede Zahlung wird im
+    selben Moment von einem anderen Konto gedeckt."""
+    return {k for k, v in (fcfg.get("account_roles") or {}).items()
+            if (v or {}).get("role") == "durchlaufend"}
+
+
+def deckendes_konto(conn: sqlite3.Connection, konto: str, *, bis: date,
+                    gueltig: Iterable[str]) -> str | None:
+    """Das Konto, das `konto` deckt: das Gegenkonto der letzten Umbuchung bis `bis`.
+
+    Die App haelt es nirgends fest; die Umbuchung, die ein durchlaufendes Konto
+    ausgleicht, sagt es. Zaehlt die Umbuchung in beide Richtungen: auch eine Erstattung
+    kommt auf das Konto zurueck, das gezahlt hat. `gueltig` sind die Konten, die eine
+    Kontoprognose haben (ein durchlaufendes Konto deckt kein anderes durchlaufendes).
+    """
+    gueltig = frozenset(gueltig) - {konto}
+    for (gegen,) in conn.execute(
+            """SELECT gegen FROM (
+                   SELECT s.transfer_account_id AS gegen, t.booking_date AS tag, t.id AS nr
+                   FROM   splits s JOIN transactions t ON t.id = s.transaction_id
+                   WHERE  t.account_id = ? AND s.transfer_account_id IS NOT NULL
+                   UNION ALL
+                   SELECT t.account_id, t.booking_date, t.id
+                   FROM   splits s JOIN transactions t ON t.id = s.transaction_id
+                   WHERE  s.transfer_account_id = ?)
+               WHERE tag <= ? ORDER BY tag DESC, nr DESC""",
+            (konto, konto, bis.isoformat())):
+        if gegen in gueltig:
+            return gegen
+    return None
+
+
+def deckung_zum(conn: sqlite3.Connection, fcfg: Mapping, bis: date) -> dict[str, str]:
+    """Je durchlaufendem Konto das Konto, das es deckt, nach den Umbuchungen bis `bis`.
+
+    Ein durchlaufendes Konto ohne Umbuchung hat kein deckendes Konto und fehlt."""
+    durchlaufend = durchlaufende_konten(fcfg)
+    if not durchlaufend:
+        return {}
+    gueltig = [r["id"] for r in conn.execute(
+        "SELECT id FROM accounts WHERE ingest_mode='parsed' AND active=1")
+        if r["id"] not in durchlaufend]
+    gefunden = {k: deckendes_konto(conn, k, bis=bis, gueltig=gueltig)
+                for k in sorted(durchlaufend)}
+    return {k: d for k, d in gefunden.items() if d}
+
+
 def hashes_aus(ohne: Iterable[Mapping] | None) -> frozenset[str]:
     """Die Buchungen, die ausgeschlossene Regeln nennen, als eine Menge.
 
@@ -555,13 +606,14 @@ def hashes_aus(ohne: Iterable[Mapping] | None) -> frozenset[str]:
 
 def vorschau_konto(*, since: str, until: str | None, fenster_monate: int,
                    exclude: set[str] | None, include_transfers: bool,
-                   durchlaufend: set[str] | None, escalation_pa: float | None,
+                   deckung: Mapping[str, str] | None, escalation_pa: float | None,
                    ends: Mapping[str, date] | None, ohne: Iterable[Mapping] | None,
                    reihen: Reihen | None = None) -> Vorschau:
     """Die Vorschau der Kontoprognose.
 
-    Teile ohne Kategorie fallen heraus, Umbuchungen nach ihrer Art (ausser auf
-    einem durchlaufenden Konto), und was `ohne` nennt, ersetzt der Vertrag.
+    Teile ohne Kategorie fallen heraus, Umbuchungen nach ihrer Art, und was `ohne`
+    nennt, ersetzt der Vertrag. `deckung` sagt, welches Konto ein durchlaufendes deckt:
+    Dessen Buchungen zaehlen auf dem deckenden Konto.
     `fenster_monate` sind die Monate des Haushaltsfensters (`abgleich.fenster`):
     Jedes Konto teilt durch sie.
     `reihen` sind die Reihen dieses Kontos: Was in einer Reihe mit festem Takt steht,
@@ -572,7 +624,7 @@ def vorschau_konto(*, since: str, until: str | None, fenster_monate: int,
         regeln=verfahren.KONTOPROGNOSE,
         ausschluss=messung.Ausschluss(
             umbuchung="art", umbuchungen_zaehlen=include_transfers,
-            durchlaufend=frozenset(durchlaufend or ()),
+            deckung=tuple(sorted((deckung or {}).items())),
             ohne_kategorie=False, hashes=hashes_aus(ohne)),
         je_block=False, since=since, until=until or None,
         fenster_monate=fenster_monate, steigerung=steigerung(escalation_pa),
@@ -592,20 +644,25 @@ def _ausschluss_hashes(conn: sqlite3.Connection, erklaerte_abos: list,
 
 
 def reihen_vor(conn: sqlite3.Connection, heute: date, erklaerte_abos: list | None = None,
-               *, ohne_reihen: frozenset[str] = frozenset()) -> Reihen:
+               *, ohne_reihen: frozenset[str] = frozenset(),
+               fcfg: Mapping | None = None) -> Reihen:
     """Die Reihen des Haushalts, wie sie am Tag vor `heute` standen (der Stichtag).
 
     Einmal je Stichtag zu bauen und an jedes Konto zu reichen (`Reihen.fuer_konto`):
     Sie lesen die Teile der 24 Monate aller Konten. Mit denselben Buchungen draussen
     wie die Messung der Kontoprognose, sonst stuende ein erklaerter Vertrag als
-    Reihe daneben.
+    Reihe daneben. Die Teile eines durchlaufenden Kontos stehen auf dem Konto, das es
+    deckt (`deckung_zum`), und damit in dessen Reihen.
     """
     from finctl import abos as _ab
     from finctl import reihen as _reihen
 
     if erklaerte_abos is None:
         erklaerte_abos = _ab.alle_vertraege()
-    return _reihen.laden(conn, heute - timedelta(days=1), ausschluss=messung.Ausschluss(
+    gestern = heute - timedelta(days=1)
+    deckung = deckung_zum(conn, forecast_config() if fcfg is None else fcfg, gestern)
+    return _reihen.laden(conn, gestern, ausschluss=messung.Ausschluss(
+        deckung=tuple(sorted(deckung.items())),
         hashes=_ausschluss_hashes(conn, erklaerte_abos, ohne_reihen)))
 
 
@@ -640,10 +697,8 @@ def kontoprognose(conn: sqlite3.Connection, account: str, fcfg: dict,
     if erklaerte_abos is None:
         erklaerte_abos = _ab.alle_vertraege()
 
-    # Konten, die nichts halten. Geld dorthin ist ausgegeben, nicht geparkt --
-    # und auf ihnen selbst ist die Deckung ein echter Zufluss.
-    durchlaufend = {k for k, v in (fcfg.get("account_roles") or {}).items()
-                    if (v or {}).get("role") == "durchlaufend"}
+    # Konten, die nichts halten: Ihre Buchungen zaehlen auf dem Konto, das sie deckt.
+    deckung = deckung_zum(conn, fcfg, heute - timedelta(days=1))
     # kredit/* comes from the amortisation schedules, never from history. A loan
     # account carried BOTH: the rate inferred from its own payments plus the full
     # rate from the schedule, so an account that is neutral by construction
@@ -661,7 +716,7 @@ def kontoprognose(conn: sqlite3.Connection, account: str, fcfg: dict,
     einmalig = _ag.einmalige_kategorien(conn)
 
     # Gebaut, wo sie fehlen; sonst ohne die Buchungen eines Wegfalls (`ohne_buchungen`).
-    reihen = (reihen_vor(conn, heute, erklaerte_abos, ohne_reihen=ohne_reihen)
+    reihen = (reihen_vor(conn, heute, erklaerte_abos, ohne_reihen=ohne_reihen, fcfg=fcfg)
               if reihen is None else reihen.ohne_buchungen(ohne_reihen))
     # Was eine feste Zahl ersetzt (der Gehaltsfloor), hat seine eigene Quelle: Seine
     # Reihen zaehlen im Rest, wo der Floor sie ersetzt. Als Reihe daneben stuende
@@ -673,7 +728,7 @@ def kontoprognose(conn: sqlite3.Connection, account: str, fcfg: dict,
         fenster_monate=f.monate if f else 0,
         exclude=(set(fcfg.get("exclude_from_recurring", []) or [])
                  | kredite | abgewaehlt | set(einmalig)),
-        include_transfers=account in durchlaufend, durchlaufend=durchlaufend,
+        include_transfers=False, deckung=deckung,
         escalation_pa=None,
         # Bekannte Enden, wo eines belegt ist. Ueber zwoelf Monate entbehrlich,
         # ueber sechzig nicht.
@@ -705,9 +760,14 @@ def abgeleitete_posten(conn, account: str, fcfg: dict,
     `reihen` sind die Reihen des Haushalts zum selben Stichtag (`reihen_vor`), wer
     viele Konten rechnet, baut sie einmal; `ohne_reihen` nimmt `kontoprognose` dann aus
     ihnen heraus.
+
+    Ein durchlaufendes Konto hat keine eigenen Posten: Seine Buchungen stehen auf dem
+    Konto, das es deckt.
     """
     from finctl.forecast import engine as fc
 
+    if account in durchlaufende_konten(fcfg):
+        return []
     vorschau = kontoprognose(
         conn, account, fcfg, erklaerte_abos, abwahl=abwahl,
         heute=stichtag or _erster_offener_monat(conn, account),
@@ -812,7 +872,8 @@ def account_forecast(conn, account: str, *, months: int = HORIZON_DEFAULT,
     from finctl import abos as _ab
 
     erklaerte_abos = _ab.alle_vertraege()
-    reihen = reihen or reihen_vor(conn, stichtag + timedelta(days=1), erklaerte_abos)
+    reihen = reihen or reihen_vor(conn, stichtag + timedelta(days=1), erklaerte_abos,
+                                  fcfg=fcfg)
     recurring = abgeleitete_posten(conn, account, fcfg, erklaerte_abos, reihen=reihen)
     abgeleitet = list(recurring)       # ohne die Budgets, fuer wegfall_posten
 
@@ -891,7 +952,9 @@ def account_forecast(conn, account: str, *, months: int = HORIZON_DEFAULT,
         lambda ohne: abgeleitete_posten(conn, account, fcfg, erklaerte_abos,
                                         ohne_reihen=ohne, reihen=reihen),
         start=fc.add_months(_date.fromisoformat(as_of).replace(day=1), 1),
-        months=months, overrides=_income_overrides(fcfg)))
+        months=months, overrides=_income_overrides(fcfg),
+        gedeckt={k for k, d in deckung_zum(conn, fcfg, _date.fromisoformat(as_of)).items()
+                 if d == account}))
 
     # Die erklaerten Abos, mit ihrem TERMIN statt als Zwoelftel. Genau das
     # unterscheidet diese Ansicht von einem Median: die 84,00 gehen an einem
@@ -1015,13 +1078,12 @@ def household_accounts(conn, *, months: int = HORIZON_DEFAULT) -> list[dict]:
     # Laufs nicht, und sie je Zeile neu zu parsen waere sechzig Mal dieselbe
     # Arbeit.
     fcfg_cache = forecast_config()
-    durchlaufend = {k for k, v in (fcfg_cache.get("account_roles") or {}).items()
-                    if (v or {}).get("role") == "durchlaufend"}
+    durchlaufend = durchlaufende_konten(fcfg_cache)
     accounts = [a for a in accounts if a["id"] not in durchlaufend]
     acct_cache = {a["id"]: a for a in accounts}
 
     # Die Reihen des Haushalts einmal, nicht je Konto und je Durchlauf.
-    reihen = reihen_vor(conn, _stichtag(conn) + timedelta(days=1))
+    reihen = reihen_vor(conn, _stichtag(conn) + timedelta(days=1), fcfg=fcfg_cache)
 
     def run(account_id, extra=None, allow_sweep=True):
         return account_forecast(conn, account_id, months=months,

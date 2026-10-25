@@ -101,14 +101,13 @@ def test_art_drops_by_kind_not_by_prefix(conn):
 
 def test_beide_drops_by_prefix_and_by_kind(conn):
     """Die dritte Regel: Praefix UND Art. Eine Kategorie faellt heraus, wenn eine
-    der beiden Regeln sie erkennt, und durchlaufende Konten aendern daran
-    nichts."""
+    der beiden Regeln sie erkennt."""
     _buche(conn, "2026-01-05", "a", "konsum/essen", -100)
     _buche(conn, "2026-01-05", "a", "transfer/eigenkonto", -700, ziel="paypal")
     _buche(conn, "2026-01-05", "a", "konsum/umschichtung", -900)
     conn.execute("UPDATE mgmt_categories SET kind = 'expense' "
                  "WHERE id = 'transfer/eigenkonto'")
-    beide = Ausschluss(umbuchung="beide", durchlaufend=frozenset({"paypal"}))
+    beide = Ausschluss(umbuchung="beide")
     assert _summen(monatssummen(conn, von="2026-01-01", ausschluss=beide)) == {
         ("a", "konsum/essen", "2026-01"): -100}
 
@@ -124,14 +123,26 @@ def test_umbuchungen_zaehlen_takes_the_transfers_back_in(conn):
         ("a", "transfer/eigenkonto", "2026-01")] == 400
 
 
-def test_durchlaufend_keeps_only_transfers_to_those_accounts(conn):
-    _buche(conn, "2026-01-05", "a", "transfer/eigenkonto", -4000, ziel="paypal")
-    _buche(conn, "2026-01-06", "a", "transfer/eigenkonto", -50000, ziel="sparbuch")
+def test_a_pass_through_account_is_booked_on_the_account_that_covers_it(conn):
+    """Das durchlaufende Konto gibt es danach nicht mehr: Seine Buchungen stehen auf dem
+    deckenden Konto, und die Umbuchung, die es ausgleicht, zaehlt auf keinem von beiden."""
+    _buche(conn, "2026-01-05", "a", "konsum/essen", -100)
+    _buche(conn, "2026-01-06", "paypal", "konsum/essen", -4000)
+    _buche(conn, "2026-01-06", "a", "transfer/eigenkonto", -4000, ziel="paypal")
+    _buche(conn, "2026-01-06", "paypal", "transfer/eigenkonto", 4000, ziel="a")
+    _buche(conn, "2026-01-07", "a", "transfer/eigenkonto", -50000, ziel="sparbuch")
     ohne = Ausschluss(umbuchung="art")
-    mit = Ausschluss(umbuchung="art", durchlaufend=frozenset({"paypal"}))
-    assert monatssummen(conn, von="2026-01-01", ausschluss=ohne) == []
+    mit = Ausschluss(umbuchung="art", deckung=(("paypal", "a"),))
+    assert _summen(monatssummen(conn, von="2026-01-01", ausschluss=ohne)) == {
+        ("a", "konsum/essen", "2026-01"): -100, ("paypal", "konsum/essen", "2026-01"): -4000}
     assert _summen(monatssummen(conn, von="2026-01-01", ausschluss=mit)) == {
-        ("a", "transfer/eigenkonto", "2026-01"): -4000}
+        ("a", "konsum/essen", "2026-01"): -4100}
+    assert _summen(monatssummen(conn, von="2026-01-01", ausschluss=mit,
+                                konten=frozenset({"a"}))) == {
+        ("a", "konsum/essen", "2026-01"): -4100}
+    assert monatssummen(conn, von="2026-01-01", ausschluss=mit,
+                        konten=frozenset({"paypal"})) == []
+    assert [t.konto for t in teile(conn, von="2026-01-01", ausschluss=mit)] == ["a", "a"]
 
 
 def test_ohne_kategorie_decides_where_uncategorised_parts_go(conn):
@@ -183,6 +194,7 @@ def _alle_faelle(c) -> None:
     _buche(c, "2026-02-06", "a", "konsum/umschichtung", -900)
     _buche(c, "2026-02-07", "a", None, -40, gegenpartei="kiosk")
     _buche(c, "2026-03-01", "b", "konsum/essen", -75, hash_="roh", gegenpartei="markt")
+    _buche(c, "2026-03-02", "paypal", "konsum/essen", -60, gegenpartei="markt")
     c.execute("INSERT INTO splits VALUES (1, 'konsum/essen', -5, NULL, NULL)")
     c.execute("UPDATE mgmt_categories SET kind = 'expense' "
               "WHERE id = 'transfer/eigenkonto'")
@@ -192,8 +204,8 @@ FAELLE = {
     "praefix": Ausschluss(),
     "art": Ausschluss(umbuchung="art"),
     "art_zaehlen": Ausschluss(umbuchung="art", umbuchungen_zaehlen=True),
-    "art_durchlaufend": Ausschluss(umbuchung="art", durchlaufend=frozenset({"paypal"})),
-    "beide": Ausschluss(umbuchung="beide", durchlaufend=frozenset({"paypal"})),
+    "art_deckung": Ausschluss(umbuchung="art", deckung=(("paypal", "b"),)),
+    "beide": Ausschluss(umbuchung="beide", deckung=(("paypal", "b"),)),
     "ohne_kategorie": Ausschluss(ohne_kategorie=False),
     "hashes": Ausschluss(hashes=frozenset({"roh"})),
 }

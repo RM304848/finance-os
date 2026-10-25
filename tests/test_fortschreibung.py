@@ -120,12 +120,12 @@ def test_the_kontoprognose_preset_drops_uncategorised_parts_and_names_its_table(
     v = vorschau_konto(
         since="2026-04-01", until="2026-09-30",
         fenster_monate=6, exclude={"kredit/zinsen"}, include_transfers=False,
-        durchlaufend={"pp"}, escalation_pa=0.0, ends=None,
+        deckung={"pp": "a"}, escalation_pa=0.0, ends=None,
         ohne=[{"dedup_hashes": ["x", "y"]}, {"dedup_hashes": ["y", "z"]}])
     assert v.reihe == "konto" and not v.je_block and v.fenster_monate == 6
     assert v.regeln == vf.KONTOPROGNOSE
     assert v.ausschluss == Ausschluss(
-        umbuchung="art", durchlaufend=frozenset({"pp"}), ohne_kategorie=False,
+        umbuchung="art", deckung=(("pp", "a"),), ohne_kategorie=False,
         hashes=frozenset({"x", "y", "z"}))
     assert v.ausser == {"kredit/zinsen"} and v.steigerung == 0.0
 

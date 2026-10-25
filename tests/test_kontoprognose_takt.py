@@ -279,7 +279,7 @@ def test_a_category_without_a_fixed_figure_does_get_its_yearly_series(db):
 def test_the_series_of_an_account_come_from_its_own_bookings(db):
     _jeden_monat(db, "a", (2025, 10), (2026, 8), 1, -50_000, "wohnen/miete", "vermieter")
     _jeden_monat(db, "b", (2026, 6), (2026, 8), 1, -20_000, "wohnen/miete", "vermieter")
-    haushalt = ops.reihen_vor(db, HEUTE, [])
+    haushalt = ops.reihen_vor(db, HEUTE, [], fcfg=FCFG)
     [auf_a] = haushalt.fuer_konto("a").reihen
     [auf_b] = haushalt.fuer_konto("b").reihen
     assert auf_a.beitrag.betrag_je_termin == -50_000
@@ -297,11 +297,11 @@ def test_taking_bookings_out_gives_the_series_that_never_read_them(db):
     sie trug."""
     miete = _jeden_monat(db, "a", (2025, 10), (2026, 8), 1, -50_000, "wohnen/miete", "vermieter")
     strom = _jeden_monat(db, "a", (2025, 10), (2026, 8), 15, -4_000, "wohnen/strom", "versorger")
-    voll = ops.reihen_vor(db, HEUTE, [])
+    voll = ops.reihen_vor(db, HEUTE, [], fcfg=FCFG)
     for weg in (frozenset(miete), frozenset(miete[2:4]), frozenset(miete[:2] + strom[:1]),
                 frozenset()):
         assert voll.ohne_buchungen(weg).reihen == ops.reihen_vor(
-            db, HEUTE, [], ohne_reihen=weg).reihen
+            db, HEUTE, [], ohne_reihen=weg, fcfg=FCFG).reihen
     assert [r.kategorie for r in voll.ohne_buchungen(miete).reihen] == ["wohnen/strom"]
     # Zwei Monate fehlen mitten in der Reihe: ihr Takt ist ein anderer Befund.
     assert voll.ohne_buchungen(miete[2:4]).reihen != voll.reihen
@@ -312,11 +312,11 @@ def test_taking_bookings_out_gives_the_series_that_never_read_them(db):
 
 def test_a_preview_checks_that_the_series_belong_to_its_kind(db):
     _jeden_monat(db, "a", (2025, 10), (2026, 8), 1, -50_000, "wohnen/miete", "vermieter")
-    haushalt = ops.reihen_vor(db, HEUTE, [])
+    haushalt = ops.reihen_vor(db, HEUTE, [], fcfg=FCFG)
     with pytest.raises(ValueError, match="Kontoprognose"):
         ops.vorschau_konto(
             since="2025-09-01", until="2026-08-31", fenster_monate=12, exclude=None,
-            include_transfers=False, durchlaufend=None, escalation_pa=0.0, ends=None,
+            include_transfers=False, deckung=None, escalation_pa=0.0, ends=None,
             ohne=None, reihen=haushalt)
     with pytest.raises(ValueError, match="Kontoprognose"):
         fs.Vorschau(reihe="konto", regeln=vf.KONTOPROGNOSE,

@@ -41,9 +41,11 @@ HIER = Path(__file__).resolve().parent
 MONATE = 24
 
 IBAN = {"giro": "DE10100000000000000101", "tagesgeld": "DE10100000000000000102",
-        "alltag": "DE20200000000000000201", "ratenkonto": "DE20200000000000000202"}
+        "alltag": "DE20200000000000000201", "ratenkonto": "DE20200000000000000202",
+        "bezahldienst": "DE20200000000000000203"}
 ORDNER = {"ratenkonto": "rate"}
-ANFANG = {"giro": 400000, "tagesgeld": 2500000, "alltag": 30000, "ratenkonto": 52000}
+ANFANG = {"giro": 400000, "tagesgeld": 2500000, "alltag": 30000, "ratenkonto": 52000,
+          "bezahldienst": 0}
 ICH = "Kim Beispiel"
 
 
@@ -141,6 +143,8 @@ def _alltag(monat: date, heute: date, zufall: random.Random) -> list[tuple]:
           for tag, ort in ((6, "Trattoria Beispiel"), (14, "Cafe Muster"),
                            (19, "Trattoria Beispiel"))]
     z.append((17, "Buchladen Muster", "Kartenzahlung", "Buecher", -zufall.randint(1500, 2500), ""))
+    z.append((20, ICH, "Dauerauftrag", "Umbuchung Bezahldienst", -ZAHLUNGEN_DIENST,
+              IBAN["bezahldienst"]))
     if monat < _monat(heute, -6):
         z.append((25, "Gemeinschaftskonto", "Ueberweisung", "Nachschuss",
                   -zufall.randint(10000, 20000), ""))
@@ -149,6 +153,19 @@ def _alltag(monat: date, heute: date, zufall: random.Random) -> list[tuple]:
     if monat.month == 3:
         z.append((10, "Videodienst", "Lastschrift", "Jahresabo", -9999, ""))
     return z
+
+
+#: Was der Bezahldienst im Monat zahlt, und was das Alltagskonto ihm am 20. gibt.
+ZAHLUNGEN_DIENST = 3500
+
+
+def _bezahldienst(monat: date) -> list[tuple]:
+    """Ein durchlaufendes Konto: zwei Zahlungen im Monat, jede im selben Monat vom
+    Alltagskonto gedeckt, der Stand bleibt null. Runde, erfundene Betraege."""
+    return [(5, "Buchladen Muster", "Lastschrift", "Buecher", -1500, ""),
+            (12, "Cafe Muster", "Lastschrift", "Rechnung", -2000, ""),
+            (20, ICH, "Dauerauftragsgutschrift", "Umbuchung Bezahldienst", ZAHLUNGEN_DIENST,
+             IBAN["alltag"])]
 
 
 def _ratenkonto(monat: date) -> list[tuple]:
@@ -211,6 +228,7 @@ def auszuege(ordner: Path, heute: date) -> None:
             "giro": _giro(monat, heute, zufall),
             "tagesgeld": _tagesgeld(monat, heute, saldo["tagesgeld"]),
             "alltag": _alltag(monat, heute, zufall),
+            "bezahldienst": _bezahldienst(monat),
             "ratenkonto": _ratenkonto(monat),
         }
         for konto, zeilen in roh.items():

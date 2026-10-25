@@ -512,7 +512,7 @@ def _posten_mit_reihen(conn, **anders):
     from finctl.forecast.engine import derive_recurring
     from finctl.forecast.konten import reihen_vor
 
-    reihen = reihen_vor(conn, date(2026, 9, 1), [])
+    reihen = reihen_vor(conn, date(2026, 9, 1), [], fcfg={})
     return derive_recurring(conn, "a", since="2026-01-01", until="2026-08-31",
                             escalation_pa=0.0, reihen=reihen.fuer_konto("a"), **anders)
 
@@ -1139,7 +1139,7 @@ def test_fixed_costs_with_a_takt_are_series_over_two_years(fixfenster):
         fixfenster, "a", since="2026-03-01", until="2026-08-31", escalation_pa=0.0)}
     assert "fix/praemie" not in kurz
 
-    reihen = reihen_vor(fixfenster, date(2026, 9, 1), []).fuer_konto("a")
+    reihen = reihen_vor(fixfenster, date(2026, 9, 1), [], fcfg={}).fuer_konto("a")
     lang = {i.label: i for i in derive_recurring(
         fixfenster, "a", since="2026-03-01", until="2026-08-31", escalation_pa=0.0,
         reihen=reihen)}

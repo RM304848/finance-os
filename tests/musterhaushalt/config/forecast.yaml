@@ -24,6 +24,10 @@ account_roles:
       Karte fuer den Alltag.
 
       Karte fuer den Alltag, auf der Seite geaendert.
+  bezahldienst:
+    role: durchlaufend
+    floor_cents: 0
+    notiz: Haelt kein Geld. Jede Zahlung deckt das Alltagskonto im selben Monat.
   tagesgeld:
     role: savings
     floor_cents: 0

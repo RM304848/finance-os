@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import sqlite3
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 
 from finctl.forecast import abgleich as ag
 from finctl.forecast import messung
@@ -166,15 +166,18 @@ def _objekt_annahme(m: date) -> int:
     return sum(p.netto_cents for p in objekte.prognosen() if p.laeuft(m))
 
 
-def _ist_je_konto(conn: sqlite3.Connection, monat: date,
-                  konten_ids: list[str]) -> dict[str, list[Monatssumme]]:
+def _ist_je_konto(conn: sqlite3.Connection, monat: date, konten_ids: list[str],
+                  deckung: dict[str, str]) -> dict[str, list[Monatssumme]]:
     """Die Monatssummen des Monats je Konto, Umbuchungen nach Praefix UND Art
     draussen -- die dritte Regel der Messung, weil das Ist hier genau das
-    beschreibt, was die abgeleiteten Posten beschreiben."""
+    beschreibt, was die abgeleiteten Posten beschreiben. Ein durchlaufendes Konto
+    zaehlt auf dem Konto, das es deckt (`deckung`)."""
     je_konto: dict[str, list[Monatssumme]] = {}
     for z in messung.monatssummen(
             conn, von=monat, bis=ag._month_end(monat), konten=frozenset(konten_ids),
-            ausschluss=messung.Ausschluss(umbuchung="beide"), je_block=True):
+            ausschluss=messung.Ausschluss(umbuchung="beide",
+                                          deckung=tuple(sorted(deckung.items()))),
+            je_block=True):
         je_konto.setdefault(z.konto, []).append(z)
     return je_konto
 
@@ -214,8 +217,7 @@ def konten(conn: sqlite3.Connection, monate: list[date]) -> list[KontoMonat]:
                 str(loan["id"]), opening_balance_cents(loan), segments_from(loan))))
         except Exception:
             continue
-    durchlaufend = {k for k, v in (fcfg.get("account_roles") or {}).items()
-                    if (v or {}).get("role") == "durchlaufend"}
+    durchlaufend = ops.durchlaufende_konten(fcfg)
     konten_ids = [r["id"] for r in conn.execute(
         "SELECT id FROM accounts WHERE ingest_mode='parsed' AND active=1 ORDER BY id")
         if r["id"] not in durchlaufend]
@@ -224,9 +226,11 @@ def konten(conn: sqlite3.Connection, monate: list[date]) -> list[KontoMonat]:
     out = []
     for m in monate:
         naechster = ag._plus_monate(m, 1)
-        ist_je_konto = _ist_je_konto(conn, m, konten_ids)
+        # Das durchlaufende Konto steht, wie in der Prognose, auf dem Konto, das es deckt.
+        ist_je_konto = _ist_je_konto(conn, m, konten_ids, ops.deckung_zum(
+            conn, fcfg, m - timedelta(days=1)))
         # Die Reihen, wie sie am Ende des Vormonats standen: einmal je Monat.
-        reihen = ops.reihen_vor(conn, m, abos)
+        reihen = ops.reihen_vor(conn, m, abos, fcfg=fcfg)
         fenster = ops.messfenster(conn, m)
         mitte = fenster.mitte if fenster else None
         for konto in konten_ids:

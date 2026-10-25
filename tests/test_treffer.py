@@ -123,7 +123,7 @@ def test_the_actual_of_an_account_leaves_out_what_no_derivation_describes(konsta
         konstant.execute("INSERT INTO splits (transaction_id, amount_cents, mgmt_category_id, "
                          "source, created_at, updated_at) "
                          "VALUES (?,?,?,'rule','now','now')", (tid, cents, kat))
-    zeilen = tr._ist_je_konto(konstant, date(2026, 2, 1), ["a"])["a"]
+    zeilen = tr._ist_je_konto(konstant, date(2026, 2, 1), ["a"], {})["a"]
     mit = sum(z.cents for z in zeilen if tr._ist_zaehlt(z, False))
     ohne = sum(z.cents for z in zeilen if tr._ist_zaehlt(z, True))
     # Miete, Konsum und Zinsen des Monats, dazu die Kreditbuchung.

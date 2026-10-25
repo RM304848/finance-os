@@ -62,7 +62,7 @@ Eine Buchung zwischen zwei Konten desselben Haushalts; sie ist weder Einnahme no
 _Avoid_: Transfer, Übertrag
 
 **Durchlaufendes Konto**:
-Ein Konto, das Geld im selben Moment weiterreicht; eine Umbuchung dorthin zählt als Ausgabe.
+Ein Konto, das Geld im selben Moment weiterreicht; seine Buchungen zählen auf dem Konto, das es deckt (das Gegenkonto seiner letzten Umbuchung), und die Umbuchung, die es ausgleicht, zählt nicht noch einmal.
 
 ## Stände
 

@@ -634,6 +634,50 @@ und `notizen/E.2_paritaet.md` der Entwicklungskopie.
   noch einmal.
 - Der Grund „durchlaufendes Konto“ fällt aus `konsum` in `BEKANNT`.
 
+**Umgesetzt am 25.10.2026, E.2c (Sonnet).** Die Beträge stehen in `notizen/E.2c_paritaet.md` und
+`notizen/E.2c_pruefen_unterschiede.md` der Entwicklungskopie.
+- **Woher das deckende Konto kommt:** Die App hält es nirgends fest (`forecast.yaml` kennt nur die Rolle `durchlaufend`,
+  `accounts.yaml` nur eine Notiz). Es folgt aus den Umbuchungen im Hauptbuch: das Gegenkonto der letzten Umbuchung des
+  durchlaufenden Kontos bis zum Stichtag (`konten.deckendes_konto`, `konten.deckung_zum`), in beide Richtungen gelesen und nur
+  unter den Konten mit Kontoprognose. Ein neues Feld gibt es nicht. Ein durchlaufendes Konto ohne Umbuchung hat kein deckendes
+  Konto; dann bleibt es wie vorher draußen. Die Zuordnung gilt je Stichtag, also auch im Treffer-Check zu seinem Monat.
+- **Messung:** `messung.Ausschluss` hat statt der Menge `durchlaufend` die Paare `deckung` (durchlaufend, deckend). Die Messung führt
+  die Teile eines durchlaufenden Kontos unter dem deckenden (`Monatssumme.konto`, `Teil.konto`), und die Auswahl `konten` meint die
+  Konten nach dieser Zuordnung: Das durchlaufende Konto gibt es danach nicht mehr. Die Ausnahme der Regel „art“ (eine Umbuchung auf
+  ein durchlaufendes Konto zählt als Ausgabe) ist gestrichen: Die Umbuchung, die das Konto ausgleicht, ist eine Umbuchung wie jede
+  andere. Sie zählte in der Kopie ohnehin nirgends, weil `transfer/eigenkonto` in `exclude_from_recurring` steht; die Ausnahme war tot.
+- **Monatsmodell:** `kontoprognose` und `reihen_vor` bauen `deckung` aus der Konfiguration und dem Hauptbuch; die Reihen mit Takt
+  stehen dadurch ebenfalls auf dem deckenden Konto. Fenster, Verfahren und Steigerung sind die jedes anderen Postens. Das
+  durchlaufende Konto selbst hat keine Posten (`abgeleitete_posten` gibt eine leere Liste) und erscheint wie bisher nicht in
+  `household_accounts`. Eine Wegfall-Zeile auf eine Reihe des durchlaufenden Kontos gilt auf dem deckenden (`wegfall_posten`,
+  `gedeckt`). Der Treffer-Check misst das Ist mit derselben Zuordnung wie das Soll, und die Prognosebasis auf `/annahmen` zählt
+  das durchlaufende Konto nicht mehr daneben (`prognosebasis._konten_je_kategorie`), sonst stünde es doppelt da.
+- **Texte:** `CONTEXT.md`: „Durchlaufendes Konto“.
+- **Tests:** `tests/test_durchlaufend.py` belegt, dass die Summe der Posten aller Konten im Monatsmodell gleich der Messung der
+  Jahresrechnung für diese Buchungen ist (Kategorie für Kategorie, auf den Cent), dass die Deckung nicht noch einmal zählt, dass das
+  deckende Konto das der letzten Umbuchung ist und dass Soll und Ist des Treffer-Checks dasselbe Konto sehen. Auf dem Stand vor E.2c
+  schlägt der Summentest an. `test_messung`, `test_abos`, `test_fortschreibung` und `test_kontoprognose_takt` rechnen mit `deckung`.
+  Einige Tests mit kleiner Datenbank geben `reihen_vor` eine eigene Konfiguration (`fcfg={}`), weil die Kopie ein durchlaufendes
+  Konto hat.
+- **Paritätstest:** Der Grund „durchlaufendes Konto“ ist gestrichen. Der Musterhaushalt hat jetzt ein durchlaufendes Konto
+  (`bezahldienst`, zwei runde Zahlungen im Monat, vom Alltagskonto gedeckt, Stand null). `konsum` fällt trotzdem nicht aus der Liste,
+  auf keinem Datensatz: In der Kopie bleibt eine einzige Buchung eines Objekts mit Prognose, die die Jahresrechnung im Block `objekt`
+  zählt (E.4), im Musterhaushalt zwei Reihen ohne Kategorie (E.8); beide hat das durchlaufende Konto bisher verdeckt. Beide stehen als
+  Gründe da (siehe Abweichungen). Was je Block und Jahr vorher und nachher übrig ist: `notizen/E.2c_paritaet.md`.
+- **Gemessen (`pruefen --nur-zahlen`):** vorher „Gleich“, nachher 10 Unterschiede, alle im Monatsmodell: `ableitung/` (Posten je Konto,
+  Kontoprognose auf 12 und 60 Monate, Treffer-Check) und `seiten/` (`konten`, `annahmen`, `prognosebasis`, `start`, `bestaende`,
+  `monatsabschluss`). `hauptbuch/`, die Jahresrechnung (`/ziele`, `/hochrechnung`, `/renten`) und `ableitung/prognosebasis.json` sind
+  gleich. Der Jahreswert aller Posten über alle Konten ist vorher und nachher derselbe, keine Kategorie weicht ab: Die Posten des
+  durchlaufenden Kontos sind ohne Rest auf das deckende Konto umgezogen. Größenordnung: Das deckende Konto liegt nach 12 Monaten
+  um einige hundert Euro höher (nach 60 Monaten um gut tausend), sein Tiefpunkt um rund zweihundert Euro weniger tief; die
+  Cashflow-Prognose des Haushalts steigt um rund zwanzig Euro im Monat, und ein Monat mehr von zwölf erreicht das Ziel. Die Richtung
+  ist hier **die andere als erwartet**: Das durchlaufende Konto trägt in diesem Haushalt mehr Eingänge als Ausgaben, das Monatsmodell
+  wird optimistischer, nicht pessimistischer (siehe Abweichungen). Die Zahlen je Seite stehen in
+  `notizen/E.2c_pruefen_unterschiede.md`.
+- **Tests (Läufe):** Suite auf der Entwicklungskopie und auf dem Musterhaushalt grün bis auf `test_referenz` (bis zum Neuschreiben der
+  Referenz); `ruff` null Funde; `ZU_VERZWEIGT` unverändert. Vorlagen, Routen und Skripte sind nicht berührt, die Browsertests liefen
+  nicht.
+
 ### E.2d Verträge (gewollt)
 
 - Der Vorrat eines Vertrags gilt in beiden Modellen (Abnahme E.2b, Nummer 2).
@@ -841,6 +885,28 @@ und `notizen/E.2_paritaet.md` der Entwicklungskopie.
 - **E.2b-N, Korrekturzeilen auf Zinsen bewegen sich im Monatsmodell.** `restbetrag_je_termin` steigert für jede Planzeile mit
   Rest, also auch für die Korrekturzeilen auf Zinsen und Steuer (E.6, bis 08/2027). Wenige Euro; der Block `zinsen` bleibt
   aus dem Grund E.6 in `BEKANNT`.
+- **E.2c, die Richtung stimmt nicht mit der Erwartung.** Der Plan nahm an, ohne E.2c fehlten Ausgaben und das Monatsmodell sei zu
+  optimistisch. In diesem Haushalt trägt das durchlaufende Konto netto mehr Eingänge (in `abo/*`, `konsum/geschenke`,
+  `reisen/reise-privat`) als Ausgaben, und das Monatsmodell wird mit E.2c um rund zwanzig Euro im Monat optimistischer. Es ist
+  trotzdem richtig (die Jahresrechnung zählt es so), aber wer die Seite `/konten` vorher und nachher vergleicht, sieht den Cashflow
+  steigen. → Opus: zur Kenntnis; die Referenz geht danach mit.
+- **E.2c, `konsum` bleibt in `BEKANNT`, mit zwei neuen Gründen statt „durchlaufendes Konto“.** Das durchlaufende Konto hat den Block
+  auf keinem Datensatz gleich gemacht; es hat zwei andere Unterschiede nur aufgedeckt. (1) Kopie: Eine Buchung des durchlaufenden
+  Kontos ist einem Objekt mit Prognose zugeordnet; die Jahresrechnung zählt sie im Block `objekt`, das Monatsmodell in der Kategorie
+  (`konsum`): E.4. (2) Musterhaushalt: Teile ohne Kategorie zählt die Jahresrechnung unter dem leeren Schlüssel, das Monatsmodell
+  nicht (Schritt 2, Tabelle: „Typ ja, Wert nein“); in der Kopie gibt es keine: E.8, kein Teilschritt beseitigt es. → Opus: Teile ohne
+  Kategorie in beiden gleich behandeln (dann fällt der Grund), dauerhaft lassen (`DAUERHAFT`) oder den Musterhaushalt ohne solche
+  Teile bauen. Beides macht die Liste länger, nicht kürzer; E.2 hat es mit drei Gründen, die der Median verdeckt hatte, ebenso getan.
+- **E.2c, `fixkosten`: die Differenz wächst im ersten Jahr, schrumpft danach.** Die Posten des durchlaufenden Kontos in `abo/*` zählen
+  jetzt im Monatsmodell; den Rest zeigt der Grund aus E.2d jetzt ohne das Fehlende davor. 2027 liegt die Differenz um einige hundert
+  Euro höher als vorher, 2028 bis 2030 um zweihundert bis dreihundert Euro niedriger. Kein Fehler von E.2c.
+- **E.2c, Verträge und Planzeilen auf dem durchlaufenden Konto.** Ein Vertrag, dessen `konto` das durchlaufende Konto ist, und eine
+  Planzeile auf ihm buchen weiter dort und fehlen damit im Monatsmodell. In der Kopie gibt es keinen (`abos.yaml`, Planung). Die
+  Zuordnung auf das deckende Konto gehört zu E.2d (Verträge) beziehungsweise zu den Planzeilen. → Opus: E.2d um den Satz erweitern,
+  „ein Vertrag auf dem durchlaufenden Konto zählt auf dem deckenden“.
+- **E.2c, `/konten` sagt nicht, dass ein Posten vom durchlaufenden Konto kommt.** Das durchlaufende Konto erscheint dort wie vorher
+  nicht; seine Buchungen stehen im Rechenweg der Posten des deckenden Kontos, ohne dass der Rechenweg es sagt. → Opus: Schritt 6
+  kann es benennen.
 
 - **E.2b, `fixkosten` bleibt aus anderen Gründen als der Steigerung.** Vorher verdeckte die Steigerung den Rest.
   Jetzt zeigt sich: Der Vorrat eines Vertrags (bezahlt bis zu einem Datum) kennt nur das Monatsmodell; die

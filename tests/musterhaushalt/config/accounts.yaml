@@ -26,6 +26,15 @@ accounts:
     parser_profile: volksbank_csv
     dispo_threshold_cents: 0
 
+  - id: bezahldienst
+    display_name: Bezahldienst
+    institution: Zahlfix
+    account_type: giro
+    iban: DE20200000000000000203
+    ingest_mode: parsed
+    parser_profile: volksbank_csv
+    dispo_threshold_cents: 0
+
   - id: ratenkonto
     display_name: Ratenkonto
     institution: Musterbank eG

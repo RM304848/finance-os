@@ -37,15 +37,18 @@ class Ausschluss:
 
     #: "praefix": COALESCE(s.mgmt_category_id, '') NOT LIKE 'transfer/%'
     #:            (Hochrechnung, Abgleich, Prognosebasis)
-    #: "art":     c.kind IS NULL OR c.kind <> 'transfer', dazu Teile mit
-    #:            transfer_account_id auf ein durchlaufendes Konto (Kontoprognose)
-    #: "beide":   Praefix UND Art, ohne Ausnahme fuer durchlaufende Konten
-    #:            (Treffer-Check: was die abgeleiteten Posten beschreiben)
+    #: "art":     c.kind IS NULL OR c.kind <> 'transfer' (Kontoprognose)
+    #: "beide":   Praefix UND Art (Treffer-Check: was die abgeleiteten Posten
+    #:            beschreiben)
     umbuchung: Literal["praefix", "art", "beide"] = "praefix"
-    #: Nur bei "art": das Konto ist selbst durchlaufend, Umbuchungen zaehlen.
+    #: Nur bei "art": das Konto fuehrt Umbuchungen als Buchungen, sie zaehlen.
     umbuchungen_zaehlen: bool = False
-    #: Nur bei "art": Konten mit der Rolle `durchlaufend`.
-    durchlaufend: frozenset[str] = frozenset()
+    #: Wer ein durchlaufendes Konto deckt, als Paare (durchlaufend, deckend). Die Teile
+    #: eines durchlaufenden Kontos stehen in der Messung auf dem deckenden Konto, mit
+    #: Fenster und Verfahren wie jeder andere Teil; das durchlaufende Konto selbst gibt
+    #: es danach nicht mehr. Die Umbuchung, die es ausgleicht, ist eine Umbuchung wie
+    #: jede andere und zaehlt nicht noch einmal.
+    deckung: tuple[tuple[str, str], ...] = ()
     #: False: Teile ohne Kategorie fallen heraus (Kontoprognose).
     #: True:  sie zaehlen unter der Kategorie '' (alle anderen).
     ohne_kategorie: bool = True
@@ -110,13 +113,26 @@ def _umbuchung(ausschluss: Ausschluss) -> tuple[str, list[str]]:
         return f"{praefix} AND (m.kind IS NULL OR m.kind <> 'transfer')", []
     if ausschluss.umbuchungen_zaehlen:
         return "", []
-    durchlaufend = sorted(ausschluss.durchlaufend)
-    # Die Spalte kommt nur ins Spiel, wenn es durchlaufende Konten gibt: sonst
-    # bleibt die Abfrage so schmal, wie sie war.
-    auf_durchlauf = (
-        f" OR s.transfer_account_id IN ({','.join('?' * len(durchlaufend))})"
-        if durchlaufend else "")
-    return f"(m.kind IS NULL OR m.kind <> 'transfer'{auf_durchlauf})", durchlaufend
+    return "(m.kind IS NULL OR m.kind <> 'transfer')", []
+
+
+def _konto_ausdruck(ausschluss: Ausschluss) -> tuple[str, list[str]]:
+    """Auf welchem Konto ein Teil steht: auf seinem, ausser ein durchlaufendes Konto
+    hat ein deckendes (`Ausschluss.deckung`). Ohne Deckung bleibt die Abfrage so
+    schmal, wie sie war."""
+    if not ausschluss.deckung:
+        return "t.account_id", []
+    faelle = " ".join("WHEN ? THEN ?" for _ in ausschluss.deckung)
+    return (f"CASE t.account_id {faelle} ELSE t.account_id END",
+            [k for paar in ausschluss.deckung for k in paar])
+
+
+def _roh_konten(konten: frozenset[str], ausschluss: Ausschluss) -> list[str]:
+    """Die Konten, auf denen der Ledger die Teile fuehrt, die auf `konten` stehen: ein
+    durchlaufendes Konto steht nicht mehr fuer sich, sondern bei seinem deckenden."""
+    durchlaufend = {d for d, _ in ausschluss.deckung}
+    gedeckt = {d for d, deckend in ausschluss.deckung if deckend in konten}
+    return sorted((set(konten) - durchlaufend) | gedeckt)
 
 
 def _bedingungen(*, von: date | str, bis: date | str | None,
@@ -133,8 +149,9 @@ def _bedingungen(*, von: date | str, bis: date | str | None,
         bedingungen.append("t.booking_date <= ?")
         args.append(_tag(bis))
     if konten is not None:
-        bedingungen.append(f"t.account_id IN ({','.join('?' * len(konten))})")
-        args.extend(sorted(konten))
+        roh = _roh_konten(konten, ausschluss)
+        bedingungen.append(f"t.account_id IN ({','.join('?' * len(roh))})")
+        args.extend(roh)
     if not ausschluss.ohne_kategorie:
         bedingungen.append("s.mgmt_category_id IS NOT NULL")
     umbuchung, umbuchung_args = _umbuchung(ausschluss)
@@ -173,9 +190,10 @@ def monatssummen(conn: sqlite3.Connection, *, von: date | str,
     Den Block rechnet nur, wer ihn braucht (`_block_ausdruck`).
     """
     wo, args = _bedingungen(von=von, bis=bis, ausschluss=ausschluss, konten=konten)
+    konto, konto_args = _konto_ausdruck(ausschluss)
     block = _block_ausdruck(je_block)
     zeilen = conn.execute(f"""
-        SELECT t.account_id AS konto,
+        SELECT {konto} AS konto,
                COALESCE(s.mgmt_category_id, '') AS kategorie,
                {block} AS block,
                substr(t.booking_date, 1, 7) AS monat,
@@ -187,7 +205,7 @@ def monatssummen(conn: sqlite3.Connection, *, von: date | str,
         WHERE  {wo}
         GROUP  BY konto, kategorie, block, monat
         ORDER  BY konto, kategorie, block, monat
-    """, args).fetchall()
+    """, [*konto_args, *args]).fetchall()
     return [Monatssumme(konto, kategorie, blk, monat, int(cents or 0), int(anzahl))
             for konto, kategorie, blk, monat, cents, anzahl in zeilen]
 
@@ -205,9 +223,10 @@ def teile(conn: sqlite3.Connection, *, von: date | str,
     Reihenfolge nicht vom Zufall der Abfrage abhaengt.
     """
     wo, args = _bedingungen(von=von, bis=bis, ausschluss=ausschluss, konten=konten)
+    konto, konto_args = _konto_ausdruck(ausschluss)
     block = _block_ausdruck(je_block)
     zeilen = conn.execute(f"""
-        SELECT t.account_id AS konto,
+        SELECT {konto} AS konto,
                COALESCE(s.mgmt_category_id, '') AS kategorie,
                {block} AS block,
                t.booking_date AS tag,
@@ -219,7 +238,7 @@ def teile(conn: sqlite3.Connection, *, von: date | str,
         LEFT   JOIN mgmt_categories m ON m.id = s.mgmt_category_id
         WHERE  {wo}
         ORDER  BY t.booking_date, t.id, s.rowid
-    """, args).fetchall()
+    """, [*konto_args, *args]).fetchall()
     return [Teil(konto, kategorie, blk, date.fromisoformat(tag), int(cents or 0),
                  gegenpartei, dedup_hash)
             for konto, kategorie, blk, tag, cents, gegenpartei, dedup_hash in zeilen]

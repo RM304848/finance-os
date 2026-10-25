@@ -22,6 +22,7 @@ not materialise costs nothing, while missing one costs Dispo interest.
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date
 
@@ -228,7 +229,7 @@ def derive_recurring(
     since: str = "2026-01-01",
     exclude: set[str] | None = None,
     include_transfers: bool = False,
-    durchlaufend: set[str] | None = None,
+    deckung: Mapping[str, str] | None = None,
     escalation_pa: float | None = None,
     ends: dict[str, date] | None = None,
     ohne: list[dict] | None = None,
@@ -279,14 +280,13 @@ def derive_recurring(
     davor ausgesehen haette -- ohne eine Buchung aus dem Monat, den sie
     vorhersagen soll.
     """
-    # EINE UMBUCHUNG AUF EIN DURCHLAUFENDES KONTO IST EINE AUSGABE.
+    # EIN DURCHLAUFENDES KONTO HAELT KEIN GELD, es reicht im selben Moment weiter.
     #
-    # Sonst ist sie es nicht: ein Euro vom Girokonto aufs Tagesgeld ist auf beiden
-    # Seiten real und auf keiner ein Verbrauch. Geld auf PayPal dagegen ist
-    # weg -- das Konto haelt nichts, es reicht im selben Moment weiter. Die
-    # Karte zu belasten, um eine PayPal-Zahlung zu decken, aus dem Budget
-    # herauszurechnen, machte die Ausgabe unsichtbar, obwohl sie stattfand.
-    # Die Regel "art" der Messung tut das; hier steht nur, fuer wen sie gilt.
+    # Seine Buchungen sind Ausgaben und Einnahmen des Kontos, das es deckt: Sie zaehlen
+    # dort, mit Fenster, Verfahren und Steigerung wie jeder andere Posten (`deckung`).
+    # Die Umbuchung, die das durchlaufende Konto ausgleicht, ist eine Umbuchung wie jede
+    # andere und zaehlt nicht noch einmal -- sonst zahlte das deckende Konto die Ausgabe
+    # und ihre Deckung zugleich.
     #
     # WAS ERKLAERT IST, WIRD NICHT GEMESSEN. Ein Posten, dessen Termin in
     # `config/abos.yaml` steht, ersetzt seine Spur im Ledger, statt neben ihr
@@ -305,7 +305,7 @@ def derive_recurring(
                           if bis else 0)
     vorschau = vorschau_konto(
         since=since, until=until, fenster_monate=fenster_monate, exclude=exclude,
-        include_transfers=include_transfers, durchlaufend=durchlaufend,
+        include_transfers=include_transfers, deckung=deckung,
         escalation_pa=escalation_pa, ends=ends, ohne=ohne, reihen=reihen)
     return recurring_items(conn, account_id, vorschau)
 

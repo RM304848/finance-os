@@ -54,9 +54,6 @@ RUNDUNG_CENTS = 100
 BLOECKE = ("gehalt", "miete", "einkommen_sonst", "objekt", "fixkosten", "immobilie",
            "konsum", "steuern", "kredit", "einmalig", "rente", "zinsen")
 
-_DURCHLAUFEND = (("Durchlaufendes Konto: das Monatsmodell projiziert es nicht, die "
-                  "Jahresrechnung misst seine Buchungen"), "E.8")
-
 #: Die Liste bekannter Unterschiede: je Block die Gruende, jeder mit dem Teilschritt
 #: von Schritt 5b (`docs/schritt5b_zeitachsen.md`), der ihn beseitigt. DARF NUR
 #: KUERZER WERDEN. Hat ein Teilschritt seine Eingabe angeglichen, streicht er seinen
@@ -81,7 +78,12 @@ BEKANNT: dict[str, list[tuple[str, str]]] = {
     "immobilie": [
         ("Objekt mit Prognose: im Monatsmodell zaehlen seine gemessenen Buchungen", "E.4"),
     ],
-    "konsum": [_DURCHLAUFEND],
+    "konsum": [
+        (("Objekt mit Prognose: eine gemessene Buchung des Objekts in einer Kategorie von "
+          "`konsum` zaehlt im Monatsmodell dort, in der Jahresrechnung im Block `objekt`"), "E.4"),
+        (("Teile ohne Kategorie: die Jahresrechnung zaehlt sie unter dem leeren Schluessel, das "
+          "Monatsmodell nicht"), "E.8"),
+    ],
     "einmalig": [
         (("Wegfall-Zeilen: das Monatsmodell nimmt heraus, was es fuer die ganze Reihe "
           "bucht, die Jahresrechnung die Messung der zugeordneten Buchungen"), "E.8"),
