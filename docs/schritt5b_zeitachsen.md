@@ -171,6 +171,186 @@ Grund hat, gilt:
   Abweichungen“. Die echten Beträge kommen nach
   `notizen/E.0_bestand.md`.
 
+#### E.0 Ergebnis (Sonnet, 25.10.2026)
+
+Gemessen an der Entwicklungskopie (Stand nach dem Umstieg, Stichtag 30.09.2026,
+Haushaltsfenster 10/2025–09/2026) mit Skripten, die die Funktionen aufrufen
+(`household_accounts(months=15)` gegen `jahre.eingaben_je_tempo` und `rechnen`, wie die
+Route `/ziele`). Nichts geändert. Die Beträge stehen in `notizen/E.0_bestand.md` der
+Entwicklungskopie; hier stehen Befunde, Verhältnisse und Dateien.
+
+**1. Jede Eingabe beider Modelle**
+
+| # | Eingabe | Monatsmodell | Jahresrechnung | Geteilt? |
+|---|---|---|---|---|
+| 1 | Messung der Teile | `messung.py`, `monatssummen`, `teile` | dieselben | ja, über `fortschreibung.messen` |
+| 2 | Fenster | `konten.kontoprognose`: `window_months` aus `forecast.yaml`, Ende am Tag vor dem ersten offenen Monat. Divisor je Konto: `fortschreibung._fenstermonate` (ab erstem Auszug des Kontos) | `jahre._hochrechnung` ← `abgleich.fenster(conn, 12)`: die Zwölf ist nur ein Vorgabewert im Code; Divisor `f.monate` für alle Konten | nein |
+| 3 | Verfahren | `verfahren.kontoprognose_regeln`: Kosten Schnitt (oder Median, `variable_kosten`), Einnahmen Median ab `min_occurrences` | `verfahren.HOCHRECHNUNG`: Summe aufs Jahr; `HOCHRECHNUNG_JUENGST` für den Konsum im zweiten Tempo | Funktionen ja (`verfahren.wahl`), Tabelle nein |
+| 4 | Umbuchungen, Teile ohne Kategorie | `Ausschluss(umbuchung="art", ohne_kategorie=False)` | `Ausschluss()`: Präfix `transfer/`, Teile ohne Kategorie zählen unter `''` | Typ ja, Wert nein |
+| 5 | Reihen mit festem Takt | `konten.reihen_vor` (Stichtag, ohne die Buchungen eines Wegfalls) | `jahre._reihen_laden` (Ende des Fensters) | Quelle ja (`reihen.laden`, `takt.Reihen`), je Modell eine Instanz |
+| 6 | Einmaliges | Merkmal der Kategorie (`abgleich.einmalige_kategorien`) in `exclude`; gesetzte Buchungen `reihen.einmalige_hashes()` | Merkmal als Block `einmalig`; dieselben gesetzten Buchungen; dazu `szenarien.einmalig_zugeordnet` (`jahre._eingaben`) | halb: `einmalig_zugeordnet` kennt nur die Jahresrechnung |
+| 7 | Abwahl (`nicht_fortschreiben`, `prognosebasis.py`) | die Kategorie fällt ganz heraus (`kontoprognose(abwahl=True)`, `ausser`) | nur in den Blöcken `FROM_BASE` (`jahre._basis`) | Datei ja, Wirkung nein |
+| 8 | Kredite | Kinder von `kredit` aus der Messung; Raten je Konto aus dem Tilgungsplan (`konten.account_forecast`) | Block `kredit` aus `jahre._tilgungsplaene`; ein Verkauf beendet den Kredit | Quelle ja (`realestate.loan`) |
+| 9 | Verträge | `abos.ausschluesse` nimmt die Reihe aus der Messung, `abos.posten` bucht Betrag und Termin (nominal), `abos.rueckzahlungen` | die Reihe bleibt in der Basis; `jahre._vertragsenden` zieht eine Kündigung ab, `_beitragsausgaben` und `_beitragsposten` halten Policenbeiträge nominal | Quelle ja, Rechnung nein |
+| 10 | Gehalt | `konten._income_overrides`: `assumptions.salary_floor_cents`, flach, keine Steigerung (`engine.project`: ein Override ist eine gesetzte Zahl) | `jahre.gehalt_median_cents` (24 Gehaltsmonate, genau `einkommen/gehalt`), `_salary`, `_gehaltsposten`; Steigerung `gehalt_steigerung_pa`, wachsend zum 1. Januar; Teilzeit `_teilzeitposten` | nein |
+| 11 | Objekte mit Prognose | keine; ihre Buchungen laufen gemessen in `miete` und `immobilie` | `objekte.prognosen` → `jahre._objektposten`, Block `objekt`; die Buchungen des Objekts sind dafür aus der Basis genommen (`abgleich._objekt_block`) | nein |
+| 12 | Planzeilen | `konten._planposten` (Rest je Termin, `szenarien.restbetrag_je_termin`), `konten.wegfall_posten` (rechnet die eigenen Posten mit und ohne die Reihe) | `jahre._planposten` (`szenarien.jahreswirkung`); Wegfall mit der Messung der Zeile | Messung ja (`szenarien.messung`), Rechnung nein |
+| 13 | Zinsen | gemessene Kategorie `einkommen/zinsen` und `steuern/kapitalertragsteuer`, dazu Korrekturzeilen in Planung | beide Kategorien aus der Basis (`jahre.GERECHNET`), gerechnet aus dem Stand des Topfs und `zinsen.mischung`, Steuer in `kaskade` mit `_steuer_auf`; Planzeilen darauf ohne Wirkung (`gilt_in_hochrechnung`) | nein |
+| 14 | Steigerung | `RecurringItem.amount_in`: stufenweise, ein Mal im Jahr ab Start der Projektion; Verträge, Planzeilen, Kredite, Gehaltsuntergrenze flach | stetig von der Mitte des Fensters zur Mitte des Jahres (`seit_messung`); Policenbeiträge und Kredite flach, Objekt `year - base_year` | nein |
+| 15 | `enden`, `exclude_from_recurring` (`forecast.yaml`) | ja (`konten._enden`, `exclude`) | nein; `investment` fällt über den Block heraus, `enden` gibt `jahre._hochrechnung` nicht an die Vorschau | nein |
+| 16 | Anfangsstand | `stichtag.saldo_zum`, sonst `balance_snapshots`, sonst 0 | `bestaende.zusammenfuehren` → `ziele.toepfe`, `tagesgeld_je_konto` | nein (siehe 4.) |
+| 17 | Nur Jahresrechnung | | Policen (`jahre._policen_lesen`), Renten (`renten.quellen`), Teilzeit und Verkauf (`szenarien.NUR_JAHRESRECHNUNG`), Rendite auf Depot und Policen, Kaskade | |
+| 18 | Nur Monatsmodell | Kontenregeln: Dauerauftrags-Budgets, Auffüllen, Abräumen, Untergrenzen (`kontenregeln`, `forecast.yaml`) | | |
+
+- **Was `fortschreibung.Vorschau` schon teilt:** die Messung (Zeile 1), `verfahren.wahl`, den Typ
+  `Ausschluss`, `takt.Reihen` als Quelle, die Abwahl-Datei, die Kreditpläne und
+  `szenarien.messung`. Die Vorschau selbst ist ein Wert: Fenster (`since`, `until`,
+  `fenster_monate`), Tabelle (`regeln`), `ausschluss`, `ausser`, `enden`, `steigerung` und
+  `reihen` setzt jeder Bauer (`konten.kontoprognose`, `jahre._hochrechnung`) für sich.
+- **Was jedes Modell selbst misst oder rechnet:** Fenster, Divisor, Verfahren-Tabelle, Gehalt,
+  Objekte, Planzeilen (gleiche Messung, andere Rechnung), Verträge, Zinsen, Steigerung, Anfangsstand.
+- **Offene Punkte aus Schritt 2:**
+  - Gehalt: `jahre.gehalt_median_cents` liest genau `einkommen/gehalt`. Jede Unterkategorie
+    (`einkommen/gehalt-…`) landet im Block `gehalt` (`LIKE 'einkommen/gehalt%'` in `abgleich.bloecke`),
+    den die Jahresrechnung nie aus der Basis liest. Dort gehen die Nebentätigkeit und jede andere
+    Unterkategorie verloren; im Monatsmodell zählen sie als gewöhnliche Reihe. Der Median wird außer in
+    `rechnen` nur noch in `annahmen.py` (Anzeige „Gehalts-Median“) und im Rechenwegtext von
+    `konten._herkunft_konto` genannt.
+  - `szenarien.messung`: eine Funktion, zwei Aufrufer. Das Monatsmodell ruft sie mit dem Zwölfmonatsfenster
+    (`konten._planposten`: `abgleich.fenster(conn)`), misst aber seine Basis über sechs; das ist schon
+    heute im Monatsmodell selbst verschieden und endet mit E.2.
+  - `jahre._vertragsenden`: nur die Jahresrechnung; das Monatsmodell hört am Termin auf zu buchen
+    (`abos.posten`, `gekuendigt_zum`). Zwei Wege zu derselben Kündigung, gleiche Zahl bis auf die Steigerung.
+  - `jahre.verkaeufe`: nur die Jahresrechnung. Misst Miete und Kosten eines Objekts über `s.property_id`,
+    auch für ein Objekt mit Prognose, das gar nicht in `miete` und `immobilie` steht (siehe Abweichung).
+
+**2. Mechanismen, die es schon gibt**
+
+- **Planzeile mit zugeordneten Buchungen** (`szenarien.Line.buchungen`, `szenarien.messung`,
+  `restbetrag_je_termin`, `jahreswirkung`, `einmalig_zugeordnet`). Kann: Betrag, Monat, Takt
+  (monatlich, quartalsweise, jährlich, einmalig), Ende, Konto und Kategorie; die zugeordneten Buchungen
+  und ihre Reihe messen, wie viel der Zeile schon in der Basis steckt. **Bei einer laufenden Zeile bleibt
+  die Messung in der Basis**: Die Zeile zählt nur den Rest (Plan minus Gemessenes, gleiches Vorzeichen).
+  **Nur bei einer einmaligen Zeile** gehen die Buchungen aus der Basis, und dann zählt die Zeile null
+  („gebucht“), und das nur in der Jahresrechnung. Kann nicht: Messung ersetzen und den vollen Betrag
+  zählen, in beiden Modellen. Ist die Kategorie abgewählt, ginge der Rest von etwas ab, das in der Basis
+  nicht steht. Das ist E.5 (siehe Abweichung).
+- **`forecast/ohne_objekt.py`.** Summiert die Posten von `/konten` über alle Konten, ohne Umbuchungen
+  (`_UMBUCHUNG`, `zaehlt`: Etiketten `budget:`, `budget/`, `Auffüllung `, `Übertrag von `, Kategorien
+  `transfer/` und `investment/`) und ohne die Zeilen der Klammer des Objekts, und stellt das einer
+  Messung über zwölf Monate gegenüber. Das ist der Baustein für die Summe über die Konten im
+  Paritätstest. Kann nicht: nach Block aufteilen, Jahre bilden, eine Umbuchung am Merkmal statt am
+  Etikett erkennen. Der Cashflow ohne Objekt nimmt nur die Klammer des Objekts heraus, nicht seine
+  gemessenen Buchungen.
+- **`forecast/zinsen.py`.** Rein. `satz_im_monat` gibt den Satz eines Kontos in einem Monat (datierte
+  Einträge, sonst langfristig für ein Tagesgeld, sonst null), `mischung` mittelt ihn für einen Topf nach den
+  Ständen zu Beginn. Kann: Satz je Konto und Monat, datierte Sätze. Kann nicht: den Stand eines Kontos
+  im Verlauf kennen, Steuer, Jahreswechsel. Die Zinsen selbst rechnet `jahre.kaskade` auf den
+  Anfangsstand des Jahres.
+- **`jahre._steuer_auf(ertrag, frei, quote)`.** Rein: Steuer, verbrauchter Freibetrag, Rest. Der Freibetrag
+  gilt für das Kalenderjahr und alle Erträge zusammen (erst Zinsen, dann Vorabpauschale, dann Verkauf).
+  Kann nicht: Monate oder Konten; ein Monatsmodell braucht dazu einen Zähler je Haushalt und
+  Kalenderjahr, der Zinsen über Konten und Monate summiert.
+- **`prognosebasis.vergleich`** stellt je Kategorie Monatsmodell und Jahresrechnung nebeneinander
+  (`konten`, `jahr`, `delta`, Grund) – ein Vorbild für den Test auf Ebene der Kategorie, aber ohne Verträge,
+  Planzeilen, Zinsen und ohne Jahre.
+- **`takt.Reihen`** liefern für eine Zahlung mit festem Takt Betrag und Termin. Die Nebentätigkeit ist im
+  Monatsmodell eine Reihe (jährlich); die Schenkung hat keinen festen Takt und bleibt im Rest.
+
+**3. Die Miete eines Objekts mit Prognose.** Sie steht **nirgends**: weder am Objekt
+(`objekte.PROGNOSE_FELDER` sind Miete, Kosten, `ab`, `bis`, dazu `saison`) noch an seinem Kredit (das
+Objekt der Kopie hat keinen; für die anderen Objekte nennt der Kredit `servicing_account_id` das Konto
+der Rate, nicht der Miete). Die gemessenen Mieten aller Objekte der Kopie gehen auf dem Betriebskonto ein,
+auch das Objekt, dessen Rate von einem anderen Konto abgeht. Eine Planzeile ohne Konto landet
+ebenfalls dort (`konten._planposten`, `_operating_account`). Vorschlag für E.4: das Konto nicht
+zu erfinden, sondern abzuleiten, auf dem die Mieten des Objekts zuletzt gebucht wurden
+(`splits.property_id`, Kategorie `immobilie/mieteinnahme`), und sonst das Betriebskonto zu nehmen; ein
+Feld `prognose.konto` ist nur nötig, wenn der Haushalt davon abweichen will.
+
+**4. Der Anfangsstand eines Kontos ohne Auszug.**
+- **Monatsmodell:** `konten.account_forecast` nimmt `stichtag.saldo_zum`; ohne Auszug den jüngsten
+  Eintrag in `balance_snapshots` mit `as_of` bis zum Stichtag, sonst null („assumed zero“).
+- **Jahresrechnung:** `bestaende.zusammenfuehren` macht jedes `parsed`-Konto zu „aus Auszug“ und setzt
+  seinen Betrag auf `None`, wenn es keinen Auszug gibt; `ziele.toepfe` überspringt ihn. Ein
+  getippter Betrag in `balances.yaml` zählt für ein solches Konto nicht.
+- **In der Entwicklungskopie** gibt es kein solches Konto (alle projizierten Konten haben Auszüge bis zum
+  Stichtag) und keine einzige Zeile in `balance_snapshots`; der Anfangsstand ist in beiden Modellen auf den
+  Cent gleich. Die Jahresrechnung kennt zusätzlich Positionen (Depots, Policen), die das Monatsmodell
+  nicht projiziert. Eine Probe mit einem erfundenen `parsed`-Konto ohne Auszug auf einer Kopie der Kopie
+  zeigt die Trennung: Monatsmodell null, mit Snapshot das getippte, mit Snapshot nach dem Stichtag
+  wieder null; Jahresrechnung in allen drei Fällen null.
+- **Vorschlag zur offenen Frage:** Ja, jede Position unter ihrem eigenen Datum in `balance_snapshots`.
+  Heute schreibt `cli._bestaende_spiegeln` nur Positionen mit dem Datum der Datei und löscht beim
+  nächsten Lauf nur die `manual`-Zeilen dieses einen Tages; `UNIQUE(account_id, as_of)` trägt mehrere
+  Daten je Konto schon. Quelle wären der Eintrag der Position und ihr `verlauf` in `balances.yaml`. Das Monatsmodell nimmt dann den
+  jüngsten Stand bis zum Stichtag, und ein Stand, den die Seite später einträgt, kommt an. Dazu gehört eine
+  Regel für die Jahresrechnung (derselbe Stand für ein `parsed`-Konto ohne Auszug), sonst bleibt die Trennung.
+  Ein Stand nach dem Stichtag zählt auch dann nicht (der erste Prognosemonat ist ein ganzer).
+
+**5. Die Blöcke für den Paritätstest.**
+
+| Block der Jahresrechnung (vor Kaskade) | Größe des Monatsmodells, über alle Konten |
+|---|---|
+| `gehalt` | Posten mit Kategorie `einkommen/gehalt…` (Untergrenze, Nebentätigkeit) |
+| `miete` | `immobilie/mieteinnahme` |
+| `einkommen_sonst` | `einkommen/…` ohne Gehalt, **ohne** `einkommen/zinsen` |
+| `objekt` | die Objektposten (E.4); bis dahin nichts |
+| `fixkosten`, `immobilie`, `konsum`, `steuern` | Posten nach dem Block ihrer Kategorie (`abgleich.bloecke`), Verträge (`abo:…`) nach der Kategorie ihres Vertrags |
+| `kredit` | `loan:…` |
+| `einmalig` | alle Posten mit Quelle „plan“ (Planzeilen, Wegfall-Zeilen), die keine Umbuchung sind: die Jahresrechnung führt jede Planzeile im Block `einmalig` |
+| `rente` | nichts im Horizont |
+| Zinsen (kein Block) | `einkommen/zinsen` und `steuern/kapitalertragsteuer` mit den Korrekturzeilen gegen `posten["rendite"]` „Tagesgeld“ und „Kapitalertragsteuer auf Zinsen“; Depot und Policen liegen außerhalb der projizierten Konten |
+
+Umbuchungen heben sich auf, wenn man sie am Etikett erkennt (`ohne_objekt._UMBUCHUNG`): Dauerauftrags-Paare
+(`budget:…` und `budget/zuweisung`) und Auffüllungen stehen auf beiden Seiten im Detail. **Das Abräumen nicht:**
+`Übertrag von …` steht nur auf dem Zielkonto im Detail, die Abgabe des Betriebskontos in `swept_cents`.
+Bilanzprobe: Anfang + Fluss außer Umbuchungen + Umbuchungen im Detail − `swept_cents` = Ende, auf den Cent
+(15 Monate). Ein Test sollte die Umbuchung am Merkmal erkennen (ein Feld am Posten) statt an einer Liste
+von Vorsilben.
+
+Vorschlag für die **Liste bekannter Unterschiede** (Schlüssel Block, mit Grund und Teilschritt; die
+Beträge der Kopie in `notizen/E.0_bestand.md`). Verglichen werden volle Kalenderjahre im Horizont
+(2027 bis 2030 bei sechzig Monaten); das Rest-Quartal 2026 nicht, weil dort die Termine des Monatsmodells
+gegen den gleichmäßigen Anteil der Jahresrechnung stehen.
+
+| Block | Grund | Teilschritt |
+|---|---|---|
+| `gehalt` | Untergrenze gegen Median, Steigerung | E.3 |
+| `gehalt` | Nebentätigkeit nur im Monatsmodell (Block `gehalt` liest die Jahresrechnung nicht aus der Basis) | E.5 |
+| `einkommen_sonst` | Schenkung nur in der Jahresrechnung | E.5 |
+| `einkommen_sonst`, `steuern`, `einmalig`, Zinsen | gemessene Zinsen, Steuer und Korrekturzeilen nur im Monatsmodell; Rendite des Topfs nur in der Jahresrechnung | E.6 |
+| `objekt`, `immobilie`, `miete` | Prognose nur in der Jahresrechnung; die Buchungen des Objekts zählen im Monatsmodell gemessen | E.4 |
+| `miete`, `fixkosten`, `immobilie`, `konsum`, `einmalig` (Wegfall-Zeilen) | Fenster, Divisor und Verfahren | E.2 |
+| alle gemessenen Blöcke | Steigerung: stufenweise ab Projektionsstart gegen stetig ab der Fenstermitte (genau 2 % bei 2 % Inflation, jedes Jahr gleich) | **kein Teilschritt, siehe Abweichung** |
+| `fixkosten` | Verträge: nominal nach Termin gegen gemessen mit Inflation; Kündigungen auf zwei Wegen | Steigerung, sonst keiner |
+| `einmalig` | Zeilen „nur Kontoprognose“ (die Jahresrechnung sieht sie nie) | gewollt, bleibt |
+| `gehalt`, `rente` (Teilzeit, Ruhestand), Verkauf | nur Jahresrechnung | außerhalb des Horizonts oder gewollt |
+
+**6. Welche Seiten Zahlen zeigen, die sich ändern.** Monatsmodell: `/konten` (Vorlage `konten.html`,
+Route `routen/konten.py`), das Konten-Signal und der Cashflow ohne Objekt auf `/monatsabschluss`
+(`routen/auswertung.py`, `monatsabschluss.html`), `finctl forecast`. Jahresrechnung: `/ziele`
+(„hochgerechnet“, Rentenlücke), `/hochrechnung` (Route in `routen/annahmen.py`), `/annahmen`
+(Gehalts-Median), `/monatsabschluss` (Karte Fortschritt, Wirkung), der Szenarienvergleich der
+Kommandozeile (`cli.py`); `/renten` liest dieselben Eingaben, ändert sich aber in E.2 bis E.7 nicht. Beide: `/annahmen#prognosebasis` (Tabelle und Treffer-Check).
+
+| Teilschritt | Ändert Zahlen auf |
+|---|---|
+| E.2 | `/konten` (jeder Monat, Tiefpunkte, Warnungen, Rechenwege „Median … Fenster ab …“), Cashflow ohne Objekt und Konten-Signal auf `/monatsabschluss`, `/annahmen#prognosebasis` (Tabelle, Treffer-Check), `finctl forecast`. Jahresrechnung unverändert. Die Beschriftung „Fenster, Mindestvorkommen“ in `annahmen.html` nennt `forecast.yaml` |
+| E.3 | `/konten` und Cashflow ohne Objekt (Gehalt wächst), `/ziele`, `/hochrechnung`, `/monatsabschluss` (Fortschritt, Wirkung des Gehalts), `/annahmen` (Gehalts-Median nur noch als Vergleich), Rentenlücke, Szenarienvergleich auf der Kommandozeile |
+| E.4 | `/konten` (Miete und Kosten des Objekts je Monat, auf dem Konto aus Frage 3), Cashflow ohne Objekt (die Objektposten gehören heraus), `/monatsabschluss`; `/immobilie/<id>` und `/immobilien` ändern ihren Text („wirkt in der Hochrechnung statt der Messung“, `immobilie.html`). Jahresrechnung unverändert |
+| E.5 | `/konten`, `/planung` (neue Zeilenart), `/ziele`, `/hochrechnung` (die Schenkung wandert vom Block `einkommen_sonst` zum Block `einmalig`), `/annahmen#prognosebasis` (die Abwahl der Schenkung entfällt) |
+| E.6 | `/konten` (Konto des Tagesgelds und Betriebskonto: Zinsen und Steuer je Monat), `/planung` und `/annahmen` (Text „ohne Wirkung in der Hochrechnung“, `annahmen._zinszeilen_ohne_wirkung`), `/monatsabschluss`. Die Jahresrechnung ändert sich höchstens, wenn der Freibetrag über die Konten anders verteilt wird |
+| E.7 | `/ziele` (Karte „hochgerechnet“ der kurzfristigen Ziele), die Fortschrittskarte auf `/monatsabschluss`, `/konten` (Untergrenze des Notgroschens, Warnungen), Konten-Signal |
+
+**Vorschläge für E.2** (entscheidet Opus). Aus `forecast.yaml` entfallen `window_months`,
+`min_occurrences`, `variable_kosten` und der tote Schlüssel `window_months_fixkosten`. Es bleibt eine
+Konstante im Code (`abgleich.fenster`, schon Vorgabe zwölf), die beide Bauer nehmen. Der Divisor ist
+`f.monate` des Haushalts für **jedes** Konto, nicht der des Kontos ab seinem ersten Auszug
+(`fortschreibung._fenstermonate`): Nur dann ergibt die Summe über die Konten die Zahl der Jahresrechnung.
+Folge: Ein Konto, das jünger als zwölf Monate ist, trägt nur den Teil, den es gemessen hat. Das tut die
+Jahresrechnung schon heute. Die Datei darf die alten Schlüssel weiter enthalten (ignoriert), damit der echte
+Ordner nicht umgestellt werden muss.
+
 ### E.1 Paritätstest (gleich)
 
 - Ein Test vergleicht je Kalenderjahr im Horizont von `/konten` und je Block
@@ -258,3 +438,64 @@ Grund hat, gilt:
 ## Gefundene Abweichungen
 
 (Hier trägt jede Sitzung ein, was nicht in den Plan passt.)
+
+- **E.0, Steigerung ist eine Eingabe, die in keinem Teilschritt steht.** Das Monatsmodell steigert
+  abgeleitete Posten stufenweise ab dem Start der Projektion, die Jahresrechnung stetig ab der Mitte des
+  Messfensters. Bei gleicher Eingabe ist jeder gemessene Block der Jahresrechnung dadurch um genau die
+  Inflation eines Jahres größer (1,02 bei 2 %), in jedem Jahr gleich. Dazu kommen Verträge, die das
+  Monatsmodell nominal bucht und die Jahresrechnung mit der Inflation fortschreibt. Ohne Angleichung
+  bleibt die Liste bekannter Unterschiede für alle gemessenen Blöcke bestehen, und E.8 („leer bis auf die
+  Kaskade“) ist nicht erreichbar; eine prozentuale Toleranz deckte Fehler zu. → Opus: Angleichung in E.2
+  mitnehmen oder als eigenen Teilschritt, und festlegen, welche Steigerung gilt (Vorschlag: die der
+  Jahresrechnung) und ob Verträge mitsteigen.
+- **E.0, E.4 verlangt Saisonfaktoren „wie in der Jahresrechnung“; die Jahresrechnung benutzt sie nicht.**
+  `objekte.Prognose.saison` wird gelesen und auf 12 geprüft, aber `jahre._objekt` und `_objektposten`
+  lesen es nirgends (Tests prüfen nur die Prüfung). Alle Kurven der Kopie und des Musterhaushalts sind 1,0.
+  → Opus: in E.4 in beiden Modellen mit der Kurve rechnen (ändert die Jahresrechnung nur im Basisjahr mit
+  Restmonaten und bei einer Kurve ungleich 1) oder das Feld streichen.
+- **E.0, E.2: Divisor je Konto gegen Haushalt.** `fortschreibung._fenstermonate` zählt die Monate eines
+  Kontos ab seinem ersten Auszug; die Jahresrechnung teilt alle Konten durch `f.monate`. Bei sechs Monaten
+  und einem Konto, das jünger ist, fällt das nicht auf; bei zwölf schon, und die Summe über die Konten ist
+  dann nicht die Zahl der Jahresrechnung (Entscheidung 6 verlangt genau das). → Opus: Vorschlag
+  `f.monate` des Haushalts für jedes Konto (Folge siehe E.0 Ergebnis).
+- **E.0, E.5: Eine laufende Planzeile mit zugeordneten Buchungen ersetzt die Messung nicht.** Heute zählt sie
+  den Rest (Plan minus Gemessenes), die Messung bleibt in der Basis; nur bei einer einmaligen Zeile gehen die
+  Buchungen aus der Basis, und dann zählt die Zeile null und nur in der Jahresrechnung
+  (`szenarien.einmalig_zugeordnet` kennt das Monatsmodell nicht, heute ohne Wirkung, weil die Kategorie das
+  Merkmal „einmalig“ trägt). Entscheidung 3 verlangt „ersetzt“. → Opus: eine neue Art (Vorschlag „erwartete
+  Einnahme“) mit dem Verhalten „zugeordnete Buchungen fallen aus beiden Messungen, die Zeile zählt voll“;
+  die bestehenden Arten bleiben, wie sie sind.
+- **E.0, E.5: Der Block `gehalt` schluckt jede Unterkategorie.** `abgleich.bloecke` ordnet
+  `einkommen/gehalt%` dem Block `gehalt` zu, den die Jahresrechnung nie aus der Basis liest. Die
+  Nebentätigkeit fehlt dort deshalb (Befund 3 der Diagnose); jede weitere Unterkategorie ebenso. Eine
+  Regel auf genau `einkommen/gehalt` machte die Nebentätigkeit in beiden Modellen zur Reihe, ohne neue
+  Planzeile. → Opus: entscheiden, ob das neben der Planzeile aus Entscheidung 3 gelten soll.
+- **E.0, E.4: Das Konto der Objektmiete** steht nirgends. → Opus: Vorschlag aus E.0 Ergebnis Frage 3
+  (aus den gemessenen Mieten des Objekts ableiten, sonst Betriebskonto; ein Feld nur für Abweichungen).
+- **E.0, Anfangsstand eines Kontos ohne Auszug.** Die Modelle trennen sich (siehe E.0 Ergebnis Frage 4),
+  in der Kopie noch ohne Wirkung. → Opus mit dem Haushalt: Vorschlag „jede Position unter ihrem eigenen
+  Datum“ in `balance_snapshots`, und die Jahresrechnung nimmt für ein `parsed`-Konto ohne Auszug denselben
+  Stand.
+- **E.0, E.4: Verkauf eines Objekts mit Prognose.** `jahre.rechnen` zieht bei einem Verkauf die
+  gemessene Miete und Kosten des Objekts (`jahre.verkaeufe`, über `s.property_id`) von den Blöcken
+  `miete` und `immobilie` ab, obwohl ein Objekt mit Prognose dort nicht steht; `_objektposten`
+  kennt den Verkauf nicht und rechnet bis `bis` weiter. In der Kopie kein Fall (`verkaeufe` ist leer).
+  → Opus: in E.4 mitnehmen oder als eigenen Punkt führen.
+- **E.0, E.6: Zwei Quellen für die Art eines Kontos.** `zinsen.satz_im_monat` entscheidet nach der Art
+  („tagesgeld“ bekommt den langfristigen Satz). Die Jahresrechnung nimmt sie aus `balances.yaml` (`kind`),
+  das Monatsmodell hätte nur `accounts.account_type`; bei einem Konto der Kopie heißt sie dort „broker“,
+  hier „giro“. Ohne Zinssatzeintrag ist das Ergebnis beide Male null, mit einem nicht. Außerdem braucht die
+  Steuer einen Zähler des Sparerpauschbetrags je Haushalt und Kalenderjahr (`jahre._steuer_auf` ist rein
+  und kennt keine Monate). → Opus: vor E.6 festlegen, woher die Art kommt.
+- **E.0, E.1: Umbuchungen werden an Etiketten erkannt.** `ohne_objekt._UMBUCHUNG` ist eine Liste von
+  Vorsilben; ein neues Etikett fiele durch. → Opus: für den Test ein Merkmal am Posten (`OneOff`,
+  `RecurringItem`) statt der Liste.
+- **E.0, Zeilen „nur Kontoprognose“** zählen im Monatsmodell, in der Jahresrechnung nie, auch wenn die
+  Ausgabe nur das Konto wechselt. Über alle Konten summiert ist das eine Differenz, die kein Teilschritt
+  beseitigt. → Opus: als bleibend in die Liste bekannter Unterschiede, oder die Zeile gleicht im Monatsmodell
+  auf einem anderen Konto aus.
+- **E.0, Kopie ohne Handentscheidungen.** Im Entwicklungsordner fehlen `prognosebasis_custom.yaml`,
+  `reihen_custom.yaml` und `zinssaetze_custom.yaml`: Nichts ist abgewählt, kein Takt gesetzt, kein
+  Zinssatz eingetragen. E.5 und E.6 prüft man daran nur, wenn die Kopie die Einträge bekommt. → Opus:
+  vor E.5 und E.6 in der Kopie eintragen (nach Angabe des Haushalts).
+
