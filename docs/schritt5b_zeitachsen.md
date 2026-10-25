@@ -88,8 +88,8 @@ dann 2, 6 und 4.
      Buchungen.
    - Sechs Monate galten, damit ein beendetes Muster schnell herausfällt. Das
      leisten inzwischen Wegfall-Zeilen, `enden` und Reihen mit Vertragsende.
-6. **Verfahren** (Vorschlag Opus, 09.10.2026, **vom Haushalt noch zu
-   bestätigen**): Für alles, was nicht als Reihe mit Takt oder als Planzeile
+6. **Verfahren** (Vorschlag Opus, 09.10.2026; vom Haushalt bestätigt am
+   25.10.2026): Für alles, was nicht als Reihe mit Takt oder als Planzeile
    steht, ist die Monatsrate in beiden Modellen die Zwölfmonatssumme durch
    zwölf.
    - Das Monatsmodell bucht sie je Monat auf das Konto, auf dem gemessen
@@ -99,6 +99,10 @@ dann 2, 6 und 4.
    - Der Schnitt summiert sich über die Konten genau zur Summe des
      Haushalts. Nur so kann ein Test beide Modelle Posten für Posten
      vergleichen.
+   - Folge, mit dem Haushalt besprochen: `/konten` wird pessimistischer,
+     weil seltene Ausgaben mitzählen, und warnt bei einem knapp geführten
+     Girokonto öfter. Das ist gewollt. Einzelne Ausreißer nimmt der Haushalt
+     als „einmalig“ oder als Planzeile heraus.
 7. **Kurzfristige Ziele:**
    - Ein Ziel, dessen Stichtag im Horizont von `/konten` liegt, misst
      „hochgerechnet“ mit dem Monatsmodell. Das ist der Stand seiner

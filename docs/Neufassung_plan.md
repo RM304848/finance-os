@@ -352,9 +352,9 @@ echten Datenordner um.
 ### 5b. Ein Haushalt, zwei Zeitachsen (gewollt)
 
 Arbeitsplan: `docs/schritt5b_zeitachsen.md` (E.0 bis E.8). Zinsen aus dem
-Kontostand und zwölf Monate Messfenster am 09.10.2026 entschieden. Offen ist
-noch, ob die Monatsrate in beiden Modellen die Zwölfmonatssumme durch zwölf
-ist (dort Entscheidung 6).
+Kontostand und zwölf Monate Messfenster am 09.10.2026 entschieden. Am
+25.10.2026 bestätigt: Die Monatsrate ist in beiden Modellen die
+Zwölfmonatssumme durch zwölf, der Median entfällt (dort Entscheidung 6).
 
 Gefunden am 08.10.2026 bei der Frage, ob /ziele dieselben Daten sieht wie
 /konten. Beide beginnen beim selben Bestand. Das Monatsmodell (/konten) spart
