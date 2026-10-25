@@ -191,6 +191,23 @@ def test_die_basis_laesst_sich_nicht_ausschalten(leer):
     assert {"regeln", "einlesen"} <= an
 
 
+def test_speichern_ohne_aenderung_legt_keine_datei_an_und_aendert_keine(leer):
+    """Ohne Datei ist alles an: Dieselbe Auswahl zu speichern schreibt nichts."""
+    alle = {m.id: True for m in module.MODULE if not m.basis}
+    assert module.setzen(alle) == {m.id for m in module.MODULE}
+    assert not (leer / module.DATEI).exists()
+
+    module.setzen({"ziele": False})
+    geschrieben = (leer / module.DATEI).read_bytes()
+    gilt = {m.id: m.id in module.aktive() for m in module.MODULE if not m.basis}
+    module.setzen(gilt)
+    assert (leer / module.DATEI).read_bytes() == geschrieben
+    # Eine Datei, die weniger nennt, als gilt, bleibt ebenfalls, wie sie ist.
+    (leer / module.DATEI).write_text("module: {ziele: false}\n", encoding="utf-8")
+    module.setzen({"ziele": False})
+    assert (leer / module.DATEI).read_text(encoding="utf-8") == "module: {ziele: false}\n"
+
+
 def test_erststart_nur_ohne_konten(leer):
     (leer / "accounts.yaml").write_text("accounts: []\n", encoding="utf-8")
     assert module.erststart(leer) is False

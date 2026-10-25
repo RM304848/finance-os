@@ -174,5 +174,5 @@ def test_the_shipped_allowance_equals_the_fallback_in_the_code():
     wert = yaml.safe_load(vorgabe.read_text(encoding="utf-8"))["kapital"][
         "sparerpauschbetrag_cents"]
     assert wert == ann.SPARERPAUSCHBETRAG_VORGABE
-    assert ann.vorgabe("sparerpauschbetrag_cents") in (
-        ann.basiswert("sparerpauschbetrag_cents"), ann.SPARERPAUSCHBETRAG_VORGABE)
+    assert ann.wert("sparerpauschbetrag_cents") in (
+        ann.in_datei("sparerpauschbetrag_cents"), ann.SPARERPAUSCHBETRAG_VORGABE)

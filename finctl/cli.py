@@ -307,10 +307,8 @@ def init(
             _bestaende_spiegeln(
                 conn, yaml.safe_load(balances_file.read_text(encoding="utf-8")) or {})
 
-        # Die gesetzten Werte zuletzt: Einstellungen und die Zahlen der Objekte
-        # sollen gewinnen, was immer die Zeilen davor gesagt haben.
-        from finctl import overlays as _ov
-        _ov.anwenden(conn)
+        # Die gesetzten Werte zuletzt: Die Zahlen der Objekte sollen gewinnen, was immer
+        # die Zeilen davor gesagt haben.
         _objekte.in_db(conn, CONFIG_DIR)
 
         from finctl.tax import taxonomy as _tx

@@ -82,6 +82,11 @@ def _feld_setzen(eintrag: dict, feld: str, wert) -> None:
     if wert is None:
         eintrag.pop(feld, None)
     elif art == "schalter":
+        # `floor_from_loan` traegt die Kennung des Kredits, nicht nur ein Ja: Ein Haken, der
+        # schon gilt, laesst sie stehen. Sonst machte Speichern ohne Aenderung aus "001" ein
+        # "true", und die Rate des Kredits hiesse "True".
+        if wert and eintrag.get(feld):
+            return
         # Der Standard steht nicht in der Datei, solange der Haushalt ihn nicht aendert.
         if feld in eintrag or bool(wert) != STANDARD.get(feld):
             eintrag[feld] = bool(wert)

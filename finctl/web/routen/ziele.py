@@ -50,7 +50,7 @@ def ziele(request: Request):
     * The Dispo fields wrote accounts.dispo_threshold_cents, which
       `_floor_for` consults LAST and `finctl init` overwrites. Typing a number
       there did nothing visible and was gone by the next import. Konten writes
-      the same limit to `settings`, where it survives, and shows it back.
+      the same limit to `forecast.yaml`, where it survives, and shows it back.
     * The salary floor is a planning input, not a target, and now lives with
       the scenarios.
     """

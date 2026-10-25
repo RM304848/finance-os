@@ -175,6 +175,18 @@ def test_saving_an_account_rule_without_a_change_changes_nothing(config):
     assert datei.read_bytes() == vorher
 
 
+def test_the_loan_behind_a_floor_survives_a_save_that_sends_the_tick_as_true(config):
+    """`floor_from_loan` heisst die Kennung des Kredits; die Karte schickt nur den Haken."""
+    datei = _datei(config / "forecast.yaml", {
+        "account_roles": {"rate": {"role": "servicing", "floor_from_loan": "k1"}}})
+    vorher = datei.read_bytes()
+    kontenregeln.setzen("rate", {"floor_from_loan": True, "auffuellen": True})
+    assert datei.read_bytes() == vorher
+    # Ausschalten nimmt den Kredit heraus, und ein Haken ohne Kredit bleibt, wie er war.
+    kontenregeln.setzen("rate", {"floor_from_loan": False})
+    assert _gelesen(datei)["account_roles"]["rate"]["floor_from_loan"] is False
+
+
 def test_an_account_rule_is_written_as_a_whole_entry_and_a_cleared_field_is_gone(config):
     datei = _datei(config / "forecast.yaml", {
         "min_occurrences": 5,
@@ -483,15 +495,19 @@ def test_a_shared_project_keeps_its_note_and_the_block(tmp_path):
 # ------------------------------------------- Einstellungen, Dateien ohne Eintrag
 
 
-def test_a_setting_keeps_the_block_of_notes_and_a_note_is_no_setting(config):
-    datei = _datei(config / "settings_custom.yaml", {
-        "einstellungen": {"inflation_pa": 0.02, "notiz": "falsch gesetzt"},
-        "notizen": {"inflation_pa": {"notiz": "Warum 2 %", "notiz_vom": "2026-02-01"}}})
-    assert overlays.einstellungen() == {"inflation_pa": 0.02}
-    overlays.einstellung_setzen("rendite_depot_pa", 0.05)
+def test_a_setting_written_to_the_assumptions_keeps_its_notes(config):
+    from finctl import assumptions as ann
+
+    datei = _datei(config / "assumptions.yaml", {
+        "inflation_pa": 0.02, "kapital": {"rendite_depot_pa": 0.04},
+        "notizen": {"inflation_pa": {"notiz": "Warum 2 %", "notiz_vom": "2026-02-01"},
+                    "bereich": {"notiz": "Was die Plaene annehmen."}}})
+    assert ann.setzen("rendite_depot_pa", 0.05, datei)
     gespeichert = _gelesen(datei)
     assert gespeichert["notizen"]["inflation_pa"]["notiz"] == "Warum 2 %"
-    assert gespeichert["einstellungen"] == {"inflation_pa": 0.02, "rendite_depot_pa": 0.05}
+    assert gespeichert["notizen"]["bereich"]["notiz"] == "Was die Plaene annehmen."
+    assert gespeichert["kapital"] == {"rendite_depot_pa": 0.05}
+    assert gespeichert["inflation_pa"] == 0.02
 
 
 def test_files_without_entries_keep_their_block_when_a_page_writes_them(config, tmp_path):

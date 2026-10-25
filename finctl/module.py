@@ -166,6 +166,7 @@ def setzen(wahl: dict[str, bool]) -> set[str]:
     nicht ausschalten und wird gar nicht erst geschrieben.
     """
     an = aktive()
+    vorher = set(an)
     for mid, wert in wahl.items():
         m = NACH_ID.get(mid)
         if m is None or m.basis:
@@ -176,8 +177,11 @@ def setzen(wahl: dict[str, bool]) -> set[str]:
             an.discard(mid)
             an -= abhaengige(mid)
     an = _mit_benoetigtem(an)
-    overlays.schreiben(DATEI, SCHLUESSEL,
-                       {m.id: m.id in an for m in MODULE if not m.basis}, KOPF)
+    # Speichern ohne Aenderung legt die Datei nicht an und aendert sie nicht: Ohne Datei ist
+    # alles an, und mit ihr sagt sie nichts anderes, als schon gilt.
+    if an != vorher:
+        overlays.schreiben(DATEI, SCHLUESSEL,
+                           {m.id: m.id in an for m in MODULE if not m.basis}, KOPF)
     return an
 
 

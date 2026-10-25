@@ -634,8 +634,7 @@ Oben wird gedreht, darunter steht, was gemessen oder belegt ist und deshalb kein
 Eingabefeld hat. Jede Stellschraube nennt, was sie bewegt — nicht jede bewegt beide
 Rechnungen.
 
-- Gespeichert wird in `config/settings_custom.yaml`; „zurück" stellt
-  `config/assumptions.yaml` wieder her.
+- Gespeichert wird in `config/assumptions.yaml`; ein leeres Feld nimmt die Angabe heraus.
 - Was die Stellschrauben bewirken, zeigt die [Hochrechnung](#hochrechnung).
 - **Zinssätze je Konto**: Zeitraum und Satz, etwa ein Aktionszins. Ohne Eintrag zahlt ein
   Tagesgeld den langfristigen Satz, ein Girokonto nichts; nach dem Zeitraum gilt wieder der

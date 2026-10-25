@@ -9,6 +9,8 @@ erwerbseinkommen:
   netto_floor_monatlich_cents: 360000
   netto_median_monatlich_cents: 380000
   gehalt_steigerung_pa: 0.02
+  teilzeit_anteil: 0.8
+  teilzeit_ab: 2040-01
 immobilien: {}
 ruhestand:
   lebenserwartung: 95

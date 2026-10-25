@@ -147,7 +147,7 @@ def _rate_floor(loan_id: str, month=None) -> int | None:
     return (passend[-1] if passend else sched.payments[0]).payment_cents
 
 
-def _floor_for(conn, account: str, fcfg: dict, acct, month=None) -> int:
+def _floor_for(account: str, fcfg: dict, acct, month=None) -> int:
     """The warning floor, in order of how deliberately it was set.
 
     `floor_from_loan` steht GANZ VORN: ein Konto, das nur eine Rate ausfuehrt,
@@ -156,11 +156,12 @@ def _floor_for(conn, account: str, fcfg: dict, acct, month=None) -> int:
     passierte, als die Kontokarte den angezeigten Wert mitspeicherte und das
     Konto ab der naechsten Ratenerhoehung zu duenn gedeckt war.
 
-    Danach der im Dashboard getippte Wert: er ist die juengste Entscheidung
-    und lebt in `settings`, das `finctl init` nie ueberschreibt. Dann die
-    deklarierte Rolle. Die accounts-Tabelle kommt zuletzt -- init schreibt sie
-    bei jedem Lauf aus accounts.yaml neu, und so stand ein morgens gesetzter
-    Floor nachmittags wieder auf dem alten Wert.
+    Danach die deklarierte Rolle in `forecast.yaml`, auch der im Dashboard
+    getippte Wert: Seit Schritt 5 (N.3f) schreibt /konten dorthin und nirgends
+    sonst hin (vorher in `settings`, davor in `settings_custom.yaml`). Die
+    accounts-Tabelle kommt zuletzt -- init schreibt sie bei jedem Lauf aus
+    accounts.yaml neu, und so stand ein morgens gesetzter Floor nachmittags
+    wieder auf dem alten Wert.
     """
     role = (fcfg.get("account_roles") or {}).get(account) or {}
     aus_plan = role.get("floor_from_loan")
@@ -168,13 +169,6 @@ def _floor_for(conn, account: str, fcfg: dict, acct, month=None) -> int:
         rate = _rate_floor(str(aus_plan), month)
         if rate:
             return rate
-    row = conn.execute("SELECT value FROM settings WHERE key = ?",
-                       (f"floor_cents:{account}",)).fetchone()
-    if row is not None:
-        try:
-            return int(row["value"])
-        except (TypeError, ValueError):
-            pass
     declared = role.get("floor_cents")
     if declared is not None:
         return int(declared)
@@ -871,7 +865,7 @@ def account_forecast(conn, account: str, *, months: int = HORIZON_DEFAULT,
         account_id=account, opening_cents=opening,
         start=fc.add_months(start.replace(day=1), 1), months=months,
         recurring=recurring, one_offs=one_offs, loan_schedules=schedules,
-        dispo_threshold_cents=_floor_for(conn, account, fcfg, acct),
+        dispo_threshold_cents=_floor_for(account, fcfg, acct),
         sweep_above_cents=_sweep_ceiling(account, fcfg) if allow_sweep else None,
         income_overrides=_income_overrides(fcfg),
     )
@@ -1021,7 +1015,7 @@ def household_accounts(conn, *, months: int = HORIZON_DEFAULT) -> list[dict]:
         for row in f["rows"]:
             wann = _d.fromisoformat(row["month"])
             if variabel:
-                floor = _floor_for(conn, account_id, fcfg_cache,
+                floor = _floor_for(account_id, fcfg_cache,
                                    acct_cache[account_id], month=wann)
             short = floor - row["trough_cents"] - gedeckt
             if short <= 0:

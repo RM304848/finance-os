@@ -19,6 +19,7 @@ import yaml
 from finctl import kontenregeln, umstellen
 from finctl import umstellen_paare as paare
 from finctl.dateien import yaml_text
+from finctl.ledger.db import connect, init_db
 from finctl.tax import taxonomy as tx
 
 HEUTE = date(2026, 10, 8)
@@ -164,24 +165,18 @@ def test_an_account_the_page_listed_without_fields_still_counts_as_an_account_ru
     assert neu["account_roles"]["leer"] == {}
 
 
-def test_the_floor_set_on_the_page_still_goes_before_the_declared_one(tmp_path):
-    """`floor_cents:<konto>` aus `settings_custom.yaml` bleibt bis N.3f; sein Vorrang gilt."""
+def test_the_floor_comes_from_the_account_rule_and_then_from_the_threshold_of_the_account():
+    """Seit N.3f gibt es keine zweite Quelle: Die Untergrenze steht in `forecast.yaml`."""
     from finctl.forecast import konten as fk
-    from finctl.ledger.db import connect, init_db
 
     neu, _ = _legen(FORECAST_PAAR, FORECAST,
                     {"account_roles": {"giro": {"floor_cents": 120_000}}})
-    c = connect(init_db(tmp_path / "t.db"))
-    c.row_factory = sqlite3.Row
     acct = {"dispo_threshold_cents": 5_000}
     fcfg = kontenregeln.aus_spec(neu)
-    assert fk._floor_for(c, "giro", fcfg, acct) == 120_000        # die Seite, jetzt in der Datei
-    c.execute("INSERT INTO settings (key, value, updated_at) VALUES (?,?,?)",
-              ("floor_cents:giro", "90000", "2026-10-08"))
-    assert fk._floor_for(c, "giro", fcfg, acct) == 90_000         # getippt gilt davor
-    fcfg["account_roles"]["giro"]["floor_from_loan"] = "k1"
-    assert fk._floor_for(c, "tag", fcfg, acct) == 0               # Rolle ohne getippten Wert
-    c.close()
+    assert fk._floor_for("giro", fcfg, acct) == 120_000          # die Seite, jetzt in der Datei
+    assert fk._floor_for("tag", fcfg, acct) == 0                 # die Regel nennt 0, und 0 gilt
+    assert fk._floor_for("karte", fcfg, acct) == 5_000           # keine Untergrenze: die Schwelle
+    assert fk._floor_for("ohne-regel", fcfg, acct) == 5_000
 
 
 # ------------------------------------------------------------- taxonomy
@@ -2169,3 +2164,546 @@ def test_the_readers_and_writers_of_rules_accounts_and_lebensplan_know_only_the_
                         "account_type": "giro", "ingest_mode": "summary"}, config,
                    tmp_path / "statements")
     assert {n: (config / n).read_bytes() for n in SEITEN_E[:3]} == seiten
+
+
+# ------------------------------------------------------------------ settings (N.3f)
+#
+# `settings_custom.yaml` hatte keine Basis, sondern zwei: Die zwoelf Stellschrauben
+# ueberschrieben `assumptions.yaml`, die Untergrenzen `floor_cents:<konto>` die Konto-Regeln in
+# `forecast.yaml`. Es gibt deshalb zwei Paare mit derselben Seitendatei; jedes sieht nur seinen
+# Teil (`Paar.ansicht`).
+
+ANNAHMEN_PAAR, UNTERGRENZEN_PAAR = (p for p in paare.PAARE if p.seite == "settings_custom.yaml")
+
+ANNAHMEN = {
+    "inflation_pa": 0.02,
+    "kapital": {"rendite_nominal_pa": 0.025, "rendite_depot_pa": 0.06},
+    "erwerbseinkommen": {"netto_floor_monatlich_cents": 360_000, "netto_median_monatlich_cents":
+                         380_000, "gehalt_steigerung_pa": 0.02},
+    "ruhestand": {"lebenserwartung": 90, "abzug_renten": 0.25, "aufbrauchen": 1.0},
+    "notizen": {"kapital.rendite_depot_pa": {"notiz": "Breiter Fonds.", "notiz_vom": "2026-03-01"},
+                "bereich": {"notiz": "Annahmen."}},
+}
+EINSTELLUNGEN = {
+    "einstellungen": {
+        "rendite_depot_pa": 0.05, "salary_floor_cents": 360_000,        # gleich der Basis
+        "teilzeit_anteil": 0.8, "teilzeit_ab": "2040-01", "sparerpauschbetrag_cents": 200_000,
+        "floor_cents:giro": 90_000, "floor_cents:karte": 5_000, "floor_cents:neu": 7_000,
+        "floor_cents:tag": 0, "floor_cents:kaputt": "viel", "unbekannt": 1},
+    "notizen": {"einstellungen.teilzeit_ab": {"notiz": "Ab dort kuerzer.",
+                                              "notiz_vom": "2026-09-30"},
+                "einstellungen.rendite_depot_pa": {"notiz": "Vorsichtiger."},
+                "einstellungen.floor_cents:giro": {"notiz": "Wegen der Miete.",
+                                                   "notiz_vom": "2026-08-01"},
+                "bereich": {"notiz": "Von /annahmen gesetzt."}},
+}
+FORECAST_UNTERGRENZE = {"account_roles": {"giro": {"floor_cents": 130_000},
+                                          "tag": {"floor_cents": 1_000}}}
+
+
+def _ansicht(paar: paare.Paar, seite: dict) -> dict:
+    return paar.ansicht(seite)[0]
+
+
+def test_settings_the_twelve_values_go_to_the_path_the_loader_gave_them():
+    from finctl import assumptions as ann
+
+    werte = {"inflation_pa": 0.03, "rendite_nominal_pa": 0.02, "rendite_depot_pa": 0.05,
+             "sparerpauschbetrag_cents": 200_000, "kostenschwelle_pa": 0.01,
+             "gehalt_steigerung_pa": 0.03, "salary_floor_cents": 400_000, "teilzeit_anteil": 0.8,
+             "teilzeit_ab": "2040-01", "lebenserwartung": 92, "abzug_renten": 0.3,
+             "aufbrauchen": 0.9}
+    assert set(werte) == set(ann.UEBERSCHREIBBAR)
+    neu, _ = _legen(ANNAHMEN_PAAR, ANNAHMEN, {"einstellungen": werte})
+    for schluessel, pfad in ann.UEBERSCHREIBBAR.items():
+        knoten = neu
+        for teil in pfad:
+            knoten = knoten[teil]
+        assert knoten == werte[schluessel], schluessel
+    assert neu["erwerbseinkommen"]["netto_median_monatlich_cents"] == 380_000      # der Rest bleibt
+
+
+def test_settings_the_part_time_values_the_base_lacked_land_where_the_loader_put_them():
+    neu, gelegt = _legen(ANNAHMEN_PAAR, ANNAHMEN, EINSTELLUNGEN)
+    erwerb = neu["erwerbseinkommen"]
+    assert (erwerb["teilzeit_anteil"], str(erwerb["teilzeit_ab"])) == (0.8, "2040-01")
+    assert "erwerbseinkommen.teilzeit_anteil (Angabe, nur in der Seite)" in gelegt.aus_seite
+    # Fehlt der Abschnitt ganz, legt ihn der Zusammenleger an, wie `load` es tat.
+    ohne = {k: v for k, v in ANNAHMEN.items() if k != "erwerbseinkommen"}
+    neu, _ = _legen(ANNAHMEN_PAAR, ohne, {"einstellungen": {"teilzeit_ab": "2041-02"}})
+    assert neu["erwerbseinkommen"] == {"teilzeit_ab": "2041-02"}
+
+
+def test_settings_the_merged_assumptions_read_like_the_file_and_the_page_did():
+    neu, _ = _legen(ANNAHMEN_PAAR, ANNAHMEN, EINSTELLUNGEN)
+    sicht = _ansicht(ANNAHMEN_PAAR, EINSTELLUNGEN)
+    assert ANNAHMEN_PAAR.alt(ANNAHMEN, sicht) == ANNAHMEN_PAAR.neu(neu)
+    # Die Untergrenzen und der Schluessel, den kein Leser kannte, sind nicht seine.
+    assert set(sicht["einstellungen"]) == {"rendite_depot_pa", "salary_floor_cents",
+                                           "teilzeit_anteil", "teilzeit_ab",
+                                           "sparerpauschbetrag_cents"}
+
+
+def test_settings_a_value_the_page_replaced_stays_in_the_note_under_its_path():
+    neu, gelegt = _legen(ANNAHMEN_PAAR, ANNAHMEN, EINSTELLUNGEN)
+    assert neu["kapital"]["rendite_depot_pa"] == 0.05
+    notiz = neu["notizen"]["kapital.rendite_depot_pa"]
+    assert notiz["notiz"] == ("Breiter Fonds.\n\nVorsichtiger.\n\nBis zur Umstellung stand in "
+                              "der Datei: `kapital.rendite_depot_pa`: 0.06.")
+    assert str(notiz["notiz_vom"]) == "2026-03-01"
+    assert [o for o, _ in gelegt.ueberschrieben] == ["kapital.rendite_depot_pa"]
+    # Ein Wert gleich dem der Basis ersetzt nichts, und die Notiz des Bereichs wird eine.
+    assert "salary_floor_cents" not in str(gelegt.ueberschrieben)
+    assert neu["notizen"]["bereich"]["notiz"] == "Annahmen.\n\nVon /annahmen gesetzt."
+    assert "notizen.kapital.rendite_depot_pa" in gelegt.notizen
+
+
+def test_settings_a_note_on_a_setting_goes_to_the_path_of_that_setting_in_the_file():
+    neu, _ = _legen(ANNAHMEN_PAAR, ANNAHMEN, EINSTELLUNGEN)
+    teilzeit = neu["notizen"]["erwerbseinkommen.teilzeit_ab"]
+    assert teilzeit["notiz"] == "Ab dort kuerzer." and str(teilzeit["notiz_vom"]) == "2026-09-30"
+    assert not any(ort.startswith("einstellungen") for ort in neu["notizen"])
+
+
+def test_settings_what_no_reader_knew_is_reported_and_not_carried_over():
+    neu, gelegt = _legen(ANNAHMEN_PAAR, ANNAHMEN, EINSTELLUNGEN)
+    assert any("einstellungen.unbekannt" in u for u in gelegt.ungelesen)
+    assert "unbekannt" not in neu and "einstellungen" not in neu
+    _, unter = _legen(UNTERGRENZEN_PAAR, FORECAST, EINSTELLUNGEN)
+    assert any("floor_cents:kaputt" in u for u in unter.ungelesen)
+
+
+def test_settings_a_floor_goes_to_the_rule_of_its_account_and_wins_over_the_declared_one():
+    neu, gelegt = _legen(UNTERGRENZEN_PAAR, FORECAST, EINSTELLUNGEN)
+    rollen = neu["account_roles"]
+    assert (rollen["giro"]["floor_cents"], rollen["karte"]["floor_cents"]) == (90_000, 5_000)
+    assert rollen["giro"]["role"] == "operating" and rollen["giro"]["ceiling_cents"] == 700_000
+    # Der ersetzte Wert steht in der Notiz, hinter beiden Notizen.
+    assert rollen["giro"]["notiz"] == (
+        "Betriebskonto.\n\n`floor_cents`: Wegen der Miete.\n\n"
+        "Bis zur Umstellung stand in der Datei: `floor_cents`: 150000.")
+    assert str(rollen["giro"]["notiz_vom"]) == "2026-09-01"        # das spaetere der beiden
+    assert ("giro.floor_cents", "150000") in gelegt.ueberschrieben
+    # Gleich dem, was die Datei sagte: keine Notiz, nichts ersetzt.
+    assert rollen["tag"]["floor_cents"] == 0 and "notiz" not in rollen["tag"]
+    # Der Rest der Datei bleibt.
+    assert neu["min_occurrences"] == 5 and neu["account_budgets"] == FORECAST["account_budgets"]
+
+
+def test_settings_an_account_forecast_does_not_know_gets_a_rule_with_only_the_floor():
+    neu, gelegt = _legen(UNTERGRENZEN_PAAR, FORECAST, EINSTELLUNGEN)
+    assert neu["account_roles"]["neu"] == {"floor_cents": 7_000}
+    assert "account_roles.neu (Konto, neu)" in gelegt.aus_seite
+    # Das Konto ohne Regel liest sich wie eines, das nie eine hatte.
+    regel = kontenregeln.aus_spec(neu)["account_roles"]["neu"]
+    assert regel.get("role") is None and regel["floor_cents"] == 7_000
+
+
+def test_settings_the_merged_floors_read_like_the_file_and_the_page_did():
+    neu, _ = _legen(UNTERGRENZEN_PAAR, FORECAST, EINSTELLUNGEN)
+    sicht = _ansicht(UNTERGRENZEN_PAAR, EINSTELLUNGEN)
+    assert UNTERGRENZEN_PAAR.alt(FORECAST, sicht) == UNTERGRENZEN_PAAR.neu(neu)
+    assert set(sicht["account_roles"]) == {"giro", "karte", "neu", "tag"}      # nicht "kaputt"
+
+
+def test_settings_a_floor_set_next_to_floor_from_loan_stays_behind_the_rate(monkeypatch):
+    from finctl.forecast import konten as fk
+
+    basis = {"account_roles": {"rate": {"role": "servicing", "floor_from_loan": "k1"}}}
+    neu, _ = _legen(UNTERGRENZEN_PAAR, basis, {"einstellungen": {"floor_cents:rate": 3_000}})
+    regel = neu["account_roles"]["rate"]
+    assert (regel["floor_from_loan"], regel["floor_cents"]) == ("k1", 3_000)
+    fcfg = kontenregeln.aus_spec(neu)
+    acct = {"dispo_threshold_cents": 100}
+    monkeypatch.setattr(fk, "_rate_floor", lambda loan, month=None: 2_222)
+    assert fk._floor_for("rate", fcfg, acct) == 2_222            # die Rate steht ganz vorn
+    monkeypatch.setattr(fk, "_rate_floor", lambda loan, month=None: None)
+    assert fk._floor_for("rate", fcfg, acct) == 3_000
+
+
+def test_settings_a_floor_that_is_text_of_a_whole_number_counts_as_before():
+    """`_floor_for` las `int(value)`: Text mit einer ganzen Zahl galt, alles andere nicht."""
+    neu, _ = _legen(UNTERGRENZEN_PAAR, FORECAST,
+                    {"einstellungen": {"floor_cents:giro": "80000", "floor_cents:tag": 12.5,
+                                       "floor_cents:karte": ""}})
+    assert neu["account_roles"]["giro"]["floor_cents"] == 80_000
+    assert neu["account_roles"]["tag"]["floor_cents"] == 0              # unveraendert
+    assert "floor_cents" not in neu["account_roles"]["karte"]
+
+
+def _settings_ordner(tmp_path: Path, **zusatz) -> Path:
+    config = _config(tmp_path, **{"assumptions.yaml": ANNAHMEN, "forecast.yaml": FORECAST,
+                                  "settings_custom.yaml": EINSTELLUNGEN, **zusatz})
+    return config.parent
+
+
+def test_settings_the_run_merges_both_pairs_and_a_second_run_does_nothing(tmp_path):
+    wurzel = _settings_ordner(tmp_path)
+    seite = (wurzel / "config" / "settings_custom.yaml").read_bytes()
+    plan, sicherung, bericht = umstellen.ausfuehren(wurzel, heute=HEUTE)
+    assert not plan.fehler, plan.fehler
+    assert sorted(p.name for p in (wurzel / "config").iterdir()) == [
+        "assumptions.yaml", "forecast.yaml"]
+    assert (sicherung / "config" / "settings_custom.yaml").read_bytes() == seite
+    text = bericht.read_text(encoding="utf-8")
+    assert "Zusammengelegt: `settings_custom.yaml` in `assumptions.yaml`" in text
+    assert "Zusammengelegt: `settings_custom.yaml` in `forecast.yaml`" in text
+    assert "`giro.floor_cents`: 150000" in text and "teilzeit_anteil" in text
+    summe = _pruefsumme(wurzel)
+    plan, sicherung, bericht = umstellen.ausfuehren(wurzel, heute=HEUTE)
+    assert not plan.zu_tun and sicherung is None and bericht is None
+    assert _pruefsumme(wurzel) == summe
+
+
+def test_settings_the_probe_leaves_the_data_folder_alone_and_equals_the_real_run(tmp_path):
+    wurzel = _settings_ordner(tmp_path)
+    vorher = _pruefsumme(wurzel)
+    probe = tmp_path / "Probe"
+    umstellen.probieren(wurzel, probe, heute=HEUTE)
+    assert _pruefsumme(wurzel) == vorher
+    assert sorted(p.name for p in (probe / "config").iterdir()) == [
+        "assumptions.yaml", "forecast.yaml"]
+    umstellen.ausfuehren(wurzel, heute=HEUTE)
+    for name in ("assumptions.yaml", "forecast.yaml"):
+        assert (probe / "config" / name).read_bytes() == (wurzel / "config" / name).read_bytes()
+
+
+def test_settings_next_to_forecast_custom_the_order_of_the_mergers_leaves_the_same_value(
+        tmp_path):
+    """Der alte Leser: Einstellungen vor der Seite der Konten vor der Basis."""
+    wurzel = _settings_ordner(tmp_path, **{"forecast_custom.yaml": FORECAST_UNTERGRENZE})
+    basis = {k: v.get("floor_cents") for k, v in FORECAST["account_roles"].items()}
+    seite = {k: v["floor_cents"] for k, v in FORECAST_UNTERGRENZE["account_roles"].items()}
+    einst = {_untergrenze_konto(k): v for k, v in EINSTELLUNGEN["einstellungen"].items()
+             if k.startswith("floor_cents:") and isinstance(v, int)}
+    alt = {**{k: v for k, v in basis.items() if v is not None}, **seite, **einst}
+
+    plan, _, bericht = umstellen.ausfuehren(wurzel, heute=HEUTE)
+    assert not plan.fehler, plan.fehler
+    rollen = _gelesen(wurzel / "config", "forecast.yaml")["account_roles"]
+    neu = {k: v["floor_cents"] for k, v in rollen.items() if "floor_cents" in v}
+    assert neu == alt
+    assert sorted(p.name for p in (wurzel / "config").iterdir()) == [
+        "assumptions.yaml", "forecast.yaml"]
+    # Keiner der ersetzten Werte ist verloren: der der Basis und der der Seite der Konten.
+    notiz = rollen["giro"]["notiz"]
+    assert "`floor_cents`: 150000." in notiz and "`floor_cents`: 130000." in notiz
+    text = bericht.read_text(encoding="utf-8")
+    assert "Zusammengelegt: `forecast_custom.yaml` in `forecast.yaml`" in text
+    assert "Zusammengelegt: `settings_custom.yaml` in `forecast.yaml`" in text
+
+
+def _untergrenze_konto(schluessel: str) -> str:
+    return schluessel.partition(":")[2]
+
+
+def test_settings_the_forecast_pair_comes_before_the_settings_pair_in_the_list():
+    namen = [(p.basis, p.seite) for p in paare.PAARE]
+    assert namen.index(("forecast.yaml", "forecast_custom.yaml")) < namen.index(
+        ("forecast.yaml", "settings_custom.yaml"))
+
+
+def test_settings_comments_of_the_page_file_reach_both_files_as_notes(tmp_path):
+    config = _config(tmp_path, **{
+        "assumptions.yaml": "inflation_pa: 0.02\nerwerbseinkommen: {gehalt_steigerung_pa: 0.02}\n",
+        "forecast.yaml": "account_roles:\n  giro: {role: operating}\n",
+        "settings_custom.yaml": "# Mein eigener Kopf.\n\neinstellungen:\n  # Wegen der Miete.\n"
+                                "  floor_cents:giro: 90000\n  # Ab dort kuerzer.\n"
+                                "  teilzeit_ab: 2040-01\n"})
+    plan, _, _ = umstellen.ausfuehren(config.parent, heute=HEUTE)
+    assert not plan.fehler, plan.fehler
+    ann = _gelesen(config, "assumptions.yaml")
+    assert ann["notizen"]["erwerbseinkommen.teilzeit_ab"]["notiz"] == "Ab dort kuerzer."
+    assert "Mein eigener Kopf." in ann["notizen"]["bereich"]["notiz"]
+    giro = _gelesen(config, "forecast.yaml")["account_roles"]["giro"]
+    assert giro["notiz"] == "`floor_cents`: Wegen der Miete." and giro["floor_cents"] == 90_000
+    for name in ("assumptions.yaml", "forecast.yaml"):
+        assert "# " not in (config / name).read_text(encoding="utf-8")
+
+
+def test_settings_only_floors_leave_assumptions_alone_and_only_values_leave_forecast_alone(
+        tmp_path):
+    nur_unter = _config(tmp_path / "a", **{
+        "assumptions.yaml": ANNAHMEN, "forecast.yaml": FORECAST,
+        "settings_custom.yaml": {"einstellungen": {"floor_cents:giro": 80_000}}})
+    vorher = (nur_unter / "assumptions.yaml").read_bytes()
+    umstellen.ausfuehren(nur_unter.parent, heute=HEUTE)
+    assert (nur_unter / "assumptions.yaml").read_bytes() == vorher
+    assert _gelesen(nur_unter, "forecast.yaml")["account_roles"]["giro"]["floor_cents"] == 80_000
+
+    nur_werte = _config(tmp_path / "b", **{
+        "assumptions.yaml": ANNAHMEN, "forecast.yaml": FORECAST,
+        "settings_custom.yaml": {"einstellungen": {"inflation_pa": 0.04}}})
+    vorher = (nur_werte / "forecast.yaml").read_bytes()
+    umstellen.ausfuehren(nur_werte.parent, heute=HEUTE)
+    assert (nur_werte / "forecast.yaml").read_bytes() == vorher
+    assert _gelesen(nur_werte, "assumptions.yaml")["inflation_pa"] == 0.04
+    assert not (nur_werte / "settings_custom.yaml").exists()
+
+
+def test_settings_a_data_folder_with_only_the_page_file_gets_both_files(tmp_path):
+    config = _config(tmp_path, **{"settings_custom.yaml": EINSTELLUNGEN})
+    plan, _, _ = umstellen.ausfuehren(config.parent, heute=HEUTE)
+    assert not plan.fehler, plan.fehler
+    assert sorted(p.name for p in config.iterdir()) == ["assumptions.yaml", "forecast.yaml"]
+    ann = _gelesen(config, "assumptions.yaml")
+    assert ann["kapital"]["rendite_depot_pa"] == 0.05 and "inflation_pa" in ann    # die Vorlage
+    giro = _gelesen(config, "forecast.yaml")["account_roles"]["giro"]
+    assert giro["floor_cents"] == 90_000 and giro["notiz"] == "`floor_cents`: Wegen der Miete."
+
+
+def test_settings_only_the_base_files_have_nothing_to_do(tmp_path):
+    config = _config(tmp_path, **{"assumptions.yaml": ANNAHMEN, "forecast.yaml": FORECAST})
+    assert not umstellen.planen(config).offen
+
+
+def test_settings_a_merge_that_loses_a_value_a_floor_or_a_note_writes_nothing(
+        tmp_path, monkeypatch):
+    def ohne_teilzeit(basis, seite, bericht):
+        gelegt = paare._stellschrauben_legen(basis, seite, bericht)
+        gelegt["erwerbseinkommen"].pop("teilzeit_ab")
+        return gelegt
+
+    def ohne_untergrenze(basis, seite, bericht):
+        gelegt = paare._forecast_legen(basis, seite, bericht)
+        gelegt["account_roles"]["karte"].pop("floor_cents")
+        return gelegt
+
+    def ohne_notiz(basis, seite, bericht):
+        gelegt = paare._stellschrauben_legen(basis, seite, bericht)
+        gelegt["notizen"].pop("erwerbseinkommen.teilzeit_ab")
+        return gelegt
+
+    def ohne_notiz_der_regel(basis, seite, bericht):
+        gelegt = paare._forecast_legen(basis, seite, bericht)
+        gelegt["account_roles"]["giro"].pop("notiz")
+        return gelegt
+
+    for paar, legen, was in ((ANNAHMEN_PAAR, ohne_teilzeit, "liest sich nicht"),
+                             (UNTERGRENZEN_PAAR, ohne_untergrenze, "liest sich nicht"),
+                             (ANNAHMEN_PAAR, ohne_notiz, "steht nicht in der zusammengelegten"),
+                             (UNTERGRENZEN_PAAR, ohne_notiz_der_regel,
+                              "steht nicht in der zusammengelegten")):
+        kaputt = paare.Paar(paar.basis, paar.seite, legen, paar.alt, paar.neu,
+                            wurzeln=paar.wurzeln, vorlage=paar.vorlage, ansicht=paar.ansicht)
+        monkeypatch.setattr(umstellen, "PAARE", (kaputt,))
+        wurzel = _settings_ordner(tmp_path / f"{paar.basis}-{legen.__name__}")
+        vorher = _pruefsumme(wurzel)
+        plan, sicherung, bericht = umstellen.ausfuehren(wurzel, heute=HEUTE)
+        assert plan.fehler and was in plan.fehler[0], (legen.__name__, plan.fehler)
+        assert sicherung is None and bericht is None and _pruefsumme(wurzel) == vorher
+
+
+def test_settings_a_scenario_file_reads_the_same_values_after_the_run_as_before(tmp_path):
+    """Eine Szenariodatei bekam nie ein Overlay und erbt nichts aus `assumptions.yaml`."""
+    from finctl import assumptions as ann
+
+    pessimistisch = {**ANNAHMEN, "inflation_pa": 0.04}
+    config = _config(tmp_path, **{"assumptions.pessimistisch.yaml": pessimistisch,
+                                  "assumptions.yaml": ANNAHMEN, "forecast.yaml": FORECAST,
+                                  "settings_custom.yaml": EINSTELLUNGEN})
+    szenario = config / "assumptions.pessimistisch.yaml"
+    basis = config / "assumptions.yaml"
+    ann.reset_cache()
+    def gelesen() -> dict:
+        return {"datei": ann.load(szenario), "teilzeit": ann.teilzeit_anteil(szenario),
+                "ab": ann.teilzeit_ab(szenario), "rendite": ann.rendite_depot_pa(szenario),
+                "boden": ann.salary_floor_cents(szenario),
+                "schwelle": ann.kostenschwelle_pa(szenario)}
+
+    vorher = gelesen()
+    roh = szenario.read_bytes()
+    assert vorher["teilzeit"] is None and vorher["rendite"] == 0.06     # nichts von der Seite
+
+    plan, _, _ = umstellen.ausfuehren(config.parent, heute=HEUTE)
+    assert not plan.fehler, plan.fehler
+    ann.reset_cache()
+    assert szenario.read_bytes() == roh
+    assert gelesen() == vorher
+    # Die Basis liest, was die Seite gesetzt hatte, jetzt aus der Datei selbst.
+    assert ann.rendite_depot_pa(basis) == 0.05 and ann.teilzeit_anteil(basis) == 0.8
+    assert ann.teilzeit_ab(basis) == date(2040, 1, 1)
+    ann.reset_cache()
+
+
+def test_settings_the_readers_and_writers_know_only_the_two_files(tmp_path, monkeypatch):
+    from finctl import assumptions as ann
+
+    config = _settings_ordner(tmp_path) / "config"
+    umstellen.ausfuehren(config.parent, heute=HEUTE)
+    pfad = config / "assumptions.yaml"
+    ann.reset_cache()
+    # Eine stehengebliebene Seitendatei aendert nichts mehr, weder beim Lesen noch beim Schreiben.
+    (config / "settings_custom.yaml").write_text(
+        "einstellungen: {inflation_pa: 0.5, floor_cents:giro: 1}\n", encoding="utf-8")
+    assert ann.load(pfad)["inflation_pa"] == 0.02
+    assert ann.get("kapital", "rendite_depot_pa", path=pfad) == 0.05
+
+    vorher = pfad.read_bytes()
+    assert ann.setzen("rendite_depot_pa", 0.05, pfad) is False        # kein Byte
+    assert pfad.read_bytes() == vorher
+    assert ann.setzen("sparerpauschbetrag_cents", 200_000, pfad) is False
+    assert ann.setzen("teilzeit_ab", "2041-06", pfad) is True
+    spec = _gelesen(config, "assumptions.yaml")
+    assert str(spec["erwerbseinkommen"]["teilzeit_ab"]) == "2041-06"
+    assert spec["notizen"]["kapital.rendite_depot_pa"]["notiz"].startswith("Breiter Fonds.")
+    assert ann.setzen("teilzeit_ab", "", pfad) is True                # leer nimmt es heraus
+    assert "teilzeit_ab" not in _gelesen(config, "assumptions.yaml")["erwerbseinkommen"]
+    with pytest.raises(ValueError):
+        ann.setzen("inflation_pa", "", pfad)                          # ohne sie rechnet nichts
+    assert _gelesen(config, "assumptions.yaml")["inflation_pa"] == 0.02
+    # Ein Wert im Code, den die Datei nicht nennt, traegt die Seite nicht ein.
+    ann.setzen("kostenschwelle_pa", ann.KOSTENSCHWELLE_VORGABE, pfad)
+    assert "kostenschwelle_pa" not in _gelesen(config, "assumptions.yaml")["kapital"]
+
+    # Die Untergrenze schreibt die Seite in `forecast.yaml`, ganz, mit der Notiz.
+    monkeypatch.setattr(kontenregeln, "CONFIG_DIR", config)
+    kontenregeln.setzen("giro", {"floor_cents": 90_000})
+    forecast = (config / "forecast.yaml").read_bytes()
+    kontenregeln.setzen("giro", {"floor_cents": 90_000})
+    assert (config / "forecast.yaml").read_bytes() == forecast
+    kontenregeln.setzen("giro", {"floor_cents": 95_000})
+    giro = _gelesen(config, "forecast.yaml")["account_roles"]["giro"]
+    assert giro["floor_cents"] == 95_000 and "Wegen der Miete." in giro["notiz"]
+    assert (config / "settings_custom.yaml").read_text(encoding="utf-8").startswith("einstellungen")
+
+
+def test_settings_init_writes_nothing_into_the_settings_table(tmp_path, monkeypatch):
+    """Nach dem Zusammenlegen liest niemand die Tabelle mehr, und `init` fuellt sie nicht."""
+    from typer.testing import CliRunner
+
+    from finctl import cli, nachfuehren, overlays
+
+    wurzel = _settings_ordner(tmp_path / "w")
+    config = wurzel / "config"
+    (config / "accounts.yaml").write_text(
+        yaml_text({"accounts": [{"id": "giro", "display_name": "Giro", "institution": "Bank A",
+                                 "account_type": "giro", "ingest_mode": "summary"}]}),
+        encoding="utf-8")
+    umstellen.ausfuehren(wurzel, heute=HEUTE)
+    db = tmp_path / "t.db"
+    monkeypatch.setattr(cli, "DB_PATH", db)
+    monkeypatch.setattr(cli, "CONFIG_DIR", config)
+    monkeypatch.setattr(overlays, "CONFIG_DIR", config)
+    monkeypatch.setattr(nachfuehren, "CONFIG_DIR", config)
+    lauf = CliRunner().invoke(cli.app, ["init", "--json"])
+    assert lauf.exit_code == 0, lauf.output
+    c = sqlite3.connect(db)
+    try:
+        assert c.execute("SELECT COUNT(*) FROM settings").fetchone()[0] == 0
+    finally:
+        c.close()
+
+
+def test_settings_the_app_stops_for_every_page_file_of_every_pair_in_a_migrated_folder(tmp_path):
+    """Nacheinander jede Seitendatei, die `finctl umstellen` zusammenlegen wuerde."""
+    import importlib.util
+
+    muster = Path(__file__).parent / "musterhaushalt"
+    spec = importlib.util.spec_from_file_location("muster_bauen", muster / "bauen.py")
+    bauen = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(bauen)
+    datieren = bauen.datieren
+
+    config = tmp_path / "config"
+    config.mkdir()
+    for datei in (muster / "config").iterdir():
+        (config / datei.name).write_text(
+            datieren(datei.read_text(encoding="utf-8"), HEUTE), encoding="utf-8")
+    assert not umstellen.planen(config).offen
+    umstellen.halt_wenn_offen(config)
+    seiten = sorted({p.seite for p in paare.PAARE})
+    assert "settings_custom.yaml" in seiten and len(seiten) == 14
+    for seite in seiten:
+        assert not (config / seite).exists(), seite
+        (config / seite).write_text("{}\n", encoding="utf-8")
+        assert umstellen.planen(config).offen, seite
+        with pytest.raises(umstellen.AlteFormError, match=seite.replace(".", r"\.")):
+            umstellen.halt_wenn_offen(config)
+        (config / seite).unlink()
+    umstellen.halt_wenn_offen(config)
+
+
+# ------------------------------------- settings: die Tabelle gegen die Datei (vor dem Lauf)
+
+
+def _tabelle(wurzel: Path, *zeilen: tuple) -> Path:
+    """Eine `finance.db` mit Zeilen in `settings`: (Schluessel, Wert) oder (..., Notiz)."""
+    db = wurzel / "data" / "finance.db"
+    db.parent.mkdir(exist_ok=True)
+    c = connect(init_db(db))
+    for key, wert, *notiz in zeilen:
+        c.execute("INSERT INTO settings (key, value, note, updated_at) VALUES (?,?,?,?)",
+                  (key, wert, notiz[0] if notiz else None, "2026-10-01"))
+    c.commit()
+    c.close()
+    return db
+
+
+GLEICH = (("floor_cents:giro", "90000"), ("floor_cents:karte", "5000"),
+          ("floor_cents:neu", "7000"), ("floor_cents:tag", "0"),
+          ("floor_cents:kaputt", "viel"), ("teilzeit_anteil", "0.8"), ("teilzeit_ab", "2040-01"))
+
+
+def test_settings_a_table_that_says_what_the_file_says_lets_the_run_through(tmp_path):
+    wurzel = _settings_ordner(tmp_path)
+    _tabelle(wurzel, *GLEICH)
+    plan, sicherung, _ = umstellen.ausfuehren(wurzel, heute=HEUTE)
+    assert not plan.fehler and sicherung is not None
+    assert not (wurzel / "config" / "settings_custom.yaml").exists()
+
+
+def test_settings_a_row_only_in_the_table_stops_the_run_and_nothing_is_written(tmp_path):
+    wurzel = _settings_ordner(tmp_path)
+    _tabelle(wurzel, *GLEICH, ("floor_cents:alt", "1234"))
+    vorher = _pruefsumme(wurzel)
+    plan, sicherung, bericht = umstellen.ausfuehren(wurzel, heute=HEUTE)
+    assert sicherung is None and bericht is None and _pruefsumme(wurzel) == vorher
+    assert any("`floor_cents:alt` = 1234" in f and "steht nicht in" in f for f in plan.fehler)
+    assert len(plan.fehler) == 1
+    # Die App haelt ebenfalls an und nennt die Zeile.
+    with pytest.raises(umstellen.AlteFormError, match="floor_cents:alt"):
+        umstellen.halt_wenn_offen(wurzel / "config")
+
+
+def test_settings_another_value_in_the_table_stops_the_run(tmp_path):
+    wurzel = _settings_ordner(tmp_path)
+    _tabelle(wurzel, *(z if z[0] != "floor_cents:giro" else (z[0], "80000") for z in GLEICH))
+    vorher = _pruefsumme(wurzel)
+    plan, sicherung, _ = umstellen.ausfuehren(wurzel, heute=HEUTE)
+    assert sicherung is None and _pruefsumme(wurzel) == vorher
+    assert any("`floor_cents:giro`: 80000, in settings_custom.yaml 90000" in f
+               for f in plan.fehler)
+
+
+def test_settings_a_note_in_the_table_stops_the_run(tmp_path):
+    wurzel = _settings_ordner(tmp_path)
+    _tabelle(wurzel, *GLEICH[:-1], ("teilzeit_ab", "2040-01", "Nur hier begruendet."))
+    vorher = _pruefsumme(wurzel)
+    plan, sicherung, _ = umstellen.ausfuehren(wurzel, heute=HEUTE)
+    assert sicherung is None and _pruefsumme(wurzel) == vorher
+    assert any("`teilzeit_ab` traegt eine Notiz" in f and "Nur hier begruendet." in f
+               for f in plan.fehler)
+
+
+def test_settings_the_probe_stops_for_the_same_rows_and_writes_no_report(tmp_path):
+    wurzel = _settings_ordner(tmp_path)
+    _tabelle(wurzel, ("floor_cents:alt", "1"))
+    vorher = _pruefsumme(wurzel)
+    plan, bericht = umstellen.probieren(wurzel, tmp_path / "Probe", heute=HEUTE)
+    assert bericht is None and plan.fehler and _pruefsumme(wurzel) == vorher
+    assert not (tmp_path / "Probe" / "umstellung_2026-10-08.md").exists()
+
+
+def test_settings_without_a_ledger_or_a_page_file_there_is_nothing_to_compare(tmp_path):
+    ohne_db = _settings_ordner(tmp_path / "a")
+    assert not umstellen.planen(ohne_db / "config").fehler
+    # Nach der Umstellung gibt es keine Seitendatei mehr: alte Zeilen in der Tabelle stoeren nicht.
+    mit_db = _settings_ordner(tmp_path / "b")
+    _tabelle(mit_db, *GLEICH, ("floor_cents:alt", "1"))
+    (mit_db / "config" / "settings_custom.yaml").unlink()
+    assert not umstellen.planen(mit_db / "config").fehler
+    # Und eine Zeile nur in der Datei ist kein Fund.
+    nur_datei = _settings_ordner(tmp_path / "c")
+    _tabelle(nur_datei, ("teilzeit_ab", "2040-01"))
+    assert not umstellen.planen(nur_datei / "config").fehler

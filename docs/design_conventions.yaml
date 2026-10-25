@@ -156,24 +156,23 @@ regeln:
 
   - id: nur-abweichungen-speichern
     regel: >
-      Eine Datei, die noch ein Paar ist, schreibt die Seite in die *_custom.yaml
-      neben der von Hand geschriebenen Datei -- und nur, was von ihr abweicht.
-      Eine Datei, die schon eine ist (Stand N.3e: `forecast.yaml`, `taxonomy.yaml`,
-      `renten.yaml`, `abos.yaml`, `versicherungen.yaml`, `loans.yaml`,
-      `properties.yaml`, `goals.yaml`, `balances.yaml`, `rules.yaml`,
-      `accounts.yaml`, `lebensplan.yaml` und `backup.yaml`), schreibt die Seite
-      ganz: den ganzen Eintrag samt Notiz. Speichern ohne Aenderung aendert dort
-      kein Byte -- auch nicht, was die Seite aus einer Vorgabe zeigt (der Name,
-      der nur die Kennung ist, der Betrag eines Notgroschens ohne Betrag) oder
-      anders schreibt, als die Datei es traegt (das Sicherungsziel ohne `~`) --, und
-      was die Seite zeigt, kommt aus dieser einen Datei: kein "eigen", kein
-      "Basis ...", kein "zurueck".
+      Die Seite schreibt die ganze Datei, in der ein Eintrag steht, samt seiner Notiz und dem
+      Block `notizen:` (`dateien.yaml_schreiben`), und Speichern ohne Aenderung aendert kein
+      Byte -- auch nicht, was die Seite aus einer Vorgabe zeigt (der Name, der nur die
+      Kennung ist, der Betrag eines Notgroschens ohne Betrag, der Wert im Code, den eine
+      Stellschraube zeigt, die Untergrenze, die nur die Schwelle des Kontos ist) oder anders
+      schreibt, als die Datei es traegt (das Sicherungsziel ohne `~`). Das gilt auch fuer eine
+      Seite, die gar keine Datei braucht: Die Module auf /einrichtung legen `module_custom.yaml`
+      nur an, wenn die Auswahl von dem abweicht, was ohne sie gilt. Was die Seite zeigt, kommt aus
+      dieser einen Datei: kein "eigen", kein "Basis ...", kein "zurueck", kein "dokumentiert".
     warum: >
       /abos schrieb das ganze Abo; danach stand der alte Betrag in der Kopie,
       und eine Korrektur in abos.yaml kam nicht mehr an. Seit die Begruendung
       als Notiz im Eintrag steht (ADR 0001), gibt es keinen Grund fuer zwei
-      Dateien mehr: `finctl umstellen` legt die Paare zusammen, Bereich fuer
-      Bereich (Schritt 5, N.3), und diese Regel verschwindet mit dem letzten.
+      Dateien mehr: `finctl umstellen` hat die Paare zusammengelegt, Bereich fuer
+      Bereich (Schritt 5, N.3a bis N.3f), und die Regel nennt keine Datei mehr, die noch ein
+      Paar waere. "Speichern ohne Aenderung aendert nichts" prueft tests/test_browser.py an
+      allen Seiten mit einem Speichern-Knopf, /einrichtung eingeschlossen.
 
   - id: notiz-mehrzeilig
     regel: >
@@ -850,13 +849,9 @@ regeln:
     pruefung:
       art: konfig_fuss
       handbuch_woerter_max: 200
-      darf_fehlen: [settings_custom.yaml,
-                    prognosebasis_custom.yaml,
-                    balances_custom.yaml, ziele_custom.yaml,
-                    abos_custom.yaml, strom.yaml, energie.yaml,
-                    geteilt_custom.yaml, versicherungen_custom.yaml,
-                    module_custom.yaml, csv_profile_custom.yaml,
-                    renten_custom.yaml, zinssaetze_custom.yaml, reihen_custom.yaml]
+      darf_fehlen: [prognosebasis_custom.yaml, strom.yaml, energie.yaml,
+                    geteilt_custom.yaml, module_custom.yaml, csv_profile_custom.yaml,
+                    zinssaetze_custom.yaml, reihen_custom.yaml]
 
   - id: navigation
     regel: Jede Seite steht in genau einer Gruppe der Navigation.

@@ -1,21 +1,12 @@
-"""Das Overlay-Muster an einer Stelle.
+"""Eine Zuordnung in einer `*_custom.yaml` lesen und schreiben.
 
-Zwei Dateien je Sache. Die eine ist von Hand geschrieben und traegt die
-Begruendung -- warum ein Teil des Notgroschens jemand anderem gehoert, wie
-eine Anfangsrestschuld rueckwaerts gerechnet wurde. Die andere schreibt das
-Dashboard, und sie enthaelt nur Zahlen. Beim Lesen gewinnt die zweite; die
-erste wird nie angefasst, sonst waere die Begruendung beim ersten Klick weg.
-
-`assumptions.yaml` / `settings_custom.yaml` -- dasselbe Muster, jedesmal neu
-geschrieben. Hier steht es einmal. (Schritt 5 legt die Paare Bereich fuer Bereich
-zusammen; `loans` und `properties` sind seit N.3c, `balances` und `goals` seit N.3d,
-`rules`, `accounts`, `lebensplan` und `backup` seit N.3e je eine Datei und stehen nicht
-mehr hier.)
-
-Die Kontountergrenzen und die Gehaltsuntergrenze schrieben direkt in die
-Datenbank. Datenbank weg hiess: diese Zahlen weg, obwohl jede YAML und jeder
-Kontoauszug noch dalag. Genau die Zahlen, die man nicht aus einem Auszug
-zurueckgewinnen kann, weil sie nirgends gebucht sind.
+Das Overlay-Muster -- eine Basisdatei von Hand, daneben eine Datei, die das Dashboard schreibt
+und die beim Lesen gewinnt -- gibt es nicht mehr: Schritt 5 (`docs/schritt5_notizen.md`) hat
+jedes Paar zu einer Datei zusammengelegt, zuletzt `settings_custom.yaml` (N.3f) in
+`assumptions.yaml` und `forecast.yaml`. Uebrig sind die drei Dateien, die keine Basis haben und
+ihren Namen behalten (Entscheidung 5): `module_custom.yaml`, `zinssaetze_custom.yaml` und
+`prognosebasis_custom.yaml`. Fuer sie steht hier das Lesen und das Schreiben mit dem Kopf der
+App; Schritt 8 raeumt die Namen auf.
 """
 
 from __future__ import annotations
@@ -49,49 +40,3 @@ def schreiben(datei: str, schluessel: str, daten: dict[str, Any],
     schreiben_wenn_geaendert(
         pfad, kopf + yaml.safe_dump(_notizen.mit_bereichen({schluessel: sauber}, pfad),
                                     allow_unicode=True, sort_keys=True))
-
-
-EINSTELLUNGEN_KOPF = """# Im Dashboard gesetzte Stellschrauben.
-#
-# Ueberschreibt, was config/assumptions.yaml und config/forecast.yaml
-# dokumentiert vorgeben. Die Basisdateien bleiben unangetastet, weil dort die
-# Begruendung zu jeder Zahl steht -- und die Begruendung ist das, was am
-# schnellsten verfaellt.
-#
-# `salary_floor_cents`   : die Untergrenze, mit der die Prognose rechnen darf
-# `floor_cents:<konto>`  : das Mindestniveau eines einzelnen Kontos
-
-"""
-
-
-def einstellungen() -> dict[str, Any]:
-    # Die Schluessel sind die Einstellungen selbst: eine Notiz gehoert nicht hierher.
-    return _notizen.ohne(lesen("settings_custom.yaml", "einstellungen"))
-
-
-def einstellung_setzen(key: str, value: Any) -> None:
-    daten = einstellungen()
-    if value in (None, ""):
-        daten.pop(key, None)
-    else:
-        daten[key] = value
-    schreiben("settings_custom.yaml", "einstellungen", daten, EINSTELLUNGEN_KOPF)
-
-
-def anwenden(conn) -> None:
-    """Die Einstellungen aus `settings_custom.yaml` in die Datenbank spiegeln.
-
-    Beim `init` aufgerufen, damit eine frisch gebaute Datenbank denselben
-    Stand hat wie die verlorene. Die Datenbank bleibt damit das, was sie sein
-    soll: eine ableitbare Sicht, keine Ablage. (Die Zahlen der Objekte spiegelt
-    `objekte.in_db`.)
-    """
-    from finctl.ledger.db import now_iso
-
-    for key, value in einstellungen().items():
-        conn.execute(
-            "INSERT INTO settings (key, value, updated_at) VALUES (?,?,?) "
-            "ON CONFLICT(key) DO UPDATE SET value = excluded.value, "
-            "updated_at = excluded.updated_at",
-            (str(key), str(value), now_iso()))
-    conn.commit()

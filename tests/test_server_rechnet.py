@@ -136,10 +136,10 @@ def test_speichern_lehnt_eine_mehrdeutige_summe_ab_und_schreibt_nichts(buchung):
 # --------------------------------------------------------- Einstellungen
 
 def test_einstellung_als_text_je_nach_einheit(monkeypatch):
-    from finctl import overlays
+    from finctl import assumptions
 
     gesetzt = {}
-    monkeypatch.setattr(overlays, "einstellung_setzen", lambda k, v: gesetzt.update({k: v}))
+    monkeypatch.setattr(assumptions, "setzen", lambda k, v, path=None: gesetzt.update({k: v}))
     for key, text, erwartet in (("inflation_pa", "2,5 %", 0.025),
                                 ("salary_floor_cents", "1.234,56", 123456),
                                 ("lebenserwartung", "90", 90),
@@ -151,9 +151,9 @@ def test_einstellung_als_text_je_nach_einheit(monkeypatch):
 
 
 def test_einstellung_mit_mehrdeutigem_text_wird_abgelehnt(monkeypatch):
-    from finctl import overlays
+    from finctl import assumptions
 
-    monkeypatch.setattr(overlays, "einstellung_setzen", lambda k, v: pytest.fail("geschrieben"))
+    monkeypatch.setattr(assumptions, "setzen", lambda *a, **k: pytest.fail("geschrieben"))
     antwort = client.post("/api/setting", json={"key": "salary_floor_cents", "text": "1,234.56"})
     assert antwort.status_code == 400 and antwort.json()["feld"] == "value"
     halbes_jahr = client.post("/api/setting", json={"key": "lebenserwartung", "text": "88,5"})

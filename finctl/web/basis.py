@@ -233,17 +233,6 @@ def tax_categories(c: sqlite3.Connection) -> list[dict]:
     ]
 
 
-def setting(c: sqlite3.Connection, key: str, fallback):
-    """An edited target, or the documented default from config."""
-    row = c.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
-    if row is None:
-        return fallback, "config"
-    try:
-        return type(fallback)(row["value"]), "edited"
-    except (TypeError, ValueError):
-        return row["value"], "edited"
-
-
 # ------------------------------------------------------------------ views
 
 

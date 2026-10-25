@@ -617,8 +617,8 @@ def _datenordner(tmp_path: Path) -> Path:
     (wurzel / "data").mkdir()
     (wurzel / "data" / "finance.db").write_bytes(b"nicht anfassen")
     (wurzel / "config" / "goals.yaml").write_text(ZIELE, encoding="utf-8")
-    (wurzel / "config" / "settings_custom.yaml").write_text(
-        _kopf("settings_custom.yaml") + "einstellungen: {}\n", encoding="utf-8")
+    (wurzel / "config" / "strom.yaml").write_text(
+        _kopf("strom.yaml") + "zeitraeume: []\nablesungen: []\n", encoding="utf-8")
     (wurzel / "config" / "abos.yaml").write_text(
         "abos:\n  - id: a\n    warum: Weil.\n", encoding="utf-8")
     (wurzel / "config" / "server.yaml").write_text("# Form der Datei\nhost: x\n", encoding="utf-8")
@@ -648,7 +648,7 @@ def test_the_run_backs_up_config_writes_the_files_and_the_report(tmp_path):
 
     nach = {p.name: p.read_text(encoding="utf-8") for p in (wurzel / "config").iterdir()}
     assert nach["server.yaml"] == "# Form der Datei\nhost: x\n"           # ohne Seite: unberuehrt
-    assert nach["settings_custom.yaml"] == "einstellungen: {}\n"
+    assert nach["strom.yaml"] == "zeitraeume: []\nablesungen: []\n"
     assert yaml.safe_load(nach["abos.yaml"])["abos"][0]["notiz"] == "Weil."
     assert not any(lesen(t) for n, t in nach.items() if n != "server.yaml")
 
@@ -706,7 +706,7 @@ def test_the_command_reports_and_the_probe_flag_writes_nothing_in_the_data_folde
     lauf = CliRunner().invoke(cli.app, ["umstellen", "--probe", str(probe), "--json"])
     assert lauf.exit_code == 0, lauf.output
     antwort = json.loads(lauf.output)
-    assert {d["name"] for d in antwort["dateien"]} == {"goals.yaml", "settings_custom.yaml",
+    assert {d["name"] for d in antwort["dateien"]} == {"goals.yaml", "strom.yaml",
                                                        "abos.yaml"}
     assert _pruefsumme(wurzel) == vorher
 
@@ -866,8 +866,8 @@ def test_files_without_a_page_and_the_head_of_the_app_are_no_reason_to_stop(tmp_
     config = wurzel / "config"
     (config / "taxonomy_migrations.yaml").write_text("# Form\nremap: {}\n", encoding="utf-8")
     (config / "verbotene_namen.yaml").write_text("# Namen\n- x\n", encoding="utf-8")
-    (config / "settings_custom.yaml").write_text(
-        _kopf("settings_custom.yaml") + "einstellungen: {}\n", encoding="utf-8")
+    (config / "strom.yaml").write_text(
+        _kopf("strom.yaml") + "zeitraeume: []\nablesungen: []\n", encoding="utf-8")
     umstellen.halt_wenn_offen(config)
     assert not umstellen.planen(config).zu_tun
 
@@ -879,7 +879,6 @@ def _konstanten() -> dict[str, list[str]]:
     from finctl import (
         geteilt,
         module,
-        overlays,
         reihen,
         strom,
         zinssaetze,
@@ -891,7 +890,6 @@ def _konstanten() -> dict[str, list[str]]:
     from finctl.web.routen import planung
 
     return {
-        "settings_custom.yaml": [overlays.EINSTELLUNGEN_KOPF],
         "reihen_custom.yaml": [reihen.KOPF],
         "zinssaetze_custom.yaml": [zinssaetze.KOPF],
         "module_custom.yaml": [module.KOPF],
@@ -912,13 +910,13 @@ def test_the_heads_the_converter_knows_are_the_ones_the_code_writes():
     im Umwandler, und dieser Test verliert die Zeile des Schreibers (N.3, N.4).
     """
     konstanten = _konstanten()
-    # Die Schreiber dieser Dateien gibt es nicht mehr (N.3a bis N.3e); der Umwandler erkennt
+    # Die Schreiber dieser Dateien gibt es nicht mehr (N.3a bis N.3f); der Umwandler erkennt
     # ihren Kopf weiter, denn eine Seitendatei in alter Form traegt ihn noch.
     assert set(KOEPFE) - set(konstanten) == {
         "forecast_custom.yaml", "taxonomy_custom.yaml", "renten_custom.yaml", "abos_custom.yaml",
         "versicherungen_custom.yaml", "loans_custom.yaml", "properties_custom.yaml",
         "balances_custom.yaml", "ziele_custom.yaml", "rules_custom.yaml", "accounts_custom.yaml",
-        "lebensplan_custom.yaml", "backup_custom.yaml"}
+        "lebensplan_custom.yaml", "backup_custom.yaml", "settings_custom.yaml"}
     assert set(konstanten) <= set(KOEPFE)
     for datei, texte in konstanten.items():
         assert [t.strip("\n") for t in texte] == [t.strip("\n") for t in KOEPFE[datei]], datei

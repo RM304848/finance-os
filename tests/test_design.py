@@ -548,6 +548,19 @@ def test_the_config_footer_only_names_files_that_exist():
     assert not fehlend, f"Fusszeile nennt nicht vorhandene Dateien: {fehlend}"
 
 
+def test_the_config_footer_may_miss_no_page_file_of_a_merged_pair():
+    """Eine Seitendatei gibt es nach `finctl umstellen` nicht mehr, kein Fuss nennt sie."""
+    from finctl.umstellen_paare import PAARE
+
+    [regel] = _mit("konfig_fuss")
+    seiten = {p.seite for p in PAARE}
+    assert not seiten & set(regel["pruefung"]["darf_fehlen"])
+    genannt = set()
+    for vorlage in VORLAGEN.glob("*.html"):
+        genannt |= set(re.findall(r"config/([a-z_]+\.yaml)", vorlage.read_text(encoding="utf-8")))
+    assert not seiten & genannt, f"Fusszeile nennt Seitendateien: {sorted(seiten & genannt)}"
+
+
 def test_every_page_links_to_a_handbook_section_that_exists():
     """Sonst verlagern wir die Erklaerungen hinter Links, die niemand prueft."""
     from finctl.web import handbuch as _hb

@@ -135,12 +135,12 @@ def _arten() -> set[str]:
 
 
 def _schluessel(k, karte: dict[str, str]):
-    """Ein Schluessel ist eine Kennung -- oder `vorsilbe:kennung`, wie die
-    Einstellungen im Dashboard sie ablegen (`floor_cents:<konto>`)."""
-    if not isinstance(k, str):
-        return k
-    vorn, trenner, hinten = k.rpartition(":")
-    return f"{vorn}{trenner}{karte.get(hinten, hinten)}" if trenner else karte.get(k, k)
+    """Ein Schluessel ist eine Kennung -- oder irgendein Name, der stehen bleibt.
+
+    (Bis N.3f legte das Dashboard Einstellungen als `vorsilbe:kennung` ab, etwa
+    `floor_cents:<konto>`; die Untergrenze steht jetzt am Konto in `forecast.yaml`.)
+    """
+    return karte.get(k, k) if isinstance(k, str) else k
 
 
 def _ersetzen(wert, karte: dict[str, str], arten: set[str], schluessel: str | None = None):
@@ -361,11 +361,11 @@ def test_ersetzen_trifft_kennungen_und_laesst_arten_stehen():
     karte = {"giro": "konto-aa", "bank-xy": "konto-ab"}
     arten = {"giro", "depot"}
     inhalt = {"accounts": [{"id": "giro", "account_type": "giro", "sweep_to": "bank-xy"}],
-              "einstellungen": {"floor_cents:bank-xy": 5},
+              "account_roles": {"bank-xy": {"floor_cents": 5}},
               "ziele": [{"basis": ["giro", "bank-xy"], "notiz": "giro bank-xy"}]}
     assert _ersetzen(inhalt, karte, arten) == {
         "accounts": [{"id": "konto-aa", "account_type": "giro", "sweep_to": "konto-ab"}],
-        "einstellungen": {"floor_cents:konto-ab": 5},
+        "account_roles": {"konto-ab": {"floor_cents": 5}},
         "ziele": [{"basis": ["giro", "konto-ab"], "notiz": "giro bank-xy"}]}
 
 

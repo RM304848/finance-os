@@ -2,8 +2,9 @@
 
 Eine Notiz gehoert an einen Eintrag mit Kennung oder unter `notizen:`. Es gibt
 Zuordnungen, deren Schluessel selbst die Daten sind -- das Budget je Konto, die Blaetter einer
-Kategorie, die Einstellungen von `settings_custom.yaml`, `remap`, die Zeilen der Zinssaetze,
-die Schreibweisen der Reihen, `overrides` und `enden` der Prognose. Ein Schluessel `notiz`
+Kategorie, `remap`, die Zeilen der Zinssaetze, die Schreibweisen der Reihen, `overrides` und
+`enden` der Prognose. (Die Einstellungen von `settings_custom.yaml` waren eine, bis N.3f sie in
+`assumptions.yaml` legte; dort sind die Pfade benannt.) Ein Schluessel `notiz`
 dort waere ein Konto, eine Kategorie, eine Einstellung. Die Leser dieser Zuordnungen
 lassen die Schluessel einer Notiz weg (`notizen.ohne`); hier steht fuer jede, dass es so ist.
 
@@ -72,17 +73,6 @@ def test_a_category_leaf_called_note_is_no_category(tmp_path):
     ids = {r[0] for r in c.execute("SELECT id FROM mgmt_categories")}
     c.close()
     assert ids == {"alltag", "alltag/markt", "alltag/essen"}
-
-
-def test_a_note_in_the_settings_of_the_dashboard_is_no_setting(tmp_path, monkeypatch):
-    monkeypatch.setattr(overlays, "CONFIG_DIR", tmp_path)
-    _datei(tmp_path / "settings_custom.yaml", {"einstellungen": {"inflation_pa": 0.02, **FALSCH}})
-    assert overlays.einstellungen() == {"inflation_pa": 0.02}
-    c = connect(init_db(tmp_path / "t.db"))
-    overlays.anwenden(c)
-    schluessel = {r[0] for r in c.execute("SELECT key FROM settings")}
-    c.close()
-    assert schluessel == {"inflation_pa"}
 
 
 def test_a_note_in_remap_is_no_renaming(tmp_path, monkeypatch):

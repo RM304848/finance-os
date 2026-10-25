@@ -2552,14 +2552,16 @@ def test_what_the_dashboard_writes_survives_a_rebuilt_database():
 
     Geprueft wird nicht, dass die Datei geschrieben wird, sondern dass eine
     LEERE Datenbank daraus wieder denselben Stand bekommt. Das ist die
-    Eigenschaft, um die es geht.
+    Eigenschaft, um die es geht. Seit N.3f steht die Untergrenze nur noch in
+    `forecast.yaml` und die Tabelle `settings` bleibt leer: Es gibt nichts, was
+    mit der Datenbank verloren ginge.
     """
+    from finctl import kontenregeln
     from finctl import objekte as obj
-    from finctl import overlays as ov
     from finctl.web.server import conn
 
     props_vorher = (Path("config/properties.yaml")).read_text(encoding="utf-8")
-    sets_vorher = ov.einstellungen()
+    forecast_vorher = Path("config/forecast.yaml").read_bytes()
     konto = _rolle("operating")
     c = conn()
     try:
@@ -2575,14 +2577,12 @@ def test_what_the_dashboard_writes_survives_a_rebuilt_database():
 
         # In der Datei, nicht nur in der Datenbank.
         assert obj.vorhandene()[objekt]["sale_price_cents"] == 15_000_000
-        assert ov.einstellungen()[f"floor_cents:{konto}"] == 70_000
+        assert kontenregeln.wirksam()["account_roles"][konto]["floor_cents"] == 70_000
 
         # Und jetzt der Punkt: alles aus der Datenbank raus, dann zurueck.
         c.execute("UPDATE properties SET sale_price_cents = NULL, "
                   "purchase_price_cents = NULL WHERE id = ?", (objekt,))
-        c.execute("DELETE FROM settings")
         c.commit()
-        ov.anwenden(c)
         obj.in_db(c)
 
         wieder = dict(c.execute(
@@ -2590,18 +2590,20 @@ def test_what_the_dashboard_writes_survives_a_rebuilt_database():
             "WHERE id = ?", (objekt,)).fetchone())
         assert wieder["sale_price_cents"] == 15_000_000
         assert wieder["purchase_price_cents"] == 13_500_000
-        assert c.execute("SELECT value FROM settings WHERE key = ?",
-                         (f"floor_cents:{konto}",)).fetchone()[0] == "70000"
+        # Die Untergrenze braucht die Datenbank nicht: Eine Zeile, die dort aus alter Zeit
+        # steht, gilt nicht (`_floor_for` liest nur die Datei).
+        c.execute("INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?,?,?)",
+                  (f"floor_cents:{konto}", "1", "2026-01-01"))
+        c.commit()
+        assert kontenregeln.wirksam()["account_roles"][konto]["floor_cents"] == 70_000
     finally:
         Path("config/properties.yaml").write_text(props_vorher, encoding="utf-8")
-        ov.schreiben("settings_custom.yaml", "einstellungen", sets_vorher,
-                     ov.EINSTELLUNGEN_KOPF)
-        c.execute("DELETE FROM settings")
+        Path("config/forecast.yaml").write_bytes(forecast_vorher)
+        c.execute("DELETE FROM settings WHERE key = ?", (f"floor_cents:{konto}",))
         c.execute("UPDATE properties SET sale_price_cents = ?, "
                   "purchase_price_cents = ? WHERE id = ?",
                   (alt["sale_price_cents"], alt["purchase_price_cents"], objekt))
         c.commit()
-        ov.anwenden(c)
         obj.in_db(c)
         c.close()
 
@@ -2611,24 +2613,17 @@ def test_setting_an_account_floor_does_not_five_hundred():
 
     Das Setzen einer Kontountergrenze schlug fehl, seit es den Knopf gibt --
     im Browser sah man nur, dass sich nichts tut. Gefunden erst, als der
-    Aufruf zum ersten Mal in einem Test lief.
+    Aufruf zum ersten Mal in einem Test lief. Der INSERT ist weg (N.3f); der
+    Test bleibt, denn der Aufruf soll weiter gehen.
     """
-    from finctl import overlays as ov
-
-    vorher = ov.einstellungen()
+    vorher = Path("config/forecast.yaml").read_bytes()
     konto = _rolle("operating")
     try:
         res = client.post(f"/api/floor/{konto}", json={"cents": 250_000})
         assert res.status_code == 200, res.text
         assert res.json()["cents"] == 250_000
     finally:
-        ov.schreiben("settings_custom.yaml", "einstellungen", vorher,
-                     ov.EINSTELLUNGEN_KOPF)
-        from finctl.web.server import conn
-        c = conn()
-        c.execute("DELETE FROM settings WHERE key = ?", (f"floor_cents:{konto}",))
-        c.commit()
-        c.close()
+        Path("config/forecast.yaml").write_bytes(vorher)
 
 
 def test_the_open_header_lays_its_groups_out_side_by_side():
@@ -2958,15 +2953,16 @@ def test_an_assumption_turned_on_the_page_reaches_the_projection():
     Bis hierher las jeder Rechner direkt aus assumptions.yaml, und das
     Dashboard schrieb in settings_custom.yaml -- zwei Quellen, von denen die
     Ueberschreibung nur den Gehaltsfloor erreichte, und den auch nur in der
-    Kontenvorschau. Jetzt legt `assumptions.load` das Overlay ueber die
-    Datei, also sehen ALLE Leser denselben Wert.
+    Kontenvorschau. Dann legte `assumptions.load` das Overlay ueber die
+    Datei; seit N.3f schreibt die Seite in die Datei selbst. Alle Leser sehen
+    denselben Wert.
     """
     from finctl import assumptions as ann
-    from finctl import overlays as ov
     from finctl.forecast import jahre as jm
     from finctl.web.server import conn
 
-    vorher = ov.einstellungen()
+    pfad = Path("config/assumptions.yaml")
+    vorher = pfad.read_bytes()
     try:
         c = conn()
         basis = jm.project(c, opening_cents=0, end_year=2040).final_cents
@@ -2976,37 +2972,33 @@ def test_an_assumption_turned_on_the_page_reaches_the_projection():
                                                  "value": 0.05}).status_code == 200
         ann.reset_cache()
         assert ann.rendite_nominal_pa() == 0.05
-        # Die dokumentierte Vorgabe bleibt, was sie war.
-        assert ann.basiswert("rendite_nominal_pa") != 0.05
+        assert ann.in_datei("rendite_nominal_pa") == 0.05
 
         c = conn()
         mehr = jm.project(c, opening_cents=0, end_year=2040).final_cents
         c.close()
         assert mehr > basis, "die Rendite bewegt die Hochrechnung nicht"
 
-        # Auf die Vorgabe zurueckgesetzt heisst: kein Eintrag mehr, nicht ein
-        # Eintrag mit demselben Wert. Sonst staende dieselbe Zahl zweimal.
-        vorgabe = ann.basiswert("rendite_nominal_pa")
-        client.post("/api/setting", json={"key": "rendite_nominal_pa",
-                                          "value": vorgabe})
-        assert "rendite_nominal_pa" not in ov.einstellungen()
+        # Derselbe Wert noch einmal heisst: kein Byte anders.
+        gespeichert = pfad.read_bytes()
+        client.post("/api/setting", json={"key": "rendite_nominal_pa", "value": 0.05})
+        assert pfad.read_bytes() == gespeichert
     finally:
-        ov.schreiben("settings_custom.yaml", "einstellungen", vorher,
-                     ov.EINSTELLUNGEN_KOPF)
+        pfad.write_bytes(vorher)
         ann.reset_cache()
 
 
 def test_the_allowance_set_on_the_page_reaches_the_projection():
     """Der Sparerpauschbetrag ist eine Stellschraube wie die Rendite: ueber die
-    Seite gesetzt, sehen ihn alle Leser, und die Vorgabe bleibt, was sie war."""
+    Seite gesetzt, sehen ihn alle Leser; der Wert im Code erzeugt keinen Eintrag."""
     from finctl import assumptions as ann
-    from finctl import overlays as ov
     from finctl.forecast import jahre as jm
     from finctl.web.server import conn
 
-    vorher = ov.einstellungen()
+    pfad = Path("config/assumptions.yaml")
+    vorher = pfad.read_bytes()
     try:
-        assert ann.sparerpauschbetrag_cents() == ann.vorgabe("sparerpauschbetrag_cents")
+        assert ann.sparerpauschbetrag_cents() == ann.wert("sparerpauschbetrag_cents")
         assert client.post("/api/setting", json={
             "key": "sparerpauschbetrag_cents", "text": "2.000,00"}).status_code == 200
         ann.reset_cache()
@@ -3015,14 +3007,18 @@ def test_the_allowance_set_on_the_page_reaches_the_projection():
         eingaben = jm.eingaben(c, opening_cents=0)
         c.close()
         assert eingaben.annahmen.pauschbetrag == 200_000
-        # Auf die Vorgabe zurueckgesetzt heisst: kein Eintrag.
-        client.post("/api/setting", json={
-            "key": "sparerpauschbetrag_cents",
-            "value": ann.vorgabe("sparerpauschbetrag_cents")})
-        assert "sparerpauschbetrag_cents" not in ov.einstellungen()
+        # Leer nimmt die Angabe heraus; der Wert im Code gilt wieder, und ihn zu speichern,
+        # wie die Seite ihn zeigt, traegt nichts ein.
+        client.post("/api/setting", json={"key": "sparerpauschbetrag_cents", "value": ""})
+        ann.reset_cache()
+        assert ann.in_datei("sparerpauschbetrag_cents") is None
+        assert ann.sparerpauschbetrag_cents() == ann.SPARERPAUSCHBETRAG_VORGABE
+        leer = pfad.read_bytes()
+        client.post("/api/setting", json={"key": "sparerpauschbetrag_cents",
+                                          "value": ann.SPARERPAUSCHBETRAG_VORGABE})
+        assert pfad.read_bytes() == leer
     finally:
-        ov.schreiben("settings_custom.yaml", "einstellungen", vorher,
-                     ov.EINSTELLUNGEN_KOPF)
+        pfad.write_bytes(vorher)
         ann.reset_cache()
 
 

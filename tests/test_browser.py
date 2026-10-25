@@ -225,8 +225,8 @@ def test_split_gleichmaessig_verteilt_und_speichert_nichts(seite, config):
 # ------------------------------------------- Speichern ohne Aenderung
 
 #: Seiten mit Formularen, die schreiben. `{objekt}` ist ein Objekt aus dem Hauptbuch.
-SEITEN = ["/annahmen", "/renten", "/kredite", "/immobilie/{objekt}", "/konten", "/ziele",
-          "/planung", "/abos", "/vertraege", "/monatsabschluss", "/energie", "/regeln",
+SEITEN = ["/annahmen", "/einrichtung", "/renten", "/kredite", "/immobilie/{objekt}", "/konten",
+          "/ziele", "/planung", "/abos", "/vertraege", "/monatsabschluss", "/energie", "/regeln",
           "/projekte", "/kategorien", "/geteilt/buchungen", "/tx/{buchung}"]
 SPEICHERN = r"^(Speichern|Aufteilung speichern|Anlegen)$"
 
@@ -503,19 +503,28 @@ def test_betrag_vom_feld_bis_in_die_datei(seite, config, adresse, getippt, cents
     feld.fill(getippt)
     _speichern_und_warten(seite, seite.locator(
         "tr:has(#a-salary_floor_cents) button[onclick^='speichern']"))
-    assert _yaml("settings_custom.yaml")["einstellungen"]["salary_floor_cents"] == cents
+    assert _yaml("assumptions.yaml")["erwerbseinkommen"]["netto_floor_monatlich_cents"] == cents
 
 
-def test_leerer_betrag_setzt_auf_die_vorgabe_zurueck(seite, config, adresse):
+def test_leeres_feld_nimmt_eine_optionale_angabe_aus_der_datei(seite, config, adresse):
     seite.goto(adresse + "/annahmen")
-    seite.locator("#a-salary_floor_cents").fill("1.234,56")
-    knopf = seite.locator("tr:has(#a-salary_floor_cents) button[onclick^='speichern']")
+    seite.locator("#a-teilzeit_ab").fill("2046-01")
+    knopf = seite.locator("tr:has(#a-teilzeit_ab) button[onclick^='speichern']")
     _speichern_und_warten(seite, knopf)
-    assert "salary_floor_cents" in _yaml("settings_custom.yaml")["einstellungen"]
-    seite.locator("#a-salary_floor_cents").fill("")
+    assert str(_yaml("assumptions.yaml")["erwerbseinkommen"]["teilzeit_ab"]) == "2046-01"
+    seite.locator("#a-teilzeit_ab").fill("")
     _speichern_und_warten(seite, seite.locator(
-        "tr:has(#a-salary_floor_cents) button[onclick^='speichern']"))
-    assert "salary_floor_cents" not in (_yaml("settings_custom.yaml").get("einstellungen") or {})
+        "tr:has(#a-teilzeit_ab) button[onclick^='speichern']"))
+    assert "teilzeit_ab" not in _yaml("assumptions.yaml")["erwerbseinkommen"]
+
+
+def test_leeres_feld_einer_noetigen_angabe_wird_gemeldet_und_aendert_nichts(
+        seite, config, adresse):
+    seite.goto(adresse + "/annahmen")
+    seite.locator("#a-salary_floor_cents").fill("")
+    seite.locator("tr:has(#a-salary_floor_cents) button[onclick^='speichern']").click()
+    expect(seite.locator("#m-salary_floor_cents")).to_contain_text("Fehler")
+    assert _dateien() == config
 
 
 @pytest.mark.parametrize("getippt", ["1,234.56", "1,234", "abc"])
@@ -533,7 +542,7 @@ def test_prozent_und_anteil_gehen_als_text_an_den_server(seite, config, adresse)
     seite.locator("#a-inflation_pa").fill("2,35")
     _speichern_und_warten(seite, seite.locator(
         "tr:has(#a-inflation_pa) button[onclick^='speichern']"))
-    assert _yaml("settings_custom.yaml")["einstellungen"]["inflation_pa"] == 0.0235
+    assert _yaml("assumptions.yaml")["inflation_pa"] == 0.0235
 
 
 def test_sparerpauschbetrag_vom_feld_bis_in_die_datei(seite, config, adresse):
@@ -541,7 +550,7 @@ def test_sparerpauschbetrag_vom_feld_bis_in_die_datei(seite, config, adresse):
     seite.locator("#a-sparerpauschbetrag_cents").fill("2.000,00")
     _speichern_und_warten(seite, seite.locator(
         "tr:has(#a-sparerpauschbetrag_cents) button[onclick^='speichern']"))
-    assert _yaml("settings_custom.yaml")["einstellungen"]["sparerpauschbetrag_cents"] == 200000
+    assert _yaml("assumptions.yaml")["kapital"]["sparerpauschbetrag_cents"] == 200000
 
 
 def test_zinssatz_anlegen_und_loeschen_liest_prozent_als_text(seite, config, adresse):
@@ -921,6 +930,36 @@ def test_notiz_einer_kontenregel_ist_mehrzeilig(seite, config, adresse):
         feld=lambda s: s.locator("#f-note"),
         speichern=lambda s: _speichern_und_warten(
             s, s.locator("button[onclick='regelSpeichern()']")))
+
+
+def test_speichern_ohne_aenderung_auf_der_karte_jeder_art_von_konto(seite, config, adresse):
+    """Die Karte schickt die Untergrenze, die sie zeigt -- auch wenn die Datei keine nennt.
+
+    Seit N.3f steht sie in `forecast.yaml`; ein Konto ohne Regel, eines ohne Untergrenze in
+    seiner Regel, eines mit Untergrenze und eines mit einer Rate als Untergrenze speichern,
+    ohne dass sich ein Byte aendert.
+    """
+    rollen = _yaml("forecast.yaml").get("account_roles") or {}
+    seite.goto(adresse + "/konten")
+    ids = [z.get_attribute("id").removeprefix("r-") for z in seite.locator("tr.hauptzeile").all()]
+    if not ids:
+        pytest.skip("/konten: kein Konto")
+
+    def regel(k):
+        return rollen.get(k) or {}
+
+    wahl = [next((k for k in ids if bedingung(k)), None) for bedingung in (
+        lambda k: regel(k).get("floor_cents") is not None and not regel(k).get("floor_from_loan"),
+        lambda k: bool(regel(k).get("floor_from_loan")),
+        lambda k: k not in rollen,
+        lambda k: k in rollen and "floor_cents" not in regel(k))]
+    wahl = [k for k in dict.fromkeys(wahl) if k]
+    assert wahl, "kein Konto, an dem sich das pruefen laesst"
+    for kennung in wahl:
+        _neu_laden(seite, adresse, "/konten")
+        seite.evaluate(f"oeffne('{kennung}')")
+        _speichern_und_warten(seite, seite.locator("button[onclick='regelSpeichern()']"))
+        assert _dateien() == config, f"Speichern ohne Aenderung auf {kennung} schrieb"
 
 
 def test_notiz_einer_rente_ist_mehrzeilig(seite, config, adresse):

@@ -110,6 +110,11 @@ class Paar:
     #: Wo die Notiz eines Ortes der Seite (unter `notizen:`) nach dem Zusammenlegen steht, wenn
     #: die Datei die Angabe anders nennt (`person.geburtsdatum` zu `person.birth_date`).
     ort_neu: Callable[[str], str] | None = None
+    #: Teilt eine Seitendatei sich auf zwei Basisdateien auf (`settings_custom.yaml` auf
+    #: `assumptions.yaml` und `forecast.yaml`), sagt dieses Paar, was ihm von der Seite
+    #: gehoert: Seite -> (die Sicht dieses Paars, was kein Leser kannte). Jede Notiz und jeder
+    #: Wert der Seite gehoert in genau eine Sicht; legen, alt und die Pruefungen sehen nur ihre.
+    ansicht: Callable[[dict], tuple[dict, list[str]]] | None = None
 
 
 # ------------------------------------------------------------------ Notizen legen
@@ -1661,7 +1666,147 @@ def _backup_alt(basis: dict, seite: dict) -> dict:
     return _backup_werte({**basis, **{k: v for k, v in eigen.items() if k in _SICHERUNG_FELDER}})
 
 
-# --------------------------------------------------------------------- die Paare
+# ------------------------------------------------ settings_custom -> assumptions + forecast
+
+#: Der Schluessel der Seite, unter dem sie ihre Werte fuehrte, und wie er einen Wert eines Kontos
+#: nannte: `floor_cents:<konto>`.
+_SEITE_EINSTELLUNGEN = "einstellungen"
+_UNTERGRENZE = "floor_cents:"
+
+
+def _stellschrauben() -> dict[str, tuple[str, ...]]:
+    """Die zwoelf Stellschrauben und ihr Pfad in `assumptions.yaml` (`UEBERSCHREIBBAR`)."""
+    from finctl import assumptions
+
+    return assumptions.UEBERSCHREIBBAR
+
+
+def _werte_der_seite(seite: Mapping) -> dict:
+    block = seite.get(_SEITE_EINSTELLUNGEN)
+    return _n.ohne(block) if isinstance(block, Mapping) else {}
+
+
+def _untergrenze(schluessel: Any) -> str | None:
+    """Das Konto eines Schluessels `floor_cents:<konto>`, sonst `None`."""
+    text = str(schluessel)
+    return text[len(_UNTERGRENZE):] or None if text.startswith(_UNTERGRENZE) else None
+
+
+def _untergrenze_cents(wert: Any) -> int | None:
+    """Wie `_floor_for` den Wert las: ganze Cent, sonst galt die Zeile nicht."""
+    try:
+        return int(str(wert))
+    except (TypeError, ValueError):
+        return None
+
+
+def _ort_der_seite(ort: str) -> str:
+    """Der Name unter `notizen:` ohne den Schluessel der Seite davor."""
+    vorn = f"{_SEITE_EINSTELLUNGEN}."
+    return ort[len(vorn):] if ort.startswith(vorn) else ort
+
+
+def _einstellungen_ansicht(seite: dict) -> tuple[dict, list[str]]:
+    """Was `assumptions.yaml` von der Seite bekommt: die Stellschrauben und alles, was keine
+    Untergrenze ist. Die Notizen stehen unter dem Pfad, den die Stellschraube in der Datei hat;
+    die Notiz des Bereichs und die zu einem Schluessel, den kein Leser kannte, kommen hierher.
+    """
+    pfade = _stellschrauben()
+    werte = _werte_der_seite(seite)
+    ansicht: dict = {_SEITE_EINSTELLUNGEN: {k: v for k, v in werte.items() if k in pfade}}
+    unbekannt = [str(k) for k in werte if k not in pfade and _untergrenze(k) is None]
+    block = seite.get(_n.BEREICHE) if isinstance(seite.get(_n.BEREICHE), Mapping) else {}
+    notizen = {}
+    for ort, eintrag in block.items():
+        schluessel = _ort_der_seite(str(ort))
+        if _untergrenze(schluessel) is not None:
+            continue
+        notizen[".".join(pfade[schluessel]) if schluessel in pfade else str(ort)] = eintrag
+    if notizen:
+        ansicht[_n.BEREICHE] = notizen
+    rest = [f"{_SEITE_EINSTELLUNGEN}.{k} (Einstellung, die kein Leser kannte)" for k in unbekannt]
+    rest += [f"{k} (Schluessel der Seite, den kein Leser kannte)" for k in seite
+             if k not in (_SEITE_EINSTELLUNGEN, _n.BEREICHE)]
+    return ansicht, rest
+
+
+def _untergrenzen_ansicht(seite: dict) -> tuple[dict, list[str]]:
+    """Was `forecast.yaml` von der Seite bekommt: je Konto `account_roles.<konto>.floor_cents`.
+
+    Eine Notiz zu einer Untergrenze wird die Notiz der Konto-Regel, mit dem Feldnamen davor
+    (Entscheidung 2). Ein Wert, den `_floor_for` nicht als ganze Zahl las, galt nie.
+    """
+    rollen: dict[str, dict] = {}
+    verworfen = []
+    for schluessel, wert in _werte_der_seite(seite).items():
+        konto = _untergrenze(schluessel)
+        if konto is None:
+            continue
+        cents = _untergrenze_cents(wert)
+        if cents is None:
+            verworfen.append(f"{schluessel} (kein ganzer Betrag, galt nicht)")
+        else:
+            rollen[konto] = {"floor_cents": cents}
+    block = seite.get(_n.BEREICHE) if isinstance(seite.get(_n.BEREICHE), Mapping) else {}
+    for ort, eintrag in block.items():
+        konto = _untergrenze(_ort_der_seite(str(ort)))
+        notiz = _n.lesen(eintrag)
+        if konto is None or konto not in rollen or not notiz.text:
+            continue
+        rollen[konto].update(_n.Notiz(f"`floor_cents`: {notiz.text}", notiz.vom).als_dict())
+    return ({"account_roles": rollen} if rollen else {}), verworfen
+
+
+def _stellschrauben_legen(basis: dict, seite: dict, bericht: Zusammenlegung) -> dict:
+    """Die Werte der Seite an den Pfad, den `assumptions.load` ihnen gab.
+
+    Die Seite gewinnt, auch mit einem leeren Wert (so las es `load`). Ein Wert, den sie
+    ersetzte, steht in der Notiz unter dem Pfad; was die Datei nicht kannte (`teilzeit_anteil`
+    und `teilzeit_ab` in der Basis der meisten Haushalte), steht danach im Abschnitt, in dem
+    `load` es angelegt hat.
+    """
+    neu = copy.deepcopy(basis)
+    zusatz: dict[str, list[str]] = {}
+    werte = _werte_der_seite(seite)
+    for schluessel, pfad in _stellschrauben().items():
+        if schluessel not in werte:
+            continue
+        knoten = neu
+        for teil in pfad[:-1]:
+            if not isinstance(knoten.get(teil), dict):
+                knoten[teil] = {}
+            knoten = knoten[teil]
+        ort = ".".join(pfad)
+        vorher = knoten.get(pfad[-1])
+        if not _leer(vorher) and not _gleich(vorher, werte[schluessel]):
+            zusatz.setdefault(ort, []).append(_stand_vorher([(f"`{ort}`", vorher)]))
+            bericht.ueberschrieben.append((ort, _wert(vorher)))
+        elif pfad[-1] not in knoten:
+            bericht.aus_seite.append(f"{ort} (Angabe, nur in der Seite)")
+        knoten[pfad[-1]] = werte[schluessel]
+    _bereiche_legen(neu, seite, bericht, zusatz)
+    return neu
+
+
+def _stellschrauben_werte(spec: dict) -> dict:
+    return {k: copy.deepcopy(v) for k, v in spec.items() if k != _n.BEREICHE}
+
+
+def _stellschrauben_alt(basis: dict, seite: dict) -> dict:
+    """`assumptions.load`, wie es vor dem Zusammenlegen las: die Stellschrauben darueber."""
+    spec = _stellschrauben_werte(basis)
+    werte = _werte_der_seite(seite)
+    for schluessel, pfad in _stellschrauben().items():
+        if schluessel not in werte:
+            continue
+        knoten = spec
+        for teil in pfad[:-1]:
+            knoten = knoten.setdefault(teil, {})
+        knoten[pfad[-1]] = werte[schluessel]
+    return spec
+
+
+# ------------------------------------------------------------------------- die Paare
 
 #: Die Paare, die `finctl umstellen` zusammenlegt. Jeder Teilschritt von N.3 nimmt seine
 #: Bereiche dazu.
@@ -1693,6 +1838,13 @@ PAARE: tuple[Paar, ...] = (
     Paar("lebensplan.yaml", "lebensplan_custom.yaml", _lebensplan_legen, _lebensplan_alt,
          _lebensplan_neu, vorlage="lebensplan.yaml", ort_neu=_lebensplan_orte_neu),
     Paar("backup.yaml", "backup_custom.yaml", _backup_legen, _backup_alt, _backup_werte),
+    # `settings_custom.yaml` geht in zwei Dateien. Die Untergrenzen kommen nach `forecast.yaml`,
+    # NACH dem Paar mit `forecast_custom.yaml` (oben): Wo beide ein Konto nannten, galt die
+    # Untergrenze der Einstellungen vor der der Konto-Regel, und so bleibt es.
+    Paar("assumptions.yaml", "settings_custom.yaml", _stellschrauben_legen, _stellschrauben_alt,
+         _stellschrauben_werte, vorlage="assumptions.yaml", ansicht=_einstellungen_ansicht),
+    Paar("forecast.yaml", "settings_custom.yaml", _forecast_legen, _forecast_alt, _forecast_neu,
+         wurzeln=("account_roles",), ansicht=_untergrenzen_ansicht),
 )
 
 
@@ -1787,6 +1939,9 @@ def zusammenlegen(paar: Paar, basis: dict, seite: dict, *,
     from finctl import dateien
 
     bericht = Zusammenlegung(paar.basis, paar.seite)
+    if paar.ansicht is not None:
+        seite, ungelesen = paar.ansicht(seite)
+        bericht.ungelesen += ungelesen
     kontext = {"kontext": paar.kontext(config)} if paar.kontext else {}
     try:
         neu = paar.legen(basis, seite, bericht, **kontext)

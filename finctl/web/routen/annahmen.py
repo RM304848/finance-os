@@ -91,20 +91,15 @@ def annahmen(request: Request):
     ueberschreiben, weil sie neben der Inflationsrate steht.
     """
     from finctl import assumptions as _ann
-    from finctl import overlays as _ov
     from finctl.forecast import jahre as _jm
 
     _ann.reset_cache()
-    ueber = _ov.einstellungen()
     dreh = []
     for key, label, einheit, wirkung in STELLSCHRAUBEN:
         wert = _ann.get(*_ann.UEBERSCHREIBBAR[key],
                         default=_ann.VORGABEN.get(key, "" if einheit == "monat" else 0))
-        basis = _ann.vorgabe(key)
-        dreh.append({"key": key, "label": label,
-                     "einheit": einheit,
-                     "wirkung": wirkung, "wert": wert, "basis": basis,
-                     "ueberschrieben": key in ueber})
+        dreh.append({"key": key, "label": label, "einheit": einheit,
+                     "wirkung": wirkung, "wert": wert})
 
     c = conn()
     try:
@@ -625,39 +620,17 @@ async def api_setting(request: Request):
         except ledger.EingabeError as fehler:
             raise ledger.EingabeError(str(fehler), "value") from None
     from finctl import assumptions as _ann
-    from finctl import overlays as _ov
 
     fehler = _setting_pruefen(str(key), value)
     if fehler:
         return JSONResponse({"error": fehler}, status_code=400)
+    if key not in _ann.UEBERSCHREIBBAR:
+        return JSONResponse({"error": "unbekannte Einstellung"}, status_code=400)
 
-    # Eine Ueberschreibung, die dem dokumentierten Wert GLEICHT, ist keine.
-    # Sie zu speichern haette dieselbe Zahl an zwei Stellen stehen lassen --
-    # genau die Doppelung, wegen der assumptions.yaml ueberhaupt entstanden
-    # ist -- und die Basis haette sich danach nicht mehr fortschreiben
-    # koennen, ohne dass die Kopie sie still ueberstimmt.
-    standards = {k: (lambda kk=k: _ann.vorgabe(kk))
-                 for k in _ann.UEBERSCHREIBBAR}
-    if key in standards and value not in (None, "") and \
-            str(value) == str(standards[key]()):
-        _ov.einstellung_setzen(str(key), None)
-        value = None
-    else:
-        _ov.einstellung_setzen(str(key), value)
-    _ann.reset_cache()          # der naechste Leser soll den neuen Wert sehen
-    c = conn()
+    # Die Seite schreibt die ganze Datei, `assumptions.yaml`, an den Pfad der Stellschraube.
+    # Ein Wert, der schon so gilt (auch der Vorgabewert im Code), aendert sie nicht.
     try:
-        if value in (None, ""):
-            # Clearing an override falls back to the documented default rather
-            # than storing a blank.
-            c.execute("DELETE FROM settings WHERE key = ?", (key,))
-        else:
-            c.execute(
-                "INSERT INTO settings (key, value, note, updated_at) VALUES (?,?,?,?) "
-                "ON CONFLICT(key) DO UPDATE SET value=excluded.value, "
-                "updated_at=excluded.updated_at",
-                (key, str(value), body.get("note"), ledger.now_iso()))
-        c.commit()
-    finally:
-        c.close()
+        _ann.setzen(str(key), value)
+    except ValueError as grund:
+        return JSONResponse({"error": str(grund)}, status_code=400)
     return {"ok": True}

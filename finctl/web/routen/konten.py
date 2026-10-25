@@ -11,7 +11,6 @@ from finctl import konten as _kn
 from finctl import notizen as _notizen
 from finctl.bestaende import NOTIZ_ALT, RUECKKAUF_FELDER
 from finctl.dateien import yaml_lesen, yaml_schreiben
-from finctl.ledger import db as ledger
 from finctl.web import diagramm as _dg
 from finctl.web.basis import (
     CONFIG_DIR,
@@ -277,7 +276,15 @@ def kontenregister(request: Request):
 
 @router.post("/api/floor/{account_id}")
 async def api_floor(account_id: str, request: Request):
-    """Set an account's warning floor."""
+    """Set an account's warning floor.
+
+    Die Untergrenze steht in `forecast.yaml`, am Eintrag des Kontos (`account_roles.<konto>`),
+    wie jede andere Kontenregel. Fruehere Stationen waren die Tabelle `settings` und
+    `settings_custom.yaml`; seit Schritt 5 (N.3f) gibt es nur noch die eine Datei, denn die
+    Datenbank ist aus ihr ableitbar und die Zahl steht in keinem Auszug.
+    """
+    from finctl import kontenregeln as _kr
+
     body = await request.json()
     try:
         cents = int(round(float(body["cents"])))
@@ -287,26 +294,9 @@ async def api_floor(account_id: str, request: Request):
     try:
         if not c.execute("SELECT 1 FROM accounts WHERE id = ?", (account_id,)).fetchone():
             return JSONResponse({"error": "unknown account"}, status_code=404)
-        # Into `settings`, not the accounts table: init rewrites that table from
-        # accounts.yaml on every run, so a floor set here was silently back to
-        # its old value after the next import.
-        #
-        # Und zusaetzlich in settings_custom.yaml, denn `settings` selbst ist
-        # aus nichts wiederherstellbar: ein Mindestniveau, das der Eigentuemer
-        # festgelegt hat, steht in keinem Auszug.
-        from finctl import overlays as _ov
-        _ov.einstellung_setzen(f"floor_cents:{account_id}", cents)
-        # `updated_at` ist NOT NULL und fehlte hier: das Setzen einer
-        # Kontountergrenze schlug mit einem 500er fehl, seit es den Knopf
-        # gibt. Aufgefallen erst, als der Aufruf zum ersten Mal in einem Test
-        # lief -- im Browser sah man nur, dass sich nichts tat.
-        c.execute("INSERT INTO settings (key, value, updated_at) VALUES (?,?,?) "
-                  "ON CONFLICT(key) DO UPDATE SET value = excluded.value, "
-                  "updated_at = excluded.updated_at",
-                  (f"floor_cents:{account_id}", str(cents), ledger.now_iso()))
-        c.commit()
     finally:
         c.close()
+    _kr.setzen(account_id, {"floor_cents": cents})
     return {"ok": True, "cents": cents}
 
 
@@ -321,22 +311,23 @@ async def api_konto(account_id: str, request: Request):
 
     Sie sind keine Prognoseannahme, sondern die Regel, wie Geld zwischen den
     eigenen Konten wandert -- deshalb stehen sie hier und nicht auf
-    /annahmen. Die Untergrenze bleibt in `settings`, weil sie dort schon von
-    /api/floor gepflegt wird; alles andere geht nach forecast.yaml.
+    /annahmen. Alles geht nach forecast.yaml, die Untergrenze eingeschlossen.
     """
     from finctl import kontenregeln as _kr
 
     body = await request.json()
     c = conn()
     try:
-        if not c.execute("SELECT 1 FROM accounts WHERE id = ?", (account_id,)).fetchone():
-            return JSONResponse({"error": "unknown account"}, status_code=404)
+        konto = c.execute("SELECT dispo_threshold_cents FROM accounts WHERE id = ?",
+                          (account_id,)).fetchone()
     finally:
         c.close()
+    if konto is None:
+        return JSONResponse({"error": "unknown account"}, status_code=404)
 
     felder: dict = {}
     for feld, art in _kr.FELDER.items():
-        if feld not in body or feld == "floor_cents":
+        if feld not in body:
             continue
         wert = body[feld]
         if art == "cents":
@@ -349,19 +340,12 @@ async def api_konto(account_id: str, request: Request):
     if "budget_cents" in body:
         felder["budget_cents"] = (None if body["budget_cents"] in (None, "")
                                   else int(body["budget_cents"]))
-    if "floor_cents" in body and body["floor_cents"] not in (None, ""):
-        from finctl import overlays as _ov
-        cents = int(body["floor_cents"])
-        _ov.einstellung_setzen(f"floor_cents:{account_id}", cents)
-        c = conn()
-        try:
-            c.execute("INSERT INTO settings (key, value, updated_at) VALUES (?,?,?) "
-                      "ON CONFLICT(key) DO UPDATE SET value = excluded.value, "
-                      "updated_at = excluded.updated_at",
-                      (f"floor_cents:{account_id}", str(cents), ledger.now_iso()))
-            c.commit()
-        finally:
-            c.close()
+    # Die Karte schickt die Untergrenze, die sie zeigt. Zeigt sie die Vorgabe (die Schwelle
+    # des Kontos), weil die Datei keine nennt, ist das Speichern ohne Aenderung kein Anlass,
+    # sie einzutragen.
+    if felder.get("floor_cents") == (konto["dispo_threshold_cents"] or 0) \
+            and _kr.wirksam()["account_roles"].get(account_id, {}).get("floor_cents") is None:
+        felder.pop("floor_cents")
     return {"ok": True, "regel": _kr.setzen(account_id, felder)}
 
 

@@ -311,12 +311,10 @@ WHERE   NOT EXISTS (SELECT 1 FROM splits s WHERE s.transaction_id = t.id)
    OR       EXISTS (SELECT 1 FROM splits s WHERE s.transaction_id = t.id
                                             AND s.mgmt_category_id IS NULL);
 
--- Editable targets, overriding the documented defaults in config/*.yaml.
---
--- Deliberately NOT written back to the YAML: those files carry the reasoning
--- in comments -- why 10.000 of reserve, why a 4.600 salary floor -- and a YAML
--- writer drops every comment. So config stays the documented default, these
--- win where set, and both remain visible.
+-- Leer und ungelesen seit Schritt 5, N.3f. Hier standen die im Dashboard gesetzten
+-- Stellschrauben und Kontountergrenzen; sie stehen jetzt in config/assumptions.yaml und
+-- config/forecast.yaml, mit ihrer Notiz. Die Tabelle bleibt, bis N.4 die Reste raeumt, damit
+-- eine Datenbank ihres Standes noch oeffnet.
 CREATE TABLE IF NOT EXISTS settings (
     key         TEXT PRIMARY KEY,
     value       TEXT NOT NULL,

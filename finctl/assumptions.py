@@ -24,7 +24,7 @@ from datetime import date
 from functools import lru_cache
 from pathlib import Path
 
-from finctl.dateien import yaml_lesen
+from finctl.dateien import yaml_lesen, yaml_schreiben
 from finctl.pfade import CONFIG_DIR
 
 PATH = CONFIG_DIR / "assumptions.yaml"
@@ -64,45 +64,23 @@ UEBERSCHREIBBAR: dict[str, tuple[str, ...]] = {
 }
 
 
-def _overlay() -> dict:
-    from finctl import overlays
-
-    return overlays.einstellungen()
-
-
 def load(path: Path | str = PATH) -> dict:
-    """Die ganze Datei, mit dem gelegt, was im Dashboard gesetzt wurde.
+    """Die ganze Datei, wie sie steht.
 
-    Ein Szenario ist ein anderer Pfad -- und bekommt KEIN Overlay: eine
-    Szenariodatei beschreibt eine andere Welt, und sie mit den Einstellungen
-    dieser Welt zu ueberschreiben hiesse, beide zu vermischen.
+    Seit Schritt 5 (N.3f) steht in ihr auch, was im Dashboard gesetzt wird; vorher legte
+    `settings_custom.yaml` es beim Lesen darueber. Ein Szenario ist ein anderer Pfad und
+    erbt nichts aus dieser Datei: Es beschreibt eine andere Welt.
     """
-    spec = _load(str(path))
-    if str(path) != str(PATH):
-        return spec
-    ueber = _overlay()
-    if not ueber:
-        return spec
-    # Kopieren, nicht in den zwischengespeicherten Baum schreiben.
-    spec = copy.deepcopy(spec)
-    for key, pfad in UEBERSCHREIBBAR.items():
-        if key not in ueber:
-            continue
-        knoten = spec
-        for teil in pfad[:-1]:
-            knoten = knoten.setdefault(teil, {})
-        knoten[pfad[-1]] = ueber[key]
-    return spec
+    return _load(str(path))
 
 
-def basiswert(key: str, path: Path | str = PATH):
-    """Was OHNE Overlay in der Datei steht -- die dokumentierte Vorgabe.
+def in_datei(key: str, path: Path | str = PATH):
+    """Was die Datei zu einer Stellschraube sagt.
 
-    None, wo die Datei schweigt: eine frische Installation traegt nur die
-    Startwerte, und die Seite soll sagen "nicht eingetragen", statt mit einem
-    KeyError abzubrechen.
+    None, wo sie schweigt: eine frische Installation traegt nur die Startwerte, und die Seite
+    soll sagen "nicht eingetragen", statt mit einem KeyError abzubrechen.
     """
-    knoten = _load(str(path))
+    knoten = load(path)
     for teil in UEBERSCHREIBBAR[key]:
         if not isinstance(knoten, dict) or teil not in knoten:
             return None
@@ -110,15 +88,43 @@ def basiswert(key: str, path: Path | str = PATH):
     return knoten
 
 
-def vorgabe(key: str, path: Path | str = PATH):
-    """Was gilt, wenn nichts ueberschrieben ist: die Datei, sonst der Wert im Code.
+def wert(key: str, path: Path | str = PATH):
+    """Was gilt: die Datei, sonst der Wert im Code (`VORGABEN`), sonst nichts.
 
-    `basiswert` kennt nur die Datei. Fuer eine Stellschraube, die sie nicht
-    nennt (die Kostenschwelle), gilt der Vorgabewert im Code -- und ein Feld, das
-    ihn zeigt, darf beim Speichern keinen Eintrag erzeugen.
+    Fuer eine Stellschraube, die die Datei nicht nennt (die Kostenschwelle), gilt der Wert im
+    Code -- und ein Feld, das ihn zeigt, darf beim Speichern keinen Eintrag erzeugen.
     """
-    wert = basiswert(key, path)
-    return VORGABEN.get(key) if wert is None else wert
+    gelesen = in_datei(key, path)
+    return VORGABEN.get(key) if gelesen is None else gelesen
+
+
+def setzen(key: str, neu, path: Path | str = PATH) -> bool:
+    """Eine Stellschraube in die Datei schreiben, an ihren Pfad; leer nimmt die Angabe heraus.
+
+    Die Seite schreibt die ganze Datei (`dateien.yaml_schreiben`): Notizen und alles andere
+    bleiben. Ein Wert, der schon so gilt, aendert nichts -- auch der Vorgabewert im Code, den
+    die Seite zeigt, ohne dass die Datei ihn nennt. Gibt zurueck, ob die Datei sich aenderte.
+    """
+    pfad = Path(path)
+    spec = copy.deepcopy(_load(str(pfad)))
+    wege = UEBERSCHREIBBAR[key]
+    leer = neu in (None, "")
+    if leer and key not in OPTIONAL:
+        raise ValueError("Ohne diesen Wert kann nichts gerechnet werden.")
+    if not leer and in_datei(key, pfad) is None and str(neu) == str(VORGABEN.get(key)):
+        return False
+    knoten = spec
+    for teil in wege[:-1]:
+        if leer and not isinstance(knoten.get(teil), dict):
+            return False
+        knoten = knoten.setdefault(teil, {})
+    if leer:
+        knoten.pop(wege[-1], None)
+    else:
+        knoten[wege[-1]] = neu
+    geaendert = yaml_schreiben(pfad, spec)
+    reset_cache()
+    return geaendert
 
 
 def reset_cache() -> None:
@@ -190,6 +196,10 @@ SPARERPAUSCHBETRAG_VORGABE = 100_000
 #: Stellschrauben, die die Datei nicht nennen muss.
 VORGABEN: dict[str, float] = {"kostenschwelle_pa": KOSTENSCHWELLE_VORGABE,
                               "sparerpauschbetrag_cents": SPARERPAUSCHBETRAG_VORGABE}
+
+#: Stellschrauben, die die Datei auch ohne Eintrag verkraftet: die mit einem Wert im Code und die
+#: Teilzeit, die nur rechnet, wo sie steht. Bei jeder anderen bricht die Rechnung ohne Wert ab.
+OPTIONAL = frozenset({*VORGABEN, "teilzeit_anteil", "teilzeit_ab"})
 
 
 def kostenschwelle_pa(path: Path | str = PATH) -> float:

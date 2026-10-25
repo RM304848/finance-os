@@ -92,8 +92,13 @@ class Umwandlung:
     zeilen_vorher: int = 0
     #: Die Seitendatei eines Paars: Sie ist zusammengelegt und wird entfernt.
     loeschen: bool = False
-    #: Die Basisdatei eines Paars: was beim Zusammenlegen geschah.
-    zusammengelegt: Zusammenlegung | None = None
+    #: Die Basisdatei eines Paars: was beim Zusammenlegen geschah. Eine Basisdatei kann in
+    #: mehreren Paaren stehen (`forecast.yaml` mit `forecast_custom.yaml` und mit
+    #: `settings_custom.yaml`), in der Reihenfolge von `PAARE`.
+    zusammengelegt: list[Zusammenlegung] = field(default_factory=list)
+    #: Die Seitendatei eines Paars, wie sie ins Zusammenlegen ging (Notizen statt Kommentare).
+    #: Eine Seitendatei, die zwei Basisdateien bedient, geht in beide Paare so ein.
+    seitentext: str | None = None
 
     @property
     def anlass(self) -> bool:
@@ -103,7 +108,7 @@ class Umwandlung:
         Speichern wieder. Eine Datei, die nur ihn loswuerde, hielte die App an, kaum dass
         sie selbst geschrieben hat.
         """
-        if self.loeschen or (self.zusammengelegt is not None and self.neu is not None):
+        if self.loeschen or (bool(self.zusammengelegt) and self.neu is not None):
             return True
         return self.neu is not None and (bool(self.umbenannt)
                                          or any(not s.weg for s in self.stuecke))
@@ -464,7 +469,7 @@ class Plan:
 
     @property
     def zusammenlegungen(self) -> list[Zusammenlegung]:
-        return [u.zusammengelegt for u in self.umwandlungen if u.zusammengelegt is not None]
+        return [z for u in self.umwandlungen for z in u.zusammengelegt]
 
     @property
     def fehler(self) -> list[str]:
@@ -480,8 +485,8 @@ class Plan:
         saetze = []
         for u in self.zu_tun:
             if u.loeschen:
-                paar = next((z for z in self.zusammenlegungen if z.seite == u.name), None)
-                saetze.append(f"{u.name} (mit {paar.basis if paar else 'der Basisdatei'} "
+                basen = [z.basis for z in self.zusammenlegungen if z.seite == u.name]
+                saetze.append(f"{u.name} (mit {' und '.join(basen) or 'der Basisdatei'} "
                               "zusammenlegen)")
             elif u.umbenannt and not any(not s.weg for s in u.stuecke):
                 saetze.append(f"{u.name} (alte Feldnamen)")
@@ -491,7 +496,12 @@ class Plan:
 
 
 def _zusammenlegen(plan: Plan) -> None:
-    """Phase 2: Basis- und Seitendatei der Paare zu einer Datei. Die Seite wird entfernt."""
+    """Phase 2: Basis- und Seitendatei der Paare zu einer Datei. Die Seite wird entfernt.
+
+    Die Paare gehen in der Reihenfolge von `PAARE`; ein spaeteres sieht die Basisdatei so, wie
+    das fruehere sie hinterliess. Eine Seitendatei in zwei Paaren (`settings_custom.yaml`) geht
+    in beide so ein, wie sie nach dem Umwandeln der Kommentare war.
+    """
     nach_name = {u.name: u for u in plan.umwandlungen}
     for paar in PAARE:
         seite = nach_name.get(paar.seite)
@@ -501,29 +511,88 @@ def _zusammenlegen(plan: Plan) -> None:
         if basis is None:
             basis = Umwandlung(paar.basis)
             plan.umwandlungen.append(basis)
+            nach_name[paar.basis] = basis
         if basis.fehler:
             continue
         pfad = plan.config / paar.basis
         basis_da = pfad.exists()
+        if seite.seitentext is None:
+            seite.seitentext = seite.neu if seite.neu is not None else seite.text
+        basis_text = basis.neu if basis.neu is not None else basis.text
         try:
-            b_daten = yaml.safe_load(basis.neu if basis.neu is not None else basis.text)
-            s_daten = yaml.safe_load(seite.neu if seite.neu is not None else seite.text)
+            b_daten = yaml.safe_load(basis_text)
+            s_daten = yaml.safe_load(seite.seitentext)
         except yaml.YAMLError as fehler:
             seite.fehler.append(f"{paar.seite}: {fehler}")
             continue
         b_daten = b_daten if isinstance(b_daten, dict) else {}
-        if not basis_da:
+        schon_gelegt = bool(basis.zusammengelegt)
+        if not basis_da and not schon_gelegt:
             b_daten = _paare.vorlage_lesen(paar)
         gelegt = _paare.zusammenlegen(
             paar, b_daten, s_daten if isinstance(s_daten, dict) else {},
-            basis_text=(basis.neu if basis.neu is not None else basis.text) if basis_da else None,
+            basis_text=basis_text if basis_da or schon_gelegt else None,
             config=plan.config)
-        basis.zusammengelegt = gelegt
+        basis.zusammengelegt.append(gelegt)
         seite.loeschen = True
         seite.neu = None
         basis.fehler += gelegt.fehler
         if gelegt.neu is not None:
             basis.neu = gelegt.neu
+
+
+def tabelle_gegen_datei(config: Path, text: str) -> list[str]:
+    """Steht in der Tabelle `settings` etwas, das `settings_custom.yaml` nicht sagt?
+
+    Bis N.3f las `_floor_for` die Untergrenze aus der Tabelle, und `/api/setting` legte eine
+    Notiz nur dort ab. Beides ginge beim Zusammenlegen verloren, das nur die Datei sieht. Der
+    Lauf haelt deshalb an, wenn die Tabelle eine Zeile hat, die die Datei nicht hat, einen
+    anderen Wert oder eine Notiz. Eine Zeile nur in der Datei ist kein Fund: `init` hat sie
+    nur noch nicht gespiegelt. Ohne `finance.db` (oder ohne die Tabelle) gibt es nichts zu
+    vergleichen.
+    """
+    import sqlite3
+    import tempfile
+
+    db = config.parent / "data" / "finance.db"
+    if not db.exists():
+        return []
+    # Eine Kopie lesen: Eine Datenbank im WAL-Betrieb legt beim Lesen `-shm` und `-wal` neben
+    # sich an, und der Datenordner soll unberuehrt bleiben (auch bei `--probe`).
+    with tempfile.TemporaryDirectory(prefix="finctl-settings-") as tmp:
+        for suffix in ("", "-wal"):
+            quelle = db.with_name(db.name + suffix)
+            if quelle.exists():
+                shutil.copyfile(quelle, Path(tmp) / quelle.name)
+        try:
+            c = sqlite3.connect(Path(tmp) / db.name)
+            try:
+                zeilen = c.execute("SELECT key, value, note FROM settings").fetchall()
+            finally:
+                c.close()
+        except sqlite3.Error:
+            return []
+    gelesen = yaml.safe_load(text)
+    datei = gelesen.get("einstellungen") if isinstance(gelesen, dict) else None
+    datei = {str(k): v for k, v in _notizen_ohne(datei).items()}
+    fehler = []
+    for key, wert, notiz in sorted(zeilen):
+        if key not in datei:
+            fehler.append(f"Tabelle settings, Zeile `{key}` = {wert}: steht nicht in "
+                          "settings_custom.yaml")
+        elif str(datei[key]) != str(wert):
+            fehler.append(f"Tabelle settings, Zeile `{key}`: {wert}, in settings_custom.yaml "
+                          f"{datei[key]}")
+        if notiz:
+            fehler.append(f"Tabelle settings, Zeile `{key}` traegt eine Notiz, die in keiner "
+                          f"Datei steht: {notiz}")
+    return fehler
+
+
+def _notizen_ohne(zuordnung: Any) -> dict:
+    from finctl.notizen import ohne
+
+    return ohne(zuordnung if isinstance(zuordnung, dict) else {})
 
 
 def planen(config: Path) -> Plan:
@@ -537,6 +606,10 @@ def planen(config: Path) -> Plan:
             continue
         plan.umwandlungen.append(umwandeln(pfad.name, pfad.read_text(encoding="utf-8")))
     _zusammenlegen(plan)
+    seite = next((u for u in plan.umwandlungen if u.name == "settings_custom.yaml"), None)
+    if seite is not None and not seite.fehler:
+        seite.fehler += tabelle_gegen_datei(
+            config, seite.seitentext if seite.seitentext is not None else seite.text)
     return plan
 
 
