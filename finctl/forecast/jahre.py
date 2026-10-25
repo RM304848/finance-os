@@ -55,6 +55,7 @@ from finctl.forecast import policen as _pol
 from finctl.forecast import szenarien as _sz
 from finctl.forecast import takt as _tk
 from finctl.forecast import verfahren as _vf
+from finctl.forecast import vertraege as _vt
 from finctl.forecast import wachstum
 from finctl.forecast import zinsen as _zn
 from finctl.forecast.herkunft import Posten, eur, eur_genau, faktor, monat, prozent, summe
@@ -863,10 +864,44 @@ def _gemessen_text(m: dict, *, mit_fenster: bool = False) -> str:
     return f"{eur(jahr)} im Jahr: " + "; ".join(teile)
 
 
+def _vertraege_lesen(conn: sqlite3.Connection, geladen: list, police: frozenset[str],
+                     erster: date) -> tuple[tuple[Vertrag, ...], set[str]]:
+    """Die Vertraege, die die Jahresrechnung ueber ihre Tatsachen zaehlt, und die Buchungen,
+    die sie aus der Messung nehmen.
+
+    Alle, deren Kategorie in einem Block der Basis steht -- ausser dem Beitrag in eine Police
+    (`police`): Der bleibt gemessen, nominal fest und mit dem Ende seiner Police
+    (`_vertragsenden`). `erster` ist der erste offene Monat; dorthin rueckt eine verstrichene
+    Rueckzahlung.
+    """
+    from finctl import abos as _ab
+
+    gezaehlt = [(a, block) for a in _ab.alle_vertraege() if a["id"] not in police
+                if (block := ag.block_der_kategorie(conn, a["kategorie"])) in FROM_BASE]
+    abos = [a for a, _ in gezaehlt]
+    pausen = _vt.pausen(conn, geladen, abos)
+    return (tuple(Vertrag(abo=a, block=block, pausen=pausen.get(a["id"], ()),
+                          rueckzahlungen=tuple(_vt.rueckzahlungen(conn, a, ab=erster)))
+                  for a, block in gezaehlt),
+            _vt.aus_der_messung(conn, abos))
+
+
+def ohne_messung(conn: sqlite3.Connection, geladen: list) -> set[str]:
+    """Die Buchungen, die die Basis der Hochrechnung nicht misst: die einmaliger Planzeilen
+    und die der Vertraege, die ueber ihre Tatsachen zaehlen."""
+    return _sz.einmalig_zugeordnet(geladen) | _vertraege_lesen(
+        conn, geladen, _vt.police_vertraege(), date.today())[1]
+
+
 def _vertragsenden(conn: sqlite3.Connection, f, geladen: list,
                    base: dict, reihen: _tk.Reihen | None = None,
                    auszahlungen: Mapping[str, _pol.Police] | None = None) -> list[dict]:
     """Gekuendigte Vertraege, gemessen -- ohne dass jemand eine Zeile schreibt.
+
+    Seit E.2d nur noch fuer den Vertrag, der eine Police speist: Alle anderen zaehlt die
+    Rechnung ueber den Vertrag selbst (`_vertragsposten`), und der endet mit seinen Terminen.
+    Die Messung unten gilt fuer jeden Vertrag und bleibt, was sie war; `_eingaben` nimmt
+    die Vertraege heraus, die ueber ihre Tatsachen zaehlen.
 
     EIN SACHVERHALT, EINE ANTWORT. Das Ende eines Vertrags steht schon am
     Vertrag. Die Kontoprognose las es und hoerte am Stichtag auf zu buchen;
@@ -1053,6 +1088,53 @@ def _gemessen_vertrag_text(e: dict) -> str:
     if e["rest"]:
         teile.append(f"Rest {eur(e['rest'])} gemessen über {e['monate']} Monate")
     return f"{eur(-e['jahr'])} im Jahr: " + "; ".join(teile)
+
+
+def _vertragsposten(vertraege: tuple[Vertrag, ...], year: int, nach: int, mitte: float | None,
+                    rate: float) -> dict[str, list[Posten]]:
+    """Je Block die Vertraege dieses Jahres: ihre Termine mit dem Betrag am Vertrag, wie
+    das Monatsmodell sie bucht (`konten._vertragsposten`), und was Mitzahler noch schulden.
+
+    Im Basisjahr zaehlen nur die Monate nach `nach`. Kein Termin vor einem Vorrat, keiner nach
+    der Kuendigung, keiner in einer Pause.
+    """
+    out: dict[str, list[Posten]] = {}
+    if nach >= 12:
+        return out
+    for v in vertraege:
+        a = v.abo
+        betraege = [_vt.vertragsbetrag(a, termin, mitte=mitte, rate=rate, police=())
+                    for termin in _vt.termine(a, v.pausen, ab=date(year, nach + 1, 1),
+                                              bis=date(year, 12, 31))]
+        if betraege:
+            wachst = (f", steigt mit {prozent(rate)} Inflation im Jahr, stetig ab der Mitte des "
+                      "Messfensters" if mitte is not None and rate else "")
+            out.setdefault(v.block, []).append(Posten(
+                label=f"{a['name']} (Vertrag)", cents=sum(betraege), quelle="vertrag",
+                verweis=f"abo:{a['id']}",
+                herleitung=(f"{len(betraege)} Termine laut Vertrag zu je {eur(a['betrag_cents'])}"
+                            f"{wachst}; die zugeordneten Buchungen zählen dafür nicht mehr "
+                            "in der Messung" + _vertrag_zusatz(v))))
+        zurueck = sum(c for monat_, c in v.rueckzahlungen
+                      if monat_.year == year and monat_.month > nach)
+        if zurueck:
+            out.setdefault(v.block, []).append(Posten(
+                label=f"{a['name']}: Rückzahlungen offen", cents=zurueck, quelle="regel",
+                verweis=f"abo:{a['id']}",
+                herleitung="offener Anteil der Mitzahler laut Vertrag, im Einsammel-Monat"))
+    return out
+
+
+def _vertrag_zusatz(v: Vertrag) -> str:
+    """Was am Vertrag Termine ausfallen laesst, fuer den Rechenweg."""
+    a, teile = v.abo, []
+    if a["vorrat_bis"]:
+        teile.append(f"bezahlt bis {monat(a['vorrat_bis'])}")
+    if a["gekuendigt_zum"]:
+        teile.append(f"gekündigt zum {monat(a['gekuendigt_zum'])}")
+    if v.pausen:
+        teile.append("ausgesetzt durch eine Wegfall-Zeile")
+    return f" ({', '.join(teile)})" if teile else ""
 
 
 def _beitragsposten(beitraege: tuple[dict, ...] | list[dict], share: float, fakt: float,
@@ -1738,6 +1820,21 @@ class Monat:
 
 
 @dataclass(frozen=True, slots=True)
+class Vertrag:
+    """Ein Vertrag, den die Jahresrechnung ueber seine Tatsachen zaehlt, wie das
+    Monatsmodell (`forecast.vertraege`): Betrag, Takt, Vorrat, Kuendigung, Pausen, offene
+    Rueckzahlungen der Mitzahler. Seine Buchungen messen beide nicht."""
+
+    abo: dict
+    #: Der Block seiner Kategorie, immer einer aus `FROM_BASE`.
+    block: str
+    #: Die Monate, in denen eine Wegfall-Zeile ihn aussetzt.
+    pausen: _vt.Pausen = ()
+    #: Was die Mitzahler noch schulden: (Monat, Betrag).
+    rueckzahlungen: tuple[tuple[date, int], ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
 class Planzeilen:
     """Was die Planzeilen und Vertraege aus dem Hauptbuch messen.
 
@@ -1756,6 +1853,8 @@ class Planzeilen:
     #: Die Wegfall-Zeilen (Klammer, Nummer) ueber den Beitrag in eine Police: sie ziehen
     #: ihn nominal ab (`_beitragsposten`).
     nominal: frozenset[tuple[str, int]] = frozenset()
+    #: Die Vertraege, die ueber ihre Tatsachen zaehlen (`Vertrag`), statt gemessen.
+    vertraege: tuple[Vertrag, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -1904,7 +2003,13 @@ def _eingaben(conn: sqlite3.Connection, tempi: tuple[Tempo, ...], *,
         "SELECT id FROM accounts WHERE active = 1 AND account_type = 'depot'"))
     f = ag.fenster(conn, bis=bis)
     geladen = _szenarien_laden(szenarien)
-    ohne = _sz.einmalig_zugeordnet(geladen)
+    ende = ag.letzter_vollstaendiger_monat(conn, bis)
+    police = _vt.police_vertraege()
+    erster = ag.folgetag(ende) if ende else date(base_year or date.today().year, 1, 1)
+    vertraege, vertrags_hashes = _vertraege_lesen(conn, geladen, police, erster)
+    # Was ein Vertrag ersetzt, misst die Rechnung nicht: weder seine Reihe noch die
+    # Zahlungen seiner Mitzahler.
+    ohne = _sz.einmalig_zugeordnet(geladen) | vertrags_hashes
     # Eine Messung fuer alle Tempi: sie unterscheiden sich nur darin, wie aus
     # den Monatssummen ein Jahreswert wird.
     # Die Reihen einmal je Stichtag: Messung, Planzeilen und Vertragsenden rechnen
@@ -1914,7 +2019,7 @@ def _eingaben(conn: sqlite3.Connection, tempi: tuple[Tempo, ...], *,
                 if f else None)
     basen = {t: _basis(conn, f, ohne, tempo=t, gemessen=gemessen, reihen=reihen)
              for t in tempi}
-    messungen = {(s.id, i): _sz.messung(conn, line, f, reihen)
+    messungen = {(s.id, i): _sz.messung(conn, line, f, reihen, vertrags_hashes)
                  for s in geladen for i, line in enumerate(s.lines)}
     inflation = ann.inflation_pa(assumptions)
     # Vom Basisjahr sind Monate bereits vergangen, und sie stecken schon im
@@ -1923,7 +2028,6 @@ def _eingaben(conn: sqlite3.Connection, tempi: tuple[Tempo, ...], *,
     # noch nichts abgedeckt und es zaehlt voll.
     heute = ag.folgetag(bis) if bis is not None else None
     base_year = base_year or (heute or date.today()).year
-    ende = ag.letzter_vollstaendiger_monat(conn, bis)
     try:
         vorgabe = ann.salary_median_cents(assumptions)
     except KeyError:
@@ -1952,10 +2056,14 @@ def _eingaben(conn: sqlite3.Connection, tempi: tuple[Tempo, ...], *,
             messungen=messungen,
             # Aus der Basis nimmt es nur, in welchem Block eine Kategorie steht,
             # und das ist in jedem Tempo gleich.
-            enden=tuple(_vertragsenden(conn, f, geladen, erste, reihen, policen)),
+            # Ein Vertrag, der ueber seine Tatsachen zaehlt, endet mit ihnen: nur die Vertraege,
+            # die gemessen bleiben (Policen), brauchen den Abzug.
+            enden=tuple(e for e in _vertragsenden(conn, f, geladen, erste, reihen, policen)
+                        if e["id"] not in {v.abo["id"] for v in vertraege}),
             verkaeufe=tuple(verkaeufe(conn, base_year, szenarien, bis=bis)),
             beitraege=tuple(_beitragsausgaben(conn, f, erste, reihen, policen)),
-            nominal=_beitrags_wegfaelle(conn, quellen, geladen)),
+            nominal=_beitrags_wegfaelle(conn, quellen, geladen),
+            vertraege=vertraege),
         annahmen=Annahmen(
             inflation=inflation,
             rendite_tagesgeld=ann.rendite_nominal_pa(assumptions),
@@ -2064,11 +2172,14 @@ def _jahresposten_gemessen(e: Eingaben, year: int, share: float, anteil_text: st
     gekuendigt = _vertragsende_posten(e.planzeilen.enden, year, nach, seit,
                                       a.inflation)
     nominal = _beitragsposten(e.planzeilen.beitraege, share, fakt, anteil_text)
+    vertrag = _vertragsposten(e.planzeilen.vertraege, year, nach, f.mitte if f else None,
+                              a.inflation)
     posten: dict[str, list[Posten]] = {}
     for block_id in FROM_BASE:
         liste = posten.setdefault(block_id, [])
         liste.extend(gekuendigt.get(block_id, ()))
         liste.extend(nominal.get(block_id, ()))
+        liste.extend(vertrag.get(block_id, ()))
         for kategorie, jahr_cents in sorted(e.base.get(block_id, {}).items()):
             grown = ann.grow(jahr_cents, seit, a.inflation)
             # Auch ein Posten mit null bekommt seine Zeile: im Tempo der letzten

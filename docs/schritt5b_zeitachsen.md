@@ -695,6 +695,58 @@ und `notizen/E.2_paritaet.md` der Entwicklungskopie.
   dem deckenden Konto (Abnahme E.2c, Nummer 4).
 - Der Grund unter `fixkosten` in `BEKANNT` fällt.
 
+**Umgesetzt am 25.10.2026, E.2d (Sonnet).** Die Beträge stehen in `notizen/E.2d_paritaet.md` und
+`notizen/E.2d_pruefen_unterschiede.md` der Entwicklungskopie.
+- **Eine Rechnung für Verträge:** Neu ist `forecast/vertraege.py` (`vertragsbetrag` und `police_vertraege` sind aus `konten.py`
+  dorthin gezogen und dort weiter erreichbar, dazu `termine`, `pausen`, `aus_der_messung`, `rueckzahlungen`). Ein Vertrag zählt in
+  beiden Modellen über seine Tatsachen: Betrag mit der Steigerung je Termin (`vertragsbetrag`), Termine aus `abos.termine`
+  (herausgelöst aus `abos.posten`). Seine Buchungen messen beide nicht (`abos.ausschluesse`); die Jahresrechnung nimmt sie jetzt
+  ebenfalls aus `ohne` (`jahre._vertraege_lesen`, `jahre.ohne_messung`) und zählt den Vertrag als Posten „<Name> (Vertrag)“ im Block
+  seiner Kategorie (`jahre._vertragsposten`, neues Feld `Planzeilen.vertraege`). Ausgenommen sind die Verträge, die eine Police
+  speisen (Beitrag nominal fest, Ende mit der Police) und Verträge, deren Kategorie in keinem Block der Basis steht: Sie bleiben
+  gemessen, wie `_vertragsenden` sie kennt (`_vertragsenden` selbst ist unverändert; `_eingaben` nimmt nur die Verträge heraus,
+  die über ihre Tatsachen zählen).
+- **Punkt 1, Vorrat:** `abos.termine` kannte ihn schon; die Jahresrechnung zählt jetzt über dieselben Termine. Vorher zählte sie die
+  Messung weiter.
+- **Punkt 2, Mitzahler:** `abos.mitzahler` nennt die Zahlungen, die `abrechnung` einer Person eines Zeitraums zurechnet (von Hand oder
+  automatisch). `abos.ausschluesse` nimmt sie mit aus der Messung, in beiden Modellen. Gezählt wird der offene Anteil
+  (`abos.rueckzahlungen`), im Monatsmodell wie bisher, in der Jahresrechnung neu. Wer LAUFEND mitzahlt (`besetzung` mit `seit`),
+  bleibt gemessen (siehe Abweichungen). Die Zahlungen der Mitzahler werden je Verbindung gemerkt, solange die Datenbank sich nicht
+  ändert (`abos.mitzahler`); ohne das kostete `/konten` das Dreifache.
+- **Punkt 3, Kündigung mit Wegfall-Zeile:** Es gilt der Weg über den Vertrag, in beiden. Die Kündigung am Vertrag beendet seine Termine.
+  Eine eingeschaltete Wegfall-Zeile auf der Reihe eines Vertrags setzt ihn von ihrem Start bis zu ihrem Ende aus (`vertraege.pausen`,
+  eine einmalige Zeile nur in ihrem Monat; Zeilen „nur Kontoprognose“ nicht). Ein Termin fällt weg, wenn eines von beidem ihn trifft,
+  und zählt so nie zweimal. Was die Zeile über den Vertrag hinaus nennt und noch gemessen wird (der weiterlaufende Eingang eines
+  Mitnutzers), zieht sie selbst ab: `szenarien.messung` hat dafür `ohne`, die Buchungen, die der Vertrag schon ersetzt. Im Monatsmodell
+  tat `wegfall_posten` das schon, weil es mit und ohne die Reihe rechnet.
+- **Punkt 4, durchlaufendes Konto:** `konten._vertragsposten`, die Rückzahlungen und `_planposten` zählen eine Zeile, deren Konto ein
+  durchlaufendes ist, auf dem Konto, das es deckt (`gedeckt`); die Nur-Kontoprognose-Zeilen in `wegfall_posten` ebenso. In der Kopie
+  gibt es keinen solchen Vertrag und keine solche Planzeile; belegt in `tests/test_vertraege.py` an `abos.posten` mit mehreren Konten.
+- **Verschobener Einsammel-Monat:** Das Monatsmodell rief `rueckzahlungen` mit dem Stichtag als `ab` auf; ein verstrichener
+  Einsammel-Monat rückte so in den Monat des Stichtags und fiel aus der Projektion, statt, wie der Docstring sagt, in den ersten
+  Prognosemonat. Jetzt ist `ab` der erste offene Monat, in beiden Modellen. In der Kopie liegt kein solcher Fall.
+- **Texte:** `CONTEXT.md` unter „Vertrag“. `prognosebasis.vergleich` (Seite „Prognosebasis“ auf `/annahmen`) misst die Jahresrechnung
+  mit denselben ausgenommenen Buchungen; die Spalte „Differenz“ steht dort in jeder Kategorie mit Vertrag auf null.
+- **Paritätstest:** `fixkosten` bleibt in `BEKANNT`, mit einem neuen Grund: Reihen mit Takt steigen im Monatsmodell an ihrem Termin, in
+  der Jahresrechnung zur Jahresmitte (Abnahme E.2b, Nummer 3, gewollt, E.8). Der Rest ist ein bis zehn Euro im Jahr. Belegt: Ohne
+  Inflation ist der Block auf zwei Cent gleich; mit Inflation und der Jahresmitte als Termin des Monatsmodells auf Rundung, in der Kopie
+  und im Musterhaushalt (dort bleiben rund fünf Euro mit dem Termin, der Grund besteht also auf beiden). `einmalig` fällt aus
+  `BEKANNT`, und `NUR_IM_HAUSHALT_DES_NUTZERS` entfällt (siehe Abweichungen). Der Musterhaushalt hatte Vorrat und Mitzahler schon
+  (Office-Paket); eine Kündigung mit Wegfall-Zeile und einen Vertrag auf dem durchlaufenden Konto hat er nicht, sie stehen als
+  Einheitentests in `tests/test_vertraege.py` (erfundene, runde Zahlen).
+- **Gemessen (`pruefen --nur-zahlen`):** vorher „Gleich“, nachher 14 Unterschiede, `hauptbuch/` gleich. Jahresrechnung:
+  `ableitung/hochrechnung_jahre`, `seiten/ziele`, `hochrechnung`; Monatsmodell: nur das Konto C24 (`ableitung/kontoprognose_12`, `_60`,
+  `posten_je_konto`, `treffer`, `seiten/konten`, `start`, `bestaende`, `monatsabschluss`, `annahmen`); dazu `ableitung/prognosebasis` und
+  `seiten/prognosebasis`. Größenordnung: `fixkosten` der Jahresrechnung im ersten vollen Jahr rund hundert Euro niedriger (Vorrat), danach
+  200 bis 260 Euro höher im Jahr (die Eingänge der Mitzahler zählen nicht mehr als Reihe); `einmalig` der Jahresrechnung rund 270 Euro im
+  Jahr niedriger; der Endstand 2044 sinkt um rund 1,4 Prozent. Im Monatsmodell verliert C24 die Eingänge der Mitzahler: rund 270 Euro Endstand
+  nach 12 Monaten, rund 1.400 nach 60, was fast genau der Gewinn von E.2c war; die Cashflow-Prognose auf `/konten` sinkt um rund 23 Euro im
+  Monat, „11 von 12“ wird „10 von 12 Monaten“. Jede Änderung folgt aus einem der vier Punkte (Punkt 2 für die Mitzahler, Punkt 1 und 3 für
+  die Jahresrechnung).
+- **Tests:** Suite auf der Entwicklungskopie grün bis auf `test_referenz` (bis zum Neuschreiben der Referenz), auf dem Musterhaushalt ganz
+  grün; `ruff` null Funde; `ZU_VERZWEIGT` nicht länger. Neu: `tests/test_vertraege.py`. Vorlagen, Routen und Skripte sind nicht berührt,
+  die Browsertests liefen nicht. Nach der Zwischenspeicherung der Mitzahler lief die Suite ohne die langsamen Tests noch einmal grün.
+
 ### E.2e Teile ohne Kategorie (gewollt)
 
 - Das Monatsmodell zählt Teile ohne Kategorie, wie die Jahresrechnung
@@ -940,6 +992,39 @@ und `notizen/E.2_paritaet.md` der Entwicklungskopie.
 - **E.2b, Musterhaushalt: Das Ferienhaus hatte keine gemessene Miete.** Der Test verlangt, dass ein Grund in
   `BEKANNT` auf beiden Datensätzen besteht; `miete` (E.4) stand nur in der Kopie. Gelöst mit einer erfundenen
   Mietbuchung. Gilt künftig für jeden Grund, der nur in einem Datensatz besteht.
+
+- **E.2d, die Eingänge der Mitzahler fehlen in der Zukunft.** Mitzahler zählen über den Vertrag, und `rueckzahlungen` kennt nur den
+  OFFENEN Anteil eines Zeitraums, den es schon gibt. Ein künftiger Zeitraum, den der Haushalt noch nicht angelegt hat, hat keine
+  Rückzahlung: Der Betrag am Vertrag zählt voll, der Anteil der Mitzahler gar nicht. Vorher zählte die Messung ihre Eingänge als Reihe
+  fort. Folge: Beide Modelle werden pessimistischer, die Jahresrechnung um 200 bis 260 Euro im Jahr, C24 im Monatsmodell um die Eingänge
+  des durchlaufenden Kontos (das war E.2cs Gewinn). → Opus: so lassen, oder die Besetzung als erwarteten Anteil je Termin des Vertrags
+  zählen, wenn ein Zeitraum fehlt.
+- **E.2d, laufende Mitzahler bleiben gemessen.** Wer mit `seit` laufend mitzahlt, steht in `laufend`, nicht in den Zeiträumen; sein
+  Eingang bleibt in beiden Modellen eine gemessene Reihe (gleich in beiden, vorher auch). Der Auftrag sagt, die Zahlungen der Mitzahler
+  fielen aus der Messung; für diese Gruppe gibt es keinen offenen Anteil, der sie ersetzte, und sie herauszunehmen ließe rund achtzig Euro im Jahr
+  verschwinden. → Opus: so lassen, oder laufende Mitzahler als Anteil je Termin über den Vertrag zählen.
+- **E.2d, `einmalig` fällt aus `BEKANNT`, und der Grund war ein anderer als gedacht.** Der Rest kam nicht von „Wegfall-Zeile nennt nur
+  einen Teil der großen Reihe“ (E.0 §7 Nummer 6), sondern von einer Wegfall-Zeile auf der Reihe eines gekündigten Vertrags mit
+  Mitnutzern: Das Monatsmodell nahm nur den Rest nach Abzug des Vertrags heraus, die Jahresrechnung die ganze Messung. Seit beide nur
+  nehmen, was die Messung noch sieht (`szenarien.messung(..., ohne=...)`), ist `einmalig` auf den Cent gleich. `NUR_IM_HAUSHALT_DES_NUTZERS`
+  ist damit leer und entfällt.
+- **E.2d, `fixkosten` bleibt in `BEKANNT`** (Reihen mit Takt am Termin, E.2b Nummer 3), und zwar auf beiden Datensätzen über der
+  Toleranz von einem Euro, weil beide einen Jahresposten in `fixkosten` haben. → Opus: entscheiden, wie der Test damit umgeht. Vorschlag:
+  Der Test rechnet das Monatsmodell mit der Jahresmitte als Termin (die Wirkung ist belegt, siehe oben) und führt den Unterschied als
+  `DAUERHAFT` wie die Anlagen; dann ist `fixkosten` gleich und fällt aus der Liste.
+- **E.2d, der Treffer-Check der Jahresbasis misst weiter die alte Basis.** `treffer._soll_je_block` rechnet die Basis ohne die
+  Buchungen der Verträge und mit den Reihen der Verträge, also nicht mehr, was die Hochrechnung für Verträge tut. Der Check ändert sich
+  nicht, aber er prüft für `fixkosten` eine Rechnung, die es so nicht mehr gibt. → Opus: der Check sollte die Verträge als eigenen Posten
+  mitführen (ein Teilschritt, nicht dieser).
+- **E.2d, `_vertragsenden` rechnet für alle Verträge und wird gefiltert.** Die Funktion misst die Reihe jedes gekündigten Vertrags; `_eingaben`
+  nimmt die heraus, die über ihre Tatsachen zählen. Das ist etwas Arbeit für nichts (Sekundenbruchteile), und die Tests von
+  `_vertragsenden` prüfen weiter die Messung für gewöhnliche Verträge, die so nicht mehr in die Rechnung geht. → Opus: später auf die
+  Verträge einer Police einengen und die Tests mitnehmen.
+- **E.2d, Wegfall-Zeilen wirken jetzt auch im Monatsmodell auf den Vertrag selbst.** Vorher setzte eine Wegfall-Zeile auf der Reihe eines
+  Vertrags dessen Termine im Monatsmodell nicht aus (die Reihe war aus der Messung, es gab nichts abzuziehen), in der Jahresrechnung
+  über die Messung schon. Jetzt setzt sie ihn in beiden aus. In der Kopie hat das keine Wirkung (die Zeile liegt hinter der Kündigung).
+- **E.2d, ein Vertrag in einer Kategorie ohne Block der Basis** (nicht `FROM_BASE`) zählt im Monatsmodell, in der Jahresrechnung bleibt er
+  gemessen. Kein Fall in der Kopie oder im Musterhaushalt.
 
 - **E.2, vier Tests zu `reihen_custom.yaml` schlagen auf der Entwicklungskopie fehl, nicht wegen E.2.**
   `test_reihen.py::test_a_decision_through_the_page_is_written_once_and_taken_back`,

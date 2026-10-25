@@ -358,7 +358,7 @@ def dated_amounts(scenarios: list[Scenario], horizon_end: date) -> list[dict]:
 # wie viel von ihr noch im Fenster steckt, und das schrumpft mit jedem
 # importierten Monat von selbst.
 
-def messung(conn, line: Line, f, reihen=None) -> dict:
+def messung(conn, line: Line, f, reihen=None, ohne=frozenset()) -> dict:
     """Was von dieser Zeile im Messfenster steckt.
 
     NUR ZUGEORDNETES ZAEHLT: genau diese Buchungen, und die Reihe, zu der
@@ -376,6 +376,10 @@ def messung(conn, line: Line, f, reihen=None) -> dict:
     mit festem Takt, `rest_cents` den Rest im Fenster, `takt_reihen` die Reihen mit
     ihrem Takt als Text. `cents` bleibt die Summe im Fenster: Die Kontoprognose
     rechnet damit.
+
+    `ohne` sind Buchungen, die eine andere Quelle schon zaehlt und die Messung nicht sieht
+    (die Reihe eines Vertrags und die Zahlungen seiner Mitzahler): Eine Wegfall-Zeile nimmt
+    nur, was die Basis noch misst. Fuer eine einmalige Zeile gilt das nicht.
     """
     from finctl.ledger import reihe as _reihe
 
@@ -389,8 +393,10 @@ def messung(conn, line: Line, f, reihen=None) -> dict:
     if line.buchungen:
         # Einmalige Zeilen stehen fuer GENAU diese Zahlung: eine Anzahlung
         # wiederholt sich nicht, und ihre Reihe gibt es nicht.
-        treffer = (_reihe.hashes(conn, line.buchungen)
+        treffer = ([h for h in _reihe.hashes(conn, line.buchungen) if h not in ohne]
                    if line.frequency != "einmalig" else sorted(set(line.buchungen)))
+        if not treffer:
+            return leer
         bedingung.append(f"t.dedup_hash IN ({','.join('?' * len(treffer))})")
         args += treffer
         quelle = "zugeordnet"

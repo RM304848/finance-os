@@ -135,7 +135,6 @@ def vergleich(conn: sqlite3.Connection) -> dict:
     """Je Kategorie: gemessen, /konten, Jahresrechnung, Differenz mit Grund."""
     from finctl.forecast import abgleich as ag
     from finctl.forecast import jahre as jm
-    from finctl.forecast import szenarien as sz
 
     f = ag.fenster(conn)
     if f is None:
@@ -147,7 +146,7 @@ def vergleich(conn: sqlite3.Connection) -> dict:
     # Die Jahresrechnung, wie sie rechnet: Basis ohne die Abwahl, damit die
     # Seite auch zeigt, was eine abgewaehlte Kategorie waere.
     geladen = jm._szenarien_laden()
-    basis = jm._base_kategorien(conn, f, sz.einmalig_zugeordnet(geladen),
+    basis = jm._base_kategorien(conn, f, jm.ohne_messung(conn, geladen),
                                 auch_abgewaehlte=True)
     block_von = {k: b for b, kat in basis.items() for k in kat}
 
@@ -208,12 +207,7 @@ def _block_fuer(conn: sqlite3.Connection, kategorie: str) -> str | None:
     Zuordnung wie im Abgleich."""
     from finctl.forecast import abgleich as ag
 
-    row = conn.execute(
-        f"SELECT {ag._case_expression()} AS block FROM (SELECT ? AS mgmt_category_id, "
-        "NULL AS property_id) s LEFT JOIN mgmt_categories m ON m.id = s.mgmt_category_id "
-        "CROSS JOIN (SELECT NULL AS dedup_hash) t",
-        (kategorie,)).fetchone()
-    return row["block"] if row else None
+    return ag.block_der_kategorie(conn, kategorie)
 
 
 def _grund_vertrag(konto, ohne_zuordnung: bool) -> str:

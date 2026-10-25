@@ -27,6 +27,7 @@ from __future__ import annotations
 import itertools
 import re
 import sqlite3
+from collections.abc import Collection, Mapping, Sequence
 from datetime import date
 from pathlib import Path
 
@@ -355,49 +356,98 @@ def ausschluesse(conn, abos: list[dict]) -> list[dict]:
     die er angeklickt hat. Vorher blieb der Rest im Median stehen, waehrend
     der Vertrag seinen Termin zusaetzlich buchte.
 
+    DAZU DIE ZAHLUNGEN DER MITZAHLER, die einem Zeitraum zugeordnet sind
+    (`mitzahler`): Sie zaehlen ueber den Vertrag, als offener Anteil
+    (`rueckzahlungen`). Gemessen stuenden sie daneben noch einmal da.
+
     `conn` darf None sein; dann bleibt es bei den angehakten Buchungen.
     """
     from finctl.ledger import reihe as _reihe
 
     alle = {h for a in abos for h in a["buchungen"]}
-    if not alle:
-        return []
     if conn is not None:
         for a in abos:
             # Je Vertrag mit SEINEM Betrag: derselbe Empfaenger kann in
             # derselben Kategorie zweierlei sein, und der Betrag trennt das.
             alle |= set(_reihe.hashes(conn, a["buchungen"], a.get("betrag_cents")))
-    return [{"dedup_hashes": sorted(alle)}]
+            alle |= mitzahler(conn, a)
+    return [{"dedup_hashes": sorted(alle)}] if alle else []
 
 
-def posten(abos: list[dict], konto: str, *, ab: date, bis: date) -> list[dict]:
-    """Die faelligen Termine eines Kontos im Fenster.
+#: Die Zahlungen der Mitzahler der letzten Verbindung. `abrechnung` liest alle Eingaenge, und
+#: die Prognose fragt je Konto und Stichtag erneut; gemerkt wird, solange sich die Datenbank
+#: nicht aendert (eigene Schreibzugriffe und die anderer Verbindungen). Die Verbindung selbst
+#: bleibt gehalten, damit keine neue unter derselben Adresse einen fremden Stand erbt.
+_MITZAHLER: dict = {"conn": None, "stand": None, "werte": {}}
+
+
+def mitzahler(conn: sqlite3.Connection, abo: dict) -> set[str]:
+    """Die Zahlungen der Mitzahler, die einem Zeitraum des Vertrags zugeordnet sind.
+
+    Von Hand oder automatisch: was `abrechnung` einer Person zurechnet. Wer LAUFEND
+    mitzahlt (`laufend`), steht nicht hier; sein Eingang bleibt in der Messung.
+    """
+    if not abo["geteilt"]["zeitraeume"]:
+        return set()
+    stand = (conn.total_changes, conn.execute("PRAGMA data_version").fetchone()[0])
+    if _MITZAHLER["conn"] is not conn or _MITZAHLER["stand"] != stand:
+        _MITZAHLER.update(conn=conn, stand=stand, werte={})
+    schluessel = repr((abo["id"], abo["kategorie"], abo["geteilt"], abo["ignoriert"]))
+    if schluessel not in _MITZAHLER["werte"]:
+        _MITZAHLER["werte"][schluessel] = {t["hash"] for z in abrechnung(conn, abo)
+                                           for p in z["personen"] for t in p["treffer"]}
+    return set(_MITZAHLER["werte"][schluessel])
+
+
+def termine(abo: dict, *, ab: date, bis: date) -> list[date]:
+    """Die Termine eines Vertrags im Fenster, wie er sie zahlt.
 
     Vom erklaerten Termin aus in beide Richtungen: `faellig` ist der NAECHSTE
     Termin, nicht der erste. Nach einer Kuendigung kommt nichts mehr, und vor
     dem Ende eines Vorrats auch nicht -- der ist bezahlt.
     """
     out = []
+    termin = abo["faellig"]
+    while termin > bis:
+        termin = plus_monate(termin, -abo["takt"])
+    while termin < ab:
+        termin = plus_monate(termin, abo["takt"])
+    while termin <= bis:
+        gekuendigt = abo["gekuendigt_zum"] and termin > abo["gekuendigt_zum"]
+        vorrat = abo["vorrat_bis"] and termin < abo["vorrat_bis"]
+        if not gekuendigt and not vorrat:
+            out.append(termin)
+        termin = plus_monate(termin, abo["takt"])
+    return out
+
+
+def posten(abos: list[dict], konto: str | Collection[str], *, ab: date, bis: date,
+           pausen: Mapping[str, Sequence[tuple[date, date | None]]] | None = None) -> list[dict]:
+    """Die faelligen Termine eines Kontos (oder mehrerer) im Fenster.
+
+    `pausen` sind je Vertrag die Zeitraeume, in denen eine Wegfall-Zeile ihn aussetzt
+    (`forecast.vertraege.pausen`); in ihren Monaten kommt nichts.
+    """
+    konten = {konto} if isinstance(konto, str) else set(konto)
+    out = []
     for a in abos:
-        if a["konto"] != konto:
+        if a["konto"] not in konten:
             continue
-        termin = a["faellig"]
-        while termin > bis:
-            termin = plus_monate(termin, -a["takt"])
-        while termin < ab:
-            termin = plus_monate(termin, a["takt"])
-        while termin <= bis:
-            gekuendigt = a["gekuendigt_zum"] and termin > a["gekuendigt_zum"]
-            vorrat = a["vorrat_bis"] and termin < a["vorrat_bis"]
-            if not gekuendigt and not vorrat:
-                out.append({"abo": a, "faellig": termin,
-                            "betrag_cents": a["betrag_cents"]})
-            termin = plus_monate(termin, a["takt"])
+        ruhend = (pausen or {}).get(a["id"], ())
+        out.extend({"abo": a, "faellig": termin, "betrag_cents": a["betrag_cents"]}
+                   for termin in termine(a, ab=ab, bis=bis)
+                   if not ausgesetzt(ruhend, termin))
     return sorted(out, key=lambda p: p["faellig"])
 
 
-def rueckzahlungen(conn: sqlite3.Connection, abos: list[dict], konto: str, *,
-                   ab: date, bis: date, heute: date | None = None) -> list[dict]:
+def ausgesetzt(pausen: Sequence[tuple[date, date | None]], termin: date) -> bool:
+    """Ob eine Pause den Monat dieses Termins deckt."""
+    monat = termin.replace(day=1)
+    return any(von <= monat and (bis is None or monat <= bis) for von, bis in pausen)
+
+
+def rueckzahlungen(conn: sqlite3.Connection, abos: list[dict], konto: str | Collection[str],
+                   *, ab: date, bis: date, heute: date | None = None) -> list[dict]:
     """Was von Mitzahlern noch erwartet wird, im Einsammel-Monat.
 
     Nur der OFFENE Teil. Ist das Geld da, verschwindet der Posten von selbst --
@@ -405,9 +455,10 @@ def rueckzahlungen(conn: sqlite3.Connection, abos: list[dict], konto: str, *,
     in der Prognose. Ein verstrichener Einsammel-Monat rueckt in den ersten
     Prognosemonat: das Geld wird ja weiter erwartet, nur spaeter.
     """
+    konten = {konto} if isinstance(konto, str) else set(konto)
     out = []
     for a in abos:
-        if a["konto"] != konto:
+        if a["konto"] not in konten:
             continue
         for z in abrechnung(conn, a, heute=heute):
             if z["offen"] <= 0:

@@ -26,7 +26,6 @@ Zwei Unterschiede stehen nicht in der Liste, weil sie bleiben (`DAUERHAFT`).
 
 from __future__ import annotations
 
-import os
 from collections import defaultdict
 from dataclasses import dataclass, field
 
@@ -72,8 +71,9 @@ BEKANNT: dict[str, list[tuple[str, str]]] = {
         ("Prognose des Objekts steht nur in der Jahresrechnung", "E.4"),
     ],
     "fixkosten": [
-        (("Vertraege: die Messung der Reihe eines Vertrags (Vorrat, Mitzahler, Kuendigung "
-          "mit Wegfall-Zeile) gegen den Betrag am Vertrag"), "E.8"),
+        (("Reihen mit Takt: ein Jahresposten steigt im Monatsmodell an seinem Termin, in der "
+          "Jahresrechnung zur Jahresmitte (Abnahme E.2b, Nummer 3, gewollt); mit der Mitte des "
+          "Jahres als Termin ist der Block gleich"), "E.8"),
     ],
     "immobilie": [
         ("Objekt mit Prognose: im Monatsmodell zaehlen seine gemessenen Buchungen", "E.4"),
@@ -84,23 +84,11 @@ BEKANNT: dict[str, list[tuple[str, str]]] = {
         (("Teile ohne Kategorie: die Jahresrechnung zaehlt sie unter dem leeren Schluessel, das "
           "Monatsmodell nicht"), "E.8"),
     ],
-    "einmalig": [
-        (("Wegfall-Zeilen: das Monatsmodell nimmt heraus, was es fuer die ganze Reihe "
-          "bucht, die Jahresrechnung die Messung der zugeordneten Buchungen"), "E.8"),
-    ],
     "zinsen": [
         (("Zinsen und Steuer gemessen, dazu Korrekturzeilen in Planung; die "
           "Jahresrechnung rechnet beides aus dem Stand und dem Satz"), "E.6"),
     ],
 }
-
-#: Bloecke, deren uebrige Gruende nur der Haushalt des Nutzers hat, weil sie an dessen Eingabe
-#: haengen und nicht an der Rechnung (`einmalig`: eine Wegfall-Zeile, die nur einen Teil
-#: einer grossen Reihe nennt, E.0 Paragraph 7 Nummer 6). Der Musterhaushalt hat keine solche
-#: Eingabe; dort weicht der Block nach E.2b-N nicht mehr ab, und der Test verlangt nicht, ihn
-#: aus der Liste zu streichen. DARF NUR KUERZER WERDEN: mit der Klaerung der Eingabe (E.8)
-#: fallen Grund und Eintrag hier weg.
-NUR_IM_HAUSHALT_DES_NUTZERS = frozenset({"einmalig"})
 
 #: Die Teilschritte von 5b, die einen Grund beseitigen koennen. E.8 ist kein Angleichen,
 #: sondern die Entscheidung, die ein Grund noch braucht, weil kein Teilschritt ihn
@@ -341,9 +329,7 @@ def test_a_listed_block_that_no_longer_differs_leaves_the_list(lauf):
     ein Haushalt ohne Objekt mit Prognose hat keinen Block `objekt`, der abweichen
     koennte."""
     abweichend, belegt = lauf.abweichende(), lauf.belegt()
-    muster = os.environ.get("FINCTL_TESTDATEN") == "muster"
-    gleich = sorted(b for b in BEKANNT if b in belegt and b not in abweichend
-                    and not (muster and b in NUR_IM_HAUSHALT_DES_NUTZERS))
+    gleich = sorted(b for b in BEKANNT if b in belegt and b not in abweichend)
     assert not gleich, ("Diese Bloecke weichen nicht mehr ab: aus BEKANNT streichen, mit dem "
                         "Teilschritt, der sie angeglichen hat:\n  " + "\n  ".join(
                             f"{b} ({', '.join(s for _, s in BEKANNT[b])})" for b in gleich))

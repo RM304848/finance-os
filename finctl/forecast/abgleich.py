@@ -230,6 +230,16 @@ def _case_expression() -> str:
     return f"CASE\n{arms}\n    END"
 
 
+def block_der_kategorie(conn: sqlite3.Connection, kategorie: str) -> str | None:
+    """Der Block einer Kategorie, auch ohne Buchung im Fenster."""
+    row = conn.execute(
+        f"SELECT {_case_expression()} AS block FROM (SELECT ? AS mgmt_category_id, "
+        "NULL AS property_id) s LEFT JOIN mgmt_categories m ON m.id = s.mgmt_category_id "
+        "CROSS JOIN (SELECT NULL AS dedup_hash) t",
+        (kategorie,)).fetchone()
+    return row["block"] if row else None
+
+
 @dataclass(frozen=True, slots=True)
 class Fenster:
     """Die letzten vollstaendigen Monate, ueber die gemessen wird.

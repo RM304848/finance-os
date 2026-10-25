@@ -15,13 +15,14 @@ from datetime import date, timedelta
 
 from finctl import notizen as _notizen
 from finctl.dateien import yaml_lesen
-from finctl.forecast import messung, verfahren, wachstum
+from finctl.forecast import messung, verfahren, vertraege, wachstum
 from finctl.forecast.fortschreibung import Vorschau
 from finctl.forecast.herkunft import Posten, eur_genau, prozent
 from finctl.forecast.stichtag import saldo_zum as _saldo_zum
 from finctl.forecast.stichtag import stichtag as _stichtag
 from finctl.forecast.takt import Reihen
 from finctl.forecast.verfahren import add_months
+from finctl.forecast.vertraege import police_vertraege, vertragsbetrag
 from finctl.pfade import CONFIG_DIR
 
 
@@ -275,8 +276,12 @@ def _herkunft_planzeile(row: dict, konto: str) -> Posten:
                   kategorie=row.get("category_id"))
 
 
-def _planposten(conn, account: str, fcfg: dict, as_of: str, months: int) -> list:
+def _planposten(conn, account: str, fcfg: dict, as_of: str, months: int,
+                gedeckt: Iterable[str] = ()) -> list:
     """Die eingeschalteten Planzeilen als datierte Posten DIESES Kontos.
+
+    Eine Zeile auf einem durchlaufenden Konto, das dieses Konto deckt (`gedeckt`), zaehlt
+    hier: das durchlaufende Konto hat keine Prognose.
 
     DER GESCHLOSSENE KREIS, WIE IN DER JAHRESRECHNUNG. Eine Planzeile wirkt
     nur mit dem Teil, der noch NICHT in der Messung steckt -- siehe den
@@ -304,6 +309,7 @@ def _planposten(conn, account: str, fcfg: dict, as_of: str, months: int) -> list
     horizon = fc.add_months(_date.fromisoformat(as_of).replace(day=1), months + 1)
 
     betrieb = _operating_account(fcfg)
+    hier = {account, *gedeckt}
     out = []
     for row in _sz.dated_amounts(geladen, horizon):
         # Ein Wegfall rechnet hier nicht mit seiner Jahresmessung, sondern in
@@ -317,7 +323,7 @@ def _planposten(conn, account: str, fcfg: dict, as_of: str, months: int) -> list
         steigt = (wachstum.faktor(fenster.mitte, wachstum.monatsmitte(row["month"]), rate)
                   if fenster else 1.0)
         betrag = _sz.restbetrag_je_termin(zeilen[schluessel], gemessen[schluessel], steigt)
-        if (row["account_id"] or betrieb) != account or not betrag:
+        if (row["account_id"] or betrieb) not in hier or not betrag:
             continue
         out.append(fc.OneOff(
             label=row["label"], account_id=account, month=row["month"],
@@ -391,7 +397,7 @@ def wegfall_posten(conn, account: str, klammern: list, abgeleitet: list,
         for index, line in enumerate(klammer.lines):
             if line.kind != "wegfall" or not line.buchungen or not line.start:
                 continue
-            if line.nur_kontoprognose and line.account_id != account:
+            if line.nur_kontoprognose and line.account_id not in {account, *gedeckt}:
                 continue
             reihe = set(_reihe.hashes(conn, line.buchungen)) - genommen
             if not reihe or not _auf_konto(conn, {account, *gedeckt}, reihe):
@@ -524,26 +530,6 @@ def messfenster(conn: sqlite3.Connection, heute: date):
     from finctl.forecast import abgleich as _ag
 
     return _ag.fenster(conn, bis=heute - timedelta(days=1))
-
-
-def police_vertraege() -> frozenset[str]:
-    """Die Vertraege, die eine Police speisen. Ihr Beitrag bleibt nominal fest, in
-    beiden Modellen (`jahre._beitragsposten`)."""
-    from finctl import renten as _renten
-
-    return frozenset(q.beitrag for q in _renten.quellen() if q.beitrag and q.konto)
-
-
-def vertragsbetrag(abo: dict, faellig: date, *, mitte: float | None, rate: float,
-                   police: frozenset[str]) -> int:
-    """Was ein Vertrag an seinem Termin kostet: der Betrag am Vertrag, mit der Inflation
-    seit der Mitte des Messfensters fortgeschrieben wie eine gemessene Reihe
-    (`wachstum`). Ein Policenbeitrag bleibt flach. Ohne Fenster (`mitte` None) gibt es
-    nichts, wovon aus zu steigern."""
-    if mitte is None or abo["id"] in police:
-        return abo["betrag_cents"]
-    return wachstum.fortschreiben(abo["betrag_cents"], mitte,
-                                  wachstum.monatsmitte(faellig), rate)
 
 
 def durchlaufende_konten(fcfg: Mapping) -> set[str]:
@@ -789,11 +775,14 @@ def forecast_config() -> dict:
 
 
 def _vertragsposten(conn: sqlite3.Connection, account: str, abos: list, ab: date,
-                    bis: date) -> list:
+                    bis: date, *, gedeckt: Iterable[str] = (),
+                    pausen: Mapping[str, tuple] | None = None) -> list:
     """Die Termine der erklaerten Vertraege eines Kontos, mit der Steigerung der Messung.
 
     Ein Vertrag steigt wie eine gemessene Reihe (`vertragsbetrag`); sein Beitrag in eine
-    Police bleibt fest.
+    Police bleibt fest. Ein Vertrag auf einem durchlaufenden Konto, das dieses Konto deckt
+    (`gedeckt`), zaehlt hier. `pausen` sind die Monate, in denen eine Wegfall-Zeile einen
+    Vertrag aussetzt (`vertraege.pausen`).
     """
     from finctl import abos as _ab
     from finctl.forecast import engine as fc
@@ -802,7 +791,7 @@ def _vertragsposten(conn: sqlite3.Connection, account: str, abos: list, ab: date
     mitte, rate, police = (fenster.mitte if fenster else None, steigerung(None),
                            police_vertraege())
     out = []
-    for termin in _ab.posten(abos, account, ab=ab, bis=bis):
+    for termin in _ab.posten(abos, {account, *gedeckt}, ab=ab, bis=bis, pausen=pausen):
         abo = termin["abo"]
         cents = vertragsbetrag(abo, termin["faellig"], mitte=mitte, rate=rate, police=police)
         if abo["id"] in police:
@@ -946,28 +935,32 @@ def account_forecast(conn, account: str, *, months: int = HORIZON_DEFAULT,
     # them -- the CLI included. Wiring them into one page was how the toggle
     # ended up affecting the goals but not the projection.
 
-    one_offs.extend(_planposten(conn, account, fcfg, as_of, months))
+    stichtag_tag = _date.fromisoformat(as_of)
+    # Ein durchlaufendes Konto hat keine Prognose; was auf ihm steht, zaehlt auf dem
+    # Konto, das es deckt.
+    gedeckt = {k for k, d in deckung_zum(conn, fcfg, stichtag_tag).items() if d == account}
+    one_offs.extend(_planposten(conn, account, fcfg, as_of, months, gedeckt))
     one_offs.extend(wegfall_posten(
         conn, account, _klammern(), abgeleitet,
         lambda ohne: abgeleitete_posten(conn, account, fcfg, erklaerte_abos,
                                         ohne_reihen=ohne, reihen=reihen),
         start=fc.add_months(_date.fromisoformat(as_of).replace(day=1), 1),
         months=months, overrides=_income_overrides(fcfg),
-        gedeckt={k for k, d in deckung_zum(conn, fcfg, _date.fromisoformat(as_of)).items()
-                 if d == account}))
+        gedeckt=gedeckt))
 
     # Die erklaerten Abos, mit ihrem TERMIN statt als Zwoelftel. Genau das
     # unterscheidet diese Ansicht von einem Median: die 84,00 gehen an einem
     # Tag ab und nicht mit 10 im Monat, und die Senke liest den Tag.
     horizont_abos = fc.add_months(_date.fromisoformat(as_of).replace(day=1),
                                   months + 1)
-    one_offs.extend(_vertragsposten(conn, account, erklaerte_abos, _date.fromisoformat(as_of),
-                                    horizont_abos))
+    pausen = vertraege.pausen(conn, _klammern(), erklaerte_abos)
+    one_offs.extend(_vertragsposten(conn, account, erklaerte_abos, stichtag_tag,
+                                    horizont_abos, gedeckt=gedeckt, pausen=pausen))
 
     # Und was Mitzahler noch schulden -- nur der offene Teil, im Einsammel-
     # Monat. Ist das Geld da, faellt der Posten von selbst heraus.
-    for rueck in _ab.rueckzahlungen(conn, erklaerte_abos, account,
-                                    ab=_date.fromisoformat(as_of),
+    for rueck in _ab.rueckzahlungen(conn, erklaerte_abos, {account, *gedeckt},
+                                    ab=stichtag_tag + timedelta(days=1),
                                     bis=horizont_abos):
         one_offs.append(fc.OneOff(
             label=f"abo-zurueck:{rueck['abo']['id']}", account_id=account,

@@ -137,7 +137,7 @@ _Avoid_: Budgettopf, Projekt, Topf, Geteilt, Budget
 ## Verträge und Dinge
 
 **Vertrag**:
-Eine Verpflichtung mit Gegenpartei, Betrag, Takt und Laufzeit, etwa ein Abo oder eine Versicherung.
+Eine Verpflichtung mit Gegenpartei, Betrag, Takt und Laufzeit, etwa ein Abo oder eine Versicherung. Monatsmodell und Jahresrechnung zählen ihn über diese Angaben, nicht über seine Buchungen: Betrag mit Steigerung je Termin, nichts vor dem Ende eines Vorrats (bezahlt bis zu einem Datum), nichts nach der Kündigung oder in den Monaten einer Wegfall-Zeile auf seiner Reihe, dazu der offene Anteil der Mitzahler. Seine Buchungen und die Zahlungen der Mitzahler misst keines der beiden. Der Beitrag in eine Police bleibt gemessen und nominal fest.
 _Avoid_: Abo (als Oberbegriff), Mitgliedschaft
 
 **Takt**:
