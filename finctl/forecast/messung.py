@@ -55,6 +55,10 @@ class Ausschluss:
     #: Einzelne Buchungen raus: erklaerte Vertraege samt Reihe, Wegfall-Reihen,
     #: einmalige Planzeilen.
     hashes: frozenset[str] = frozenset()
+    #: Objekte, deren Ertrag angenommen statt gemessen wird (`objekte.prognosen`): Ihre
+    #: Teile fallen in jeder Kategorie heraus. Die Jahresrechnung tut das ueber den Block
+    #: `objekt` (`abgleich`), die Kontoprognose misst ohne Bloecke und nennt sie hier.
+    objekte: frozenset[str] = frozenset()
 
 
 #: Kein Ausschluss ausser der Umbuchungsregel "praefix": die Vorgabe der Messung.
@@ -162,6 +166,11 @@ def _bedingungen(*, von: date | str, bis: date | str | None,
         bedingungen.append(
             f"t.dedup_hash NOT IN ({','.join('?' * len(ausschluss.hashes))})")
         args.extend(sorted(ausschluss.hashes))
+    if ausschluss.objekte:
+        bedingungen.append(
+            "(s.property_id IS NULL OR s.property_id NOT IN "
+            f"({','.join('?' * len(ausschluss.objekte))}))")
+        args.extend(sorted(ausschluss.objekte))
     return "\n          AND  ".join(bedingungen), args
 
 

@@ -13,7 +13,8 @@ ZWEI SEITEN, DIESELBE ABGRENZUNG:
   abgleich. Heraus fallen der Objektblock, das Einmalige (`einmalig`) und
   Investments; Umbuchungen zaehlen dort ohnehin nicht.
 * VORAUSGERECHNET je Monat aus den Posten von /konten ueber alle Konten.
-  Heraus fallen die Zeilen der zugehoerigen Planklammer und alle
+  Heraus fallen die Miete und die Kosten der Objekte mit Prognose (`Posten.objekt`), die
+  Zeilen der zugehoerigen Planklammer und alle
   Geldbewegungen zwischen eigenen Konten -- Zuweisungen, Auffuellung,
   Abraeumen --, die sich im Haushalt ohnehin aufheben. Das Gehalt ist dort die
   Untergrenze, nicht der Median: die Prognose ist bewusst vorsichtig, in der
@@ -98,10 +99,13 @@ def zaehlt(label: str, herkunft: dict | None, klammer: str | None = None,
            einmalig: frozenset[str] = frozenset()) -> bool:
     """Gehoert ein Posten aus /konten zum Cashflow ohne das Objekt?
 
+    Nicht: eine Umbuchung, und Miete oder Kosten eines Objekts mit Prognose -- beides
+    sagt der Posten selbst (`umbuchung`, `objekt`).
+
     `einmalig` sind die Kategorien mit dem Merkmal: eine Planzeile darauf ist
     kein Cashflow, wie die Buchungen dort gemessen keiner sind."""
     herkunft = herkunft or {}
-    if herkunft.get("umbuchung"):
+    if herkunft.get("umbuchung") or herkunft.get("objekt"):
         return False
     # Ein gemessener Posten heisst wie seine Kategorie, eine Planzeile traegt
     # sie im Rechenweg: Geld zwischen eigenen Konten oder ein Depotverkauf ist

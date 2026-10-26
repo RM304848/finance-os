@@ -51,6 +51,7 @@ from finctl.dateien import yaml_lesen
 from finctl.forecast import abgleich as ag
 from finctl.forecast import fortschreibung as _fs
 from finctl.forecast import messung as _ms
+from finctl.forecast import objektposten as _ob
 from finctl.forecast import policen as _pol
 from finctl.forecast import szenarien as _sz
 from finctl.forecast import takt as _tk
@@ -1728,33 +1729,27 @@ def target_under(assumptions: Path | str, *, declared_cents: int,
     return int(round(declared_cents * factor))
 
 
-def _objekt(p, year: int, base_year: int, inflation: float,
-            after_month: int = 0) -> tuple[int, int]:
-    """Miete minus laufende Kosten eines Objekts, fuer die Monate, die zaehlen.
+def _objektposten(prognosen, year: int, base_year: int, after_month: int,
+                  inflation: float, verkauf: Mapping[str, date] | None = None) -> list[Posten]:
+    """Je Objekt mit Prognose ein Posten, samt Rechenweg.
 
     Eine eigene Quelle statt des gemessenen Basisjahrs: dort steht genau ein
     Mietmonat, und ueber acht vollstaendige Monate gemittelt waere das ein
     Bruchteil des Ertrags. Diese Verwaesserung zwanzig Jahre fortzuschreiben
     waere der groesste stille Fehler im ganzen Modell gewesen.
 
-    Endet die Vermietung zu einem festen Datum (ein Leasehold), ist danach
-    null -- kein Restwert, keine Einnahme. Gibt (Betrag, Monate) zurueck.
+    Die Summe der Monate, die zaehlen, aus `objektposten.netto` -- derselben Rechnung, mit
+    der das Monatsmodell das Objekt je Monat bucht. Endet die Vermietung zu einem festen
+    Datum (ein Leasehold) oder wird das Objekt verkauft (`verkauf`: Monat je Objekt), ist
+    danach null -- kein Restwert, keine Einnahme. Mit der Inflation fortgeschrieben wie
+    die uebrigen laufenden Posten: beide in heutigen Euro einzufrieren waere eine
+    stillere Annahme als sie mitlaufen zu lassen.
     """
-    monate = sum(1 for m in range(after_month + 1, 13) if p.laeuft(date(year, m, 1)))
-    if not monate:
-        return 0, 0
-    # Mit der Inflation fortgeschrieben wie die uebrigen laufenden Posten:
-    # Miete und Kosten bewegen sich, und beide in heutigen Euro einzufrieren
-    # waere eine stillere Annahme als sie mitlaufen zu lassen.
-    return ann.grow(p.netto_cents, year - base_year, inflation) * monate, monate
-
-
-def _objektposten(prognosen, year: int, base_year: int, after_month: int,
-                  inflation: float) -> list[Posten]:
-    """Je Objekt mit Prognose ein Posten, samt Rechenweg."""
     aus = []
     for p in prognosen:
-        cents, _monate = _objekt(p, year, base_year, inflation, after_month)
+        ab = (verkauf or {}).get(p.id)
+        cents = sum(_ob.netto(p, date(year, m, 1), base_year, inflation, ab)
+                    for m in range(after_month + 1, 13))
         if not cents:
             continue
         aus.append(Posten(
@@ -1763,7 +1758,10 @@ def _objektposten(prognosen, year: int, base_year: int, after_month: int,
             herleitung=(f"{eur(p.netto_cents)} je Monat "
                         f"(Miete {eur(p.miete_cents)} − Kosten {eur(p.kosten_cents)})"
                         f" × {faktor((1 + inflation) ** (year - base_year))} Inflation"
-                        + (f", bis {monat(p.bis)}" if p.bis else ""))))
+                        + (", die Miete nach der Saison des Objekts" if _ob.hat_saison(p)
+                           else "")
+                        + (f", bis {monat(p.bis)}" if p.bis else "")
+                        + (f", bis zum Verkauf {monat(ab)}" if ab else ""))))
     return aus
 
 
@@ -2370,17 +2368,21 @@ def rechnen(e: Eingaben, *, end_year: int = 2045,
                                                 year, nach, e.depotkonten, fakt,
                                                 e.planzeilen.nominal)
 
-        posten[ag.OBJEKT] = _objektposten(e.objektprognosen, year, base_year,
-                                          nach, a.inflation)
+        mit_prognose = {p.id for p in e.objektprognosen}
+        posten[ag.OBJEKT] = _objektposten(
+            e.objektprognosen, year, base_year, nach, a.inflation,
+            {v.property_id: v.ab for v in verkauft})
 
         # Ein verkauftes Objekt hoert auf, Miete zu bringen und Kosten zu
         # machen, und sein Erloes kommt einmal. Die Rate verschwindet schon in
         # _kreditposten. Alle drei gehoeren zusammen: nur die Rate zu
         # streichen liesse den Verkauf wie einen Gewinn aussehen, nur die
-        # Miete zu streichen wie einen Verlust.
+        # Miete zu streichen wie einen Verlust. Ein Objekt mit Prognose steht nicht
+        # in `miete` und `immobilie`, seine Posten enden mit dem Verkauf
+        # (`_objektposten`): Dort ist nichts abzuziehen.
         for v in verkauft:
             weg = _monate_ohne(v, year, nach)
-            if weg:
+            if weg and v.property_id not in mit_prognose:
                 for block_id, jahr_cents, was in (
                         ("miete", v.miete_jahr_cents, "Miete"),
                         ("immobilie", v.kosten_jahr_cents, "Kosten")):

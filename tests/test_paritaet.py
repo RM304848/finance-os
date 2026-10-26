@@ -67,19 +67,6 @@ BEKANNT: dict[str, list[tuple[str, str]]] = {
         (("Nebentaetigkeit steht nur im Monatsmodell: der Block `gehalt` liest die "
           "Jahresrechnung nicht aus der Basis"), "E.5"),
     ],
-    "miete": [
-        ("Objekt mit Prognose: im Monatsmodell zaehlen seine gemessenen Mieten", "E.4"),
-    ],
-    "objekt": [
-        ("Prognose des Objekts steht nur in der Jahresrechnung", "E.4"),
-    ],
-    "immobilie": [
-        ("Objekt mit Prognose: im Monatsmodell zaehlen seine gemessenen Buchungen", "E.4"),
-    ],
-    "konsum": [
-        (("Objekt mit Prognose: eine gemessene Buchung des Objekts in einer Kategorie von "
-          "`konsum` zaehlt im Monatsmodell dort, in der Jahresrechnung im Block `objekt`"), "E.4"),
-    ],
     "zinsen": [
         (("Zinsen und Steuer gemessen, dazu Korrekturzeilen in Planung; die "
           "Jahresrechnung rechnet beides aus dem Stand und dem Satz"), "E.6"),
@@ -87,12 +74,11 @@ BEKANNT: dict[str, list[tuple[str, str]]] = {
 }
 
 #: Bloecke, deren uebrige Gruende nur der Haushalt des Nutzers hat, weil sie an dessen Eingabe
-#: haengen und nicht an der Rechnung (`konsum`: ein Objekt mit Prognose, dessen gemessene
-#: Buchungen in einer Kategorie von `konsum` stehen, E.4; `gehalt`: eine Nebentaetigkeit, die
-#: nur das Monatsmodell zaehlt, E.5). Der Musterhaushalt hat keine solche Eingabe; dort gleicht
-#: sich der Block, und der Test verlangt nicht, ihn aus der Liste zu streichen. DARF NUR
-#: KUERZER WERDEN: mit E.4 faellt `konsum` hier weg, mit E.5 `gehalt`.
-NUR_IM_HAUSHALT_DES_NUTZERS = frozenset({"konsum", "gehalt"})
+#: haengen und nicht an der Rechnung (`gehalt`: eine Nebentaetigkeit, die nur das Monatsmodell
+#: zaehlt, E.5). Der Musterhaushalt hat keine solche Eingabe; dort gleicht sich der Block, und
+#: der Test verlangt nicht, ihn aus der Liste zu streichen. DARF NUR KUERZER WERDEN: mit E.5
+#: faellt `gehalt` hier weg, und die Menge mit ihm.
+NUR_IM_HAUSHALT_DES_NUTZERS = frozenset({"gehalt"})
 
 #: Die Teilschritte von 5b, die einen Grund beseitigen koennen. E.8 ist kein Angleichen,
 #: sondern die Entscheidung, die ein Grund noch braucht, weil kein Teilschritt ihn
@@ -179,6 +165,8 @@ class _Zuordnung:
     def von(self, label: str, herkunft: dict) -> str:
         if herkunft.get("umbuchung"):
             return "umbuchung"
+        if herkunft.get("objekt"):
+            return "objekt"
         if herkunft.get("quelle") == "plan":
             zeile = self._planzeile(herkunft["verweis"])
             if zeile.nur_kontoprognose:

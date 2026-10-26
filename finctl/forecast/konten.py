@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING
 from finctl import notizen as _notizen
 from finctl.dateien import yaml_lesen
 from finctl.forecast import messung, verfahren, vertraege, wachstum
+from finctl.forecast import objektposten as _ob
 from finctl.forecast.fortschreibung import Vorschau
 from finctl.forecast.herkunft import Posten, eur_genau, prozent
 from finctl.forecast.stichtag import saldo_zum as _saldo_zum
@@ -200,6 +201,15 @@ HORIZON_DEFAULT = 12
 HORIZON_LONG = 60
 
 
+def _objektnamen(etiketten: set[str]) -> dict[str, str]:
+    """Die Namen der Posten eines Objekts mit Prognose, soweit welche vorkommen."""
+    if not any(e.startswith((_ob.MIETE_ETIKETT, _ob.KOSTEN_ETIKETT)) for e in etiketten):
+        return {}
+    from finctl import objekte as _objekte
+
+    return _ob.anzeigenamen(_objekte.prognosen(), etiketten)
+
+
 def _anzeigenamen(conn, rows) -> dict[str, str]:
     """Die Etiketten der Prognose in lesbare Namen uebersetzen.
 
@@ -242,6 +252,7 @@ def _anzeigenamen(conn, rows) -> dict[str, str]:
     for e in etiketten:
         if e.startswith("budget:"):
             namen[e] = f"Dauerauftrag an {e[7:]}"
+    namen.update(_objektnamen(etiketten))
     kredite = {k[5:] for k in etiketten if k.startswith("loan:")}
     if kredite:
         from finctl.realestate.loan import lade_kredite
@@ -605,12 +616,15 @@ def vorschau_konto(*, since: str, until: str | None, fenster_monate: int,
                    exclude: set[str] | None, include_transfers: bool,
                    deckung: Mapping[str, str] | None, escalation_pa: float | None,
                    ends: Mapping[str, date] | None, ohne: Iterable[Mapping] | None,
-                   reihen: Reihen | None = None) -> Vorschau:
+                   reihen: Reihen | None = None,
+                   objekte: Iterable[str] = ()) -> Vorschau:
     """Die Vorschau der Kontoprognose.
 
     Teile ohne Kategorie zaehlen mit, wie in der Jahresrechnung, Umbuchungen nach ihrer
-    Art, und was `ohne` nennt, ersetzt der Vertrag. `deckung` sagt, welches Konto ein
-    durchlaufendes deckt: Dessen Buchungen zaehlen auf dem deckenden Konto.
+    Art, und was `ohne` nennt, ersetzt der Vertrag. Die Teile der `objekte` (die mit
+    Prognose) zaehlen in keiner Kategorie: Ihr Ertrag kommt aus der Prognose. `deckung`
+    sagt, welches Konto ein durchlaufendes deckt: Dessen Buchungen zaehlen auf dem
+    deckenden Konto.
     `fenster_monate` sind die Monate des Haushaltsfensters (`abgleich.fenster`):
     Jedes Konto teilt durch sie.
     `reihen` sind die Reihen dieses Kontos: Was in einer Reihe mit festem Takt steht,
@@ -622,10 +636,17 @@ def vorschau_konto(*, since: str, until: str | None, fenster_monate: int,
         ausschluss=messung.Ausschluss(
             umbuchung="art", umbuchungen_zaehlen=include_transfers,
             deckung=tuple(sorted((deckung or {}).items())),
-            hashes=hashes_aus(ohne)),
+            hashes=hashes_aus(ohne), objekte=frozenset(objekte)),
         je_block=False, since=since, until=until or None,
         fenster_monate=fenster_monate, steigerung=steigerung(escalation_pa),
         ausser=frozenset(exclude or ()), enden=dict(ends or {}), reihen=reihen)
+
+
+def objekte_mit_prognose() -> frozenset[str]:
+    """Die Objekte, deren Ertrag die Prognose liefert und die Messung nicht sieht."""
+    from finctl import objekte as _objekte
+
+    return frozenset(p.id for p in _objekte.prognosen())
 
 
 def _ausschluss_hashes(conn: sqlite3.Connection, erklaerte_abos: list,
@@ -660,7 +681,8 @@ def reihen_vor(conn: sqlite3.Connection, heute: date, erklaerte_abos: list | Non
     deckung = deckung_zum(conn, forecast_config() if fcfg is None else fcfg, gestern)
     return _reihen.laden(conn, gestern, ausschluss=messung.Ausschluss(
         deckung=tuple(sorted(deckung.items())),
-        hashes=_ausschluss_hashes(conn, erklaerte_abos, ohne_reihen)))
+        hashes=_ausschluss_hashes(conn, erklaerte_abos, ohne_reihen),
+        objekte=objekte_mit_prognose()))
 
 
 def kontoprognose(conn: sqlite3.Connection, account: str, fcfg: dict,
@@ -735,7 +757,8 @@ def kontoprognose(conn: sqlite3.Connection, account: str, fcfg: dict,
         # Haushalt einmalig gesetzt hat.
         ohne=[*_ab.ausschluesse(conn, erklaerte_abos),
               {"dedup_hashes": sorted(frozenset(ohne_reihen) | _reihen.einmalige_hashes())}],
-        reihen=reihen.fuer_konto(account).ohne(eigene_quelle))
+        reihen=reihen.fuer_konto(account).ohne(eigene_quelle),
+        objekte=objekte_mit_prognose())
 
 
 def abgeleitete_posten(conn, account: str, fcfg: dict,
@@ -867,6 +890,93 @@ def _anteilsposten(conn: sqlite3.Connection, account: str, abos: list, ab: date,
                                        ", steigt wie der Betrag am Vertrag"
                                        if mitte is not None and rate else ""))))
     return out
+
+
+def projizierte_konten(conn: sqlite3.Connection, fcfg: Mapping) -> set[str]:
+    """Die Konten, die `household_accounts` rechnet: mit Auszuegen, aktiv, nicht durchlaufend."""
+    durchlaufend = durchlaufende_konten(fcfg)
+    return {r["id"] for r in conn.execute(
+        "SELECT id FROM accounts WHERE ingest_mode='parsed' AND active=1")
+        if r["id"] not in durchlaufend}
+
+
+def konto_des_objekts(conn: sqlite3.Connection, fcfg: Mapping, property_id: str,
+                      stichtag: date, betrieb: str | None) -> tuple[str | None, str]:
+    """Auf welchem Konto ein Objekt mit Prognose zaehlt, und warum.
+
+    Auf dem Konto, auf dem seine Miete zuletzt gebucht wurde; ein durchlaufendes Konto
+    zaehlt auf dem, das es deckt. Gibt es keine Miete oder das Konto hat keine Prognose,
+    auf dem Betriebskonto.
+    """
+    konto = _ob.konto_der_miete(conn, property_id, stichtag)
+    if konto is not None:
+        konto = deckung_zum(conn, fcfg, stichtag).get(konto, konto)
+        if konto in projizierte_konten(conn, fcfg):
+            return konto, "dem Konto, auf dem die Miete des Objekts zuletzt einging"
+    return betrieb, ("dem Betriebskonto, weil dem Objekt noch keine Miete auf einem Konto "
+                     "der Prognose zugeordnet ist")
+
+
+def _objektposten(conn: sqlite3.Connection, account: str, fcfg: Mapping, stichtag: date,
+                  months: int, betrieb: str | None) -> list:
+    """Miete und Kosten der Objekte mit Prognose als Posten je Monat dieses Kontos.
+
+    Die Rechnung steht in `objektposten.betraege` und ist die der Jahresrechnung: Prognose
+    des Objekts, zum 1. Januar mit der Inflation gesteigert, die Miete nach der Saison, nichts
+    ab dem Verkauf und ausserhalb von `ab` und `bis`. Seine gemessenen Buchungen zaehlen
+    dafuer nirgends (`Ausschluss.objekte`).
+    """
+    from finctl import objekte as _objekte
+    from finctl.forecast import engine as fc
+    from finctl.forecast import jahre as _jahre
+
+    hier = {}
+    for p in _objekte.prognosen():
+        konto, warum = konto_des_objekts(conn, fcfg, p.id, stichtag, betrieb)
+        if konto == account:
+            hier[p.id] = (p, warum)
+    if not hier:
+        return []
+    basisjahr = (stichtag + timedelta(days=1)).year
+    rate = steigerung(None)
+    verkauf = {v.property_id: v.ab for v in _jahre.verkaeufe(conn, basisjahr)}
+    erster = fc.add_months(stichtag.replace(day=1), 1)
+    out = []
+    for p, warum in hier.values():
+        ab = verkauf.get(p.id)
+        for i in range(months):
+            monat = fc.add_months(erster, i)
+            miete_und_kosten = _ob.betraege(p, monat, basisjahr, rate, ab)
+            if miete_und_kosten is None:
+                continue
+            for etikett, was, cents in (
+                    (_ob.MIETE_ETIKETT, "Miete", miete_und_kosten[0]),
+                    (_ob.KOSTEN_ETIKETT, "Kosten", -miete_und_kosten[1])):
+                if cents:
+                    out.append(fc.OneOff(
+                        label=f"{etikett}{p.id}", account_id=account, month=monat,
+                        amount_cents=cents,
+                        herkunft=_herkunft_objekt(p, was, cents, basisjahr, rate, ab, warum,
+                                                  etikett)))
+    return out
+
+
+def _herkunft_objekt(p, was: str, cents: int, basisjahr: int, rate: float, verkauf_ab,
+                     warum: str, etikett: str) -> Posten:
+    """Der Rechenweg eines Objektpostens: woher der Betrag kommt und was nicht mehr zaehlt."""
+    je_monat = p.miete_cents if was == "Miete" else p.kosten_cents
+    saison = (", nach der Saison des Objekts"
+              if was == "Miete" and _ob.hat_saison(p) else "")
+    laufzeit = (f", von {p.ab.month:02d}/{p.ab.year}" if p.ab else "") + (
+        f" bis {p.bis.month:02d}/{p.bis.year}" if p.bis else "")
+    ende = (f", bis zum Verkauf {verkauf_ab.month:02d}/{verkauf_ab.year}" if verkauf_ab else "")
+    return Posten(
+        label=f"{etikett}{p.id}", cents=cents, quelle="annahme", verweis=p.id, objekt=True,
+        herleitung=(f"{was} laut Prognose des Objekts {p.name}: {eur_genau(je_monat)} je Monat, "
+                    f"zum 1. Januar × {prozent(rate)} Inflation seit {basisjahr}{saison}"
+                    f"{laufzeit}{ende}; steht auf {warum}. Die gemessenen Buchungen des "
+                    "Objekts zählen dafür nicht mehr; die Jahresrechnung rechnet mit "
+                    "denselben Zahlen"))
 
 
 def account_forecast(conn, account: str, *, months: int = HORIZON_DEFAULT,
@@ -1014,6 +1124,9 @@ def account_forecast(conn, account: str, *, months: int = HORIZON_DEFAULT,
     one_offs.extend(_anteilsposten(conn, account, erklaerte_abos, stichtag_tag,
                                    horizont_abos, gedeckt=gedeckt, pausen=pausen,
                                    durchlaufend=durchlaufende_konten(fcfg)))
+
+    # Miete und Kosten der Objekte mit Prognose, auf dem Konto, auf dem die Miete einging.
+    one_offs.extend(_objektposten(conn, account, fcfg, stichtag_tag, months, betrieb))
 
     # Und was Mitzahler noch schulden -- nur der offene Teil, im Einsammel-
     # Monat. Ist das Geld da, faellt der Posten von selbst heraus.

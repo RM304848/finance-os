@@ -989,8 +989,9 @@ dazu.
   sind dann nur ein Vorschlag.
 - **Prognose**: Miete und Kosten je Monat, dazu wann die Vermietung beginnt und endet.
   Für ein Objekt, dessen Buchungen den Ertrag noch nicht tragen — ein Monat Miete, aufs
-  Jahr gemittelt, wäre ein Zwölftel. Mit Prognose rechnet die Hochrechnung das Objekt
-  aus ihr statt aus der Messung; leer bleibt es gemessen. Die Vorgabe steht unter
+  Jahr gemittelt, wäre ein Zwölftel. Mit Prognose rechnen die Hochrechnung und
+  [Konten](#konten) das Objekt aus ihr statt aus der Messung, dort auf dem Konto der letzten
+  Miete; leer bleibt es gemessen. Die Vorgabe steht unter
   `prognose:` in `config/properties.yaml`; ein Szenario ändert sie je Objekt unter
   `immobilien.objekte`.
 - **Kategorie und Steuer** sind in der Buchungstabelle änderbar: die Anlage-V-Positionen

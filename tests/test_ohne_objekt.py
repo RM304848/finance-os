@@ -46,6 +46,15 @@ def test_transfers_object_lines_and_purchases_do_not_count():
                      OBJEKT)
 
 
+def test_the_posts_of_an_object_with_a_forecast_do_not_count():
+    """Miete und Kosten aus der Prognose des Objekts gehoeren nicht in den Cashflow ohne es --
+    der Posten sagt es selbst, auch ohne Klammer; ein Posten ohne das Merkmal zaehlt."""
+    for label in ("objekt-miete:haus", "objekt-kosten:haus"):
+        assert not ob.zaehlt(label, {"quelle": "annahme", "objekt": True})
+        assert not ob.zaehlt(label, {"quelle": "annahme", "objekt": True}, OBJEKT)
+    assert ob.zaehlt("objekt-miete:haus", {"quelle": "annahme"})
+
+
 def test_without_a_configured_bracket_plan_lines_still_count():
     """Ohne Objekt faellt nur heraus, was ohnehin kein Cashflow ist.
 

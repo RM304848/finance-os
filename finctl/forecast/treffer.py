@@ -184,10 +184,11 @@ def _ist_je_konto(conn: sqlite3.Connection, monat: date, konten_ids: list[str],
 
 
 def _ist_zaehlt(z: Monatssumme, ohne_kredit: bool) -> bool:
-    """Was das Ist ausser Umbuchungen nicht zaehlt: Investments und Einmaliges
-    (der Block `einmalig`) kann keine Fortschreibung beschreiben; Kreditbuchungen
-    nur dort, wo auch der Tilgungsplan sie dem Soll nicht gibt."""
-    if z.kategorie.startswith("investment/") or z.block == ag.EINMALIG:
+    """Was das Ist ausser Umbuchungen nicht zaehlt: Investments, Einmaliges
+    (der Block `einmalig`) und ein Objekt mit Prognose (der Block `objekt`: sein Ertrag
+    ist Annahme, nicht Fortschreibung) kann keine Fortschreibung beschreiben;
+    Kreditbuchungen nur dort, wo auch der Tilgungsplan sie dem Soll nicht gibt."""
+    if z.kategorie.startswith("investment/") or z.block in (ag.EINMALIG, ag.OBJEKT):
         return False
     return not (ohne_kredit and z.kategorie.startswith("kredit/"))
 

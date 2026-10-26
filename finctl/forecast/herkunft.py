@@ -61,6 +61,10 @@ class Posten:
     #: (`ohne_objekt`, `tests/test_paritaet.py`), erkennt es an diesem Merkmal und
     #: nicht am Etikett des Postens.
     umbuchung: bool = False
+    #: Miete oder Kosten eines Objekts mit Prognose (`objektposten`). Wie `umbuchung` ein
+    #: Merkmal des Postens: `ohne_objekt` nimmt ihn heraus, der Paritaetstest ordnet ihn dem
+    #: Block `objekt` zu, und beide lesen es hier, nicht am Etikett.
+    objekt: bool = False
 
     def __post_init__(self) -> None:
         if self.quelle not in QUELLEN:
@@ -74,14 +78,16 @@ class Posten:
     def als_herkunft(self) -> dict:
         """Der Rechenweg, wie ihn die Kontoprognose ausgibt: je Etikett drei
         Schluessel, bei Planposten dazu die Kategorie, bei einer Umbuchung
-        `umbuchung`. Die Seite, ihre Schnittstelle und die Kennzahl lesen genau
-        diese Schluessel."""
+        `umbuchung`, bei einem Objektposten `objekt`. Die Seite, ihre Schnittstelle und
+        die Kennzahl lesen genau diese Schluessel."""
         out = {"quelle": self.quelle, "herleitung": self.herleitung,
                "verweis": self.verweis}
         if self.quelle == "plan":
             out["kategorie"] = self.kategorie
         if self.umbuchung:
             out["umbuchung"] = True
+        if self.objekt:
+            out["objekt"] = True
         return out
 
 

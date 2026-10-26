@@ -34,12 +34,13 @@ def conn():
     c.close()
 
 
-def _buche(c, tag, konto, kategorie, cents, *, hash_=None, ziel=None, gegenpartei=None):
+def _buche(c, tag, konto, kategorie, cents, *, hash_=None, ziel=None, gegenpartei=None,
+           objekt=None):
     n = c.execute("SELECT COUNT(*) FROM transactions").fetchone()[0] + 1
     c.execute("INSERT INTO transactions VALUES (?, ?, ?, ?, ?)",
               (n, konto, tag, hash_ or f"h{n}", gegenpartei))
-    c.execute("INSERT INTO splits VALUES (?, ?, ?, ?, NULL)",
-              (n, kategorie, cents, ziel))
+    c.execute("INSERT INTO splits VALUES (?, ?, ?, ?, ?)",
+              (n, kategorie, cents, ziel, objekt))
 
 
 def _summen(zeilen):
@@ -258,3 +259,19 @@ def test_the_parts_come_in_a_fixed_order(conn):
     _buche(conn, "2026-01-05", "a", "konsum/essen", -50)
     assert [(t.tag.isoformat(), t.cents) for t in teile(conn, von="2026-01-01")] == [
         ("2026-01-05", -100), ("2026-01-05", -50), ("2026-02-03", -300)]
+
+
+def test_objekte_drops_every_part_of_those_objects_in_every_category(conn):
+    """Ein Objekt mit Prognose misst die Kontoprognose nicht, in keiner Kategorie; ein Teil
+    ohne Objekt und eines eines anderen Objekts bleiben."""
+    _buche(conn, "2026-01-05", "a", "immobilie/mieteinnahme", 90_000, objekt="haus")
+    _buche(conn, "2026-01-06", "a", "konsum/essen", -2_000, objekt="haus")
+    _buche(conn, "2026-01-07", "a", "immobilie/mieteinnahme", 50_000, objekt="anderes")
+    _buche(conn, "2026-01-08", "a", "konsum/essen", -1_000)
+    gemessen = _summen(monatssummen(
+        conn, von="2026-01-01", ausschluss=Ausschluss(objekte=frozenset({"haus"}))))
+    assert gemessen == {("a", "immobilie/mieteinnahme", "2026-01"): 50_000,
+                        ("a", "konsum/essen", "2026-01"): -1_000}
+    ohne = teile(conn, von="2026-01-01", ausschluss=Ausschluss(objekte=frozenset({"haus"})))
+    assert sorted(t.cents for t in ohne) == [-1_000, 50_000]
+    assert sum(z.cents for z in monatssummen(conn, von="2026-01-01")) == 137_000
