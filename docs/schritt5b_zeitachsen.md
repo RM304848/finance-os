@@ -956,6 +956,14 @@ und `notizen/E.2_paritaet.md` der Entwicklungskopie.
   - `/annahmen#prognosebasis`: Summe Konten im Monat −3,4 % (Zinsen und Steuer fallen aus der Spalte); Treffer-Check der Konten ohne Zinsen und Steuer im Ist.
 - **Läufe:** Volle Suite auf der Entwicklungskopie und auf dem Musterhaushalt grün, jeweils ohne `test_referenz`; `ruff` null Funde; `ZU_VERZWEIGT` ist nicht länger geworden (`project` 15 → 13, `account_forecast` 12 → 11, der Eintrag `household_accounts` heißt jetzt `_haushalt` mit demselben Wert 18, weil die Funktion mit der Schleife um den Plan jetzt `household_accounts` heißt). Vorlagen geändert (zwei Hinweise), Browsertests grün.
 
+**E.6 abgenommen am 26.10.2026 (Opus), Referenz neu geschrieben.** `pruefen --nur-zahlen` zeigte elf Unterschiede, alle im Monatsmodell. `hauptbuch/` und die Jahresrechnung blieben gleich. `test_zinsen_paritaet` und der Paritätstest sind auf beiden Datensätzen grün. `BEKANNT` ist leer, und `zinsen` steht in `DAUERHAFT`. Zu den Abweichungen:
+1. **Korrekturzeilen gelten in keinem Modell:** bestätigt. Opus legt dem Haushalt vor, die drei Zeilen zu löschen. Im echten Ordner geschieht das erst, wenn die App nach 5b neu gebaut ist, denn die alte App rechnet sie noch.
+2. **Treffer-Check der Konten ohne Zinsen:** bestätigt. Er kommt mit den übrigen Punkten zum Treffer-Check in E.8.
+3. **Bis zu drei Läufe:** lassen. Die Seiten bleiben gleich schnell.
+4. **Betriebskonto unverändert, Konto nur in den Zinssätzen, keine Vorabpauschale, Pauschbetrag im ersten Jahr, ein Konto allein:** zur Kenntnis.
+5. **Namen `gilt_in_hochrechnung` und `ohne_wirkung_in_hochrechnung`:** werden in E.8 umbenannt.
+6. **`ZU_VERZWEIGT`:** Der Eintrag ist umbenannt, nicht neu, mit demselben Wert. Angenommen.
+
 ### E.7 Kurzfristige Ziele und Notgroschen (gewollt)
 
 - „Hochgerechnet“ auf `/ziele` für Ziele im Horizont von `/konten` aus dem
