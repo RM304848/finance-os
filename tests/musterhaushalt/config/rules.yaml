@@ -108,6 +108,18 @@ rules:
     match: {text: ["Beispiel Werke", "Beispiel Werke AG Lohnbuero"], sign: "+"}
     set: {mgmt: einkommen/gehalt, tax: privat/nicht-abzugsfaehig}
 
+  - id: schenkung
+    priority: 30
+    name: Schenkung
+    match: {text: ["Familie Beispiel"], sign: "+"}
+    set: {mgmt: einkommen/schenkung, tax: privat/nicht-abzugsfaehig}
+
+  - id: nebentaetigkeit
+    priority: 30
+    name: Nebentaetigkeit -- Lehrauftrag
+    match: {text: ["Hochschule Beispiel"], sign: "+"}
+    set: {mgmt: einkommen/gehalt-nebentaetig, tax: privat/nicht-abzugsfaehig}
+
   - id: miete
     priority: 30
     name: Miete der eigenen Wohnung

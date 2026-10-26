@@ -229,7 +229,8 @@ def schritte(conn: sqlite3.Connection, views: list[dict] | None = None) -> list[
                 "cents": summe if n else None, "warnung": False})
 
     aktiv = [s for s in sz.load(_szspec()) if s.active]
-    plan = [s for s in aktiv if not s.obligation and s.summiert]
+    plan = [s for s in aktiv
+            if not s.obligation and s.summiert and not s.nur_erwartet]
     text = ", ".join(s.name for s in aktiv) or "keine eingeschaltet"
     out.append({"id": "planung", "titel": "Planung", "ziel": "/planung",
                 "text": text, "cents": None,

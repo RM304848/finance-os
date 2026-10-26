@@ -229,12 +229,16 @@ Was ein Depot im Monat gewonnen oder verloren hat, getrennt von dem, was eingeza
 _Avoid_: Performance, Rendite (die ist eine Annahme)
 
 **Planzeile**:
-Ein künftiger Posten, den der Haushalt selbst einträgt: ein Betrag, ein Wegfall, ein Verkauf oder eine Teilzeit.
+Ein künftiger Posten, den der Haushalt selbst einträgt: ein Betrag, ein Wegfall, eine erwartete Einnahme, ein Verkauf oder eine Teilzeit.
 _Avoid_: Szenariozeile, geplanter Posten
 
 **Wegfall**:
 Eine Planzeile, die eine Reihe ab einem Datum aus der Fortschreibung nimmt.
 _Avoid_: Kündigung (in der Planung), discontinued
+
+**Erwartete Einnahme**:
+Eine Planzeile für eine Einnahme, die der Haushalt erwartet, ohne dass ihre Buchungen ein Muster ergeben: eine Schenkung, eine Nebentätigkeit. Sie hat Betrag, Takt (monatlich, quartalsweise, jährlich oder einmalig), Start, optional Ende, Kategorie und Konto. Die Buchungen, die der Haushalt ihr zuordnet, und ihre Reihe zählt keine Messung mehr; die Zeile zählt voll, mit festem Betrag und ohne Steigerung. Das Monatsmodell bucht sie auf ihr Konto, die Jahresrechnung zählt sie im Block ihrer Kategorie. Schaltet der Haushalt die Klammer aus, kehrt die Messung zurück.
+_Avoid_: Prognose-Einnahme, geplante Einnahme
 
 **Klammer**:
 Eine benannte Gruppe von Planzeilen, die sich als Ganzes ein- und ausschalten lässt; mehrere Klammern gelten zugleich.

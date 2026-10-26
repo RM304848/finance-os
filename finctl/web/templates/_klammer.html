@@ -45,6 +45,7 @@
       <td><span class="pill">{% if z.kind == 'verkauf' %}Verkauf · {{ z.property_id }}
         {%- elif z.kind == 'teilzeit' %}Teilzeit · {{ (z.anteil * 100)|round|int if z.anteil is not none else '—' }} %
         {%- elif z.kind == 'wegfall' %}Wegfall · gemessen
+        {%- elif z.kind == 'erwartet' %}Erwartete Einnahme · {{ z.frequency }}
         {%- elif z.frequency == 'einmalig' %}einmalig{% else %}Betrag · {{ z.frequency }}{% endif %}</span></td>
       <td class="muted">
         {#- Eine Zeile der Klammer Teilzeit ohne eigenes Datum beginnt mit dem Teilzeitstart. #}
@@ -59,6 +60,9 @@
           {%- else %}<span class="neg">Beginn fehlt</span> — in den <a href="/annahmen">Annahmen</a> eintragen{% endif %}
           {%- if z.end %} bis {{ z.end.strftime('%Y-%m') }}{% endif %}
           {%- if z.aus_annahmen %} · aus den Annahmen{% endif %} · nur Jahresrechnung
+        {%- elif z.kind == 'erwartet' %}{% if z.buchungen %}{{ z.buchungen|length }} zugeordnet
+          {%- if m and m.reihe %} + {{ m.reihe|length }} gleiche Reihe{% endif %} — ersetzt die Messung, die Zeile zählt voll
+          {%- else %}nichts zugeordnet — zählt voll{% endif %}
         {%- elif z.frequency == 'einmalig' %}{{ 'bezahlt' if z.buchungen else 'noch nicht bezahlt' }}
         {%- elif z.buchungen %}{{ z.buchungen|length }} zugeordnet
           {%- if m and m.reihe %} + {{ m.reihe|length }} gleiche Reihe{% endif %}
@@ -141,7 +145,7 @@
           {# Die Richtung als Auswahl, der Betrag ohne Vorzeichen -- siehe
              betragMitRichtung in planung.html. #}
           <label>Richtung<select id="e-richtung-{{ zid }}" data-no-combo
-              {% if z.kind == 'wegfall' %}disabled{% endif %}>
+              {% if z.kind in ('wegfall', 'erwartet') %}disabled{% endif %}>
             <option value="-"{% if z.amount_cents < 0 %} selected{% endif %}>Ausgabe</option>
             <option value="+"{% if z.amount_cents >= 0 %} selected{% endif %}>Einnahme</option>
           </select></label>
@@ -166,7 +170,8 @@
         <div class="buchungen">
           <strong>Buchungen</strong>
           <p class="muted">zugeordnet =
-            {%- if z.frequency == 'einmalig' %} bezahlt
+            {%- if z.kind == 'erwartet' %} ersetzt durch die Zeile
+            {%- elif z.frequency == 'einmalig' %} bezahlt
             {%- elif z.kind == 'wegfall' %} fällt weg
             {%- else %} schon gebucht{% endif %}</p>
           <table class="detail">
@@ -232,6 +237,7 @@
           <label>Art<select id="e-art-{{ nid }}" data-no-combo onchange="artWechsel('{{ nid }}')">
             <option value="betrag">Betrag</option>
             <option value="wegfall">Wegfall (gemessen)</option>
+            <option value="erwartet">Erwartete Einnahme</option>
             <option value="verkauf">Verkauf eines Objekts</option>
             <option value="teilzeit">Teilzeit (Anteil am Gehalt)</option>
           </select></label>

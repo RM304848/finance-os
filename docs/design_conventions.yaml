@@ -647,7 +647,9 @@ regeln:
       Das gilt auch fuer das ENDE einer Erklaerung: ein gekuendigter Vertrag
       wirkt in beiden Rechnungen, ohne dass jemand die Kuendigung ein zweites
       Mal als Planzeile eintraegt. Versprochen wird dabei nie mehr, als die
-      Erklaerung selbst sagt.
+      Erklaerung selbst sagt. Eine erwartete Einnahme (Schenkung,
+      Nebentaetigkeit) geht den ganzen Weg: Ihre Reihe faellt aus beiden
+      Messungen, und die Zeile zaehlt voll, mit festem Betrag.
     warum: >
       Der Ausschluss lief genau ueber die angehakten Buchungen. Ein Vertrag,
       von dem nur eine Handvoll angehakt war, liess den ganzen Rest im Median

@@ -239,9 +239,12 @@ function entfernen(id, name){
 function artWechsel(zid){
   const art = document.getElementById('e-art-' + zid).value;
   const wegfall = art === 'wegfall', verkauf = art === 'verkauf', teilzeit = art === 'teilzeit';
+  const erwartet = art === 'erwartet';
+  // Eine erwartete Einnahme ist immer eine Einnahme: die Richtung steht fest.
+  if (erwartet) document.getElementById('e-richtung-' + zid).value = '+';
   for (const f of ['e-amt-', 'e-freq-', 'e-richtung-']) {
     const el = document.getElementById(f + zid);
-    el.disabled = wegfall || teilzeit || (verkauf && f !== 'e-amt-');
+    el.disabled = wegfall || teilzeit || (verkauf && f !== 'e-amt-') || (erwartet && f === 'e-richtung-');
     el.style.opacity = el.disabled ? .45 : 1;
   }
   // Ein Verkauf braucht Objekt und Kosten statt Kategorie, Konto und Ende;

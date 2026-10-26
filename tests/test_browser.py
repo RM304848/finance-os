@@ -648,6 +648,33 @@ def test_klammer_an_und_aus(seite, config, adresse):
     assert _bis(lambda: aktiv() is vorher)
 
 
+def test_erwartete_einnahme_wird_ueber_die_seite_angelegt(seite, config, adresse):
+    """Die Art „Erwartete Einnahme“ stellt die Richtung fest auf Einnahme und speichert den
+    Betrag ohne Vorzeichen als positive Zahl."""
+    seite.goto(adresse + "/planung")
+    seite.evaluate("document.querySelectorAll('details').forEach(d => d.open = true)")
+    knoepfe = seite.locator("button[onclick^='neueZeile(']")
+    kennungen = [k.get_attribute("onclick").split("'")[1] for k in knoepfe.all()]
+    kennung = next((k for k in kennungen if k != "teilzeit"), None)
+    if kennung is None:
+        pytest.skip("keine Klammer, in die eine Position kommt")
+    zid = f"{kennung}-neu"
+    seite.locator(f"tr.klappbar[onclick=\"oeffneZeile('{zid}')\"]").click()
+    seite.locator(f"#e-art-{zid}").select_option("erwartet")
+    richtung = seite.locator(f"#e-richtung-{zid}")
+    expect(richtung).to_have_value("+")
+    expect(richtung).to_be_disabled()
+    seite.locator(f"#e-label-{zid}").fill("Zuschuss Pytest")
+    seite.evaluate(f"document.getElementById('e-kat-{zid}').value = 'einkommen/schenkung'")
+    seite.locator(f"#e-von-{zid}").fill("2031-06")
+    seite.locator(f"#e-amt-{zid}").fill("1.200,00")
+    _speichern_und_warten(seite, seite.locator(f"button[onclick=\"neueZeile('{kennung}')\"]"))
+    zeilen = next(k for k in _yaml("szenarien.yaml")["szenarien"] if k["id"] == kennung)["zeilen"]
+    neu = next(z for z in zeilen if z["label"] == "Zuschuss Pytest")
+    assert (neu["art"], neu["amount_cents"], neu["kategorie"]) == (
+        "erwartet", 120000, "einkommen/schenkung")
+
+
 def test_kombifeld_uebernimmt_die_kennung_der_auswahl(seite, config, adresse):
     tid, _ = _buchung()
     seite.goto(adresse + f"/tx/{tid}")

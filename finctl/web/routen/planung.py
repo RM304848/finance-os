@@ -162,8 +162,8 @@ def planung(request: Request):
                     if not m["cents"]:
                         offen.append(f"{s.name}: {line.label}")
         # Abstimmzeile: beschreibt der Plan dieselbe Welt wie das Ledger?
-        ab = _ag.build(c1, _ag.planned(c1, fenster, _sz.einmalig_zugeordnet(scenarios)),
-                       _sz.einmalig_zugeordnet(scenarios))
+        ohne = _sz.einmalig_zugeordnet(scenarios) | _sz.erwartet_zugeordnet(c1, scenarios)
+        ab = _ag.build(c1, _ag.planned(c1, fenster, ohne), ohne)
     finally:
         c1.close()
     impact = _sz.monthly_impact_cents(scenarios)
@@ -343,6 +343,25 @@ def _teilzeitzeile(body: dict, label: str):
     return eintrag
 
 
+#: Die Arten, die einen eingetippten Betrag tragen. Ein Wegfall nicht: der wird gemessen.
+_MIT_BETRAG = ("betrag", "erwartet")
+
+
+def _betragsfehler(art: str, body: dict):
+    """Die Antwort, wenn der Betrag der Zeile fehlt oder nicht zur Art passt -- sonst None.
+
+    Einen Betrag fuer den Wegfall zu verlangen hiesse, genau die Behauptung einzuladen,
+    die er vermeidet. Eine erwartete Einnahme ist eine Einnahme: ihr Betrag ist positiv."""
+    if art not in _MIT_BETRAG:
+        return None
+    if body.get("amount_cents") in (None, ""):
+        return JSONResponse({"error": "Betrag fehlt"}, status_code=400)
+    if art == "erwartet" and int(body["amount_cents"]) <= 0:
+        return JSONResponse({"error": "Der Betrag einer erwarteten Einnahme ist positiv"},
+                            status_code=400)
+    return None
+
+
 def _planzeile(body: dict, label: str, freq: str, klammer: str = ""):
     """Eine Betrags- oder Wegfallzeile aus dem Formular, geprueft.
 
@@ -356,10 +375,10 @@ def _planzeile(body: dict, label: str, freq: str, klammer: str = ""):
     art = body.get("art") or "betrag"
     if art not in _sz_kinds():
         return JSONResponse({"error": f"unbekannte Art {art}"}, status_code=400)
-    # Ein Wegfall trägt keinen Betrag: der wird gemessen. Einen zu
-    # verlangen hiesse, genau die Behauptung einzuladen, die er vermeidet.
-    if art == "betrag" and body.get("amount_cents") in (None, ""):
-        return JSONResponse({"error": "Betrag fehlt"}, status_code=400)
+    fehler = _betragsfehler(art, body)
+    if fehler:
+        return fehler
+    mit_betrag = art in _MIT_BETRAG
     start = str(body.get("start") or "").strip()
     if not start and klammer != "teilzeit":
         return JSONResponse({"error": "Startdatum fehlt"}, status_code=400)
@@ -371,8 +390,7 @@ def _planzeile(body: dict, label: str, freq: str, klammer: str = ""):
     if not kategorie:
         return JSONResponse({"error": "Kategorie fehlt"}, status_code=400)
     entry = {"label": label, "art": art,
-             "amount_cents": int(body["amount_cents"] or 0)
-                             if art == "betrag" else 0,
+             "amount_cents": int(body["amount_cents"] or 0) if mit_betrag else 0,
              "frequenz": "monatlich" if art == "wegfall" else freq,
              **({"start": start} if start else {}),
              "kategorie": kategorie}

@@ -48,7 +48,15 @@ FREQUENCIES = ("einmalig", "monatlich", "quartalsweise", "jaehrlich")
 # falsch. Wirkt nur in der Jahresrechnung -- die Kontoprognose rechnet mit der
 # Gehalts-Untergrenze und reicht selten bis zum Wechsel. Laufen zwei Zeilen
 # zugleich, gilt die spaeter begonnene.
-KINDS = ("betrag", "wegfall", "verkauf", "teilzeit")
+#
+# ERWARTET ist eine Einnahme, die der Haushalt zugesagt bekommen hat oder mit ihr
+# rechnet, ohne dass ihre Buchungen ein Muster ergeben: eine Schenkung, eine
+# Nebentaetigkeit. Ihre Buchungen sind der Zeile zugeordnet, und die Zeile ERSETZT
+# sie: Die zugeordneten Buchungen und ihre Reihe zaehlen in keiner Messung, die
+# Zeile zaehlt voll, mit festem Betrag und ohne Steigerung. So steht die Einnahme
+# in beiden Prognosen genau einmal da. Die anderen Arten bleiben, wie sie sind:
+# `betrag` kuerzt sich um das Gemessene, statt es zu ersetzen.
+KINDS = ("betrag", "wegfall", "verkauf", "teilzeit", "erwartet")
 #: Arten, die nur in der Jahresrechnung wirken und keine Buchungen tragen.
 NUR_JAHRESRECHNUNG = ("verkauf", "teilzeit")
 
@@ -156,6 +164,15 @@ class Scenario:
         begonnene.
         """
         return any(line.kind != "teilzeit" for line in self.lines)
+
+    @property
+    def nur_erwartet(self) -> bool:
+        """Besteht die Klammer nur aus erwarteten Einnahmen?
+
+        Dann ist sie keine Variante einer Entscheidung, die sich mit einer anderen beisst:
+        Schenkung und Nebentaetigkeit gelten neben jedem Plan.
+        """
+        return bool(self.lines) and all(line.kind == "erwartet" for line in self.lines)
 
     def one_off_cents(self) -> int:
         # Ohne Verkauf: sein Preis ist nicht der Zufluss, das ist erst der
@@ -486,6 +503,23 @@ def einmalig_zugeordnet(scenarios: list[Scenario]) -> set[str]:
             if line.frequency == "einmalig" for h in line.buchungen}
 
 
+def erwartet_zugeordnet(conn, scenarios: list[Scenario]) -> set[str]:
+    """Buchungen erwarteter Einnahmen und ihrer Reihe -- sie zaehlt keine Messung.
+
+    Nur eingeschaltete Klammern: Wer eine Klammer ausschaltet, bekommt die Messung
+    zurueck, statt dass die Einnahme in keiner Rechnung mehr steht. Die Reihe kommt
+    dazu (`ledger.reihe.hashes`), denn die Zeile ersetzt die ganze Spur im Hauptbuch,
+    nicht die Haelfte davon.
+    """
+    from finctl.ledger import reihe as _reihe
+
+    zugeordnet = [h for s in active(scenarios) for line in s.lines
+                  if line.kind == "erwartet" for h in line.buchungen]
+    if not zugeordnet or conn is None:
+        return set(zugeordnet)
+    return set(_reihe.hashes(conn, zugeordnet))
+
+
 def _gleiches_vorzeichen(a: int, b: int) -> bool:
     return (a >= 0) == (b >= 0)
 
@@ -505,6 +539,8 @@ def restbetrag_je_termin(line: Line, m: dict, steigerung: float = 1.0) -> int:
     n = m.get("monate") or 0
     if line.kind in NUR_JAHRESRECHNUNG or line.nur_kontoprognose:
         return 0
+    if line.kind == "erwartet":
+        return line.amount_cents      # voll: ihre Buchungen zaehlen in keiner Messung
     if line.kind == "wegfall":
         return round(-m["cents"] / n * steigerung) if n else 0
     if line.frequency == "einmalig":
@@ -542,6 +578,10 @@ def jahreswirkung(line: Line, m: dict, year: int, after_month: int,
     if line.nur_kontoprognose:
         return 0              # der Haushalt gibt weiter aus, nur anderswo
     n = m.get("monate") or 0
+    if line.kind == "erwartet":
+        # Voll, mit festem Betrag: die Messung hat ihre Buchungen nicht gezaehlt.
+        return sum(line.amount_cents for w in line.months(horizon_end)
+                   if w.year == year and w.month > after_month)
     if line.frequency == "einmalig":
         if line.buchungen:
             return 0          # gebucht: steht im Bestand, nicht mehr in der Zukunft

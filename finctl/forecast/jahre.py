@@ -811,7 +811,8 @@ def _planposten(geladen: list, messungen: dict, year: int, after_month: int,
     abfluss = 0.0
     for s in _sz.active(geladen):
         for i, line in enumerate(s.lines):
-            if not gilt_in_hochrechnung(line):
+            # Eine erwartete Einnahme zaehlt im Block ihrer Kategorie (`_erwartete_posten`).
+            if line.kind == "erwartet" or not gilt_in_hochrechnung(line):
                 continue
             m = messungen.get((s.id, i), leer)
             steigt = 1.0 if (s.id, i) in nominal else steigerung
@@ -851,6 +852,43 @@ def _planposten(geladen: list, messungen: dict, year: int, after_month: int,
     return out, round(abfluss), aus_depot
 
 
+#: Die Bloecke, in denen eine erwartete Einnahme zaehlen kann; sonst steht sie in `einmalig`.
+_BLOECKE_ERWARTET = (*FROM_BASE, "gehalt", ag.EINMALIG)
+
+
+def _erwartete_posten(geladen: list, bloecke: Mapping[tuple[str, int], str], year: int,
+                      after_month: int) -> dict[str, list[Posten]]:
+    """Die erwarteten Einnahmen eines Jahres, je im Block ihrer Kategorie.
+
+    Die Zeile ersetzt die Messung ihrer Kategorie (`szenarien.erwartet_zugeordnet`) und
+    zaehlt voll: fester Betrag, keine Steigerung. Im Block ihrer Kategorie steht sie
+    neben dem, was dort gemessen bleibt, und nicht in `einmalig` -- nur so kann der
+    Paritaetstest beide Modelle Block fuer Block vergleichen. Eine Kategorie, deren
+    Block die Rechnung nicht fortschreibt, faellt auf `einmalig` zurueck.
+    """
+    horizon = date(year, 12, 1)
+    out: dict[str, list[Posten]] = {}
+    for s in _sz.active(geladen):
+        for i, line in enumerate(s.lines):
+            if line.kind != "erwartet" or not gilt_in_hochrechnung(line):
+                continue
+            cents = _sz.jahreswirkung(line, {}, year, after_month, horizon)
+            if not cents:
+                continue
+            termine = [w for w in line.months(horizon)
+                       if w.year == year and w.month > after_month]
+            block = bloecke.get((s.id, i))
+            text = (f"erwartete Einnahme: {len(termine)} × {eur(line.amount_cents)} "
+                    f"{_FREQ_TEXT.get(line.frequency, line.frequency)}, fester Betrag; "
+                    f"{len(line.buchungen)} zugeordnete Buchungen und ihre Reihe zählen "
+                    "nicht mehr in der Messung")
+            out.setdefault(block if block in _BLOECKE_ERWARTET else ag.EINMALIG, []).append(
+                Posten(label=f"{s.name}: {line.label}", cents=cents, quelle="plan",
+                       herleitung=text, verweis=f"{s.id}:{i}", kategorie=line.category_id,
+                       einmalig=False))
+    return out
+
+
 def _gemessen_text(m: dict, *, mit_fenster: bool = False) -> str:
     """Was die zugeordneten Buchungen in der Basis zaehlen, fuer den Rechenweg einer
     Planzeile: mit Reihen ihr Jahreswert nach Takt, sonst die Summe des Fensters."""
@@ -888,10 +926,11 @@ def _vertraege_lesen(conn: sqlite3.Connection, geladen: list, police: frozenset[
 
 
 def ohne_messung(conn: sqlite3.Connection, geladen: list) -> set[str]:
-    """Die Buchungen, die die Basis der Hochrechnung nicht misst: die einmaliger Planzeilen
-    und die der Vertraege, die ueber ihre Tatsachen zaehlen."""
-    return _sz.einmalig_zugeordnet(geladen) | _vertraege_lesen(
-        conn, geladen, _vt.police_vertraege(), date.today())[1]
+    """Die Buchungen, die die Basis der Hochrechnung nicht misst: die einmaliger Planzeilen,
+    die erwarteter Einnahmen samt ihrer Reihe und die der Vertraege, die ueber ihre
+    Tatsachen zaehlen."""
+    return (_sz.einmalig_zugeordnet(geladen) | _sz.erwartet_zugeordnet(conn, geladen)
+            | _vertraege_lesen(conn, geladen, _vt.police_vertraege(), date.today())[1])
 
 
 def _vertragsenden(conn: sqlite3.Connection, f, geladen: list,
@@ -1857,6 +1896,8 @@ class Planzeilen:
     nominal: frozenset[tuple[str, int]] = frozenset()
     #: Die Vertraege, die ueber ihre Tatsachen zaehlen (`Vertrag`), statt gemessen.
     vertraege: tuple[Vertrag, ...] = ()
+    #: Der Block jeder erwarteten Einnahme (Klammer, Nummer): der ihrer Kategorie.
+    erwartet_block: Mapping[tuple[str, int], str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)
@@ -2009,7 +2050,8 @@ def _eingaben(conn: sqlite3.Connection, tempi: tuple[Tempo, ...], *,
     vertraege, vertrags_hashes = _vertraege_lesen(conn, geladen, police, erster)
     # Was ein Vertrag ersetzt, misst die Rechnung nicht: weder seine Reihe noch die
     # Zahlungen seiner Mitzahler.
-    ohne = _sz.einmalig_zugeordnet(geladen) | vertrags_hashes
+    ohne = (_sz.einmalig_zugeordnet(geladen) | _sz.erwartet_zugeordnet(conn, geladen)
+            | vertrags_hashes)
     # Eine Messung fuer alle Tempi: sie unterscheiden sich nur darin, wie aus
     # den Monatssummen ein Jahreswert wird.
     # Die Reihen einmal je Stichtag: Messung, Planzeilen und Vertragsenden rechnen
@@ -2060,7 +2102,10 @@ def _eingaben(conn: sqlite3.Connection, tempi: tuple[Tempo, ...], *,
             verkaeufe=tuple(verkaeufe(conn, base_year, szenarien, bis=bis)),
             beitraege=tuple(_beitragsausgaben(conn, f, erste, reihen, policen)),
             nominal=_beitrags_wegfaelle(conn, quellen, geladen),
-            vertraege=vertraege),
+            vertraege=vertraege,
+            erwartet_block={(s.id, i): ag.block_der_kategorie(conn, line.category_id) or ""
+                            for s in _sz.active(geladen) for i, line in enumerate(s.lines)
+                            if line.kind == "erwartet" and line.category_id}),
         annahmen=Annahmen(
             inflation=inflation,
             rendite_tagesgeld=ann.rendite_nominal_pa(assumptions),
@@ -2367,6 +2412,10 @@ def rechnen(e: Eingaben, *, end_year: int = 2045,
          posten["depotentnahme"]) = _planposten(e.szenarien, e.planzeilen.messungen,
                                                 year, nach, e.depotkonten, fakt,
                                                 e.planzeilen.nominal)
+
+        for block_id, liste in _erwartete_posten(
+                e.szenarien, e.planzeilen.erwartet_block, year, nach).items():
+            posten[block_id].extend(liste)
 
         mit_prognose = {p.id for p in e.objektprognosen}
         posten[ag.OBJEKT] = _objektposten(

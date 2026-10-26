@@ -142,8 +142,11 @@ def bloecke() -> tuple[Block, ...]:
     """
     objekt = _objekt_block()
     return (
+        # Genau das Gehalt. Eine Unterkategorie (`einkommen/gehalt-…`, etwa eine
+        # Nebentaetigkeit) ist ein anderes Einkommen: Sie zaehlt unter `einkommen_sonst`,
+        # wo die Rechnung sie fortschreibt oder eine erwartete Einnahme sie ersetzt.
         Block("gehalt", "Gehalt",
-              "s.mgmt_category_id LIKE 'einkommen/gehalt%'", income=True),
+              "s.mgmt_category_id = 'einkommen/gehalt'", income=True),
         # Einmaliges vor allem Folgenden: Kaufraten wuerden jeden Monatsschnitt
         # dominieren und den Vergleich unbrauchbar machen. Bei der Zuordnung steht
         # es durch `zuerst` sogar vor dem Gehalt.

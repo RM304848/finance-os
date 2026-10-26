@@ -139,6 +139,24 @@ szenarien:
     amount_cents: 16000000
     frequenz: einmalig
     start: 2035-01
+- id: erwartete-einnahmen
+  name: Erwartete Einnahmen
+  aktiv: true
+  zeilen:
+  - label: Schenkung
+    art: erwartet
+    amount_cents: 60000
+    frequenz: quartalsweise
+    start: '{M}'
+    kategorie: einkommen/schenkung
+    konto: giro
+  - label: Nebentaetigkeit
+    art: erwartet
+    amount_cents: 120000
+    frequenz: jaehrlich
+    start: '{J+1}-07'
+    kategorie: einkommen/gehalt-nebentaetig
+    konto: giro
 - id: teilzeit
   name: Teilzeit
   aktiv: false

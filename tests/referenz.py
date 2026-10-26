@@ -212,7 +212,8 @@ def _hochrechnung(conn) -> dict:
     from finctl.web.routen.annahmen import _jahresrechnung
 
     f = ag.fenster(conn)
-    ohne = sz.einmalig_zugeordnet(jm._szenarien_laden())
+    geladen = jm._szenarien_laden()
+    ohne = sz.einmalig_zugeordnet(geladen) | sz.erwartet_zugeordnet(conn, geladen)
     basis = {"mit_abwahl": jm._base_kategorien(conn, f, ohne),
              "ohne_abwahl": jm._base_kategorien(conn, f, ohne, auch_abgewaehlte=True)}
     lauf = _jahresrechnung()[0]

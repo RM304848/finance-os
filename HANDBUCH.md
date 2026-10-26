@@ -767,8 +767,8 @@ Alles, was noch nicht im Ledger steht, als **Klammern** mit beliebig vielen Posi
 
 - **Verpflichtungen** gelten in jeder Projektion; **Pläne** sind Optionen und lassen
   sich schalten. Der Schalter bewegt Kontenvorschau, Jahresrechnung und Ziele gemeinsam.
-- Eine Position ist ein **Betrag** oder ein **Wegfall**. Ein neues Auto kostet nicht
-  seine Rate, sondern die Rate minus dem, was der alte Wagen kostet.
+- Eine Position ist ein **Betrag**, ein **Wegfall** oder eine **erwartete Einnahme**
+  (Schenkung): Sie ersetzt ihre zugeordneten Buchungen und zählt voll.
 - **Teilzeit**: Anteil und Beginn aus den Annahmen, die Klammer schaltet sie ein; Zeilen
   ohne Datum folgen.
 - Beträge werden **ohne Vorzeichen** eingetragen, die Richtung ist eine Auswahl.
@@ -778,7 +778,7 @@ Alles, was noch nicht im Ledger steht, als **Klammern** mit beliebig vielen Posi
 - Ein Wegfall nimmt in jeder Rechnung genau heraus, was sie für die Reihe fortschreibt.
   **Nur Kontoprognose** heißt: die Reihe verlässt nur dieses Konto, ausgegeben wird
   weiter — die Jahresrechnung bleibt unberührt.
-- Eine Zeile wirkt nur mit dem Teil, der **noch nicht im Ledger steht**; ein Wegfall
+- Ein Betrag wirkt nur mit dem Teil, der **noch nicht im Ledger steht**; ein Wegfall
   schrumpft, sobald das Messfenster über ihn hinweggelaufen ist.
 - Projiziert wird **ab dem Monat nach dem letzten Kontoauszug**.
 - Sind zwei Pläne gleichzeitig an, summiert die Prognose sie. Varianten derselben

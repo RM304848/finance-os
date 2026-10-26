@@ -109,6 +109,12 @@ def _giro(monat: date, heute: date, zufall: random.Random) -> list[tuple]:
           for tag in (16, 26)]
     if monat.month % 3 == 0:
         z.append((22, "REWE Markt", "Gutschrift", "Erstattung Pfand", 450))
+    # Schenkung (vierteljaehrlich) und Nebentaetigkeit (ein Honorar im Jahr): zwei Einnahmen
+    # ohne Muster im Gehalt, die in Planung als erwartete Einnahme stehen.
+    if monat.month % 3 == 0:
+        z.append((14, "Familie Beispiel", "Gutschrift", "Geschenk", 60000))
+    if monat.month == 7:
+        z.append((20, "Hochschule Beispiel", "Gutschrift", "Honorar Lehrauftrag", 120000))
     z += {
         1: [(15, "Kfz Versicherung Muster", "Lastschrift", "Beitrag", -48000)],
         2: [(1, "Haftpflicht Versicherung", "Lastschrift", "Jahresbeitrag", -7200),
@@ -292,6 +298,24 @@ def _wegfall_zuordnen(conn, ziel: Path) -> None:
     pfad.write_text("".join(zeilen), encoding="utf-8")
 
 
+def _erwartet_zuordnen(conn, ziel: Path) -> None:
+    """Die beiden erwarteten Einnahmen bekommen alle Buchungen ihrer Kategorie.
+
+    Schenkung und Nebentaetigkeit sind der Zeile zugeordnet und fallen aus beiden
+    Messungen; die Zeile zaehlt voll (Hashes gibt es erst nach dem Einlesen)."""
+    pfad = ziel / "config" / "szenarien.yaml"
+    zeilen = pfad.read_text(encoding="utf-8").splitlines(keepends=True)
+    for label, kategorie in (("Schenkung", "einkommen/schenkung"),
+                             ("Nebentaetigkeit", "einkommen/gehalt-nebentaetig")):
+        kennungen = [h for (h,) in conn.execute(
+            "SELECT t.dedup_hash FROM transactions t JOIN splits s ON s.transaction_id = t.id "
+            "WHERE s.mgmt_category_id = ? ORDER BY t.booking_date", (kategorie,))]
+        start = next(i for i, z in enumerate(zeilen) if z.startswith(f"  - label: {label}"))
+        ende = next(i for i in range(start + 1, len(zeilen)) if zeilen[i].startswith("    konto:"))
+        zeilen[ende + 1:ende + 1] = ["    buchungen:\n", *(f"      - {h}\n" for h in kennungen)]
+    pfad.write_text("".join(zeilen), encoding="utf-8")
+
+
 def bauen(ziel: Path, heute: date | None = None) -> dict:
     """Datenordner samt Hauptbuch. Im eigenen Prozess: die Pfade werden beim
     ersten `import finctl` gelesen, und FINCTL_DATEN muss dann schon stehen."""
@@ -315,6 +339,7 @@ def bauen(ziel: Path, heute: date | None = None) -> dict:
         conn.commit()
         _vertrag_zuordnen(conn, ziel)
         _wegfall_zuordnen(conn, ziel)
+        _erwartet_zuordnen(conn, ziel)
     finally:
         conn.close()
     return bericht

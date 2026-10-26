@@ -8,7 +8,8 @@ WAS VERGLICHEN WIRD. Je vollem Kalenderjahr im Horizont von `/konten` und je Blo
 der Jahresrechnung (vor der Kaskade) die externen Fluesse des Monatsmodells, ueber
 alle Konten summiert. Ein Posten kommt in den Block seiner Kategorie
 (`abgleich.bloecke`), ein Vertrag in den seines Vertrags, eine Kreditrate in
-`kredit`, eine Planzeile in `einmalig`. Geld zwischen den Konten (Dauerauftrag,
+`kredit`, eine Planzeile in `einmalig` und eine erwartete Einnahme in den Block ihrer
+Kategorie. Geld zwischen den Konten (Dauerauftrag,
 Zuweisung, Auffuellung, Abraeumen) hebt sich im Haushalt auf; der Posten sagt es
 selbst (`Posten.umbuchung`), sein Etikett gilt nichts.
 
@@ -26,10 +27,10 @@ Drei Unterschiede stehen nicht in der Liste, weil sie bleiben (`DAUERHAFT`).
 
 from __future__ import annotations
 
-import os
 from collections import defaultdict
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from datetime import date
 from unittest import mock
 
 import pytest
@@ -41,6 +42,7 @@ from finctl.forecast import abgleich as ag
 from finctl.forecast import engine, wachstum
 from finctl.forecast import jahre as jm
 from finctl.forecast import prognosebasis as pb
+from finctl.forecast import szenarien as sz
 from finctl.forecast import ziele as zl
 from finctl.ledger import db as ledger
 from finctl.pfade import CONFIG_DIR, DB_PATH
@@ -63,22 +65,11 @@ BLOECKE = ("gehalt", "miete", "einkommen_sonst", "objekt", "fixkosten", "immobil
 #: Grund; weicht der Block danach nicht mehr ab, faellt er ganz aus der Liste, und
 #: der Test verlangt das.
 BEKANNT: dict[str, list[tuple[str, str]]] = {
-    "gehalt": [
-        (("Nebentaetigkeit steht nur im Monatsmodell: der Block `gehalt` liest die "
-          "Jahresrechnung nicht aus der Basis"), "E.5"),
-    ],
     "zinsen": [
         (("Zinsen und Steuer gemessen, dazu Korrekturzeilen in Planung; die "
           "Jahresrechnung rechnet beides aus dem Stand und dem Satz"), "E.6"),
     ],
 }
-
-#: Bloecke, deren uebrige Gruende nur der Haushalt des Nutzers hat, weil sie an dessen Eingabe
-#: haengen und nicht an der Rechnung (`gehalt`: eine Nebentaetigkeit, die nur das Monatsmodell
-#: zaehlt, E.5). Der Musterhaushalt hat keine solche Eingabe; dort gleicht sich der Block, und
-#: der Test verlangt nicht, ihn aus der Liste zu streichen. DARF NUR KUERZER WERDEN: mit E.5
-#: faellt `gehalt` hier weg, und die Menge mit ihm.
-NUR_IM_HAUSHALT_DES_NUTZERS = frozenset({"gehalt"})
 
 #: Die Teilschritte von 5b, die einen Grund beseitigen koennen. E.8 ist kein Angleichen,
 #: sondern die Entscheidung, die ein Grund noch braucht, weil kein Teilschritt ihn
@@ -121,6 +112,11 @@ class Lauf:
     #: Was das Monatsmodell bucht und die Jahresrechnung nie sieht (`DAUERHAFT`).
     ausgenommen: dict[tuple[int, str], int]
     bilanz: Bilanz
+    #: Was erwartete Einnahmen in beiden Modellen zaehlen: je Jahr die Summe der Zeile
+    #: (Schluessel `Klammer:Nummer`) und die der Messung ihrer Kategorie
+    #: (`kategorie:<Kennung>`), im Monatsmodell und in der Jahresrechnung.
+    erwartet_monat: dict[tuple[int, str], int] = field(default_factory=dict)
+    erwartet_jahr: dict[tuple[int, str], int] = field(default_factory=dict)
 
     def abweichung(self, jahr: int, block: str) -> int:
         return self.monat.get((jahr, block), 0) - self.jahr.get((jahr, block), 0)
@@ -162,18 +158,29 @@ class _Zuordnung:
         klammer, index = str(verweis).rsplit(":", 1)
         return self.zeilen[klammer].lines[int(index)]
 
+    def _von_planzeile(self, herkunft: dict) -> str:
+        """Eine Planzeile zaehlt in `einmalig`, eine erwartete Einnahme im Block ihrer Kategorie."""
+        zeile = self._planzeile(herkunft["verweis"])
+        if zeile.nur_kontoprognose:
+            return "nur_kontoprognose"
+        if herkunft.get("kategorie") in jm.GERECHNET:
+            return "zinsen"
+        if zeile.kind == "erwartet":
+            block = self._block_der_kategorie(zeile.category_id)
+            return block if block in jm._BLOECKE_ERWARTET else ag.EINMALIG
+        return ag.EINMALIG
+
+    def erwartet(self, herkunft: dict) -> bool:
+        return (herkunft.get("quelle") == "plan"
+                and self._planzeile(herkunft["verweis"]).kind == "erwartet")
+
     def von(self, label: str, herkunft: dict) -> str:
         if herkunft.get("umbuchung"):
             return "umbuchung"
         if herkunft.get("objekt"):
             return "objekt"
         if herkunft.get("quelle") == "plan":
-            zeile = self._planzeile(herkunft["verweis"])
-            if zeile.nur_kontoprognose:
-                return "nur_kontoprognose"
-            if herkunft.get("kategorie") in jm.GERECHNET:
-                return "zinsen"
-            return ag.EINMALIG
+            return self._von_planzeile(herkunft)
         if label.startswith("loan:"):
             return "kredit"
         for vorsatz in ("abo-zurueck:", "abo-anteil:", "abo:"):
@@ -202,8 +209,16 @@ def _zur_jahresmitte():
         yield
 
 
-def _monatsmodell(conn, views: list[dict]) -> tuple[dict, dict, Bilanz, list[int]]:
+def _erwartete_zeilen() -> dict[str, sz.Line]:
+    """Die erwarteten Einnahmen eingeschalteter Klammern, nach `Klammer:Nummer`."""
+    return {f"{s.id}:{i}": line for s in sz.active(jm._szenarien_laden())
+            for i, line in enumerate(s.lines) if line.kind == "erwartet"}
+
+
+def _monatsmodell(conn, views: list[dict]) -> tuple[dict, dict, Bilanz, list[int], dict]:
     zuordnung = _Zuordnung(conn)
+    kategorien = {line.category_id for line in _erwartete_zeilen().values()}
+    erwartet: dict[tuple[int, str], int] = defaultdict(int)
     summe: dict[tuple[int, str], int] = defaultdict(int)
     daneben: dict[tuple[int, str], int] = defaultdict(int)
     bilanz = Bilanz()
@@ -221,6 +236,10 @@ def _monatsmodell(conn, views: list[dict]) -> tuple[dict, dict, Bilanz, list[int
             if sum(row["detail"].values()) != row["costs_cents"] + row["income_cents"]:
                 bilanz.luecken.append(f"{v['id']} {row['month']}")
             for label, cents in row["detail"].items():
+                if zuordnung.erwartet(v["herkunft"][label]):
+                    erwartet[(jahr, v["herkunft"][label]["verweis"])] += cents
+                elif label in kategorien:
+                    erwartet[(jahr, f"kategorie:{label}")] += cents
                 block = zuordnung.von(label, v["herkunft"][label])
                 if block == "umbuchung":
                     bilanz.umbuchung += cents
@@ -229,7 +248,7 @@ def _monatsmodell(conn, views: list[dict]) -> tuple[dict, dict, Bilanz, list[int
                 ziel = daneben if block in DAUERHAFT else summe
                 ziel[(jahr, block)] += cents
     vollstaendig = sorted(j for j, m in monate.items() if len(m) == 12)
-    return dict(summe), dict(daneben), bilanz, vollstaendig
+    return dict(summe), dict(daneben), bilanz, vollstaendig, dict(erwartet)
 
 
 # ------------------------------------------------------------------ Jahresrechnung
@@ -265,11 +284,27 @@ def _vergleichbar(lauf: jm.Projection, jahre: list[int], vergangen: int) -> list
     return [j for j in jahre if j > lauf.base_year or (j == lauf.base_year and not vergangen)]
 
 
+def _erwartet_jahresrechnung(projektion: jm.Projection) -> dict[tuple[int, str], int]:
+    """Was die Jahresrechnung je Jahr fuer die erwarteten Einnahmen zaehlt: die Zeile, und
+    was in der Basis noch gemessen in ihrer Kategorie steht."""
+    zeilen = _erwartete_zeilen()
+    kategorien = {line.category_id for line in zeilen.values()}
+    out: dict[tuple[int, str], int] = defaultdict(int)
+    for y in projektion.years:
+        for posten in y.posten.values():
+            for p in posten:
+                if p.verweis in zeilen:
+                    out[(y.year, p.verweis)] += p.cents
+                elif p.quelle == "gemessen" and p.verweis in kategorien:
+                    out[(y.year, f"kategorie:{p.verweis}")] += p.cents
+    return dict(out)
+
+
 def rechnen(conn) -> Lauf:
     views = ops.household_accounts(conn, months=ops.HORIZON_LONG)
-    termin, daneben, bilanz, vollstaendig = _monatsmodell(conn, views)
+    termin, daneben, bilanz, vollstaendig, erwartet = _monatsmodell(conn, views)
     with _zur_jahresmitte():
-        monat, _, _, _ = _monatsmodell(
+        monat, _, _, _, _ = _monatsmodell(
             conn, ops.household_accounts(conn, months=ops.HORIZON_LONG))
     for (jahr_, block_), cents in termin.items():
         schluessel = (jahr_, "reihen_mit_takt")
@@ -285,7 +320,8 @@ def rechnen(conn) -> Lauf:
                 jahr[(y.year, block)] = _zinsen(y)
             else:
                 jahr[(y.year, block)] = y.blocks.get(block, 0)
-    return Lauf(jahre=jahre, monat=monat, jahr=jahr, ausgenommen=daneben, bilanz=bilanz)
+    return Lauf(jahre=jahre, monat=monat, jahr=jahr, ausgenommen=daneben, bilanz=bilanz,
+                erwartet_monat=erwartet, erwartet_jahr=_erwartet_jahresrechnung(projektion))
 
 
 # ------------------------------------------------------------------ Tests
@@ -348,12 +384,45 @@ def test_a_listed_block_that_no_longer_differs_leaves_the_list(lauf):
     ein Haushalt ohne Objekt mit Prognose hat keinen Block `objekt`, der abweichen
     koennte."""
     abweichend, belegt = lauf.abweichende(), lauf.belegt()
-    muster = os.environ.get("FINCTL_TESTDATEN") == "muster"
-    gleich = sorted(b for b in BEKANNT if b in belegt and b not in abweichend
-                    and not (muster and b in NUR_IM_HAUSHALT_DES_NUTZERS))
+    gleich = sorted(b for b in BEKANNT if b in belegt and b not in abweichend)
     assert not gleich, ("Diese Bloecke weichen nicht mehr ab: aus BEKANNT streichen, mit dem "
                         "Teilschritt, der sie angeglichen hat:\n  " + "\n  ".join(
                             f"{b} ({', '.join(s for _, s in BEKANNT[b])})" for b in gleich))
+
+
+def test_an_expected_income_counts_once_in_both_models(lauf):
+    """Eine erwartete Einnahme ersetzt die Messung ihrer Kategorie, statt neben ihr zu stehen.
+
+    Je volles Jahr zaehlt die Zeile in beiden Modellen genau ihren Betrag -- ohne Steigerung,
+    ohne Rundung, im Monatsmodell wie in der Jahresrechnung --, und die Kategorie, deren
+    Buchungen ihr zugeordnet sind, steht in keinem der beiden noch einmal gemessen da.
+    """
+    zeilen = _erwartete_zeilen()
+    if not zeilen:
+        pytest.skip("keine erwartete Einnahme in Planung")
+    conn = ledger.connect(DB_PATH)
+    try:
+        zugeordnet = sz.erwartet_zugeordnet(conn, jm._szenarien_laden())
+        # Die Messung ist nur dann weg, wenn alles zugeordnet ist: Eine Buchung der
+        # Kategorie ausserhalb der Reihe bliebe gemessen, und das waere richtig.
+        voll = {v: line for v, line in zeilen.items() if line.category_id and not {
+            h for (h,) in conn.execute(
+                "SELECT t.dedup_hash FROM transactions t JOIN splits s "
+                "ON s.transaction_id = t.id WHERE s.mgmt_category_id = ?",
+                (line.category_id,))} - zugeordnet}
+    finally:
+        conn.close()
+    for verweis, line in zeilen.items():
+        for jahr in lauf.jahre:
+            soll = sum(line.amount_cents for w in line.months(date(jahr, 12, 1))
+                       if w.year == jahr)
+            assert soll, f"{verweis}: {jahr} ohne Termin, der Test belegt nichts"
+            assert lauf.erwartet_monat.get((jahr, verweis), 0) == soll, (verweis, jahr)
+            assert lauf.erwartet_jahr.get((jahr, verweis), 0) == soll, (verweis, jahr)
+            if verweis in voll:
+                kategorie = f"kategorie:{line.category_id}"
+                assert lauf.erwartet_monat.get((jahr, kategorie), 0) == 0, (verweis, jahr)
+                assert lauf.erwartet_jahr.get((jahr, kategorie), 0) == 0, (verweis, jahr)
 
 
 # ------------------------------------------------------------------ der Test selbst

@@ -172,12 +172,16 @@ def _ist_je_konto(conn: sqlite3.Connection, monat: date, konten_ids: list[str],
     """Die Monatssummen des Monats je Konto, Umbuchungen nach Praefix UND Art
     draussen -- die dritte Regel der Messung, weil das Ist hier genau das
     beschreibt, was die abgeleiteten Posten beschreiben. Ein durchlaufendes Konto
-    zaehlt auf dem Konto, das es deckt (`deckung`)."""
+    zaehlt auf dem Konto, das es deckt (`deckung`). Was eine erwartete Einnahme ersetzt,
+    schreibt das Soll nicht fort und zaehlt hier deshalb nicht."""
+    from finctl.forecast import konten as ops
+
     je_konto: dict[str, list[Monatssumme]] = {}
     for z in messung.monatssummen(
             conn, von=monat, bis=ag._month_end(monat), konten=frozenset(konten_ids),
             ausschluss=messung.Ausschluss(umbuchung="beide",
-                                          deckung=tuple(sorted(deckung.items()))),
+                                          deckung=tuple(sorted(deckung.items())),
+                                          hashes=ops.erwartete_hashes(conn)),
             je_block=True):
         je_konto.setdefault(z.konto, []).append(z)
     return je_konto

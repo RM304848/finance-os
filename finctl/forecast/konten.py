@@ -271,6 +271,16 @@ _FREQ = {"monatlich": "monatlich", "quartalsweise": "quartalsweise",
          "jaehrlich": "jährlich", "einmalig": "einmalig"}
 
 
+def _laufzeit_text(row: dict) -> str:
+    """Wann eine Zeile gilt: ab und bis bei einer laufenden, der Monat bei einer einmaligen."""
+    from finctl.forecast.herkunft import monat
+
+    if row.get("frequency") != "einmalig" and row.get("start"):
+        return f" ab {monat(row['start'])}" + (f" bis {monat(row['end'])}"
+                                              if row.get("end") else "")
+    return f" {monat(row['start'])}" if row.get("start") else ""
+
+
 def _herkunft_planzeile(row: dict, konto: str) -> Posten:
     """Wie eine Planzeile auf diesem Konto ankommt."""
     from finctl.forecast.herkunft import eur_genau as eur
@@ -281,24 +291,26 @@ def _herkunft_planzeile(row: dict, konto: str) -> Posten:
     n = len(m.get("buchungen") or [])
     belege = (f"{n} Buchung{'' if n == 1 else 'en'} dieser Reihe in "
               f"{m.get('monate') or 0} Monaten")
+    frequenz = f"{_FREQ.get(row.get('frequency'), row.get('frequency'))} {eur(row['amount_cents'])}"
+    kein_konto = (f"; ohne Konto in der Zeile, deshalb auf {konto}"
+                  if not row.get("account_id") else "")
     if row.get("kind") == "wegfall":
         text = (f"entfällt ab {monat(row['start'])}: {eur(row['amount_cents'])} "
                 f"je Monat, gemessen an {belege} — dieselbe Rechnung wie in "
                 "der Jahresrechnung")
+    elif row.get("kind") == "erwartet":
+        z = row.get("zugeordnet") or 0
+        text = (f"erwartete Einnahme, {frequenz}, fester Betrag ohne Steigerung"
+                f"{_laufzeit_text(row)}; {z} zugeordnete Buchung{'' if z == 1 else 'en'} und "
+                "ihre Reihe zählen nicht mehr in der Messung — dieselbe Rechnung wie in der "
+                f"Jahresrechnung{kein_konto}")
     else:
-        text = f"{_FREQ.get(row.get('frequency'), row.get('frequency'))} {eur(row['amount_cents'])}"
-        if row.get("frequency") != "einmalig" and row.get("start"):
-            text += f" ab {monat(row['start'])}"
-            if row.get("end"):
-                text += f" bis {monat(row['end'])}"
-        elif row.get("start"):
-            text += f" {monat(row['start'])}"
+        text = f"{frequenz}{_laufzeit_text(row)}"
         if n:
             # Der Rest, nicht der Plan: was schon gebucht ist, steckt im
             # Median und darf nicht ein zweites Mal danebenstehen.
             text += f"; gekürzt um {belege}, die schon in der Messung stehen"
-        if not row.get("account_id"):
-            text += f"; ohne Konto in der Zeile, deshalb auf {konto}"
+        text += kein_konto
     return Posten(label=row["label"], cents=row["amount_cents"], quelle="plan",
                   herleitung=text, verweis=verweis,
                   kategorie=row.get("category_id"))
@@ -357,9 +369,9 @@ def _planposten(conn, account: str, fcfg: dict, as_of: str, months: int,
             label=row["label"], account_id=account, month=row["month"],
             amount_cents=betrag, reduces_cost=row.get("reduces_cost", False),
             category=row["category_id"],
-            herkunft=_herkunft_planzeile({**row, "amount_cents": betrag,
-                                          "gemessen": gemessen[schluessel]},
-                                         account)))
+            herkunft=_herkunft_planzeile(
+                {**row, "amount_cents": betrag, "gemessen": gemessen[schluessel],
+                 "zugeordnet": len(zeilen[schluessel].buchungen)}, account)))
     return out
 
 
@@ -652,16 +664,25 @@ def objekte_mit_prognose() -> frozenset[str]:
     return frozenset(p.id for p in _objekte.prognosen())
 
 
+def erwartete_hashes(conn: sqlite3.Connection) -> frozenset[str]:
+    """Die Buchungen erwarteter Einnahmen (eingeschalteter Klammern) und ihrer Reihe: Die
+    Zeile in Planung ersetzt sie, in der Messung beider Modelle zaehlen sie nicht."""
+    from finctl.forecast import szenarien as _sz
+
+    return frozenset(_sz.erwartet_zugeordnet(conn, _klammern()))
+
+
 def _ausschluss_hashes(conn: sqlite3.Connection, erklaerte_abos: list,
                        ohne_reihen: frozenset[str]) -> frozenset[str]:
     """Die Buchungen, die die Kontoprognose nicht misst und die auch keinen Termin
     einer Reihe bilden: was ein Vertrag mit Termin erklaert, was ein Wegfall
-    herausnimmt, und was der Haushalt einmalig gesetzt hat."""
+    herausnimmt, was der Haushalt einmalig gesetzt hat und was eine erwartete
+    Einnahme ersetzt."""
     from finctl import abos as _ab
     from finctl import reihen as _reihen
 
     return (hashes_aus(_ab.ausschluesse(conn, erklaerte_abos)) | ohne_reihen
-            | _reihen.einmalige_hashes())
+            | _reihen.einmalige_hashes() | erwartete_hashes(conn))
 
 
 def reihen_vor(conn: sqlite3.Connection, heute: date, erklaerte_abos: list | None = None,
@@ -759,7 +780,8 @@ def kontoprognose(conn: sqlite3.Connection, account: str, fcfg: dict,
         # gemessen -- sonst stuende derselbe Betrag zweimal da. Ebenso, was der
         # Haushalt einmalig gesetzt hat.
         ohne=[*_ab.ausschluesse(conn, erklaerte_abos),
-              {"dedup_hashes": sorted(frozenset(ohne_reihen) | _reihen.einmalige_hashes())}],
+              {"dedup_hashes": sorted(frozenset(ohne_reihen) | _reihen.einmalige_hashes()
+                                      | erwartete_hashes(conn))}],
         reihen=reihen.fuer_konto(account).ohne(eigene_quelle),
         objekte=objekte_mit_prognose())
 

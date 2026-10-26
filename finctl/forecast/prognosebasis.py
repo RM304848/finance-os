@@ -97,7 +97,9 @@ def _konten_je_kategorie(conn: sqlite3.Connection) -> tuple[dict[str, int], dict
     """
 
     from finctl import abos as _ab
+    from finctl.forecast import jahre as jm
     from finctl.forecast import konten as ops
+    from finctl.forecast import szenarien as _sz
 
     fcfg = ops.forecast_config()
     abos = _ab.alle_vertraege()
@@ -118,6 +120,9 @@ def _konten_je_kategorie(conn: sqlite3.Connection) -> tuple[dict[str, int], dict
     return {k: round(v) for k, v in summe.items()}, {
         "fcfg": fcfg, "overrides": overrides,
         "abo_kategorien": {a["kategorie"] for a in abos if a.get("kategorie")},
+        # Eine erwartete Einnahme ersetzt die Messung ihrer Kategorie in beiden Rechnungen.
+        "erwartet": {line.category_id for s in _sz.active(jm._szenarien_laden())
+                     for line in s.lines if line.kind == "erwartet" and line.category_id},
         # Ein Vertrag ohne eine einzige zugeordnete Buchung kann seine Reihe
         # nicht aus der Messung nehmen -- er weiss ja nicht, welche sie ist.
         # Dann steht sein Beitrag zweimal da, und das muss jemand sagen.
@@ -175,9 +180,8 @@ def vergleich(conn: sqlite3.Connection) -> dict:
         elif block in jm.FROM_BASE:
             jahr = round(basis.get(block, {}).get(kategorie, 0) / 12)
         elif block == "gehalt":
-            # Die Jahresrechnung ersetzt den ganzen Block durch EINE Untergrenze,
-            # und die gilt nur fuer einkommen/gehalt.
-            jahr = untergrenze if kategorie == "einkommen/gehalt" else 0
+            # Die Jahresrechnung ersetzt den Block durch die Untergrenze.
+            jahr = untergrenze
         else:
             jahr = None
         konto = konten.get(kategorie)
@@ -249,13 +253,14 @@ def _grund(kategorie, block, konto, jahr, abgewaehlt, ausgeschlossen_konten,
         return "abgewählt: in keiner Prognose fortgeschrieben"
     if block in _GRUND_JE_BLOCK:
         return _GRUND_JE_BLOCK[block]
+    if kategorie in kontext["erwartet"]:
+        return ("erwartete Einnahme in Planung: ersetzt die Messung in beiden Rechnungen, "
+                "die Zeile zählt voll")
     if kategorie == "einkommen/gehalt":
         return ("Untergrenze statt Messung: beide Rechnungen rechnen vorsichtig mit der "
                 "Gehalts-Untergrenze aus den Annahmen")
     if kategorie in kontext["overrides"]:
         return "fest aus forecast.yaml (overrides): ersetzt die Messung"
-    if block == "gehalt":
-        return "Jahresrechnung rechnet im Block Gehalt nur die Untergrenze von einkommen/gehalt"
     if kategorie in ausgeschlossen_konten:
         return "in forecast.yaml ausgeschlossen: /konten schreibt nicht fort"
     if kategorie in kontext["abo_kategorien"]:
