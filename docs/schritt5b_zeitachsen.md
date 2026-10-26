@@ -807,6 +807,13 @@ und `notizen/E.2_paritaet.md` der Entwicklungskopie.
   sichtbaren Namen, nicht unter einem leeren.
 - Der Grund „Teile ohne Kategorie“ fällt aus `BEKANNT`.
 
+**Umgesetzt am 26.10.2026, E.2e (Haiku).** Das Monatsmodell rechnet mit dem Vorgabewert von `Ausschluss` (`ohne_kategorie=True`), also wie die Jahresrechnung. Der Posten mit leerer Kategorie heißt in `_anzeigenamen` (`finctl/forecast/konten.py`) „ohne Kategorie“. Der Grund „Teile ohne Kategorie“ ist aus `BEKANNT` unter `konsum` gestrichen, und der Test `test_fortschreibung` heißt nun `…counts_uncategorised_parts…`, weil er das alte Verhalten festschrieb.
+
+- **Referenz:** `pruefen --nur-zahlen` ist auf der Entwicklungskopie vorher und nachher gleich. Die Kopie hat keine Teile ohne Kategorie im Messfenster, dort bewegt sich nichts. `hauptbuch/` und die Jahresrechnung sind gleich. Die Notiz steht in `notizen/E.2e_pruefen_unterschiede.md` der Entwicklungskopie.
+- **Konsum bleibt in `BEKANNT`, mit dem Grund E.4.** Auf der Entwicklungskopie weicht `konsum` um einen kleinen Betrag je Jahr ab, den E.4 erklärt. Auf dem Musterhaushalt ist er gleich. Die Menge `NUR_IM_HAUSHALT_DES_NUTZERS = {"konsum"}` in `tests/test_paritaet.py` hält den Eintrag für den Musterhaushalt, wie für `einmalig` in E.2b-N. Sie darf nur kürzer werden und fällt mit E.4 weg.
+- **Neuer Test:** `tests/test_ohne_kategorie.py` belegt auf erfundenen Daten, dass der Posten ohne Kategorie „ohne Kategorie“ heißt.
+- **Läufe:** Die volle Suite ist auf der Entwicklungskopie grün (2408 bestanden, 47 übersprungen) und auf dem Musterhaushalt (2403 bestanden, 60 übersprungen). `test_lint.py` ist grün.
+
 ### E.3 Gehalt (gewollt)
 
 - Die Untergrenze in beiden Modellen, wachsend mit `gehalt_steigerung_pa` ab

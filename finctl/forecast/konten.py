@@ -216,6 +216,8 @@ def _anzeigenamen(conn, rows) -> dict[str, str]:
             # Zweigen gleichzeitig vorkommt.
             namen[row["id"]] = (f"{row['oberbegriff']}: {row['name']}"
                                 if row["oberbegriff"] else row["name"])
+    # Teile ohne Kategorie stehen unter dem leeren Schluessel; ihr Name ist kein leeres Feld.
+    namen[""] = "ohne Kategorie"
 
     from finctl import abos as _ab
 
@@ -598,9 +600,9 @@ def vorschau_konto(*, since: str, until: str | None, fenster_monate: int,
                    reihen: Reihen | None = None) -> Vorschau:
     """Die Vorschau der Kontoprognose.
 
-    Teile ohne Kategorie fallen heraus, Umbuchungen nach ihrer Art, und was `ohne`
-    nennt, ersetzt der Vertrag. `deckung` sagt, welches Konto ein durchlaufendes deckt:
-    Dessen Buchungen zaehlen auf dem deckenden Konto.
+    Teile ohne Kategorie zaehlen mit, wie in der Jahresrechnung, Umbuchungen nach ihrer
+    Art, und was `ohne` nennt, ersetzt der Vertrag. `deckung` sagt, welches Konto ein
+    durchlaufendes deckt: Dessen Buchungen zaehlen auf dem deckenden Konto.
     `fenster_monate` sind die Monate des Haushaltsfensters (`abgleich.fenster`):
     Jedes Konto teilt durch sie.
     `reihen` sind die Reihen dieses Kontos: Was in einer Reihe mit festem Takt steht,
@@ -612,7 +614,7 @@ def vorschau_konto(*, since: str, until: str | None, fenster_monate: int,
         ausschluss=messung.Ausschluss(
             umbuchung="art", umbuchungen_zaehlen=include_transfers,
             deckung=tuple(sorted((deckung or {}).items())),
-            ohne_kategorie=False, hashes=hashes_aus(ohne)),
+            hashes=hashes_aus(ohne)),
         je_block=False, since=since, until=until or None,
         fenster_monate=fenster_monate, steigerung=steigerung(escalation_pa),
         ausser=frozenset(exclude or ()), enden=dict(ends or {}), reihen=reihen)

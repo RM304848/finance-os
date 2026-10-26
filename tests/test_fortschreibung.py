@@ -116,7 +116,7 @@ def test_the_last_measured_month_is_the_last_one_with_a_booking(conn):
     assert posten[0].gemessen_bis == date(2026, 5, 1)
 
 
-def test_the_kontoprognose_preset_drops_uncategorised_parts_and_names_its_table():
+def test_the_kontoprognose_preset_counts_uncategorised_parts_and_names_its_table():
     v = vorschau_konto(
         since="2026-04-01", until="2026-09-30",
         fenster_monate=6, exclude={"kredit/zinsen"}, include_transfers=False,
@@ -125,7 +125,7 @@ def test_the_kontoprognose_preset_drops_uncategorised_parts_and_names_its_table(
     assert v.reihe == "konto" and not v.je_block and v.fenster_monate == 6
     assert v.regeln == vf.KONTOPROGNOSE
     assert v.ausschluss == Ausschluss(
-        umbuchung="art", deckung=(("pp", "a"),), ohne_kategorie=False,
+        umbuchung="art", deckung=(("pp", "a"),), ohne_kategorie=True,
         hashes=frozenset({"x", "y", "z"}))
     assert v.ausser == {"kredit/zinsen"} and v.steigerung == 0.0
 

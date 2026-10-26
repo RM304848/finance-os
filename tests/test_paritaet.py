@@ -26,6 +26,7 @@ Drei Unterschiede stehen nicht in der Liste, weil sie bleiben (`DAUERHAFT`).
 
 from __future__ import annotations
 
+import os
 from collections import defaultdict
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -79,14 +80,19 @@ BEKANNT: dict[str, list[tuple[str, str]]] = {
     "konsum": [
         (("Objekt mit Prognose: eine gemessene Buchung des Objekts in einer Kategorie von "
           "`konsum` zaehlt im Monatsmodell dort, in der Jahresrechnung im Block `objekt`"), "E.4"),
-        (("Teile ohne Kategorie: die Jahresrechnung zaehlt sie unter dem leeren Schluessel, das "
-          "Monatsmodell nicht"), "E.8"),
     ],
     "zinsen": [
         (("Zinsen und Steuer gemessen, dazu Korrekturzeilen in Planung; die "
           "Jahresrechnung rechnet beides aus dem Stand und dem Satz"), "E.6"),
     ],
 }
+
+#: Bloecke, deren uebrige Gruende nur der Haushalt des Nutzers hat, weil sie an dessen Eingabe
+#: haengen und nicht an der Rechnung (`konsum`: ein Objekt mit Prognose, dessen gemessene
+#: Buchungen in einer Kategorie von `konsum` stehen, E.4). Der Musterhaushalt hat keine solche
+#: Eingabe; dort gleicht sich der Block, und der Test verlangt nicht, ihn aus der Liste zu
+#: streichen. DARF NUR KUERZER WERDEN: mit E.4 fallen Grund und Eintrag hier weg.
+NUR_IM_HAUSHALT_DES_NUTZERS = frozenset({"konsum"})
 
 #: Die Teilschritte von 5b, die einen Grund beseitigen koennen. E.8 ist kein Angleichen,
 #: sondern die Entscheidung, die ein Grund noch braucht, weil kein Teilschritt ihn
@@ -354,7 +360,9 @@ def test_a_listed_block_that_no_longer_differs_leaves_the_list(lauf):
     ein Haushalt ohne Objekt mit Prognose hat keinen Block `objekt`, der abweichen
     koennte."""
     abweichend, belegt = lauf.abweichende(), lauf.belegt()
-    gleich = sorted(b for b in BEKANNT if b in belegt and b not in abweichend)
+    muster = os.environ.get("FINCTL_TESTDATEN") == "muster"
+    gleich = sorted(b for b in BEKANNT if b in belegt and b not in abweichend
+                    and not (muster and b in NUR_IM_HAUSHALT_DES_NUTZERS))
     assert not gleich, ("Diese Bloecke weichen nicht mehr ab: aus BEKANNT streichen, mit dem "
                         "Teilschritt, der sie angeglichen hat:\n  " + "\n  ".join(
                             f"{b} ({', '.join(s for _, s in BEKANNT[b])})" for b in gleich))
