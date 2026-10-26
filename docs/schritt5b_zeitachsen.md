@@ -814,6 +814,8 @@ und `notizen/E.2_paritaet.md` der Entwicklungskopie.
 - **Neuer Test:** `tests/test_ohne_kategorie.py` belegt auf erfundenen Daten, dass der Posten ohne Kategorie „ohne Kategorie“ heißt.
 - **Läufe:** Die volle Suite ist auf der Entwicklungskopie grün (2408 bestanden, 47 übersprungen) und auf dem Musterhaushalt (2403 bestanden, 60 übersprungen). `test_lint.py` ist grün.
 
+**E.2e abgenommen am 26.10.2026 (Opus).** In der Entwicklungskopie gibt es keine Teile ohne Kategorie, `pruefen` meldet deshalb weiter „Gleich“, und die Referenz bleibt. Im Musterhaushalt ist `konsum` jetzt gleich. In der Kopie bleibt der Block wegen E.4 in `BEKANNT`, dafür die Menge `NUR_IM_HAUSHALT_DES_NUTZERS` = {`konsum`}, entschieden von Opus. Sie darf nur kürzer werden und fällt mit E.4 weg. Der neue Test `tests/test_ohne_kategorie.py` fehlte im Commit, weil der Auftrag `git add` verbot. Opus hat ihn nachgereicht (`e7078c3`). Künftige Aufträge erlauben `git add` für neue Dateien.
+
 ### E.3 Gehalt (gewollt)
 
 - Die Untergrenze in beiden Modellen, wachsend mit `gehalt_steigerung_pa` ab
