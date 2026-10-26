@@ -21,13 +21,15 @@ DIE LISTE BEKANNTER UNTERSCHIEDE (`BEKANNT`) darf nur kuerzer werden, wie
 `ZU_VERZWEIGT` in `tests/test_lint.py`. Ein Block, der abweicht und nicht in ihr
 steht, laesst den Test fehlschlagen -- und einer, der in ihr steht und nicht mehr
 abweicht, ebenso. So muss jeder Teilschritt von 5b seinen Eintrag streichen.
-Zwei Unterschiede stehen nicht in der Liste, weil sie bleiben (`DAUERHAFT`).
+Drei Unterschiede stehen nicht in der Liste, weil sie bleiben (`DAUERHAFT`).
 """
 
 from __future__ import annotations
 
 from collections import defaultdict
+from contextlib import contextmanager
 from dataclasses import dataclass, field
+from unittest import mock
 
 import pytest
 
@@ -35,6 +37,7 @@ from finctl import abos as _abos
 from finctl import bestaende, ops
 from finctl.dateien import yaml_lesen
 from finctl.forecast import abgleich as ag
+from finctl.forecast import engine, wachstum
 from finctl.forecast import jahre as jm
 from finctl.forecast import prognosebasis as pb
 from finctl.forecast import ziele as zl
@@ -70,11 +73,6 @@ BEKANNT: dict[str, list[tuple[str, str]]] = {
     "objekt": [
         ("Prognose des Objekts steht nur in der Jahresrechnung", "E.4"),
     ],
-    "fixkosten": [
-        (("Reihen mit Takt: ein Jahresposten steigt im Monatsmodell an seinem Termin, in der "
-          "Jahresrechnung zur Jahresmitte (Abnahme E.2b, Nummer 3, gewollt); mit der Mitte des "
-          "Jahres als Termin ist der Block gleich"), "E.8"),
-    ],
     "immobilie": [
         ("Objekt mit Prognose: im Monatsmodell zaehlen seine gemessenen Buchungen", "E.4"),
     ],
@@ -102,8 +100,12 @@ _SCHRITTE = ("E.2", "E.2b", "E.3", "E.4", "E.5", "E.6", "E.7", "E.8")
 #: * Planzeilen "nur Kontoprognose": die Reihe wechselt das Konto, ausgegeben wird
 #:   weiter, und die Jahresrechnung sieht sie nie (Abnahme E.0, Nummer 10);
 #: * Anlagen (`investment/`): die Jahresrechnung nimmt sie aus der Basis, weil Konto
-#:   und Depot beide zum Vermoegen zaehlen.
-DAUERHAFT = ("nur_kontoprognose", "investment")
+#:   und Depot beide zum Vermoegen zaehlen;
+#: * Reihen mit Takt steigen an ihrem Termin (gewollt, Abnahme E.2b, Nummer 3): Ein
+#:   Jahresposten im Januar steigt im Monatsmodell weniger als einer im Dezember, die
+#:   Jahresrechnung rechnet beide zur Jahresmitte. Der Test rechnet das Monatsmodell dafuer
+#:   zur Jahresmitte (`_zur_jahresmitte`) und fuehrt den Unterschied zu ihrem Termin hier.
+DAUERHAFT = ("nur_kontoprognose", "investment", "reihen_mit_takt")
 
 
 @dataclass
@@ -180,13 +182,30 @@ class _Zuordnung:
             return ag.EINMALIG
         if label.startswith("loan:"):
             return "kredit"
-        for vorsatz in ("abo-zurueck:", "abo:"):
+        for vorsatz in ("abo-zurueck:", "abo-anteil:", "abo:"):
             if label.startswith(vorsatz):
                 return self._block_der_kategorie(self.vertraege[label[len(vorsatz):]])
         if label in jm.GERECHNET:
             return "zinsen"
         block = self._block_der_kategorie(label)
         return "investment" if block == "investment" else block
+
+
+@contextmanager
+def _zur_jahresmitte():
+    """Reihen mit Takt steigen im Monatsmodell zur Jahresmitte, wie in der Jahresrechnung,
+    statt an ihrem Termin. Die monatlichen bleiben, wie sie sind: Ihre zwoelf Monatsmitten
+    mitteln sich auf die Jahresmitte (`wachstum`)."""
+    alt = engine.RecurringItem.amount_in
+
+    def betrag(self, month):
+        if self.every_months == 1 or not self.escalation_pa:
+            return alt(self, month)
+        return wachstum.fortschreiben(self.amount_cents, self.mitte,
+                                      wachstum.jahresmitte(month.year), self.escalation_pa)
+
+    with mock.patch.object(engine.RecurringItem, "amount_in", betrag):
+        yield
 
 
 def _monatsmodell(conn, views: list[dict]) -> tuple[dict, dict, Bilanz, list[int]]:
@@ -254,7 +273,13 @@ def _vergleichbar(lauf: jm.Projection, jahre: list[int], vergangen: int) -> list
 
 def rechnen(conn) -> Lauf:
     views = ops.household_accounts(conn, months=ops.HORIZON_LONG)
-    monat, daneben, bilanz, vollstaendig = _monatsmodell(conn, views)
+    termin, daneben, bilanz, vollstaendig = _monatsmodell(conn, views)
+    with _zur_jahresmitte():
+        monat, _, _, _ = _monatsmodell(
+            conn, ops.household_accounts(conn, months=ops.HORIZON_LONG))
+    for (jahr_, block_), cents in termin.items():
+        schluessel = (jahr_, "reihen_mit_takt")
+        daneben[schluessel] = daneben.get(schluessel, 0) + cents - monat.get((jahr_, block_), 0)
     projektion = _jahresrechnung(conn, max(vollstaendig))
     vergangen = ag.letzter_vollstaendiger_monat(conn)
     stand = vergangen.month if vergangen and vergangen.year == projektion.base_year else 0

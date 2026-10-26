@@ -356,9 +356,10 @@ def ausschluesse(conn, abos: list[dict]) -> list[dict]:
     die er angeklickt hat. Vorher blieb der Rest im Median stehen, waehrend
     der Vertrag seinen Termin zusaetzlich buchte.
 
-    DAZU DIE ZAHLUNGEN DER MITZAHLER, die einem Zeitraum zugeordnet sind
-    (`mitzahler`): Sie zaehlen ueber den Vertrag, als offener Anteil
-    (`rueckzahlungen`). Gemessen stuenden sie daneben noch einmal da.
+    DAZU DIE ZAHLUNGEN DER MITZAHLER, die einem Zeitraum zugeordnet sind oder
+    laufend eingehen (`mitzahler`): Sie zaehlen ueber den Vertrag, als offener
+    Anteil (`rueckzahlungen`) und als erwarteter Anteil je Termin
+    (`erwartete_anteile`). Gemessen stuenden sie daneben noch einmal da.
 
     `conn` darf None sein; dann bleibt es bei den angehakten Buchungen.
     """
@@ -381,22 +382,68 @@ def ausschluesse(conn, abos: list[dict]) -> list[dict]:
 _MITZAHLER: dict = {"conn": None, "stand": None, "werte": {}}
 
 
-def mitzahler(conn: sqlite3.Connection, abo: dict) -> set[str]:
-    """Die Zahlungen der Mitzahler, die einem Zeitraum des Vertrags zugeordnet sind.
-
-    Von Hand oder automatisch: was `abrechnung` einer Person zurechnet. Wer LAUFEND
-    mitzahlt (`laufend`), steht nicht hier; sein Eingang bleibt in der Messung.
-    """
-    if not abo["geteilt"]["zeitraeume"]:
-        return set()
+def _mitzahlungen(conn: sqlite3.Connection, abo: dict) -> list[dict]:
+    """Die Zahlungen der Mitzahler eines Vertrags: was `abrechnung` einer Person eines
+    Zeitraums und `laufend` einer laufenden Person zurechnet, von Hand oder automatisch."""
+    if not abo["geteilt"]["zeitraeume"] and not any(
+            p.get("seit") for p in abo["geteilt"]["besetzung"]):
+        return []
     stand = (conn.total_changes, conn.execute("PRAGMA data_version").fetchone()[0])
     if _MITZAHLER["conn"] is not conn or _MITZAHLER["stand"] != stand:
         _MITZAHLER.update(conn=conn, stand=stand, werte={})
     schluessel = repr((abo["id"], abo["kategorie"], abo["geteilt"], abo["ignoriert"]))
     if schluessel not in _MITZAHLER["werte"]:
-        _MITZAHLER["werte"][schluessel] = {t["hash"] for z in abrechnung(conn, abo)
-                                           for p in z["personen"] for t in p["treffer"]}
-    return set(_MITZAHLER["werte"][schluessel])
+        treffer = [t for z in abrechnung(conn, abo) for p in z["personen"] for t in p["treffer"]]
+        treffer += [t for p in laufend(conn, abo) for t in p["treffer"]]
+        _MITZAHLER["werte"][schluessel] = [
+            {k: t[k] for k in ("hash", "datum", "konto")} for t in treffer]
+    return list(_MITZAHLER["werte"][schluessel])
+
+
+def mitzahler(conn: sqlite3.Connection, abo: dict) -> set[str]:
+    """Die Zahlungen der Mitzahler, die einem Zeitraum des Vertrags zugeordnet sind oder
+    von jemandem kommen, der laufend mitzahlt. Von Hand oder automatisch."""
+    return {t["hash"] for t in _mitzahlungen(conn, abo)}
+
+
+def eingangskonto(conn: sqlite3.Connection, abo: dict) -> str | None:
+    """Das Konto, auf dem die Mitzahler zuletzt gezahlt haben; None, wo es noch keine Zahlung
+    gibt. Dorthin gehoert ein erwarteter Anteil (`erwartete_anteile`)."""
+    zahlungen = _mitzahlungen(conn, abo)
+    return max(zahlungen, key=lambda t: (t["datum"], t["hash"]))["konto"] if zahlungen else None
+
+
+def zeitraum_am(abo: dict, termin: date) -> dict | None:
+    """Der angelegte Zeitraum, der den Termin deckt: ab seinem Beginn bis zu seinem Ende,
+    das Ende ausgenommen. Das Ende ist der Beginn des naechsten (`Zeitraum anlegen` setzt
+    es so), ein Termin dort gehoert dem naechsten; ein Zeitraum aus einem Monat deckt ihn."""
+    monat = termin.replace(day=1)
+    for z in abo["geteilt"]["zeitraeume"]:
+        von = _monat_erster(z["von"])
+        if von <= monat < max(_monat_erster(z["bis"]), plus_monate(von, 1)):
+            return z
+    return None
+
+
+def erwartete_anteile(abo: dict, termin: date) -> int:
+    """Was die Besetzung den Mitzahlern an diesem Termin zuordnet, in Cent, positiv.
+
+    Nur, wo es keinen angelegten Zeitraum gibt: Hat einer den Termin, gilt sein offener
+    Anteil (`rueckzahlungen`), nie beides. Wer laufend mitzahlt (`seit`), gehoert zu keinem
+    Zeitraum und zaehlt ab diesem Monat bei jedem Termin, ausser der Zeitraum nennt ihn.
+
+    Es zaehlt, wer schon einmal in einem Zeitraum stand oder laufend mitzahlt. Eine Person,
+    die nur in der Besetzung steht, ist die Vorlage fuer einen kuenftigen Zeitraum: Wer nie
+    gezahlt hat, dessen Anteil ist keine Erwartung, sondern ein Vorhaben.
+    """
+    zeitraum = zeitraum_am(abo, termin)
+    genannt = {p["name"] for p in zeitraum["personen"]} if zeitraum else set()
+    gefuehrt = {p["name"] for z in abo["geteilt"]["zeitraeume"] for p in z["personen"]}
+    monat = termin.replace(day=1)
+    return sum(p["anteil_cents"] for p in abo["geteilt"]["besetzung"]
+               if (p.get("seit") and _monat_erster(p["seit"]) <= monat
+                   and p["name"] not in genannt)
+               or (not p.get("seit") and p["name"] in gefuehrt and not zeitraum))
 
 
 def termine(abo: dict, *, ab: date, bis: date) -> list[date]:

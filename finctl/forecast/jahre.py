@@ -1093,7 +1093,8 @@ def _gemessen_vertrag_text(e: dict) -> str:
 def _vertragsposten(vertraege: tuple[Vertrag, ...], year: int, nach: int, mitte: float | None,
                     rate: float) -> dict[str, list[Posten]]:
     """Je Block die Vertraege dieses Jahres: ihre Termine mit dem Betrag am Vertrag, wie
-    das Monatsmodell sie bucht (`konten._vertragsposten`), und was Mitzahler noch schulden.
+    das Monatsmodell sie bucht (`konten._vertragsposten`), dazu was die Mitzahler erwartet
+    zahlen (`vertraege.anteil_am_termin`) und was sie noch schulden.
 
     Im Basisjahr zaehlen nur die Monate nach `nach`. Kein Termin vor einem Vorrat, keiner nach
     der Kuendigung, keiner in einer Pause.
@@ -1103,9 +1104,11 @@ def _vertragsposten(vertraege: tuple[Vertrag, ...], year: int, nach: int, mitte:
         return out
     for v in vertraege:
         a = v.abo
+        termine = _vt.termine(a, v.pausen, ab=date(year, nach + 1, 1), bis=date(year, 12, 31))
         betraege = [_vt.vertragsbetrag(a, termin, mitte=mitte, rate=rate, police=())
-                    for termin in _vt.termine(a, v.pausen, ab=date(year, nach + 1, 1),
-                                              bis=date(year, 12, 31))]
+                    for termin in termine]
+        anteile = [_vt.anteil_am_termin(a, termin, mitte=mitte, rate=rate, police=())
+                   for termin in termine]
         if betraege:
             wachst = (f", steigt mit {prozent(rate)} Inflation im Jahr, stetig ab der Mitte des "
                       "Messfensters" if mitte is not None and rate else "")
@@ -1115,6 +1118,14 @@ def _vertragsposten(vertraege: tuple[Vertrag, ...], year: int, nach: int, mitte:
                 herleitung=(f"{len(betraege)} Termine laut Vertrag zu je {eur(a['betrag_cents'])}"
                             f"{wachst}; die zugeordneten Buchungen zählen dafür nicht mehr "
                             "in der Messung" + _vertrag_zusatz(v))))
+        if any(anteile):
+            out.setdefault(v.block, []).append(Posten(
+                label=f"{a['name']}: Anteil der Mitzahler", cents=sum(anteile), quelle="regel",
+                verweis=f"abo:{a['id']}",
+                herleitung=(f"{sum(1 for c in anteile if c)} Termine ohne angelegten Zeitraum, "
+                            "der Anteil der Mitzahler laut Besetzung, am Termin"
+                            + (", steigt wie der Betrag am Vertrag" if mitte is not None and rate
+                               else ""))))
         zurueck = sum(c for monat_, c in v.rueckzahlungen
                       if monat_.year == year and monat_.month > nach)
         if zurueck:

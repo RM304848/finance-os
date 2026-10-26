@@ -10,7 +10,7 @@ Prognose musste die App importieren, um mit derselben Basis zu rechnen
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from datetime import date, timedelta
 
 from finctl import notizen as _notizen
@@ -220,10 +220,11 @@ def _anzeigenamen(conn, rows) -> dict[str, str]:
     from finctl import abos as _ab
 
     for a in _ab.alle_vertraege():
-        if f"abo:{a['id']}" in etiketten:
-            namen[f"abo:{a['id']}"] = f"{a['name']} (erklärt)"
-        if f"abo-zurueck:{a['id']}" in etiketten:
-            namen[f"abo-zurueck:{a['id']}"] = f"{a['name']}: Rückzahlungen offen"
+        for vorsatz, text in (("abo:", f"{a['name']} (erklärt)"),
+                              ("abo-zurueck:", f"{a['name']}: Rückzahlungen offen"),
+                              ("abo-anteil:", f"{a['name']}: Anteil der Mitzahler")):
+            if f"{vorsatz}{a['id']}" in etiketten:
+                namen[f"{vorsatz}{a['id']}"] = text
 
     for e in etiketten:
         if e.startswith("budget:"):
@@ -816,6 +817,48 @@ def _vertragsposten(conn: sqlite3.Connection, account: str, abos: list, ab: date
     return out
 
 
+def _anteilsposten(conn: sqlite3.Connection, account: str, abos: list, ab: date,
+                   bis: date, *, gedeckt: Iterable[str] = (),
+                   pausen: Mapping[str, tuple] | None = None,
+                   durchlaufend: Collection[str] = ()) -> list:
+    """Was die Mitzahler an jedem Termin eines Vertrags erwartet zahlen, als Eingang.
+
+    Der Anteil laut Besetzung, wo es keinen angelegten Zeitraum gibt (`vertraege.anteil_am_termin`);
+    sonst gilt der offene Anteil des Zeitraums. Er steigt wie der Betrag am Vertrag und landet
+    auf dem Konto, auf dem die Mitzahler zuletzt gezahlt haben, sonst auf dem des Vertrags; ein
+    durchlaufendes Konto zaehlt auf dem, das es deckt (`gedeckt`) und hat selbst nichts
+    (`durchlaufend`).
+    """
+    from finctl import abos as _ab
+    from finctl.forecast import engine as fc
+
+    if account in durchlaufend:
+        return []
+    fenster = messfenster(conn, _erster_offener_monat(conn, account))
+    mitte, rate, police = (fenster.mitte if fenster else None, steigerung(None),
+                           police_vertraege())
+    konten = {account, *gedeckt}
+    out = []
+    for abo in abos:
+        if (not abo["geteilt"]["besetzung"]
+                or (_ab.eingangskonto(conn, abo) or abo["konto"]) not in konten):
+            continue
+        for termin in vertraege.termine(abo, (pausen or {}).get(abo["id"], ()), ab=ab, bis=bis):
+            cents = vertraege.anteil_am_termin(abo, termin, mitte=mitte, rate=rate, police=police)
+            if cents:
+                out.append(fc.OneOff(
+                    label=f"abo-anteil:{abo['id']}", account_id=account,
+                    month=termin.replace(day=1), amount_cents=cents,
+                    herkunft=Posten(
+                        label=f"abo-anteil:{abo['id']}", cents=cents, quelle="regel",
+                        verweis=f"abo:{abo['id']}",
+                        herleitung="Anteil der Mitzahler laut Besetzung, an jedem Termin ohne "
+                                   "angelegten Zeitraum" + (
+                                       ", steigt wie der Betrag am Vertrag"
+                                       if mitte is not None and rate else ""))))
+    return out
+
+
 def account_forecast(conn, account: str, *, months: int = HORIZON_DEFAULT,
                      extra_one_offs: list | None = None,
                      allow_sweep: bool = True, reihen: Reihen | None = None) -> dict:
@@ -956,6 +999,11 @@ def account_forecast(conn, account: str, *, months: int = HORIZON_DEFAULT,
     pausen = vertraege.pausen(conn, _klammern(), erklaerte_abos)
     one_offs.extend(_vertragsposten(conn, account, erklaerte_abos, stichtag_tag,
                                     horizont_abos, gedeckt=gedeckt, pausen=pausen))
+
+    # Was die Mitzahler erwartet zahlen, wo es keinen Zeitraum gibt: ihr Anteil je Termin.
+    one_offs.extend(_anteilsposten(conn, account, erklaerte_abos, stichtag_tag,
+                                   horizont_abos, gedeckt=gedeckt, pausen=pausen,
+                                   durchlaufend=durchlaufende_konten(fcfg)))
 
     # Und was Mitzahler noch schulden -- nur der offene Teil, im Einsammel-
     # Monat. Ist das Geld da, faellt der Posten von selbst heraus.

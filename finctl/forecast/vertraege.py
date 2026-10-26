@@ -7,6 +7,10 @@ und messen seine Buchungen nicht: weder die eigene Reihe des Vertrags noch die Z
 der Mitzahler (`abos.ausschluesse`). Was am Vertrag vorbeigebucht wird (eine Erstattung,
 ein zweiter Anbieter), bleibt gemessen.
 
+Die Mitzahler zaehlen als Eingang, nie zweimal: Hat ein Termin einen angelegten Zeitraum,
+gilt dessen offener Anteil (`rueckzahlungen`, im Einsammel-Monat); sonst der Anteil, den
+die Besetzung ihnen zuordnet (`anteil_am_termin`, am Termin). Er steigt wie der Betrag.
+
 Eine Wegfall-Zeile auf der Reihe eines Vertrags setzt ihn in ihren Monaten aus
 (`pausen`), statt ein zweites Mal abzuziehen, was keiner der beiden mehr misst.
 """
@@ -44,6 +48,17 @@ def vertragsbetrag(abo: dict, faellig: date, *, mitte: float | None, rate: float
         return abo["betrag_cents"]
     return wachstum.fortschreiben(abo["betrag_cents"], mitte,
                                   wachstum.monatsmitte(faellig), rate)
+
+
+def anteil_am_termin(abo: dict, faellig: date, *, mitte: float | None, rate: float,
+                     police: Collection[str]) -> int:
+    """Was die Mitzahler an diesem Termin erwartet zahlen: ihr Anteil laut Besetzung, wo es
+    keinen angelegten Zeitraum gibt (`abos.erwartete_anteile`), positiv. Er steigt wie der
+    Betrag am Vertrag (`vertragsbetrag`)."""
+    anteil = _ab.erwartete_anteile(abo, faellig)
+    if not anteil or mitte is None or abo["id"] in police:
+        return anteil
+    return wachstum.fortschreiben(anteil, mitte, wachstum.monatsmitte(faellig), rate)
 
 
 def termine(abo: dict, pausen: Pausen, *, ab: date, bis: date) -> list[date]:

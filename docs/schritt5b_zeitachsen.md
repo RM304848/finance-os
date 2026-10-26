@@ -755,6 +755,42 @@ und `notizen/E.2_paritaet.md` der Entwicklungskopie.
 5. **`_vertragsenden` einengen:** kommt zu E.8, samt Tests.
 6. **Wegfall auf einem Vertrag, Vertrag ohne Block der Basis:** angenommen.
 
+**Umgesetzt am 26.10.2026, E.2d-N (Sonnet).** Die Beträge stehen in `notizen/E.2d-N_paritaet.md` und
+`notizen/E.2d-N_pruefen_unterschiede.md` der Entwicklungskopie.
+- **Punkt 1, erwarteter Anteil:** `abos.erwartete_anteile(abo, termin)` sagt, was die Besetzung den Mitzahlern an einem Termin zuordnet;
+  `abos.zeitraum_am` sagt, ob ein angelegter Zeitraum den Termin deckt (von seinem Beginn bis zu seinem Ende, das Ende ausgenommen:
+  `Zeitraum anlegen` setzt das Ende des einen als Beginn des nächsten; ein Zeitraum aus einem Monat deckt diesen Monat). Hat ein Termin
+  einen Zeitraum, gilt wie bisher dessen offener Anteil, sonst der Anteil laut Besetzung, nie beides. Wer laufend mitzahlt (`seit`), zählt ab
+  diesem Monat bei jedem Termin, außer ein Zeitraum nennt ihn. `vertraege.anteil_am_termin` steigert den Anteil wie den Betrag am Vertrag
+  (`vertragsbetrag`; ein Policenbeitrag und ein Vertrag ohne Fenster bleiben flach). Die Jahresrechnung zählt ihn in `_vertragsposten`
+  als eigenen Posten „<Name>: Anteil der Mitzahler“ im Block des Vertrags; das Monatsmodell in `konten._anteilsposten` als Eingang im Monat
+  des Termins, ohne Tag (also nach den Kosten des Monats), unter dem Etikett `abo-anteil:<id>`. Termine, die eine Pause oder eine Kündigung
+  trifft, haben keinen Anteil (dieselben Termine wie der Vertrag, `vertraege.termine`).
+- **Punkt 2, Messung:** `abos.mitzahler` nennt jetzt auch, was `abos.laufend` einer laufenden Person zurechnet (von Hand oder automatisch).
+  Damit nehmen `abos.ausschluesse` und `vertraege.aus_der_messung` es in beiden Modellen aus der Messung. Die Zahlungen werden mit
+  Datum und Konto gemerkt (`abos._mitzahlungen`, wie bisher je Verbindung zwischengespeichert). Belegt in `tests/test_vertraege.py`: Über
+  ein Jahr ergeben beide Modelle den Betrag am Vertrag minus die Anteile, auf den Cent gleich, auch durch `konten._vertragsposten` und
+  `_anteilsposten` gerechnet.
+- **Punkt 3, Konto:** `abos.eingangskonto` nennt das Konto der jüngsten Zahlung der Mitzahler. Das Monatsmodell bucht den Anteil dort, sonst
+  auf dem Konto des Vertrags; ein durchlaufendes Konto zählt auf dem, das es deckt, und hat selbst nichts (wie seine übrigen Posten).
+- **Punkt 4, Paritätstest:** Der Test rechnet das Monatsmodell ein zweites Mal, mit Reihen mit Takt (mehr als ein Monat, mit Steigerung)
+  zur Jahresmitte (`_zur_jahresmitte`, ersetzt `RecurringItem.amount_in`), und vergleicht diese Rechnung. Den Unterschied zum Termin führt er unter
+  `DAUERHAFT` als `reihen_mit_takt`, mit dem Grund „Reihen mit Takt steigen an ihrem Termin (gewollt, Abnahme E.2b, Nummer 3)“. `fixkosten` weicht
+  danach um Rundung ab (wenige Cent im Jahr, vorher einige Euro) und fällt aus `BEKANNT`, auf der Kopie und im Musterhaushalt. `BEKANNT` hat
+  danach: `gehalt`, `miete`, `objekt`, `immobilie`, `konsum`, `zinsen`. `DAUERHAFT`: `nur_kontoprognose`, `investment`, `reihen_mit_takt`.
+- **Gemessen (`pruefen --nur-zahlen`):** vorher „Gleich“, nachher 13 Unterschiede, `hauptbuch/` gleich: Jahresrechnung `ableitung/hochrechnung_jahre`,
+  `seiten/ziele`, `hochrechnung`; Monatsmodell `kontoprognose_12/_60`, `posten_je_konto`, `seiten/konten`, `start`, `bestaende`, `monatsabschluss`,
+  `annahmen`; dazu `ableitung/prognosebasis` und `seiten/prognosebasis`. Jede Änderung folgt aus Punkt 1 bis 3. Die Anteile machen die Verträge mit
+  Mitzahlern optimistischer, wie erwartet: die Jahresrechnung um einen Betrag in der Größe dessen, was E.2d an Eingängen entfernt hatte; das
+  durchlaufende Konto und sein deckendes Konto (dasselbe, das E.2d belastet hatte) um einen Teil davon, weil ein Vertrag mit Vorrat bis zu
+  einem späteren Termin davor keinen Anteil hat. **Insgesamt werden beide Modelle auf der Kopie aber pessimistischer** (Endstand der Jahresrechnung
+  2044 um rund 0,3 Prozent, die Cashflow-Prognose auf `/konten` um einige Euro im Monat), weil die gemessene Reihe einer laufenden Mitzahlerin
+  wegfällt (siehe Abweichungen).
+- **Tests:** Suite auf der Entwicklungskopie grün bis auf `test_referenz` (bis zum Neuschreiben der Referenz), auf dem Musterhaushalt ganz grün;
+  `ruff` null Funde; `ZU_VERZWEIGT` nicht länger (`_anzeigenamen` wurde dafür auf eine Schleife umgestellt). Neu in `tests/test_vertraege.py`:
+  Zeitraum-Grenzen, Anteil nur für wen schon gezahlt hat, `seit`, Steigerung, Konto, durchlaufendes Konto, Pause, Jahresgleichheit. Vorlagen, Routen
+  und Skripte sind nicht berührt (nur der Name eines Postens im Rechenweg), die Browsertests liefen nicht. `CONTEXT.md` unter „Vertrag“ ergänzt.
+
 ### E.2e Teile ohne Kategorie (gewollt)
 
 - Das Monatsmodell zählt Teile ohne Kategorie, wie die Jahresrechnung
@@ -1033,6 +1069,29 @@ und `notizen/E.2_paritaet.md` der Entwicklungskopie.
   über die Messung schon. Jetzt setzt sie ihn in beiden aus. In der Kopie hat das keine Wirkung (die Zeile liegt hinter der Kündigung).
 - **E.2d, ein Vertrag in einer Kategorie ohne Block der Basis** (nicht `FROM_BASE`) zählt im Monatsmodell, in der Jahresrechnung bleibt er
   gemessen. Kein Fall in der Kopie oder im Musterhaushalt.
+
+- **E.2d-N, nur wer schon gezahlt hat, zählt als Erwartung.** Gelesen nach dem Wortlaut („jeder Termin ohne Zeitraum, der Anteil der Besetzung“)
+  zählte auch eine Person, die nur in der Besetzung steht und weder in einem Zeitraum stand noch mit `seit` laufend mitzahlt. Die
+  Besetzung ist laut Oberfläche die Vorlage für neue Zeiträume; wer nie zugeordnet gezahlt hat, dessen Anteil ist ein Vorhaben. In der Kopie
+  trifft das vier Verträge (ein Streaming-Abo und drei Versicherungen mit je einer Person in der Besetzung); ihr Anteil hätte beide Modelle noch einmal
+  um etwa so viel angehoben, wie E.2d entfernt hatte, ohne dass eine Buchung es stützte. Die Regel steht in `abos.erwartete_anteile`: Es zählt, wer in
+  irgendeinem Zeitraum steht oder `seit` hat. → Opus: so lassen, oder auch die reine Besetzung zählen (dann steht ein Anteil im Plan, den der
+  Haushalt nie bekommen hat).
+- **E.2d-N, die gemessene Reihe der laufenden Mitzahlerin fällt weg, und die Kopie wird pessimistischer.** Die Gegenpartei der laufenden Person
+  eines Mobilfunk-Vertrags zahlte bis Juli einen höheren Betrag im Monat in dieselbe Kategorie und zahlt seit August nur noch ihren Anteil. Die
+  Messung hielt die Reihe aus den letzten drei Terminen für fortlaufend und rechnete mit dem alten, höheren Betrag. Seit die Zahlung vom August aus der
+  Messung ist (Punkt 2), reichen die Termine nicht mehr für eine Reihe, und der Posten fällt weg; dafür steht der Anteil laut Besetzung da. Die
+  Änderung folgt aus Punkt 2 und ist inhaltlich richtig (der höhere Betrag wird nicht mehr gezahlt), macht aber `fixkosten` der Jahresrechnung
+  um rund ein halbes Prozent tiefer und überwiegt die neuen Anteile. Die Zahlung vom September steht in einer anderen Kategorie und bleibt gemessen.
+  → Opus: nichts zu tun, außer der Haushalt ordnet sie zu; sonst wissen, dass E.2d-N diese Kopie nicht optimistischer macht.
+- **E.2d-N, Zeitraumende ist ausgenommen.** Ein Termin am `bis` eines Zeitraums gehört dem nächsten (`Zeitraum anlegen` setzt das Ende des einen als Beginn
+  des nächsten; die Jahreszeiträume der Kopie enden alle auf den Beginn des nächsten). Ein Zeitraum mit `von` = `bis` deckt seinen einen Monat. → Opus: bestätigen.
+- **E.2d-N, der Anteil zählt am Termin, nicht im Einsammel-Monat.** Der offene Anteil eines Zeitraums kommt im Einsammel-Monat (Wochen bis Monate
+  nach dem Termin), der erwartete Anteil im Monat des Termins, ohne Tag. In der Kopie ist der Unterschied klein (Jahrestakt, ein Monat). Eine spätere
+  Zahlung der Mitzahler schöbe ihn nach hinten. → Opus: so lassen oder einen Verzug einführen.
+- **E.2d-N, der Test rechnet das Monatsmodell zweimal.** Einmal an den Terminen (für den Bilanztest und die Zahl in `DAUERHAFT`), einmal zur Jahresmitte
+  (der Vergleich). Das kostet auf der Kopie rund eine Sekunde. Die Jahresmitte betrifft alle Reihen mit Takt, nicht nur die von `fixkosten`: In `gehalt`,
+  `immobilie` und `konsum` bewegt sich das Monatsmodell damit um bis zu etwa einen Euro im Jahr; ihre Einträge in `BEKANNT` bleiben, wie sie waren.
 
 - **E.2, vier Tests zu `reihen_custom.yaml` schlagen auf der Entwicklungskopie fehl, nicht wegen E.2.**
   `test_reihen.py::test_a_decision_through_the_page_is_written_once_and_taken_back`,
