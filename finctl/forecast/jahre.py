@@ -1214,14 +1214,14 @@ def _vertragsende_posten(enden: list[dict], year: int, after_month: int,
 
 def gehalt_median_cents(conn: sqlite3.Connection, monate: int = 24,
                         vor: date | None = None) -> int | None:
-    """Der Median der Gehaltsmonate, aus dem Ledger.
+    """Der Median der Gehaltsmonate, aus dem Ledger -- NUR ALS VERGLEICH.
 
-    GEMESSEN und nicht eingetragen. In assumptions.yaml stand ein Wert mit der
-    Notiz "neu zu messen, wenn ein Jahr voll ist" -- die Notiz war schon
-    abgelaufen, der Wert stammte aus einem Jahr allein, und ueber
-    vierundzwanzig Monate lag der Median einige hundert Euro darunter. Ueber
-    zwanzig Jahre sind das sechsstellige Unterschiede im Endkapital, und
-    niemand haette es bemerkt.
+    Keine Rechnung nimmt ihn: beide Modelle rechnen mit der Untergrenze aus den Annahmen
+    (Schritt 5b, E.3). Die Seite `/annahmen` zeigt ihn neben ihr, damit man sieht, wie
+    vorsichtig die Untergrenze ist.
+
+    GEMESSEN und nicht eingetragen: eine Zahl, die von Hand nachgefuehrt werden muss,
+    wird nicht nachgefuehrt.
 
     Je MONAT, nicht je Buchung: ein Monat mit zwei Zahlungen ergaebe sonst
     zwei kleine statt einer richtigen Zahl. Der laufende Monat bleibt
@@ -1250,39 +1250,36 @@ def gehalt_median_cents(conn: sqlite3.Connection, monate: int = 24,
     return int(round(statistics.median(werte))) if werte else None
 
 
-def _salary(year: int, base_year: int, a: Annahmen,
-            median_cents: int | None = None) -> int:
-    """Das volle Monatsgehalt dieses Jahres, fortgeschrieben.
+def _salary(year: int, base_year: int, a: Annahmen) -> int:
+    """Das volle Monatsgehalt dieses Jahres: die Untergrenze, fortgeschrieben.
 
-    Der MEDIAN, nicht der Floor. Der Floor beantwortet "gehe ich ins Dispo" --
-    dort zaehlt der schlechteste Monat. Hier wird gefragt, was sich anhaeuft,
-    und dafuer ist der schlechteste Monat keine Vorsicht, sondern eine
-    Behauptung: ihn 228 Monate fortzuschreiben heisst, jeder kommende Monat
-    werde der schlechteste der letzten 24. Der Unterschied war 386.000 im
-    Endkapital, also mehr als die gesamte Renditeannahme wert ist.
+    Die UNTERGRENZE aus den Annahmen, in beiden Modellen (Schritt 5b, E.3). "Zu
+    vorsichtig" ist gewollt: ein Haushalt, der mit dem schlechtesten Monat rechnet, wird
+    von einem besseren nicht enttaeuscht. Der Median steht auf `/annahmen` daneben, als
+    Vergleich, und geht in keine Rechnung ein.
 
     Fortgeschrieben mit der GEHALTSsteigerung, nicht mit der Inflation. Beide
     auf denselben Wert zu setzen unterstellt, dass die Inflation dauerhaft
-    eingeholt wird -- moeglich, aber eine Annahme, die sichtbar sein soll.
+    eingeholt wird -- moeglich, aber eine Annahme, die sichtbar sein soll. Die
+    Steigerung kommt zum 1. Januar; das Monatsmodell nimmt dieselbe Regel
+    (`assumptions.gehalt_im_jahr`).
 
     Teilzeit zieht davon ab, als eigener Posten aus der Planung
     (`_teilzeitposten`).
     """
-    return ann.grow(_gehalt_basis(median_cents, a), year - base_year,
-                    a.gehalt_steigerung)
+    return ann.gehalt_im_jahr(_gehalt_basis(a), year, base_year, a.gehalt_steigerung)
 
 
-def _gehalt_basis(median_cents: int | None, a: Annahmen) -> int:
-    """Der Monatswert, von dem das Gehalt ausgeht: gemessen, sonst die Vorgabe.
+def _gehalt_basis(a: Annahmen) -> int:
+    """Der Monatswert, von dem das Gehalt ausgeht: die Untergrenze aus den Annahmen.
 
-    Fehlt beides, ist das derselbe Fehler wie beim Lesen der Annahmen -- eine
+    Fehlt sie, ist das derselbe Fehler wie beim Lesen der Annahmen -- eine
     Rechnung ohne Gehalt waere eine sichere, falsche Zahl.
     """
-    wert = median_cents or a.gehalt_vorgabe_cents
-    if wert is None:
-        raise KeyError("erwerbseinkommen.netto_median_monatlich_cents fehlt in den "
-                       "Annahmen. Entweder eintragen oder aus dem Hauptbuch messen.")
-    return wert
+    if a.gehalt_untergrenze_cents is None:
+        raise KeyError("erwerbseinkommen.netto_floor_monatlich_cents fehlt in den "
+                       "Annahmen. Die Untergrenze ist das Gehalt, mit dem gerechnet wird.")
+    return a.gehalt_untergrenze_cents
 
 
 def _teilzeitposten(zeilen: list, year: int, after_month: int,
@@ -1315,24 +1312,20 @@ def _teilzeitposten(zeilen: list, year: int, after_month: int,
 
 
 def _gehaltsposten(year: int, base_year: int, nach: int, share: float,
-                   a: Annahmen, median: int | None,
-                   rente_ab: date | None) -> list[Posten]:
+                   a: Annahmen, rente_ab: date | None) -> list[Posten]:
     """Das volle Gehalt des Jahres -- bis zum Monat vor dem Rentenbeginn."""
-    monatlich = _salary(year, base_year, a, median)
+    monatlich = _salary(year, base_year, a)
     arbeit = _arbeitsmonate(year, nach, rente_ab)
     voll = arbeit == 12 - nach
     gehalt = round(monatlich * 12 * share) if voll else monatlich * arbeit
     if not gehalt:
         return []
-    basis = _gehalt_basis(median, a)
     wachstum = a.gehalt_steigerung
-    text = ((f"Median {eur(basis)} je Monat (24 Monate gemessen)" if median
-             else f"{eur(basis)} je Monat aus assumptions.yaml")
-            + f" × {faktor((1 + wachstum) ** (year - base_year))} Gehaltssteigerung"
+    text = (f"Untergrenze {eur(_gehalt_basis(a))} je Monat aus den Annahmen"
+             f" × {faktor((1 + wachstum) ** max(year - base_year, 0))} Gehaltssteigerung"
             + (" × 12" + (f" × {12 - nach}/12 Restmonate" if share < 1 else "") if voll
                else f" × {arbeit} Monate bis zum Rentenbeginn {monat(rente_ab)}"))
-    return [Posten(label="Gehalt", cents=gehalt,
-                   quelle="gemessen" if median else "annahme",
+    return [Posten(label="Gehalt", cents=gehalt, quelle="annahme",
                    herleitung=text, verweis="einkommen/gehalt")]
 
 
@@ -1790,9 +1783,9 @@ class Annahmen:
     vorab_satz: float
     steuer_quote: float
     gehalt_steigerung: float
-    #: Der Median aus den Annahmen, falls das Hauptbuch keinen messen laesst.
-    #: None, wenn dort keiner steht.
-    gehalt_vorgabe_cents: int | None
+    #: Die Gehaltsuntergrenze aus den Annahmen: das Gehalt, mit dem beide Modelle rechnen.
+    #: None, wenn dort keine steht (die Rechnung bricht dann ab).
+    gehalt_untergrenze_cents: int | None
     rentenabzug: float
     #: Der Sparerpauschbetrag in Cent je Jahr: nominal fest, kein Wachstum.
     pauschbetrag: int
@@ -1883,7 +1876,6 @@ class Eingaben:
     * `base`       je Block und Kategorie der gemessene Jahreswert; ein Block
                    laesst sich einzeln tauschen, samt `base_monate` und
                    `base_reihen`
-    * `gehalt_median`  der gemessene Median
     * `planzeilen` Messungen der Planzeilen, Vertragsenden, Verkaeufe
 
     Alles darunter gilt in jeder Rechnung gleich: die Annahmen samt den
@@ -1897,7 +1889,6 @@ class Eingaben:
 
     monat: Monat
     base: Mapping[str, Mapping[str, int]]
-    gehalt_median: int | None
     planzeilen: Planzeilen
 
     annahmen: Annahmen
@@ -1953,7 +1944,7 @@ def eingaben(conn: sqlite3.Connection, *, base_year: int | None = None,
 
     `bis` liest alles, was aus dem Hauptbuch kommt, nur bis zum Monatsende von
     `bis`, als waere heute der erste Tag danach: das Fenster, den letzten
-    vollstaendigen Monat, den Gehaltsmedian, die Messungen der Planzeilen, die
+    vollstaendigen Monat, die Messungen der Planzeilen, die
     Vertragsenden und die Verkaeufe. Das Basisjahr ist das Jahr dieses Tages,
     wenn keines angegeben ist. Alles andere -- Annahmen, Planzeilen, Kredite,
     Renten, Objekte -- und die Staende, die der Aufrufer hereinreicht
@@ -2040,9 +2031,9 @@ def _eingaben(conn: sqlite3.Connection, tempi: tuple[Tempo, ...], *,
     heute = ag.folgetag(bis) if bis is not None else None
     base_year = base_year or (heute or date.today()).year
     try:
-        vorgabe = ann.salary_median_cents(assumptions)
+        untergrenze = ann.salary_floor_cents(assumptions)
     except KeyError:
-        vorgabe = None
+        untergrenze = None
     quellen = tuple(_renten.quellen())
     # Die zwei Dateien der Person einmal: Rentenbeginn und Geburtsdatum
     # kommen aus denselben Angaben.
@@ -2060,9 +2051,6 @@ def _eingaben(conn: sqlite3.Connection, tempi: tuple[Tempo, ...], *,
             policen_je_konto=dict(policen_je_konto or {}),
             tagesgeld_je_konto=dict(tagesgeld_je_konto or {})),
         base=erste, base_monate=erste_monate, base_reihen=erste_reihen,
-        # Einmal messen, nicht je Jahr: die Zahl haengt am Ledger und nicht am
-        # projizierten Jahr.
-        gehalt_median=gehalt_median_cents(conn, vor=heute),
         planzeilen=Planzeilen(
             messungen=messungen,
             # Aus der Basis nimmt es nur, in welchem Block eine Kategorie steht,
@@ -2081,7 +2069,7 @@ def _eingaben(conn: sqlite3.Connection, tempi: tuple[Tempo, ...], *,
             rendite_depot=ann.rendite_depot_pa(assumptions),
             vorab_satz=vorab_satz, steuer_quote=steuer_quote,
             gehalt_steigerung=ann.salary_growth_pa(assumptions),
-            gehalt_vorgabe_cents=vorgabe,
+            gehalt_untergrenze_cents=untergrenze,
             rentenabzug=ann.abzug_renten(assumptions),
             pauschbetrag=ann.sparerpauschbetrag_cents(assumptions),
             lebenserwartung=ann.lebenserwartung(assumptions),
@@ -2364,9 +2352,8 @@ def rechnen(e: Eingaben, *, end_year: int = 2045,
                                         seit_messung(year))
 
         posten["gehalt"] = _gehaltsposten(
-            year, base_year, nach, share, a, e.gehalt_median,
-            rente_ab) + _teilzeitposten(
-                e.teilzeit, year, nach, _salary(year, base_year, a, e.gehalt_median),
+            year, base_year, nach, share, a, rente_ab) + _teilzeitposten(
+                e.teilzeit, year, nach, _salary(year, base_year, a),
                 rente_ab)
         pj = _policenjahr(e, year, nach, share, anteile, po, start, beginn_von, anteil_text)
         posten["policen"], posten["policen_beitrag"] = pj.umgeschichtet, pj.beitraege

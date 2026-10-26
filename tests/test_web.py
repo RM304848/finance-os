@@ -3098,9 +3098,9 @@ def test_the_policies_are_named_by_the_config_not_by_the_code():
         # Kein Eingabefeld: eine Standmitteilung wird nicht auf Annahmen getippt.
         assert f'id="a-{q.id}"' not in html
 
-    # Und der Gehaltsfloor sagt, dass er die Ziele NICHT bewegt.
+    # Und die Gehalts-Untergrenze sagt, dass beide Rechnungen mit ihr rechnen.
     stelle = html.index("Gehalts-Untergrenze")
-    assert "NICHT die Ziele" in html[stelle:stelle + 600]
+    assert "Konten und Ziele" in html[stelle:stelle + 600]
 
 
 def test_the_salary_median_is_measured_not_maintained():

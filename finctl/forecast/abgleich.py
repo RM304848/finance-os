@@ -447,10 +447,10 @@ def planned(conn: sqlite3.Connection, f: Fenster | None = None,
     Three of the blocks have a source INDEPENDENT of the ledger, and those are
     the ones this comparison actually tests:
 
-      Gehalt        the median -- the figure the annual projection uses.
-                    Comparing against the FLOOR instead showed a gap that was
-                    not an error but a deliberate margin, and a line that
-                    always disagrees stops being read.
+      Gehalt        the floor (Untergrenze) -- the figure BOTH projections
+                    use since Schritt 5b, E.3. The gap to what is booked is a
+                    deliberate margin, not an error; the median stands beside
+                    it on /annahmen, as a comparison only.
       Kreditraten   the amortisation schedules in loans.yaml
       Objekt        the assumption, against what has actually been booked
 
@@ -474,8 +474,8 @@ def planned(conn: sqlite3.Connection, f: Fenster | None = None,
         return {}
     out: dict[str, Planned] = {}
 
-    out["gehalt"] = Planned(ann.salary_median_cents(),
-                            note="Median; der Floor gilt nur der Liquidität")
+    out["gehalt"] = Planned(ann.salary_floor_cents(),
+                            note="Untergrenze; beide Rechnungen rechnen vorsichtig mit ihr")
     out.update(_objekt_planned())
 
     monate = {(m.year, m.month) for m in f.monatsliste()}

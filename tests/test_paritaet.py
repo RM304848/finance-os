@@ -64,7 +64,6 @@ BLOECKE = ("gehalt", "miete", "einkommen_sonst", "objekt", "fixkosten", "immobil
 #: der Test verlangt das.
 BEKANNT: dict[str, list[tuple[str, str]]] = {
     "gehalt": [
-        ("Untergrenze gegen Median; die Untergrenze steigt im Monatsmodell nicht", "E.3"),
         (("Nebentaetigkeit steht nur im Monatsmodell: der Block `gehalt` liest die "
           "Jahresrechnung nicht aus der Basis"), "E.5"),
     ],
@@ -89,10 +88,11 @@ BEKANNT: dict[str, list[tuple[str, str]]] = {
 
 #: Bloecke, deren uebrige Gruende nur der Haushalt des Nutzers hat, weil sie an dessen Eingabe
 #: haengen und nicht an der Rechnung (`konsum`: ein Objekt mit Prognose, dessen gemessene
-#: Buchungen in einer Kategorie von `konsum` stehen, E.4). Der Musterhaushalt hat keine solche
-#: Eingabe; dort gleicht sich der Block, und der Test verlangt nicht, ihn aus der Liste zu
-#: streichen. DARF NUR KUERZER WERDEN: mit E.4 fallen Grund und Eintrag hier weg.
-NUR_IM_HAUSHALT_DES_NUTZERS = frozenset({"konsum"})
+#: Buchungen in einer Kategorie von `konsum` stehen, E.4; `gehalt`: eine Nebentaetigkeit, die
+#: nur das Monatsmodell zaehlt, E.5). Der Musterhaushalt hat keine solche Eingabe; dort gleicht
+#: sich der Block, und der Test verlangt nicht, ihn aus der Liste zu streichen. DARF NUR
+#: KUERZER WERDEN: mit E.4 faellt `konsum` hier weg, mit E.5 `gehalt`.
+NUR_IM_HAUSHALT_DES_NUTZERS = frozenset({"konsum", "gehalt"})
 
 #: Die Teilschritte von 5b, die einen Grund beseitigen koennen. E.8 ist kein Angleichen,
 #: sondern die Entscheidung, die ein Grund noch braucht, weil kein Teilschritt ihn

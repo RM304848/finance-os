@@ -103,6 +103,9 @@ def _annahmen(tmp_path, **ueber) -> Path:
     spec["kapital"]["rendite_depot_pa"] = 0.0
     spec["kapital"]["vorabpauschale"]["basiszins_pa"] = 0.0
     spec["erwerbseinkommen"]["gehalt_steigerung_pa"] = 0.0
+    # Die Hochrechnung rechnet mit der Untergrenze, nicht mit dem gebuchten Gehalt: gleich
+    # setzen, damit sie dem Geld auf dem Konto folgt.
+    spec["erwerbseinkommen"]["netto_floor_monatlich_cents"] = RUHIG["einkommen/gehalt"]
     pfad = tmp_path / "annahmen.yaml"
     pfad.write_text(yaml.safe_dump(spec, allow_unicode=True), encoding="utf-8")
     return pfad
@@ -227,10 +230,11 @@ def test_the_last_swap_ends_at_the_inputs_of_today(haushalt, tmp_path):
 
 def test_a_swap_that_changes_nothing_is_no_cause(haushalt, tmp_path):
     davor, _, von, bis = _paar(haushalt, tmp_path)
-    # Nur das Gehalt anders: genau eine Ursache.
-    anders = dataclasses.replace(davor, gehalt_median=(davor.gehalt_median or 0) + 100_00)
+    # Nur der Bestand anders: genau eine Ursache.
+    anders = dataclasses.replace(davor, monat=dataclasses.replace(
+        davor.monat, tagesgeld=davor.monat.tagesgeld + 100_00))
     _, _, ursachen = wk.tauschen(anders, davor, wk.Messung([ZIEL]), von, bis)
-    assert [u.label for u in ursachen["g"]] == ["Gehalt"]
+    assert [u.label for u in ursachen["g"]] == ["Der Monat"]
     # Beide gleich: keine.
     _, _, ursachen = wk.tauschen(davor, davor, wk.Messung([ZIEL]), von, bis)
     assert ursachen["g"] == []

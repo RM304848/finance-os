@@ -92,6 +92,31 @@ class RecurringItem:
         return delta >= 0 and delta % self.every_months == 0
 
 
+@dataclass(frozen=True, slots=True)
+class Untergrenze:
+    """Die Gehaltsuntergrenze als Override: ein fester Monatswert, der zum 1. Januar steigt.
+
+    Dieselbe Regel wie die Jahresrechnung (`assumptions.gehalt_im_jahr`). Ein Override aus
+    `forecast.yaml` bleibt eine gesetzte Zahl; nur die Untergrenze aus den Annahmen waechst.
+    """
+
+    cents: int
+    base_year: int
+    rate: float
+
+    def in_month(self, month: date) -> int:
+        from finctl import assumptions as _ann
+
+        return _ann.gehalt_im_jahr(self.cents, month.year, self.base_year, self.rate)
+
+
+def override_in(overrides: Mapping[str, int | Untergrenze], label: str,
+                month: date) -> int | None:
+    """Der Override dieses Postens in diesem Monat; None, wenn er keinen hat."""
+    wert = overrides.get(label)
+    return wert.in_month(month) if isinstance(wert, Untergrenze) else wert
+
+
 def planned_amount_cents(item: dict) -> int:
     """The euro amount of a planned item, converting where it is not in euro.
 
@@ -378,7 +403,7 @@ def project(
     one_offs: list[OneOff] | None = None,
     loan_schedules: list[Schedule] | None = None,
     dispo_threshold_cents: int = 0,
-    income_overrides: dict[str, int] | None = None,
+    income_overrides: dict[str, int | Untergrenze] | None = None,
     sweep_above_cents: int | None = None,
 ) -> Projection:
     """Project forward, splitting each month into costs then income.
@@ -427,9 +452,9 @@ def project(
             if not item.due_in(month):
                 continue
             # Ein Override ist eine gesetzte Zahl und wird NICHT gesteigert:
-            # wer den Gehaltsfloor auf 4.500 setzt, meint 4.500 und nicht
-            # 4.500 mit Tariferhoehung.
-            amount = overrides.get(item.label)
+            # wer in forecast.yaml 4.500 setzt, meint 4.500. Nur die Untergrenze
+            # aus den Annahmen steigt, zum 1. Januar, wie in der Jahresrechnung.
+            amount = override_in(overrides, item.label, month)
             if amount is None:
                 amount = item.amount_in(month)
             add(UNDATED_COST_DAY if amount < 0 else UNDATED_INCOME_DAY,

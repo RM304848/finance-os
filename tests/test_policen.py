@@ -389,7 +389,7 @@ def _eingaben(haus, monkeypatch, tmp_path, *, quelle: Quelle | None = None,
         police = dataclasses.replace(police, kosten_pa=kosten)
     return dataclasses.replace(
         e, zinssaetze={}, teilzeit=(), tilgungsplaene=(), rentenbeginn=None,
-        objektprognosen=(), gehalt_median=None, policen={quelle.konto: police})
+        objektprognosen=(), policen={quelle.konto: police})
 
 
 def _frei_ab(kennungen: list[str], start: str) -> list[dict]:

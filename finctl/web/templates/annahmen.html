@@ -74,10 +74,9 @@
     <td>Gehalts-Median</td>
     <td class="num {{ median|vz }}"><strong>{{ median|euro if median else '—' }}</strong></td>
     <td class="muted klein">
-      {% if median %}Aus dem Ledger, {{ median_monate }} vollständige Monate. Das
-      fortgeschriebene Einkommen in der Extrapolation — nicht der Floor.
-      {% else %}Noch keine Gehaltsmonate im Ledger; es gilt der Rückfallwert
-      {{ median_rueckfall|euro }} aus <code>assumptions.yaml</code>.{% endif %}</td>
+      {% if median %}Aus dem Ledger, {{ median_monate }} vollständige Monate. Nur zum
+      Vergleich: gerechnet wird mit der Gehalts-Untergrenze.
+      {% else %}Noch keine Gehaltsmonate im Ledger.{% endif %}</td>
   </tr>
 </table></div>
 

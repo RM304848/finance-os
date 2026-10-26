@@ -11,7 +11,7 @@ Rechnung davor ist die Wirkung dieser Ursache. Nach dem letzten Tausch stehen
 genau die Eingaben von heute da, also summieren sich die Ursachen exakt zur
 Bewegung des Ziels -- es gibt keinen Rest, der "Sonstiges" hiesse. Die Reihenfolge
 ist festgelegt (`_folge`); eine andere Reihenfolge verteilte dieselbe Summe
-anders, weil sich die Gruppen ueberlagern (ein Gehalt wirkt in jedem Jahr der
+anders, weil sich die Gruppen ueberlagern (das Tempo eines Blocks wirkt in jedem Jahr der
 Rechnung mit dem Bestand zusammen).
 
 ANNAHMEN, ZIELE, PLANZEILEN, KREDITE UND VERPFLICHTUNGEN GELTEN FUER BEIDE
@@ -59,8 +59,7 @@ Tempo = jm.Tempo
 
 #: Welche Felder von `jahre.Eingaben` eine Ursache tauscht. Alle anderen gelten
 #: in beiden Rechnungen gleich (`_gleiche_felder`).
-GETAUSCHT = frozenset({"monat", "base", "base_monate", "base_reihen", "gehalt_median",
-                       "planzeilen"})
+GETAUSCHT = frozenset({"monat", "base", "base_monate", "base_reihen", "planzeilen"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -241,8 +240,9 @@ def _block(alt: Mapping, neu: Mapping, block: str) -> dict:
 
 
 def _folge(heute: jm.Eingaben, davor: date, stichtag: date) -> list[_Tausch]:
-    """Die Ursachen in der festen Reihenfolge: der Monat, das Tempo je Block, das Gehalt,
-    die Planzeilen.
+    """Die Ursachen in der festen Reihenfolge: der Monat, das Tempo je Block, die Planzeilen.
+    Das Gehalt ist keine Ursache mehr: es ist die Untergrenze aus den Annahmen und wird nicht
+    gemessen (Schritt 5b, E.3).
 
     Bestand und Zeit stehen in EINER Gruppe (`jahre.Monat`): getrennt zeigte die
     Zeit ein grosses Minus (ein Monat Sparen fehlt in der Rechnung) und der
@@ -268,9 +268,6 @@ def _folge(heute: jm.Eingaben, davor: date, stichtag: date) -> list[_Tausch]:
                 e, base=_block(e.base, heute.base, b),
                 base_monate=_block(e.base_monate, heute.base_monate, b),
                 base_reihen=_block(e.base_reihen, heute.base_reihen, b))))
-    folge.append(_Tausch(
-        "Gehalt", None, "gemessen", f"gemessenes Gehalt von Ende {von} auf Ende {bis}",
-        lambda e: replace(e, gehalt_median=heute.gehalt_median)))
     folge.append(_Tausch(
         "Planzeilen", None, "plan",
         f"Messungen der Planzeilen, Vertragsenden und Verkäufe von Ende {von} auf Ende {bis}",

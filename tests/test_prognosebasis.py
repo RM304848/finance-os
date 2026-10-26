@@ -75,4 +75,4 @@ def test_the_page_names_a_reason_for_every_difference():
         if z["delta"]:
             assert z["grund"], z["kategorie"]
     gehalt = next(z for z in v["zeilen"] if z["kategorie"] == "einkommen/gehalt")
-    assert "Floor" in gehalt["grund"]
+    assert "Untergrenze" in gehalt["grund"]

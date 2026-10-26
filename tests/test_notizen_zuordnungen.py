@@ -40,8 +40,8 @@ def test_forecast_overrides_and_ends_ignore_a_note():
     sauber = {"overrides": {"wohnen/miete": 100_000}, "enden": {"abo/alt": "2027-03"}}
     falsch = {"overrides": {**sauber["overrides"], **FALSCH},
               "enden": {**sauber["enden"], **FALSCH}}
-    assert (prognose_konten._income_overrides(falsch)
-            == prognose_konten._income_overrides(sauber))
+    assert (prognose_konten._income_overrides(falsch, 2026)
+            == prognose_konten._income_overrides(sauber, 2026))
     assert prognose_konten._enden(falsch) == prognose_konten._enden(sauber)
     assert set(prognose_konten._enden(falsch)) == {"abo/alt"}
 

@@ -673,13 +673,14 @@ def test_inputs_are_frozen_and_swap_by_group(conn):
 
     e = jm.eingaben(conn, base_year=2026, **_BESTAND)
     with pytest.raises(dataclasses.FrozenInstanceError):
-        e.gehalt_median = 1                      # type: ignore[misc]
+        e.base = {}                              # type: ignore[misc]
 
     basis = jm.rechnen(e, end_year=2035)
     reicher = dataclasses.replace(
         e, monat=dataclasses.replace(e.monat, tagesgeld=e.monat.tagesgeld + 50_000_00))
     assert jm.rechnen(reicher, end_year=2035).final_cents > basis.final_cents
-    mehr_gehalt = dataclasses.replace(e, gehalt_median=(e.gehalt_median or 0) + 100_00)
+    mehr_gehalt = dataclasses.replace(e, annahmen=dataclasses.replace(
+        e.annahmen, gehalt_untergrenze_cents=e.annahmen.gehalt_untergrenze_cents + 100_00))
     assert jm.rechnen(mehr_gehalt, end_year=2035).final_cents > basis.final_cents
     # Ein Block allein: seine Jahreswerte tauschen, die anderen bleiben.
     block = next(b for b in jm.FROM_BASE if e.base.get(b))

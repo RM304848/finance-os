@@ -824,6 +824,23 @@ und `notizen/E.2_paritaet.md` der Entwicklungskopie.
 - Die Jahresrechnung spart danach weniger. `/ziele` und `/hochrechnung`
   zeigen das, und der Bericht nennt es je Ziel.
 
+**Umgesetzt am 26.10.2026, E.3 (Sonnet).** Beide Modelle rechnen mit der Gehaltsuntergrenze (`assumptions.salary_floor_cents`), und sie wächst in beiden mit `gehalt_steigerung_pa` zum 1. Januar nach dem Basisjahr.
+
+- **Eine Regel:** `assumptions.gehalt_im_jahr` (Untergrenze, Jahr, Basisjahr, Rate). Im Basisjahr steht die Untergrenze, wie sie ist; vor dem Basisjahr steigt nichts. Das Basisjahr ist in beiden das Jahr des Tages nach dem Stichtag (`jahre.eingaben`: `folgetag(bis)`; `konten.account_forecast`: `as_of + 1 Tag`).
+- **Jahresrechnung:** `jahre._salary` und `_gehaltsposten` nehmen die Untergrenze aus `Annahmen.gehalt_untergrenze_cents` statt des gemessenen Medians. `Eingaben.gehalt_median` und `gehalt_vorgabe_cents` entfallen. Die Rechenwegzeile „Gehalt“ nennt die Untergrenze und hat die Quelle `annahme`. Die Teilzeit (`_teilzeitposten`) rechnet von derselben Zahl wie bisher.
+- **Monatsmodell:** `_income_overrides(fcfg, basisjahr)` setzt für `einkommen/gehalt` eine `engine.Untergrenze` (Wert, Basisjahr, Rate) statt einer flachen Zahl; `engine.override_in` liest sie je Monat, in `engine.project`, in `konten.wegfall_posten` und im Treffer-Check. Ein Override aus `forecast.yaml` bleibt eine gesetzte Zahl. Der Rechenweg des Gehalts auf `/konten` nennt Basisjahr und Steigerung.
+- **Der Median** (`jahre.gehalt_median_cents`) steht nur noch auf `/annahmen`, mit dem Hinweis „nur zum Vergleich“; der Rückfallwert aus `assumptions.yaml` entfällt (`salary_median_cents` ist gestrichen). Berichtigt sind die Beschriftung der Gehalts-Untergrenze auf `/annahmen`, der Grund der Zeilen `einkommen/gehalt` und der Nebenkategorien in der Prognosebasis, der Text „Plan“ des Abgleichs (Soll Gehalt ist die Untergrenze), das Soll Gehalt im Treffer-Check und der Absatz zur Prognosebasis im Handbuch.
+- **Wirkung:** Die Ursache „Gehalt“ entfällt (`wirkung._folge`, `GETAUSCHT`), weil nichts Gemessenes mehr in sie eingeht. `CONTEXT.md` nennt sie nicht mehr.
+- **Paritätstest:** Der Grund „Untergrenze gegen Median; die Untergrenze steigt im Monatsmodell nicht“ ist aus `BEKANNT` unter `gehalt` gestrichen. Es bleibt die Nebentätigkeit (E.5), und die Differenz des Blocks ist genau sie: `einkommen/gehalt` ist in beiden Modellen auf den Cent gleich. Vorher und nachher in `notizen/E.3_paritaet.md`.
+- **Referenz (`pruefen --nur-zahlen`):** vorher gleich; nachher 15 Unterschiede, alle aus dem Gehalt, `hauptbuch/` gleich. Die Unterschiede stehen in `notizen/E.3_pruefen_unterschiede.md`. Die Referenz ist nicht neu geschrieben.
+  - **Jahresrechnung:** Das Gehalt ist rund 7 % tiefer (Untergrenze statt Median, der Abstand wächst mit dem Jahr). Die Endstände sind 2027 rund 5 %, 2035 rund 9 %, 2045 rund 9 % tiefer, am Ende der Rechnung knapp 10 %. Kein anderer Block ändert sich.
+  - **`/ziele`, hochgerechnet:** Notgroschen rund 2 Prozentpunkte tiefer (82 % → 80 %); Barista Fire und Coast Fire je rund 10 % tiefer, rund 20 Prozentpunkte weniger (184 % → 164 %, 167 % → 149 %). Der Monat, in dem die Hochrechnung das Ziel erreicht (erster Monat auf der zwischen den Jahresenden verbundenen Linie): Notgroschen unverändert; Barista Fire und Coast Fire je rund 12 Monate später (Jüngst: 11). Die Rentenlücke, der Wendepunkt, Balken und Rate bleiben gleich: Sie rechnen ohne Gehalt oder mit dem heutigen Bestand.
+  - **`/hochrechnung`, `/monatsabschluss` (Fortschritt), `/start`, `/bestaende`:** dieselben Werte. Die Wirkung im Monatsabschluss ändert keine Zahl.
+  - **`/konten`, Cashflow ohne Objekt:** Das Betriebskonto nimmt ab 01/2027 jedes Jahr 2 % mehr Gehalt ein; davor ist jeder Monat gleich. Prognose Ø des Cashflows ohne Objekt steigt um rund 5 %.
+  - **`/annahmen`, `/planung`, Treffer-Check, Abgleich:** Soll Gehalt ist die Untergrenze, ohne Rückgriff auf den Median; die Differenz der Zeile `einkommen/gehalt` in der Prognosebasis ist null.
+- **Tests:** `test_the_page_names_a_reason_for_every_difference`, `test_wirkung` (Untergrenze gleich dem gebuchten Gehalt der erfundenen Haushalte, Ursache „Der Monat“ statt „Gehalt“), `test_stichtag_verlauf`, `test_jahre` und `test_web` (Beschriftung) sind auf die Untergrenze umgestellt; neu ist `test_the_salary_steps_up_on_the_first_of_january_after_the_base_year` (`test_assumptions.py`), und `test_the_floor_and_the_median_are_separate_figures` entfällt.
+- **Läufe:** Die volle Suite ist auf der Entwicklungskopie grün (2402 bestanden, 47 übersprungen) und auf dem Musterhaushalt (2398 bestanden, 59 übersprungen), jeweils ohne `test_referenz`, das bis zum Neuschreiben der Referenz rot bleibt. Die Browsertests sind grün (52 bestanden, 4 übersprungen). `ruff` hat null Funde, `ZU_VERZWEIGT` ist nicht länger geworden.
+
 ### E.4 Objektprognose im Monatsmodell (gewollt)
 
 - Die Prognose eines Objekts wird im Monatsmodell zu datierten Posten je
@@ -1110,6 +1127,31 @@ und `notizen/E.2_paritaet.md` der Entwicklungskopie.
 - **E.2d-N, der Test rechnet das Monatsmodell zweimal.** Einmal an den Terminen (für den Bilanztest und die Zahl in `DAUERHAFT`), einmal zur Jahresmitte
   (der Vergleich). Das kostet auf der Kopie rund eine Sekunde. Die Jahresmitte betrifft alle Reihen mit Takt, nicht nur die von `fixkosten`: In `gehalt`,
   `immobilie` und `konsum` bewegt sich das Monatsmodell damit um bis zu etwa einen Euro im Jahr; ihre Einträge in `BEKANNT` bleiben, wie sie waren.
+
+- **E.3, `gehalt` steht nun auch in `NUR_IM_HAUSHALT_DES_NUTZERS`.** Auf dem Musterhaushalt gleicht sich der Block, weil er keine Nebentätigkeit hat; der Test
+  `test_a_listed_block_that_no_longer_differs_leaves_the_list` schlug dort mit „gehalt (E.5)“ fehl. Wie bei `konsum` (E.2e) steht der Block in der Menge
+  und fällt mit E.5 wieder heraus. → Opus: bestätigen, oder dem Musterhaushalt eine Nebentätigkeit geben.
+- **E.3, die Teilzeit rechnet im Monatsmodell nicht, auch nicht auf derselben Basis.** `szenarien.NUR_JAHRESRECHNUNG` nimmt `teilzeit` aus dem
+  Monatsmodell; es bucht das volle Gehalt, wenn eine Teilzeit im Horizont läge. Die Teilzeit der Kopie beginnt erst 2045, also weit außerhalb der
+  sechzig Monate, und die Jahresrechnung rechnet sie von der Untergrenze (nicht mehr vom Median). Bei einer Teilzeit im Horizont wären beide Modelle
+  verschieden, und die Liste bekannter Unterschiede hat dafür keinen Grund („außerhalb des Horizonts oder gewollt“, E.0). → Opus: so lassen, oder
+  im Monatsmodell als Abzug vom Gehalt buchen.
+- **E.3, die Ursache „Gehalt“ in der Wirkung entfällt.** Sie tauschte den gemessenen Median zwischen den Stichtagen; die Untergrenze ist eine Annahme und
+  gilt in beiden Rechnungen gleich (`CONTEXT.md`: „Annahmen … gelten für beide Stichtage so, wie sie heute stehen“). Ein Gehalt, das sich
+  zwischen zwei Monaten ändert, gibt es nicht mehr; ein Monatsabschluss zeigt deshalb nie wieder eine Zeile „Gehalt“. `CONTEXT.md` und `wirkung._folge`
+  sind angepasst, der Test `test_a_swap_that_changes_nothing_is_no_cause` tauscht nun den Bestand. → Opus: bestätigen.
+- **E.3, die Rentenlücke bewegt sich nicht.** Der Plan (E.3 und Abschnitt 6) erwartet eine Änderung; sie rechnet aber „Laufende Einnahmen ohne Gehalt“,
+  und die Teilzeit wirkt nur im Gehalt davor. `/ziele` zeigt sie unverändert. Kein Fehler, nur eine falsche Erwartung im Plan.
+- **E.3, das Soll Gehalt im Treffer-Check und im Abgleich ist jetzt die Untergrenze.** Beide verglichen bisher mit dem (gleitenden) Median als „Plan“ und
+  begründeten das damit, dass die Untergrenze eine Absicht sei und keine Prognose. Die Jahresrechnung rechnet nun mit ihr; „Plan“ ist, was sie
+  rechnet. Die Zeile steht damit meist unter dem Ist (die Untergrenze liegt unter dem gebuchten Gehalt). → Opus: bestätigen, oder die Zeile auf
+  `/annahmen` und im Abgleich ausblenden.
+- **E.3, die Notizen in `assumptions.yaml` des Haushalts sprechen noch vom Median als Grundlage.** `erwerbseinkommen.netto_floor_monatlich_cents` und
+  `…netto_median_monatlich_cents` (Notizen zu „Floor = Dispo-Frage, Median = was sich anhäuft“ und „Benutzt von der Jahresrechnung“) stimmen nicht mehr.
+  Der Schlüssel `netto_median_monatlich_cents` hat keinen Leser mehr. → Opus mit dem Haushalt: Notizen berichtigen, Schlüssel aus Datei und
+  `finctl/vorgaben/assumptions.yaml` nehmen (E.8).
+- **E.3, `CHANGELOG.md` bleibt für E.8.** Der Unterschied für den Haushalt (Ziele, Hochrechnung und Konten rechnen mit der Untergrenze, sie wächst jedes
+  Jahr) gehört in die Änderungen unter „Unveröffentlicht“; wie bei E.2 bis E.2e fasse ich die Datei hier nicht an.
 
 - **E.2, vier Tests zu `reihen_custom.yaml` schlagen auf der Entwicklungskopie fehl, nicht wegen E.2.**
   `test_reihen.py::test_a_decision_through_the_page_is_written_once_and_taken_back`,

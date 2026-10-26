@@ -126,6 +126,7 @@ def jahresbasis(conn: sqlite3.Connection, monate: list[date], *,
     Angabe die wirksamen aus loans.yaml. `objekt_cents(monat)` liefert die
     Annahme fuer das Objekt; ohne Angabe die aus assumptions.yaml.
     """
+    from finctl import assumptions as ann
     from finctl.forecast import jahre as jm
     from finctl.forecast import szenarien as sz
 
@@ -139,8 +140,8 @@ def jahresbasis(conn: sqlite3.Connection, monate: list[date], *,
         eintrag = Monat(monat=m)
         if f is not None:
             eintrag.soll.update(_soll_je_block(conn, f))
-        median = jm.gehalt_median_cents(conn, vor=m)
-        eintrag.soll["gehalt"] = median or 0
+        # Das Gehalt der Jahresrechnung ist die Untergrenze, wie sie heute steht.
+        eintrag.soll["gehalt"] = ann.salary_floor_cents()
         eintrag.soll["kredit"] = -sum(
             p.payment_cents for _loan, sched in plaene for p in sched.payments
             if (p.month.year, p.month.month) == (m.year, m.month))
@@ -207,7 +208,7 @@ def konten(conn: sqlite3.Connection, monate: list[date]) -> list[KontoMonat]:
 
     fcfg = ops.forecast_config()
     abos = _ab.alle_vertraege()
-    overrides = ops._income_overrides(fcfg)
+    overrides = ops._income_overrides(fcfg, ops._erster_offener_monat(conn).year)
     kredite = []
     for loan in lade_kredite(ops.CONFIG_DIR):
         if not loan.get("segments") or not loan.get("servicing_account_id"):
@@ -239,7 +240,8 @@ def konten(conn: sqlite3.Connection, monate: list[date]) -> list[KontoMonat]:
                                                reihen=reihen):
                 if not item.due_in(m):
                     continue
-                soll += overrides.get(item.label, item.amount_in(m))
+                soll += fc.override_in(overrides, item.label, m) \
+                    if item.label in overrides else item.amount_in(m)
             # Wie in der Jahresbasis: ein Tilgungsplan, der erst spaeter
             # beginnt, kann diesen Monat nicht nachbilden. Dann bleiben die
             # Kreditbuchungen auf BEIDEN Seiten draussen.

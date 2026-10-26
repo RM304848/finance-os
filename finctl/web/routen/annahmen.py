@@ -27,8 +27,8 @@ router = APIRouter()
 
 #: Die Stellschrauben, wie sie auf /annahmen erscheinen: Schluessel,
 #: Beschriftung, Einheit und -- das Wichtigste -- WAS sie bewegt. Ohne die
-#: letzte Spalte sieht der Gehaltsfloor aus wie eine Zahl, an der die Ziele
-#: haengen, und er bewegt dort nachweislich nichts.
+#: letzte Spalte sieht eine Stellschraube aus wie eine Zahl, an der alles haengt,
+#: und sie bewegt vielleicht nur eine Seite.
 STELLSCHRAUBEN = (
     ("inflation_pa", "Inflation", "prozent",
      "Ziele (Hochrechnung) und Konten ab Monat 13."),
@@ -45,7 +45,7 @@ STELLSCHRAUBEN = (
     ("gehalt_steigerung_pa", "Gehaltssteigerung p.a.", "prozent",
      "Ziele. Die grösste Einzelwirkung von allen."),
     ("salary_floor_cents", "Gehalts-Untergrenze", "euro",
-     "Konten, NICHT die Ziele — dort rechnet der gemessene Median."),
+     "Konten und Ziele. Das Gehalt, mit dem beide rechnen; es wächst mit der Gehaltssteigerung."),
     ("teilzeit_anteil", "Teilzeit: Anteil am Gehalt", "prozent",
      "Hochrechnung, sobald die Klammer Teilzeit auf Planung an ist."),
     ("teilzeit_ab", "Teilzeit ab (JJJJ-MM)", "monat",
@@ -140,7 +140,6 @@ def annahmen(request: Request):
         "zinssaetze": _zs.zeilen(), "zinskonten": _tagesgeldkonten(),
         "zinsen_ohne_wirkung": _zinszeilen_ohne_wirkung(),
         "median": median, "median_monate": monate,
-        "median_rueckfall": _ann.salary_median_cents(),
         **_prognosebasis(),
     })
 

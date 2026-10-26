@@ -16,7 +16,8 @@ ZWEI SEITEN, DIESELBE ABGRENZUNG:
   Heraus fallen die Zeilen der zugehoerigen Planklammer und alle
   Geldbewegungen zwischen eigenen Konten -- Zuweisungen, Auffuellung,
   Abraeumen --, die sich im Haushalt ohnehin aufheben. Das Gehalt ist dort die
-  Untergrenze, nicht der Median: die Prognose ist bewusst vorsichtig.
+  Untergrenze, nicht der Median: die Prognose ist bewusst vorsichtig, in der
+  Jahresrechnung ebenso.
 
 WELCHES Objekt gemeint ist, steht in der Konfiguration, nicht hier: die
 Kennung in assumptions.yaml, Ziel, Soll und Planklammer in forecast.yaml. Ohne

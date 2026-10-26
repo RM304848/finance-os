@@ -182,7 +182,11 @@ def vorabpauschale(path: Path | str = PATH) -> tuple[float, float]:
 
 
 def salary_floor_cents(path: Path | str = PATH) -> int:
-    """Der schlechteste beobachtete Monat. Fuer die Liquiditaetsfrage."""
+    """Der schlechteste beobachtete Monat: das Gehalt, mit dem beide Modelle rechnen.
+
+    Vorsichtig mit Absicht. Der Median der Gehaltsmonate steht nur als Vergleich auf
+    /annahmen (`jahre.gehalt_median_cents`).
+    """
     return int(get("erwerbseinkommen", "netto_floor_monatlich_cents", path=path))
 
 
@@ -231,15 +235,6 @@ def teilzeit_ab(path: Path | str = PATH) -> date | None:
         return None
 
 
-def salary_median_cents(path: Path | str = PATH) -> int:
-    """Der mittlere Monat. Fuer die Aufbaufrage.
-
-    Getrennt vom Floor, weil der schlechteste Monat ueber 228 Monate
-    fortgeschrieben keine Vorsicht ist, sondern eine Behauptung.
-    """
-    return int(get("erwerbseinkommen", "netto_median_monatlich_cents", path=path))
-
-
 def salary_growth_pa(path: Path | str = PATH) -> float:
     """Wie schnell das Gehalt steigt -- nicht zwingend wie die Inflation."""
     return float(get("erwerbseinkommen", "gehalt_steigerung_pa",
@@ -249,6 +244,16 @@ def salary_growth_pa(path: Path | str = PATH) -> float:
 def grow(cents: int, years: float, rate: float) -> int:
     """Einen Betrag mit einer beliebigen Rate fortschreiben."""
     return int(round(cents * (1.0 + rate) ** years))
+
+
+def gehalt_im_jahr(untergrenze_cents: int, year: int, base_year: int, rate: float) -> int:
+    """Das Monatsgehalt in einem Jahr: die Untergrenze, zum 1. Januar gesteigert.
+
+    Die EINE Regel fuer beide Modelle. Im Basisjahr steht die Untergrenze, wie sie ist;
+    jedes Jahr danach kommt ein Mal die Gehaltssteigerung dazu. Vor dem Basisjahr steigt
+    nichts: gemessene Monate der Vergangenheit rechnen mit der Untergrenze von heute.
+    """
+    return grow(untergrenze_cents, max(year - base_year, 0), rate)
 
 
 def inflate(cents: int, years: float, path: Path | str = PATH) -> int:

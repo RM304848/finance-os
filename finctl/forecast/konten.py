@@ -12,6 +12,7 @@ from __future__ import annotations
 import sqlite3
 from collections.abc import Collection, Iterable, Mapping
 from datetime import date, timedelta
+from typing import TYPE_CHECKING
 
 from finctl import notizen as _notizen
 from finctl.dateien import yaml_lesen
@@ -24,6 +25,9 @@ from finctl.forecast.takt import Reihen
 from finctl.forecast.verfahren import add_months
 from finctl.forecast.vertraege import police_vertraege, vertragsbetrag
 from finctl.pfade import CONFIG_DIR
+
+if TYPE_CHECKING:
+    from finctl.forecast.engine import Untergrenze
 
 
 def _sweep_ceiling(account: str, fcfg: dict) -> int | None:
@@ -45,19 +49,26 @@ def _sweep_ceiling(account: str, fcfg: dict) -> int | None:
 # `szenarien.messung`.
 
 
-def _income_overrides(fcfg: dict) -> dict[str, int]:
-    """Feste Werte, die einen gemessenen Median ersetzen.
+def _income_overrides(fcfg: dict, basisjahr: int) -> dict[str, int | Untergrenze]:
+    """Feste Werte, die die Messung ersetzen.
 
-    Der Gehaltsfloor kommt aus assumptions.yaml und wird hier eingesetzt, statt
-    in forecast.yaml wiederholt zu werden. Er stand vorher an drei Stellen --
+    Die Gehaltsuntergrenze kommt aus assumptions.yaml und wird hier eingesetzt, statt
+    in forecast.yaml wiederholt zu werden. Sie stand vorher an drei Stellen --
     forecast.yaml, lebensplan.yaml und der settings-Tabelle -- und nichts hielt
     sie zusammen ausser einer eigenen Pruefung, die nur meldete, wenn sie
     bereits auseinandergelaufen waren.
+
+    Sie ist das Gehalt beider Modelle und steigt mit `gehalt_steigerung_pa`, zum 1. Januar
+    nach dem Basisjahr -- dem Jahr des ersten offenen Tages, wie in der Jahresrechnung.
+    Ein Wert aus forecast.yaml bleibt eine gesetzte Zahl.
     """
     from finctl import assumptions as _ann
+    from finctl.forecast import engine as _fc
 
     out = {k: int(v) for k, v in _notizen.ohne(fcfg.get("overrides")).items()}
-    out.setdefault("einkommen/gehalt", _ann.salary_floor_cents())
+    if "einkommen/gehalt" not in out:
+        out["einkommen/gehalt"] = _fc.Untergrenze(
+            _ann.salary_floor_cents(), basisjahr, _ann.salary_growth_pa())
     return out
 
 
@@ -388,9 +399,9 @@ def wegfall_posten(conn, account: str, klammern: list, abgeleitet: list,
     horizont = fc.add_months(start, months - 1)
 
     def betrag(posten: list, wann) -> int:
-        # Wie `engine.project`: ein Override ist eine gesetzte Zahl.
-        return sum(overrides[p.label] if p.label in overrides
-                   else p.amount_in(wann)
+        # Wie `engine.project`: ein Override ersetzt die Messung.
+        return sum(fc.override_in(overrides, p.label, wann)
+                   if p.label in overrides else p.amount_in(wann)
                    for p in posten if p.due_in(wann))
 
     out = []
@@ -456,14 +467,13 @@ def _zusammen(bisher: Posten | None, neu: Posten) -> Posten:
                   umbuchung=bisher.umbuchung or neu.umbuchung)
 
 
-def _herkunft_konto(conn, fcfg: dict, recurring, one_offs, schedules,
+def _herkunft_konto(fcfg: dict, overrides: dict, recurring, one_offs, schedules,
                     rows) -> dict[str, dict]:
     """Je Etikett der Monatsdetails die Herkunft.
 
     Ein Etikett ohne Herkunft bekommt eine ehrliche Zeile statt keiner --
     sonst sieht eine Luecke hier aus wie eine Zahl, die sich selbst erklaert.
     """
-    from finctl.forecast import jahre as _jm
     from finctl.forecast.herkunft import eur_genau as eur
 
     out: dict[str, Posten] = {}
@@ -482,23 +492,21 @@ def _herkunft_konto(conn, fcfg: dict, recurring, one_offs, schedules,
             herleitung="Rate laut Tilgungsplan in loans.yaml, im Monat der "
                        "Fälligkeit, nicht gesteigert")
 
-    overrides = {k: int(v) for k, v in _notizen.ohne(fcfg.get("overrides")).items()}
-    for label, cents in _income_overrides(fcfg).items():
-        if label in overrides:
+    gesetzt = set(_notizen.ohne(fcfg.get("overrides")))
+    for label, wert in overrides.items():
+        if label in gesetzt:
             out[label] = Posten(
-                label=label, cents=cents, quelle="regel", verweis=label,
-                herleitung=f"fest {eur(cents)} aus forecast.yaml "
+                label=label, cents=int(wert), quelle="regel", verweis=label,
+                herleitung=f"fest {eur(int(wert))} aus forecast.yaml "
                            "(overrides), ersetzt die Messung")
         elif label == "einkommen/gehalt":
-            median = _jm.gehalt_median_cents(conn)
             out[label] = Posten(
-                label=label, cents=cents, quelle="annahme",
+                label=label, cents=wert.cents, quelle="annahme",
                 verweis="salary_floor_cents",
-                herleitung=(f"Gehalts-Untergrenze {eur(cents)} aus den Annahmen, "
-                            "bewusst vorsichtig für die Dispo-Frage; nicht "
-                            "gesteigert"
-                            + (f". Die Jahresrechnung nutzt den Median "
-                               f"{eur(median)}" if median else "")))
+                herleitung=(f"Gehalts-Untergrenze {eur(wert.cents)} aus den Annahmen, "
+                            f"im Jahr {wert.base_year} wie sie ist, danach zum 1. Januar "
+                            f"× {prozent(wert.rate)} Gehaltssteigerung; die Jahresrechnung "
+                            "rechnet mit derselben Zahl"))
 
     betraege = {e: c for r in reversed(rows) for e, c in r.detail.items()}
     return {e: (out.get(e) or Posten(
@@ -710,7 +718,7 @@ def kontoprognose(conn: sqlite3.Connection, account: str, fcfg: dict,
     # Was eine feste Zahl ersetzt (der Gehaltsfloor), hat seine eigene Quelle: Seine
     # Reihen zaehlen im Rest, wo der Floor sie ersetzt. Als Reihe daneben stuende
     # derselbe Betrag zweimal da, und der Floor stuende auch auf ihrem Termin.
-    eigene_quelle = frozenset(_income_overrides(fcfg))
+    eigene_quelle = frozenset(_income_overrides(fcfg, heute.year))
     return vorschau_konto(
         since=(f.von if f else add_months(heute, -_ag.FENSTER_MONATE)).isoformat(),
         until=(f.bis if f else heute - timedelta(days=1)).isoformat(),
@@ -981,6 +989,7 @@ def account_forecast(conn, account: str, *, months: int = HORIZON_DEFAULT,
     # ended up affecting the goals but not the projection.
 
     stichtag_tag = _date.fromisoformat(as_of)
+    overrides = _income_overrides(fcfg, (stichtag_tag + timedelta(days=1)).year)
     # Ein durchlaufendes Konto hat keine Prognose; was auf ihm steht, zaehlt auf dem
     # Konto, das es deckt.
     gedeckt = {k for k, d in deckung_zum(conn, fcfg, stichtag_tag).items() if d == account}
@@ -990,8 +999,7 @@ def account_forecast(conn, account: str, *, months: int = HORIZON_DEFAULT,
         lambda ohne: abgeleitete_posten(conn, account, fcfg, erklaerte_abos,
                                         ohne_reihen=ohne, reihen=reihen),
         start=fc.add_months(_date.fromisoformat(as_of).replace(day=1), 1),
-        months=months, overrides=_income_overrides(fcfg),
-        gedeckt=gedeckt))
+        months=months, overrides=overrides, gedeckt=gedeckt))
 
     # Die erklaerten Abos, mit ihrem TERMIN statt als Zwoelftel. Genau das
     # unterscheidet diese Ansicht von einem Median: die 84,00 gehen an einem
@@ -1033,11 +1041,11 @@ def account_forecast(conn, account: str, *, months: int = HORIZON_DEFAULT,
         recurring=recurring, one_offs=one_offs, loan_schedules=schedules,
         dispo_threshold_cents=_floor_for(account, fcfg, acct),
         sweep_above_cents=_sweep_ceiling(account, fcfg) if allow_sweep else None,
-        income_overrides=_income_overrides(fcfg),
+        income_overrides=overrides,
     )
 
 
-    herkunft = _herkunft_konto(conn, fcfg, recurring, one_offs, schedules,
+    herkunft = _herkunft_konto(fcfg, overrides, recurring, one_offs, schedules,
                                proj.rows)
 
     # An account can be wrong in two directions. A Giro is capped because its

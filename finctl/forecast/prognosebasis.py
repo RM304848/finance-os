@@ -114,7 +114,7 @@ def _konten_je_kategorie(conn: sqlite3.Connection) -> tuple[dict[str, int], dict
                 continue
             summe[item.category] = (summe.get(item.category, 0.0)
                                     + item.amount_cents / (item.every_months or 1))
-    overrides = ops._income_overrides(fcfg)
+    overrides = ops._income_overrides(fcfg, ops._erster_offener_monat(conn).year)
     return {k: round(v) for k, v in summe.items()}, {
         "fcfg": fcfg, "overrides": overrides,
         "abo_kategorien": {a["kategorie"] for a in abos if a.get("kategorie")},
@@ -133,8 +133,11 @@ GERECHNET_GRUND = ("Jahresrechnung: nicht fortgeschrieben, gerechnet — "
 
 def vergleich(conn: sqlite3.Connection) -> dict:
     """Je Kategorie: gemessen, /konten, Jahresrechnung, Differenz mit Grund."""
+    from finctl import assumptions as ann
     from finctl.forecast import abgleich as ag
+    from finctl.forecast import engine as fc
     from finctl.forecast import jahre as jm
+    from finctl.forecast import konten as ops
 
     f = ag.fenster(conn)
     if f is None:
@@ -157,7 +160,8 @@ def vergleich(conn: sqlite3.Connection) -> dict:
         "SELECT id FROM mgmt_categories WHERE fixkosten = 1")}
     namen = {r["id"]: r["name"] for r in conn.execute(
         "SELECT id, name FROM mgmt_categories")}
-    median_gehalt = jm.gehalt_median_cents(conn)
+    untergrenze = ann.salary_floor_cents()
+    erster_offener = ops._erster_offener_monat(conn)
 
     zeilen = []
     for kategorie in sorted(set(gemessen) | set(konten)):
@@ -171,14 +175,15 @@ def vergleich(conn: sqlite3.Connection) -> dict:
         elif block in jm.FROM_BASE:
             jahr = round(basis.get(block, {}).get(kategorie, 0) / 12)
         elif block == "gehalt":
-            # Die Jahresrechnung ersetzt den ganzen Block durch EINEN Median,
-            # und der misst nur einkommen/gehalt.
-            jahr = (median_gehalt or 0) if kategorie == "einkommen/gehalt" else 0
+            # Die Jahresrechnung ersetzt den ganzen Block durch EINE Untergrenze,
+            # und die gilt nur fuer einkommen/gehalt.
+            jahr = untergrenze if kategorie == "einkommen/gehalt" else 0
         else:
             jahr = None
         konto = konten.get(kategorie)
         if kategorie in kontext["overrides"]:
-            konto = kontext["overrides"][kategorie]
+            # Im ersten Monat nach dem Fenster: die Untergrenze steigt erst danach.
+            konto = fc.override_in(kontext["overrides"], kategorie, erster_offener)
         konto_wirksam, jahr_wirksam = (None, None) if abgewaehlt else (konto, jahr)
 
         unregelmaessig = (block in jm.FROM_BASE and 0 < mit_buchung < REGELMAESSIG_AB
@@ -244,10 +249,13 @@ def _grund(kategorie, block, konto, jahr, abgewaehlt, ausgeschlossen_konten,
         return "abgewählt: in keiner Prognose fortgeschrieben"
     if block in _GRUND_JE_BLOCK:
         return _GRUND_JE_BLOCK[block]
+    if kategorie == "einkommen/gehalt":
+        return ("Untergrenze statt Messung: beide Rechnungen rechnen vorsichtig mit der "
+                "Gehalts-Untergrenze aus den Annahmen")
     if kategorie in kontext["overrides"]:
-        return "Floor statt Median: /konten rechnet vorsichtig für die Dispo-Frage"
+        return "fest aus forecast.yaml (overrides): ersetzt die Messung"
     if block == "gehalt":
-        return "Jahresrechnung nimmt nur den Median von einkommen/gehalt"
+        return "Jahresrechnung rechnet im Block Gehalt nur die Untergrenze von einkommen/gehalt"
     if kategorie in ausgeschlossen_konten:
         return "in forecast.yaml ausgeschlossen: /konten schreibt nicht fort"
     if kategorie in kontext["abo_kategorien"]:

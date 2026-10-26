@@ -125,9 +125,8 @@ def test_eingaben_with_bis_do_not_see_what_was_booked_after(umschwung):
     # Dieselbe Miete mit anderem Fenster: vier Monate zu 900 und acht zu 1.100.
     assert frueh.base["fixkosten"]["wohnen/miete"] == -900_00 * 12
     assert spaet.base["fixkosten"]["wohnen/miete"] == -(4 * 900_00 + 8 * 1_100_00)
-    # Gehalt: der Median bis dahin, nicht der mit den hoeheren Monaten.
-    assert frueh.gehalt_median == 3_000_00
-    assert spaet.gehalt_median == 5_000_00
+    # Das Gehalt ist die Untergrenze aus den Annahmen und haengt nicht am Hauptbuch.
+    assert frueh.annahmen.gehalt_untergrenze_cents == spaet.annahmen.gehalt_untergrenze_cents
 
 
 def test_the_base_year_and_the_elapsed_months_follow_bis(umschwung):
@@ -148,8 +147,7 @@ def test_bis_changes_only_what_comes_from_the_ledger(umschwung):
     frueh = _eingaben(umschwung, bis=date(2025, 6, 30))
     gleich = dataclasses.replace(
         frueh, monat=spaet.monat, base=spaet.base, base_monate=spaet.base_monate,
-        base_reihen=spaet.base_reihen,
-        gehalt_median=spaet.gehalt_median, planzeilen=spaet.planzeilen)
+        base_reihen=spaet.base_reihen, planzeilen=spaet.planzeilen)
     assert gleich == spaet
 
 

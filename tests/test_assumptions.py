@@ -37,16 +37,14 @@ def test_the_documented_values_load():
         datei["erwerbseinkommen"]["netto_floor_monatlich_cents"]
 
 
-def test_the_floor_and_the_median_are_separate_figures():
-    """Zwei Fragen, zwei Statistiken.
-
-    Der Floor beantwortet "gehe ich ins Dispo" -- dort zählt der schlechteste
-    Monat. Der Median beantwortet "was häuft sich an" -- dort ist der
-    schlechteste Monat keine Vorsicht, sondern die Behauptung, jeder der
-    nächsten 228 Monate werde der schlechteste der letzten 24. Der Unterschied
-    war 386.000 im Endkapital 2045.
-    """
-    assert ann.salary_median_cents() > ann.salary_floor_cents()
+def test_the_salary_steps_up_on_the_first_of_january_after_the_base_year():
+    """Eine Regel fuer beide Modelle: im Basisjahr die Untergrenze, wie sie ist, danach
+    zum 1. Januar ein Mal die Steigerung; vor dem Basisjahr steigt nichts."""
+    floor = 400_000
+    assert ann.gehalt_im_jahr(floor, 2026, 2026, 0.02) == floor
+    assert ann.gehalt_im_jahr(floor, 2027, 2026, 0.02) == 408_000
+    assert ann.gehalt_im_jahr(floor, 2028, 2026, 0.02) == ann.grow(floor, 2, 0.02)
+    assert ann.gehalt_im_jahr(floor, 2025, 2026, 0.02) == floor
 
 
 def test_salary_growth_is_its_own_assumption():

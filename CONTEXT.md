@@ -221,7 +221,7 @@ Die Posten, aus denen eine angezeigte Zahl besteht, jeder mit Kategorie, Fenster
 _Avoid_: Herkunft, Herleitung, Erklärung
 
 **Wirkung**:
-Wie weit sich eine Zahl der Hochrechnung, etwa der erwartete Stand eines Ziels an seinem Stichdatum, gegenüber dem Stichtag davor bewegt hat, aufgeteilt nach Ursache: der Monat selbst (was er anders brachte als erwartet), das Tempo je Block, das Gehalt, die Planzeilen. Annahmen und Ziele gelten dabei für beide Stichtage so, wie sie heute stehen; die Wirkung zeigt, was die Buchungen bewegt haben, nicht was der Haushalt umgestellt hat.
+Wie weit sich eine Zahl der Hochrechnung, etwa der erwartete Stand eines Ziels an seinem Stichdatum, gegenüber dem Stichtag davor bewegt hat, aufgeteilt nach Ursache: der Monat selbst (was er anders brachte als erwartet), das Tempo je Block, die Planzeilen. Annahmen und Ziele gelten dabei für beide Stichtage so, wie sie heute stehen; die Wirkung zeigt, was die Buchungen bewegt haben, nicht was der Haushalt umgestellt hat.
 _Avoid_: Delta, Effekt, Veränderung
 
 **Kursbewegung**:

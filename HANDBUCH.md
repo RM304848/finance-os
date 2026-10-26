@@ -821,9 +821,9 @@ Rechnungen.
 - Was ein Objekt abwirft, steht am Objekt ([/immobilie](#immobilie), Prognose).
 - **Prognosebasis** (unten, aufklappbar) zeigt je Kategorie, worin sich die beiden
   Rechnungen noch unterscheiden: **Konten** fragt, ob ein Konto ins Minus rutscht — Reihen an
-  ihrem Termin, Gehalt mit Untergrenze; die **Jahresrechnung** fragt, was sich anhäuft —
-  Reihen mit Betrag je Termin mal Termine je Jahr, Gehalt mit Median. Der Rest ist in beiden
-  die Summe der letzten zwölf Monate, in Konten durch zwölf geteilt.
+  ihrem Termin; die **Jahresrechnung** fragt, was sich anhäuft — Reihen mit Betrag je Termin
+  mal Termine je Jahr. Gehalt: beide mit Untergrenze, jährlich gesteigert. Der
+  Rest ist in beiden die Summe der letzten zwölf Monate, in Konten durch zwölf geteilt.
   *unregelmäßig* heißt: in weniger als der Hälfte der Monate gebucht und trotzdem
   fortgeschrieben. Abgewählt gilt für **beide** Rechnungen.
 
