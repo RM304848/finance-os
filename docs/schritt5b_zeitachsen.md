@@ -841,6 +841,15 @@ und `notizen/E.2_paritaet.md` der Entwicklungskopie.
 - **Tests:** `test_the_page_names_a_reason_for_every_difference`, `test_wirkung` (Untergrenze gleich dem gebuchten Gehalt der erfundenen Haushalte, Ursache „Der Monat“ statt „Gehalt“), `test_stichtag_verlauf`, `test_jahre` und `test_web` (Beschriftung) sind auf die Untergrenze umgestellt; neu ist `test_the_salary_steps_up_on_the_first_of_january_after_the_base_year` (`test_assumptions.py`), und `test_the_floor_and_the_median_are_separate_figures` entfällt.
 - **Läufe:** Die volle Suite ist auf der Entwicklungskopie grün (2402 bestanden, 47 übersprungen) und auf dem Musterhaushalt (2398 bestanden, 59 übersprungen), jeweils ohne `test_referenz`, das bis zum Neuschreiben der Referenz rot bleibt. Die Browsertests sind grün (52 bestanden, 4 übersprungen). `ruff` hat null Funde, `ZU_VERZWEIGT` ist nicht länger geworden.
 
+**E.3 abgenommen am 26.10.2026 (Opus), Referenz neu geschrieben.** `pruefen --nur-zahlen` zeigte 15 Unterschiede, alle aus dem Gehalt. `hauptbuch/` blieb gleich. Der Paritätstest ist auf beiden Datensätzen grün, und `einkommen/gehalt` ist in beiden Modellen auf den Cent gleich. Zu den Abweichungen:
+1. **`gehalt` in `NUR_IM_HAUSHALT_DES_NUTZERS`:** bestätigt. E.5 gibt dem Musterhaushalt eine Nebentätigkeit (Abnahme E.1, Nummer 3). Dann fällt der Block aus der Menge.
+2. **Teilzeit im Monatsmodell:** lassen, solange sie außerhalb des Horizonts beginnt. E.8 bekommt einen Test, der anschlägt, sobald eine Teilzeit in den Horizont von `/konten` rückt. Dann wird sie dort als Abzug vom Gehalt gebucht.
+3. **Ursache „Gehalt“ in der Wirkung entfällt:** bestätigt.
+4. **Rentenlücke unverändert:** zur Kenntnis, die Erwartung im Plan war falsch.
+5. **Soll Gehalt ist die Untergrenze:** bestätigt. „Plan“ ist, was die Rechnung nimmt.
+6. **Notizen und `netto_median_monatlich_cents` in `assumptions.yaml`:** in E.8, mit dem Haushalt.
+7. **`CHANGELOG.md`:** in E.8, für alle Teilschritte zusammen.
+
 ### E.4 Objektprognose im Monatsmodell (gewollt)
 
 - Die Prognose eines Objekts wird im Monatsmodell zu datierten Posten je
