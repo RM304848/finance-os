@@ -748,7 +748,7 @@ und `notizen/E.2_paritaet.md` der Entwicklungskopie.
   die Browsertests liefen nicht. Nach der Zwischenspeicherung der Mitzahler lief die Suite ohne die langsamen Tests noch einmal grün.
 
 **E.2d abgenommen am 26.10.2026 (Opus), Referenz neu geschrieben.** `pruefen --nur-zahlen` zeigte 14 Unterschiede, in beiden Modellen, wie erwartet. `hauptbuch/` blieb gleich. `test_vertraege`, `test_abos` und der Paritätstest sind auf beiden Datensätzen grün. Zu den Abweichungen:
-1. **Künftige und laufende Mitzahler:** Sie zählen in beiden Modellen als erwarteter Anteil je Termin des Vertrags, aus der Besetzung. Das gilt für einen Zeitraum, den der Haushalt noch nicht angelegt hat, und für wer mit `seit` laufend mitzahlt. Ihre Buchungen fallen dann aus der Messung. Der Anteil gehört zum Vertrag; ihn wegzulassen wäre so falsch wie ihn zu messen. Ein Nachtrag **E.2d-N**.
+1. **Künftige und laufende Mitzahler:** Sie zählen in beiden Modellen als erwarteter Anteil je Termin des Vertrags, aus der Besetzung. Das gilt für einen Zeitraum, den der Haushalt noch nicht angelegt hat, und für jeden, der mit `seit` laufend mitzahlt. Ihre Buchungen fallen dann aus der Messung. Der Anteil gehört zum Vertrag; ihn wegzulassen wäre so falsch wie ihn zu messen. Ein Nachtrag **E.2d-N**.
 2. **`einmalig` ist gleich:** gut. Die Frage an den Haushalt zur Wegfall-Zeile auf Audio-Streaming entfällt: Der Saldo war positiv, weil Mitnutzer dort mitzahlen.
 3. **`fixkosten`, Reihen mit Takt am Termin:** Vorschlag angenommen. Der Test rechnet das Monatsmodell mit der Jahresmitte als Termin. Der Unterschied steht als gewollt in `DAUERHAFT`, mit dem Beleg aus diesem Bericht.
 4. **Treffer-Check der Jahresbasis:** Er führt die Verträge als eigenen Posten. Das kommt zu E.8.
