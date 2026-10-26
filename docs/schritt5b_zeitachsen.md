@@ -888,6 +888,8 @@ und `notizen/E.2_paritaet.md` der Entwicklungskopie.
 7. **`jahre.verkaeufe` misst weiter:** E.8 räumt auf.
 8. **Rundung:** angenommen.
 
+**Umgesetzt am 26.10.2026, E.4-N (Haiku).** Die Objektposten im Monatsmodell tragen einen Tag (`konten.tage_des_objekts`, `konten._objektposten`). Das Objekt hat die Miete am 31. und die Kosten am 14. Die Engine kürzt einen Tag nicht selbst (sie sortiert nur danach), deshalb kürzt `_objektposten` ihn auf den letzten Tag des Monats. Der Tiefpunkt des Betriebskontos bewegt sich um 0,00 % in allen zwölf Monaten; Monatssummen und Warnmonate bleiben gleich. Der Grund: Der Tiefpunkt ist die Summe der Ausgaben bis zum ersten Eingang des Monats. Die Kosten liegen davor, die Miete danach, und der Tag der Kosten ändert daran nichts, solange er vor der Miete liegt. Der Nachtrag ändert auf diesem Haushalt also keine Zahl. Ob der Tiefpunkt so viel tiefer liegt wie vor E.4, ist nicht gemessen; das ist ein Befund für Opus. `pruefen --nur-zahlen` ist vorher und nachher gleich, die Referenz ist nicht neu geschrieben. Tests: vier neue Fälle in `tests/test_objektposten.py`; `test_objektposten`, `test_paritaet` und `test_lint` sind grün auf der Entwicklungskopie und mit `FINCTL_TESTDATEN=muster`; `-m "not langsam"` hat 1581 bestanden und 1 übersprungen, `test_referenz` eingeschlossen. Die Messung steht als `notizen/E.4-N_pruefen_unterschiede.md` im Datenordner.
+
 ### E.5 Schenkung und Nebentätigkeit (gewollt)
 
 - Die Planzeile „erwartete Einnahme“ mit Betrag, Monat und Takt, falls es

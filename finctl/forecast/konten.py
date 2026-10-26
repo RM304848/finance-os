@@ -9,7 +9,10 @@ Prognose musste die App importieren, um mit derselben Basis zu rechnen
 
 from __future__ import annotations
 
+import calendar
+import math
 import sqlite3
+import statistics
 from collections.abc import Collection, Iterable, Mapping
 from datetime import date, timedelta
 from typing import TYPE_CHECKING
@@ -917,6 +920,41 @@ def konto_des_objekts(conn: sqlite3.Connection, fcfg: Mapping, property_id: str,
                      "der Prognose zugeordnet ist")
 
 
+#: Der Tag, auf den ein Posten ohne Buchung fällt: die Monatsmitte.
+_TAG_OHNE_BUCHUNG = 15
+
+
+def tage_des_objekts(conn: sqlite3.Connection, objekt_id: str, stichtag: date) -> tuple[int, int]:
+    """Der Tag im Monat, an dem ein Objekt mit Prognose im Monatsmodell bucht: (Miete, Kosten).
+
+    Die Miete fällt auf den Tag ihrer jüngsten Buchung bis zum Stichtag, mit derselben
+    Abfrage wie `objektposten.konto_der_miete`. Die Kosten fallen auf den Median der Tage
+    aller Kostenbuchungen (Buchungsteile unter null) des Objekts in den zwölf Monaten bis
+    zum Stichtag, abgerundet. Fehlt eine der beiden, gilt die Monatsmitte.
+    """
+    miete = conn.execute(
+        """SELECT t.booking_date
+           FROM   splits s JOIN transactions t ON t.id = s.transaction_id
+           WHERE  s.property_id = ? AND s.mgmt_category_id = ? AND t.booking_date <= ?
+           ORDER  BY t.booking_date DESC, t.id DESC LIMIT 1""",
+        (objekt_id, _ob.MIETE_KATEGORIE, stichtag.isoformat())).fetchone()
+    kosten = [date.fromisoformat(zeile[0]).day for zeile in conn.execute(
+        """SELECT t.booking_date
+           FROM   splits s JOIN transactions t ON t.id = s.transaction_id
+           WHERE  s.property_id = ? AND s.amount_cents < 0
+           AND    t.booking_date >= ? AND t.booking_date <= ?""",
+        (objekt_id, add_months(stichtag.replace(day=1), -11).isoformat(),
+         stichtag.isoformat()))]
+    tag_miete = date.fromisoformat(miete[0]).day if miete else _TAG_OHNE_BUCHUNG
+    tag_kosten = math.floor(statistics.median(kosten)) if kosten else _TAG_OHNE_BUCHUNG
+    return tag_miete, tag_kosten
+
+
+def _tag_im_monat(tag: int, monat: date) -> int:
+    """Der Tag, auf den letzten Tag des Monats gekuerzt: der 31. ist im Februar der 28."""
+    return min(tag, calendar.monthrange(monat.year, monat.month)[1])
+
+
 def _objektposten(conn: sqlite3.Connection, account: str, fcfg: Mapping, stichtag: date,
                   months: int, betrieb: str | None) -> list:
     """Miete und Kosten der Objekte mit Prognose als Posten je Monat dieses Kontos.
@@ -924,7 +962,7 @@ def _objektposten(conn: sqlite3.Connection, account: str, fcfg: Mapping, stichta
     Die Rechnung steht in `objektposten.betraege` und ist die der Jahresrechnung: Prognose
     des Objekts, zum 1. Januar mit der Inflation gesteigert, die Miete nach der Saison, nichts
     ab dem Verkauf und ausserhalb von `ab` und `bis`. Seine gemessenen Buchungen zaehlen
-    dafuer nirgends (`Ausschluss.objekte`).
+    dafuer nirgends (`Ausschluss.objekte`). Der Tag je Posten kommt aus `tage_des_objekts`.
     """
     from finctl import objekte as _objekte
     from finctl.forecast import engine as fc
@@ -944,18 +982,19 @@ def _objektposten(conn: sqlite3.Connection, account: str, fcfg: Mapping, stichta
     out = []
     for p, warum in hier.values():
         ab = verkauf.get(p.id)
+        tag_miete, tag_kosten = tage_des_objekts(conn, p.id, stichtag)
         for i in range(months):
             monat = fc.add_months(erster, i)
             miete_und_kosten = _ob.betraege(p, monat, basisjahr, rate, ab)
             if miete_und_kosten is None:
                 continue
-            for etikett, was, cents in (
-                    (_ob.MIETE_ETIKETT, "Miete", miete_und_kosten[0]),
-                    (_ob.KOSTEN_ETIKETT, "Kosten", -miete_und_kosten[1])):
+            for etikett, was, cents, tag in (
+                    (_ob.MIETE_ETIKETT, "Miete", miete_und_kosten[0], tag_miete),
+                    (_ob.KOSTEN_ETIKETT, "Kosten", -miete_und_kosten[1], tag_kosten)):
                 if cents:
                     out.append(fc.OneOff(
                         label=f"{etikett}{p.id}", account_id=account, month=monat,
-                        amount_cents=cents,
+                        amount_cents=cents, day=_tag_im_monat(tag, monat),
                         herkunft=_herkunft_objekt(p, was, cents, basisjahr, rate, ab, warum,
                                                   etikett)))
     return out

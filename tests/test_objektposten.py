@@ -41,7 +41,8 @@ def conn():
         CREATE TABLE accounts (id TEXT PRIMARY KEY, ingest_mode TEXT, active INTEGER);
         CREATE TABLE transactions (id INTEGER PRIMARY KEY, account_id TEXT, booking_date TEXT);
         CREATE TABLE splits (transaction_id INTEGER, mgmt_category_id TEXT,
-                             transfer_account_id TEXT, property_id TEXT);
+                             transfer_account_id TEXT, property_id TEXT,
+                             amount_cents INTEGER);
         INSERT INTO accounts VALUES ('giro', 'parsed', 1), ('zweit', 'parsed', 1),
                                     ('karte', 'parsed', 1), ('alt', 'parsed', 0);
     """)
@@ -49,10 +50,19 @@ def conn():
     c.close()
 
 
-def _miete(c, tag, konto, objekt="haus", kategorie="immobilie/mieteinnahme"):
+def _buchung(c, tag, konto, betrag, kategorie, objekt):
     n = c.execute("SELECT COUNT(*) FROM transactions").fetchone()[0] + 1
     c.execute("INSERT INTO transactions VALUES (?, ?, ?)", (n, konto, tag))
-    c.execute("INSERT INTO splits VALUES (?, ?, NULL, ?)", (n, kategorie, objekt))
+    c.execute("INSERT INTO splits (transaction_id, mgmt_category_id, property_id, amount_cents)"
+              " VALUES (?, ?, ?, ?)", (n, kategorie, objekt, betrag))
+
+
+def _miete(c, tag, konto, objekt="haus", kategorie="immobilie/mieteinnahme"):
+    _buchung(c, tag, konto, 200_000, kategorie, objekt)
+
+
+def _kosten(c, tag, konto, betrag=-40_000, objekt="haus"):
+    _buchung(c, tag, konto, betrag, "konsum/essen", objekt)
 
 
 def _monatsmodell(monkeypatch, conn, p, months, *, verkauf=None, fcfg=None, konto="giro"):
@@ -148,10 +158,45 @@ def test_a_pass_through_account_counts_on_the_account_that_covers_it(monkeypatch
     """Ein durchlaufendes Konto hat keine Prognose; sein Posten zaehlt auf dem deckenden."""
     _miete(conn, "2026-09-30", "karte")
     conn.execute("INSERT INTO transactions VALUES (99, 'karte', '2026-09-01')")
-    conn.execute("INSERT INTO splits VALUES (99, 'transfer/eigenkonto', 'zweit', NULL)")
+    conn.execute("INSERT INTO splits VALUES (99, 'transfer/eigenkonto', 'zweit', NULL, -50000)")
     fcfg = {"account_roles": {"karte": {"role": "durchlaufend"}}}
     assert _monatsmodell(monkeypatch, conn, _objekt(), 3, fcfg=fcfg, konto="zweit")
     assert _monatsmodell(monkeypatch, conn, _objekt(), 3, fcfg=fcfg, konto="giro") == []
+
+
+# ------------------------------------------------------------------ der Tag (E.4-N)
+
+def test_the_rent_keeps_its_day_and_the_costs_take_the_median(conn):
+    """Miete am 27., Kosten am 3., 10. und 20.: Tag 27 fuer die Miete, Tag 10 fuer die Kosten."""
+    _miete(conn, "2026-11-27", "giro")
+    for tag in ("2026-10-03", "2026-11-10", "2026-12-20"):
+        _kosten(conn, tag, "giro")
+    assert ops.tage_des_objekts(conn, "haus", STICHTAG) == (27, 10)
+
+
+def test_without_bookings_both_fall_on_the_fifteenth(conn):
+    assert ops.tage_des_objekts(conn, "haus", STICHTAG) == (15, 15)
+
+
+def test_only_the_twelve_months_before_the_stichtag_count_for_the_costs(conn):
+    """Eine Kostenbuchung von vor dem Zwoelfmonatsfenster zaehlt nicht: mit ihr waere der
+    Median 6,5, abgerundet 6."""
+    _miete(conn, "2026-11-27", "giro")
+    _kosten(conn, "2025-06-03", "giro")
+    for tag in ("2026-10-03", "2026-11-10", "2026-12-20"):
+        _kosten(conn, tag, "giro")
+    assert ops.tage_des_objekts(conn, "haus", STICHTAG) == (27, 10)
+
+
+def test_the_posts_carry_their_days_and_the_31st_is_cut_to_the_month_end(monkeypatch, conn):
+    """Eine Miete am 31. Dezember: im Februar faellt sie auf den 28., in den Monaten mit 31
+    Tagen bleibt sie am 31."""
+    _miete(conn, "2026-12-31", "giro")
+    _kosten(conn, "2026-10-10", "giro")
+    tage = {(o.label, o.month.month): o.day for o in _monatsmodell(monkeypatch, conn, _objekt(), 3)}
+    assert tage == {("objekt-miete:haus", 1): 31, ("objekt-miete:haus", 2): 28,
+                    ("objekt-miete:haus", 3): 31, ("objekt-kosten:haus", 1): 10,
+                    ("objekt-kosten:haus", 2): 10, ("objekt-kosten:haus", 3): 10}
 
 
 def test_the_posts_have_names_on_the_page():
