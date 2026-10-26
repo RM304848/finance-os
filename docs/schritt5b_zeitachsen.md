@@ -878,6 +878,16 @@ und `notizen/E.2_paritaet.md` der Entwicklungskopie.
 - **Läufe:** Die volle Suite ist auf der Entwicklungskopie grün (2422 bestanden, 47 übersprungen) und auf dem Musterhaushalt (2419 bestanden, 60 übersprungen), jeweils ohne `test_referenz`, das bis zum Neuschreiben der Referenz rot bleibt. `test_paket` war rot, bis die Kopie des Handbuchs im Paket nachgezogen war (`cp HANDBUCH.md finctl/HANDBUCH.md`); danach grün. Die Browsertests sind grün (52 bestanden, 4 übersprungen). `ruff` hat null Funde, `ZU_VERZWEIGT` ist nicht länger geworden. `household_accounts` braucht für zwölf Monate wie vorher rund 0,35 s.
 - **Tests:** neu sind `tests/test_objektposten.py` (die Rechnung, Saison und Jahressumme in beiden Modellen, Verkauf, Konto der Miete, ein Lauf über den ganzen Haushalt mit Kurve, der Verkauf eines Objekts mit Prognose in der Jahresrechnung), je ein Fall in `test_messung.py` (`Ausschluss.objekte`) und `test_ohne_objekt.py`.
 
+**E.4 abgenommen am 26.10.2026 (Opus), Referenz neu geschrieben.** `pruefen --nur-zahlen` zeigte elf Unterschiede, alle im Monatsmodell. `hauptbuch/` und die Jahresrechnung blieben gleich. `miete`, `objekt`, `immobilie` und `konsum` sind aus `BEKANNT`, und der Paritätstest ist auf beiden Datensätzen grün. Zu den Abweichungen:
+1. **Die Saison wirkt auf die Miete:** bestätigt.
+2. **`/immobilien` ohne Satz:** angenommen.
+3. **Treffer-Check der Konten ohne Objekt:** lassen. Kommt zu E.8, zusammen mit dem Treffer-Check der Verträge (Abnahme E.2d, Nummer 4).
+4. **Tiefpunkt des Betriebskontos:** Der Tag der Posten ist eine Eingabe und gehört zum Objekt. Ein Nachtrag **E.4-N** legt ihn fest. Die Miete fällt auf den Tag, an dem sie zuletzt gebucht wurde, die Kosten auf den mittleren Tag der gemessenen Kostenbuchungen des Objekts. Ohne Buchung gilt die Monatsmitte. Für ein knapp geführtes Betriebskonto zählt der Tag.
+5. **Kein Feld `prognose.konto`:** angenommen.
+6. **Objekt ohne Konto:** E.8 bekommt einen Hinweis auf `/konten`, wenn eine Objektprognose kein Konto findet.
+7. **`jahre.verkaeufe` misst weiter:** E.8 räumt auf.
+8. **Rundung:** angenommen.
+
 ### E.5 Schenkung und Nebentätigkeit (gewollt)
 
 - Die Planzeile „erwartete Einnahme“ mit Betrag, Monat und Takt, falls es
