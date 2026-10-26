@@ -72,7 +72,7 @@
     <div class="tempo">
       <div class="muted fein">{% if t.modell == 'monat' -%}
         Monatsmodell: Stand der Basiskonten zum Stichtag, mit den aktiven Klammern
-        {%- else %}{{ tempo_schnitt }}{% endif %}</div>
+        {%- else %}Jahresrechnung, {{ tempo_schnitt }}{% endif %}</div>
       <div style="background:var(--line);height:6px;border-radius:999px;overflow:hidden;
                   margin:0 0 .3rem;opacity:.65">
         <div style="background:var({{ '--good' if t.projiziert_pct >= 100 else '--warn' }});
@@ -91,7 +91,7 @@
     </div>
     {% if t.juengst %}
     <div class="tempo">
-      <div class="muted fein">{{ tempo_juengst }}</div>
+      <div class="muted fein">Jahresrechnung, {{ tempo_juengst }}</div>
       <div style="background:var(--line);height:6px;border-radius:999px;overflow:hidden;
                   margin:0 0 .3rem;opacity:.65">
         <div style="background:var({{ '--good' if t.juengst.pct >= 100 else '--warn' }});
