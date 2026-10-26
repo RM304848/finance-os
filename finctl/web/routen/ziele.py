@@ -13,6 +13,7 @@ from finctl import person as _person
 from finctl.dateien import yaml_lesen, yaml_schreiben
 from finctl.forecast import jahre as _jm
 from finctl.forecast import rentenluecke as _rl
+from finctl.forecast import ziel_monat as _zm
 from finctl.forecast import ziele as _ziele
 from finctl.web.basis import (
     CONFIG_DIR,
@@ -82,7 +83,8 @@ def ziele(request: Request):
         targets = [_karte(prog, goals, luecke, today,
                           _ziele.rate_mit_rendite(prog, merged, saetze, today))
                    for prog in fortschritt]
-        _hochrechnung_anhaengen(targets, fortschritt, lauf, lauf_juengst)
+        _hochrechnung_anhaengen(targets, fortschritt, lauf, lauf_juengst,
+                                merged, _ziele.puffer_cents(goals), _zm.Lauf(c))
         # Der Crossing Point: ab wann laufendes Einkommen OHNE Gehalt den
         # laufenden Bedarf deckt.
         #
@@ -142,7 +144,8 @@ def _karte(prog, goals: dict, luecke, today: date, zweite) -> dict:
     }
 
 
-def _hochrechnung_anhaengen(targets: list[dict], fortschritt: list, lauf, lauf_juengst) -> None:
+def _hochrechnung_anhaengen(targets: list[dict], fortschritt: list, lauf, lauf_juengst,
+                            merged: dict, puffer: int | None, monat) -> None:
     """Die Hochrechnung neben den Fortschritt. ZWEI Fragen, zwei Zahlen:
     der Balken sagt, was heute da ist, die Hochrechnung, wo es am
     Stichtag steht, wenn die Regeln halten.
@@ -153,9 +156,15 @@ def _hochrechnung_anhaengen(targets: list[dict], fortschritt: list, lauf, lauf_j
     begonnenes Depot fuer halb fertig zu halten. Welches Ziel eine
     Hochrechnung bekommt und wie sie gemessen wird, steht bei
     `ziele.hochgerechnet`.
+
+    Ein Ziel, dessen Stichtag im Horizont von `/konten` liegt, misst das Monatsmodell
+    (`ziel_monat`): Seine Klammern wirken am Termin, nicht erst im Jahresmittel. Die Karte
+    sagt unter `modell`, welches Modell sie misst. Das Tempo "Juengst" kennt nur die
+    Jahresrechnung.
     """
     for t, prog in zip(targets, fortschritt, strict=True):
-        h = _ziele.hochgerechnet(lauf, prog)
+        h, modell = _zm.messen(prog, lauf, merged, puffer, monat)
+        t["modell"] = modell
         if h is None:
             t["projiziert"] = t["projiziert_jahr"] = t["juengst"] = None
             t["projiziert_pct"] = 0.0
@@ -163,7 +172,8 @@ def _hochrechnung_anhaengen(targets: list[dict], fortschritt: list, lauf, lauf_j
         t["projiziert"], t["projiziert_jahr"], t["projiziert_pct"] = h.cents, h.jahr, h.pct
         # Gegen denselben Zielbetrag: auch der der Rentenluecke, die ihr
         # Kapital aus dem Bedarf der Schnitt-Rechnung nimmt.
-        hj = _ziele.hochgerechnet(lauf_juengst, prog)
+        hj = (_ziele.hochgerechnet(lauf_juengst, prog)
+              if modell == _zm.JAHRESRECHNUNG else None)
         t["juengst"] = {"projiziert": hj.cents, "pct": hj.pct} if hj else None
 
 

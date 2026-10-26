@@ -1367,9 +1367,9 @@ def test_the_two_notes_of_the_area_meet_base_first_and_the_page_key_nobody_read_
     assert any("erfunden (Schluessel" in u for u in gelegt.ungelesen)
 
 
-def test_the_init_mirror_takes_the_stands_that_hold_for_the_day_of_the_file(tmp_path):
-    """Der Schnappschuss des Tages der Datei: Positionen mit diesem Datum und ohne eigenes. Was
-    die Seite spaeter eintrug, traegt sein Datum und gehoert in den Verlauf."""
+def test_the_init_mirror_takes_every_stand_under_its_own_date(tmp_path):
+    """Jede Position mit Betrag steht unter ihrem eigenen Datum, sonst unter dem der Datei
+    (Schritt 5b, E.7). Was aus der Datei verschwand, verschwindet auch aus der Tabelle."""
     from finctl import cli
     from finctl.ledger.db import connect, init_db
 
@@ -1388,8 +1388,10 @@ def test_the_init_mirror_takes_the_stands_that_hold_for_the_day_of_the_file(tmp_
             "SELECT account_id, as_of, balance_cents FROM balance_snapshots")}
     finally:
         c.close()
-    # `depot-a` und `police-c` tragen ein anderes Datum: keine Zeile, und die alte ist weg.
-    assert zeilen == {("krypto-b", "2026-09-11"): 200_000, ("ohne-datum", "2026-09-11"): 7}
+    # `depot-a` und `police-c` tragen ein anderes Datum und stehen darunter; die alte Zeile,
+    # die die Datei nicht mehr nennt, ist weg.
+    assert zeilen == {("depot-a", "2026-10-01"): 1_100_000, ("krypto-b", "2026-09-11"): 200_000,
+                      ("police-c", "2026-04-01"): 3_000_000, ("ohne-datum", "2026-09-11"): 7}
 
 
 # ------------------------------------------------------------- der Lauf, ziele und balances

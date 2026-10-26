@@ -771,11 +771,15 @@ def _fortschritt_zeile(c: sqlite3.Connection) -> dict:
                        puffer_cents=_ziele.puffer_cents(goals), end_year=max(2045, jahr),
                        policen_je_konto=_ziele.policen_je_konto(merged),
                        tagesgeld_je_konto=_ziele.tagesgeld_je_konto(merged))
-    # Wie /ziele: zum Stichtag des Ziels, gegen seine Basis -- keine zweite Rechnung.
-    h = _ziele.hochgerechnet(lauf, ziel)
+    # Wie /ziele: zum Stichtag des Ziels, gegen seine Basis, mit dem Modell, das dort misst.
+    from finctl.forecast import ziel_monat as _zm
+
+    h, modell = _zm.messen(ziel, lauf, merged, _ziele.puffer_cents(goals), _zm.Lauf(c))
     text = f"Barista FIRE heute {ziel.pct:.1f} %"
     if h is not None:
         text += f", hochgerechnet {ziel.due.year} {h.pct:.0f} %"
+        if modell == _zm.MONATSMODELL:
+            text += " (Monatsmodell)"
     return {"id": "ziele", "titel": "Fortschritt", "ziel": "/ziele",
             "text": text.replace(".", ","), "cents": None,
             "warnung": h is not None and h.pct < 100}

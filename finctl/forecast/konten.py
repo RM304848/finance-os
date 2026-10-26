@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING
 from finctl import notizen as _notizen
 from finctl.dateien import yaml_lesen
 from finctl.forecast import messung, verfahren, vertraege, wachstum
+from finctl.forecast import notgroschen as _ng
 from finctl.forecast import objektposten as _ob
 from finctl.forecast import zinsen as _zn
 from finctl.forecast.fortschreibung import Vorschau
@@ -191,6 +192,15 @@ def _floor_for(account: str, fcfg: dict, acct, month=None) -> int:
     if declared is not None:
         return int(declared)
     return acct["dispo_threshold_cents"] or 0
+
+
+def _untergrenze(account: str, fcfg: dict, acct, month=None) -> int:
+    """Die Untergrenze, die gilt: die der Regel oder die des Notgroschens, die hoehere.
+
+    Liegt der Notgroschen auf diesem Konto (`notgroschen.untergrenze`), ist seine Grenze
+    eine Untergrenze des Kontos, und `/konten` warnt, wenn eine Klammer ihn angreift.
+    """
+    return max(_floor_for(account, fcfg, acct, month), _ng.untergrenze(account, fcfg))
 
 
 #: Wie weit die Liquiditaetsprognose standardmaessig reicht, und wie weit sie
@@ -1217,6 +1227,7 @@ def account_forecast(conn, account: str, *, months: int = HORIZON_DEFAULT,
                            else (0, "assumed zero"))
 
     fcfg = forecast_config()
+    notgroschen = _ng.untergrenze(account, fcfg)
     from finctl import abos as _ab
 
     erklaerte_abos = _ab.alle_vertraege()
@@ -1349,7 +1360,7 @@ def account_forecast(conn, account: str, *, months: int = HORIZON_DEFAULT,
         partial(fc.project, account_id=account, opening_cents=opening, start=erster,
                 months=months, recurring=recurring, one_offs=one_offs,
                 loan_schedules=schedules,
-                dispo_threshold_cents=_floor_for(account, fcfg, acct),
+                dispo_threshold_cents=_untergrenze(account, fcfg, acct),
                 sweep_above_cents=_sweep_ceiling(account, fcfg) if allow_sweep else None,
                 income_overrides=overrides),
         account, steuer, erster)
@@ -1374,6 +1385,10 @@ def account_forecast(conn, account: str, *, months: int = HORIZON_DEFAULT,
         "account": account,
         "opening_cents": opening, "opening_as_of": as_of, "opening_source": source,
         "dispo_threshold_cents": proj.dispo_threshold_cents,
+        # Die Grenze des Notgroschens, wenn er auf diesem Konto liegt (sie steckt in der
+        # Untergrenze oben), und die Untergrenze, die die Kontoregel allein sagt.
+        "notgroschen_cents": notgroschen or None,
+        "regel_untergrenze_cents": _floor_for(account, fcfg, acct),
         "role": role.get("role"), "role_note": role.get("note"),
         "budget_cents": (fcfg.get("account_budgets") or {}).get(account),
         "ceiling_cents": ceiling,
@@ -1524,8 +1539,8 @@ def _haushalt(conn, months: int, fcfg_cache: dict, reihen: Reihen,
         for row in f["rows"]:
             wann = _d.fromisoformat(row["month"])
             if variabel:
-                floor = _floor_for(account_id, fcfg_cache,
-                                   acct_cache[account_id], month=wann)
+                floor = _untergrenze(account_id, fcfg_cache,
+                                     acct_cache[account_id], month=wann)
             short = floor - row["trough_cents"] - gedeckt
             if short <= 0:
                 continue

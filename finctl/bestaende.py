@@ -182,7 +182,13 @@ def aus_auszug(item: dict, geparst: set[str]) -> bool:
 
 
 def auszugsstaende(conn: sqlite3.Connection, konten: list[str]) -> dict[str, dict]:
-    """Je Konto: Saldo am Stichtag, der Stichtag, und bis wann der Auszug reicht."""
+    """Je Konto: Saldo am Stichtag, der Stichtag, und bis wann der Auszug reicht.
+
+    Ein Konto, das Auszuege liest, aber noch keinen hat, nimmt den juengsten getippten
+    Stand bis zum Stichtag (`balance_snapshots`, von `finctl init` aus `balances.yaml`
+    gespiegelt) -- denselben, den das Monatsmodell nimmt (`konten.account_forecast`). Ein
+    Stand nach dem Stichtag zaehlt nicht. Ohne beides bleibt der Betrag leer.
+    """
     from finctl.forecast import stichtag as _st
 
     stichtag = _st.stichtag(conn)
@@ -191,11 +197,16 @@ def auszugsstaende(conn: sqlite3.Connection, konten: list[str]) -> dict[str, dic
         bis = conn.execute(
             "SELECT MAX(period_end) FROM statements WHERE account_id = ? "
             "AND status = 'imported'", (konto,)).fetchone()[0]
-        out[konto] = {
-            "cents": _st.saldo_zum(conn, konto, stichtag) if bis else None,
-            "as_of": stichtag.isoformat() if bis else "",
-            "auszug_bis": bis or "",
-        }
+        if bis:
+            out[konto] = {"cents": _st.saldo_zum(conn, konto, stichtag),
+                          "as_of": stichtag.isoformat(), "auszug_bis": bis}
+            continue
+        stand = conn.execute(
+            "SELECT balance_cents, as_of FROM balance_snapshots WHERE account_id = ? "
+            "AND as_of <= ? ORDER BY as_of DESC LIMIT 1",
+            (konto, stichtag.isoformat())).fetchone()
+        out[konto] = {"cents": int(stand["balance_cents"]) if stand else None,
+                      "as_of": stand["as_of"] if stand else "", "auszug_bis": ""}
     return out
 
 

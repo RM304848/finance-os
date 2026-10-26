@@ -166,6 +166,8 @@ def konten(request: Request, months: int = 12, konto: str = ""):
     # gehen nicht mit -- das Diagramm zeichnet der Server.
     konten_daten = [{"id": v["id"],
                      "dispo_threshold_cents": v.get("dispo_threshold_cents"),
+                     "regel_untergrenze_cents": v.get("regel_untergrenze_cents"),
+                     "notgroschen_cents": v.get("notgroschen_cents"),
                      "ceiling_cents": v.get("ceiling_cents"),
                      "regel": v.get("regel") or {},
                      "breach_months": v.get("breach_months") or [],

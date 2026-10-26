@@ -70,14 +70,20 @@
      gemessen. Die Zahl der Monate kommt aus dem Fenster. #}
   <div class="tempi">
     <div class="tempo">
-      <div class="muted fein">{{ tempo_schnitt }}</div>
+      <div class="muted fein">{% if t.modell == 'monat' -%}
+        Monatsmodell: Stand der Basiskonten zum Stichtag, mit den aktiven Klammern
+        {%- else %}{{ tempo_schnitt }}{% endif %}</div>
       <div style="background:var(--line);height:6px;border-radius:999px;overflow:hidden;
                   margin:0 0 .3rem;opacity:.65">
         <div style="background:var({{ '--good' if t.projiziert_pct >= 100 else '--warn' }});
                     height:6px;width:{{ [t.projiziert_pct, 100]|min }}%"></div>
       </div>
       <div class="muted fein" style="margin-bottom:.5rem">
-        extrapoliert zum <a class="plain" href="/hochrechnung#jahr-{{ t.due[:4] }}">{{ t.due }}</a>: <strong>{{ t.projiziert|euro }}</strong>
+        {% if t.modell == 'monat' -%}
+        vorausgerechnet zum <a class="plain" href="/konten?months=60">{{ t.due }}</a>:
+        {%- else -%}
+        extrapoliert zum <a class="plain" href="/hochrechnung#jahr-{{ t.due[:4] }}">{{ t.due }}</a>:
+        {%- endif %} <strong>{{ t.projiziert|euro }}</strong>
         — {{ '%.0f'|format(t.projiziert_pct) }} %
         {%- if t.projiziert_pct >= 100 %} <span class="pos">reicht</span>
         {%- else %} <span class="neg">{{ (t.target - t.projiziert)|euro }} zu wenig</span>{% endif %}

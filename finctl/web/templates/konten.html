@@ -163,7 +163,9 @@
            onclick="event.stopPropagation()">{{ v.id }}</a></td>
     <td><span class="pill">{{ rollen_text.get(v.role, v.role) if v.role else '—' }}</span></td>
     <td class="num">{{ v.budget_cents|euro if v.budget_cents else '—' }}</td>
-    <td class="num muted">{{ v.dispo_threshold_cents|euro }}</td>
+    <td class="num muted">{{ v.dispo_threshold_cents|euro }}
+      {%- if v.notgroschen_cents and v.notgroschen_cents == v.dispo_threshold_cents %}
+      <br><span class="fein" title="Die Grenze des Notgroschens (Ziele) ist die Untergrenze dieses Kontos, solange sie höher ist als die der Regel">Notgroschen</span>{% endif %}</td>
     <td class="num muted">{{ v.ceiling_cents|euro if v.ceiling_cents else '—' }}</td>
     <td class="num {{ 'neg' if v.breach_months else 'pos' }}">
       {{ v.worst_trough_cents|euro if v.worst_trough_cents is not none else '—' }}</td>
@@ -325,7 +327,7 @@ function oeffne(id){
   const r = v.regel || {};
   feld('titel').textContent = id;
   feld('status').innerHTML = status(v);
-  feld('floor').value = centsAlsText(v.dispo_threshold_cents || 0);
+  feld('floor').value = centsAlsText(v.regel_untergrenze_cents ?? v.dispo_threshold_cents ?? 0);
   feld('ceil').value = r.ceiling_cents ? centsAlsText(r.ceiling_cents) : '';
   feld('bud').value = r.budget_cents ? centsAlsText(r.budget_cents) : '';
   feld('role').value = r.role || '';
@@ -355,6 +357,9 @@ function status(v){
   } else { teile.push('hält'); }
   if(v.ceiling_cents && (v.over_ceiling_months || []).length){
     teile.push('<strong class="warn">' + fmt(v.idle_cents) + '</strong> über Deckel');
+  }
+  if(v.notgroschen_cents && v.notgroschen_cents > (v.regel_untergrenze_cents || 0)){
+    teile.push('Untergrenze <strong>' + fmt(v.notgroschen_cents) + '</strong> ist der Notgroschen');
   }
   return '— ' + teile.join(' · ');
 }

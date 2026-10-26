@@ -675,6 +675,42 @@ def test_erwartete_einnahme_wird_ueber_die_seite_angelegt(seite, config, adresse
         "erwartet", 120000, "einkommen/schenkung")
 
 
+def test_eine_ausgabe_vor_dem_stichtag_verschiebt_die_karte_eines_kurzfristigen_ziels(
+        seite, config, adresse):
+    """Schritt 5b, E.7: Ein Ziel mit Stichtag im Horizont von `/konten` misst das Monatsmodell,
+    und eine Klammer mit einer Ausgabe vor dem Stichtag bewegt seine Karte um diese Ausgabe."""
+    import re
+    from datetime import date
+
+    def karte() -> tuple[str, int, date] | None:
+        """Kennung, Stand zum Stichtag und Monat des Stichtags der ersten Monatsmodell-Karte."""
+        seite.goto(adresse + "/ziele")
+        for block in seite.content().split('<div class="card ziel-karte"')[1:]:
+            treffer = re.search(r"vorausgerechnet zum <a[^>]*>(\d{4})-(\d\d)-\d\d</a>:"
+                                r"\s*<strong>([^<]+)</strong>", block)
+            if treffer is None:
+                continue
+            kennung = re.search(r'data-ziel="([^"]+)"', block).group(1)
+            euro = re.sub(r"[^\d,-]", "", treffer.group(3)).replace(",", ".")
+            return kennung, round(float(euro) * 100), date(int(treffer[1]), int(treffer[2]), 1)
+        return None
+
+    vorher = karte()
+    if vorher is None:
+        pytest.skip("kein Ziel mit Stichtag im Horizont von /konten")
+    kennung, cents_vorher, monat = vorher
+    vorher_monat = date(monat.year - (monat.month == 1), (monat.month - 2) % 12 + 1, 1)
+    _datei_aendern("szenarien.yaml", lambda d: d.setdefault("szenarien", []).append(
+        {"id": "pytest-ausgabe", "name": "Pytest Ausgabe", "aktiv": True, "zeilen": [
+            {"label": "Ausgabe Pytest", "art": "betrag", "amount_cents": -100000,
+             "frequenz": "einmalig", "start": vorher_monat.isoformat(),
+             "kategorie": "immobilie/kaufnebenkosten"}]}))
+    nachher = karte()
+    assert nachher is not None and nachher[0] == kennung
+    # Die Ausgabe von 1.000 mindert den Stand; die Zinsen darauf kommen als Rest dazu.
+    assert -105_000 <= nachher[1] - cents_vorher <= -95_000, (cents_vorher, nachher[1])
+
+
 def test_kombifeld_uebernimmt_die_kennung_der_auswahl(seite, config, adresse):
     tid, _ = _buchung()
     seite.goto(adresse + f"/tx/{tid}")

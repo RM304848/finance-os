@@ -37,6 +37,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date
 
+from finctl.forecast import notgroschen as _ng
 from finctl.forecast import zinsen
 from finctl.forecast.herkunft import eur, eur_genau, prozent
 from finctl.forecast.policen import Police, monatssatz
@@ -574,47 +575,12 @@ def aus_spec(spec: dict) -> dict:
     return _notgroschen_vorgabe(out)
 
 
-#: Wie viele Monate der Gehalts-Untergrenze der Notgroschen ohne eigenen
-#: Betrag umfasst.
-NOTGROSCHEN_MONATE = 3
-
-
-def _notgroschen_vorgabe(goals: dict) -> dict:
-    """Ein Notgroschen ohne Betrag bekommt drei Monate Gehalts-Untergrenze.
-
-    Die Startvorlage traegt ihn ohne Betrag: ein fester Betrag waere eine
-    fremde Zahl, und ohne jeden Betrag stuende die Seite leer da. Wer einen
-    eigenen Betrag eintraegt, ueberschreibt die Vorgabe; wer die Untergrenze
-    auf /annahmen aendert, verschiebt sie mit.
-    """
-    ziele = goals.get("ziele") or []
-    if not any(g.get("id") == PUFFER_ZIEL and not g.get("cents") for g in ziele):
-        return goals
-    from finctl import assumptions as _ann
-
-    try:
-        vorgabe = NOTGROSCHEN_MONATE * _ann.salary_floor_cents()
-    except KeyError:
-        return goals
-    notiz = f"{NOTGROSCHEN_MONATE} × Gehalts-Untergrenze aus den Annahmen"
-    return {**goals, "ziele": [
-        {**g, "cents": vorgabe, "notiz": g.get("notiz") or notiz}
-        if g.get("id") == PUFFER_ZIEL and not g.get("cents") else g for g in ziele]}
-
-
-def puffer_cents(goals: dict) -> int | None:
-    """Das Tagesgeld-Ziel: die Grenze der Kaskade in der Hochrechnung.
-
-    Von Hand gesetzt, nicht gemessen. Wer von seinem Vermoegen zu leben
-    beginnt, zieht es auf eine Jahresausgabe hoch -- die laesst sich aus den
-    Berichten ablesen, und die Hochrechnung folgt dem Ziel sofort.
-    """
-    ziel = next((g for g in (goals.get("ziele") or []) if g.get("id") == PUFFER_ZIEL), None)
-    return int(ziel["cents"]) if ziel and ziel.get("cents") else None
-
-
-#: Welches Ziel die Grenze zwischen Tagesgeld und Depot setzt.
-PUFFER_ZIEL = "tagesgeld-puffer"
+#: Der Notgroschen und seine Grenze stehen in `notgroschen`: Die Prognose braucht sie fuer die
+#: Untergrenze eines Kontos und darf dieses Modul nicht importieren.
+NOTGROSCHEN_MONATE = _ng.NOTGROSCHEN_MONATE
+PUFFER_ZIEL = _ng.PUFFER_ZIEL
+_notgroschen_vorgabe = _ng.vorgabe
+puffer_cents = _ng.puffer_cents
 
 
 def progress(goals: dict, balances: dict, *, today: date | None = None) -> list[Progress]:

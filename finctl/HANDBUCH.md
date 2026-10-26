@@ -681,6 +681,9 @@ ohne Umbuchungen zwischen eigenen Konten, ohne Kaufraten, ohne Investments.
   eine übersehene Delle kostet Dispozinsen.
 - Eine Zahlung gilt nur als gedeckt, wenn die Umbuchung dorthin datiert dasteht. Sonst
   sieht das Konto den Abfluss ohne den Zufluss.
+- Die **Grenze des Notgroschens** (Ziele) ist die Untergrenze des Tagesgeldkontos, wenn sie
+  höher liegt als die der Regel; die Tabelle nennt dann „Notgroschen“. Eine Klammer, die ihn
+  angreift, löst die Warnung aus.
 - **Policen im Notfall**: Rückkaufswert nach Steuer, nur zur Anzeige; „mind.“: eingezahlt fehlt.
 
 ### /einrichtung
@@ -754,6 +757,9 @@ eingeschaltete Pläne eintreten. Erst beide zusammen sagen, ob du ankommst.
   Rentenjahr minus Renten und Mieten, entnommen bis zur Lebenserwartung. Gedreht wird
   auf [Annahmen](#annahmen), die Renten im Monatsabschluss.
 - Die Extrapolation steht **zweimal** da: im Schnitt und im Tempo der letzten drei Monate.
+  Liegt der Stichtag im Horizont von [/konten](#konten) und rechnet das Monatsmodell die
+  ganze Basis, steht sie **einmal** da, „vorausgerechnet“: der Stand der Basiskonten zum
+  Stichtag, mit den eingeschalteten Klammern.
 - Ein Ziel **ohne Stichtag** bekommt weder Extrapolation noch zweite Rate.
 - Die Karte nennt zwei **Monatsraten**: vorn die vorsichtige **ohne Rendite**, dahinter die
   **mit Rendite**, bei der Bestand und Rate mit den Sätzen der Hochrechnung wachsen. Satz

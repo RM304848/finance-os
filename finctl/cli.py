@@ -115,23 +115,21 @@ def _init_bericht(p: dict) -> None:
 def _bestaende_spiegeln(conn, spec: dict) -> None:
     """Die getippten Staende aus `balances.yaml` als Schnappschuesse in die Datenbank.
 
-    Der Schnappschuss eines Tages sind die Positionen, die fuer diesen Tag gelten: die mit dem
-    Datum der Datei und die ohne eigenes. Ein Stand, den die Seite spaeter eintrug, traegt sein
-    eigenes Datum und gehoert in den Verlauf (`bestaende.verlauf_fortschreiben`), nicht in den
-    Schnappschuss des Tages der Datei. Die Datei gehoert diesem Tag: Was an ihm als `manual` in
-    der Datenbank steht, wird zuerst geloescht, damit ein Eintrag, der aus der Datei verschwand,
-    nicht liegenbleibt.
+    Jede Position mit Betrag steht unter ihrem eigenen Datum, sonst unter dem der Datei. So
+    findet die Prognose fuer ein Konto ohne Auszug den juengsten Stand bis zu ihrem Stichtag
+    (`konten.account_forecast`, `bestaende.auszugsstaende`), auch einen, den die Seite spaeter
+    eintrug. Die Datei gehoert diesen Zeilen ganz: Was als `manual` in der Datenbank steht,
+    wird zuerst geloescht, damit ein Eintrag, der aus der Datei verschwand, nicht liegenbleibt.
     """
     as_of = str(spec.get("as_of") or "")[:10]
-    if not as_of:
-        return
     known = {r["id"] for r in conn.execute("SELECT id FROM accounts")}
-    conn.execute("DELETE FROM balance_snapshots WHERE as_of = ? AND source = 'manual'", (as_of,))
+    conn.execute("DELETE FROM balance_snapshots WHERE source = 'manual'")
     for bal in spec.get("balances") or []:
         acct = bal.get("account_id") if isinstance(bal, dict) else None
         if not acct or acct not in known:
             continue
-        if str(bal.get("as_of") or as_of)[:10] != as_of:
+        tag = str(bal.get("as_of") or as_of)[:10]
+        if not tag:
             continue
         # Ein bewusst offener Wert ist keine Null und kein Fehler.
         # balances.yaml fuehrt einen Bestand mit `cents: null` und der
@@ -148,7 +146,7 @@ def _bestaende_spiegeln(conn, spec: dict) -> None:
             ON CONFLICT(account_id, as_of) DO UPDATE SET
                 balance_cents = excluded.balance_cents
             """,
-            (acct, as_of, int(bal["cents"])),
+            (acct, tag, int(bal["cents"])),
         )
 
 
