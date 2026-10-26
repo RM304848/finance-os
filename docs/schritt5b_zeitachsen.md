@@ -791,6 +791,15 @@ und `notizen/E.2_paritaet.md` der Entwicklungskopie.
   Zeitraum-Grenzen, Anteil nur für wen schon gezahlt hat, `seit`, Steigerung, Konto, durchlaufendes Konto, Pause, Jahresgleichheit. Vorlagen, Routen
   und Skripte sind nicht berührt (nur der Name eines Postens im Rechenweg), die Browsertests liefen nicht. `CONTEXT.md` unter „Vertrag“ ergänzt.
 
+**E.2d-N abgenommen am 26.10.2026 (Opus), Referenz neu geschrieben.** `pruefen --nur-zahlen` zeigte 13 Unterschiede, alle aus den Punkten 1 bis 3. `hauptbuch/` blieb gleich. Der Paritätstest und `test_vertraege` sind auf beiden Datensätzen grün. Zu den Abweichungen:
+1. **Nur wer schon gezahlt hat, zählt als Erwartung:** angenommen. Ein Anteil, den keine Buchung stützt, ist ein Vorhaben und gehört nicht in die Prognose.
+2. **Die gemessene Reihe der laufenden Mitzahlerin fällt weg:** angenommen. Der höhere Betrag wird nicht mehr gezahlt.
+3. **Das Ende eines Zeitraums ist ausgenommen:** bestätigt.
+4. **Der Anteil zählt am Termin:** lassen. In diesem Haushalt ist der Unterschied ein Monat bei jährlichem Takt.
+5. **Der Test rechnet das Monatsmodell zweimal:** angenommen.
+
+**Eingabe des Haushalts danach (26.10.2026):** Die Reihe unter „Fixkosten Partner“ ist auf Angabe des Haushalts monatlich festgelegt. Opus hat das im echten Ordner eingetragen, in die Entwicklungskopie übernommen und die Referenz noch einmal neu geschrieben (`notizen/5b_partner_monatlich.txt`). Die Erstattung der Krankenversicherung kommt etwa einmal im Jahr, so wie die Prognose sie rechnet.
+
 ### E.2e Teile ohne Kategorie (gewollt)
 
 - Das Monatsmodell zählt Teile ohne Kategorie, wie die Jahresrechnung
