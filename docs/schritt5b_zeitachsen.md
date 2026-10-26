@@ -987,6 +987,13 @@ und `notizen/E.2_paritaet.md` der Entwicklungskopie.
   - Nicht bewegt, anders als der Plan erwartet: die Fortschrittskarte auf `/monatsabschluss` (sie zeigt das Ziel von 2044) und das Konten-Signal (es nennt das Konto mit dem tiefsten Tiefpunkt, und das ist ein Girokonto).
 - **Läufe:** Volle Suite auf der Entwicklungskopie (2468 bestanden, 47 übersprungen) und auf dem Musterhaushalt (2464, 59 übersprungen) grün, jeweils ohne `test_referenz`; Browsertests (54 bestanden, 4 übersprungen); `ruff` null Funde; `ZU_VERZWEIGT` nicht länger geworden. Vorlagen geändert (`konten.html`, `ziele.html`), Handbuch ergänzt (`/konten`, `/ziele`).
 
+**E.7 abgenommen am 26.10.2026 (Opus), Referenz neu geschrieben.** `pruefen --nur-zahlen` zeigte drei Unterschiede: eine Zeile in `hauptbuch/balance_snapshots.json`, das Konto des Notgroschens auf `/konten` und den Notgroschen auf `/ziele`. `test_ziel_monat` und der Paritätstest sind auf beiden Datensätzen grün. Zu den Abweichungen:
+1. **Mischbasis:** B ist bestätigt (Opus an die Sitzung, 26.10.2026).
+2. **Notgroschen als Untergrenze eines Kontos:** bestätigt, als Näherung. Sie ist etwas vorsichtiger als die Summe des Topfs, denn das Betriebskonto wird bewusst knapp geführt. Die Warnung in zehn von zwölf Monaten ist gemeint: Die Klammer des Objekts greift den Notgroschen an.
+3. **Auffüllen bis zur Grenze:** angenommen.
+4. **Wirkung bei einem Ziel im Monatsmodell:** in E.8. Die Wirkung zeigt dort keine Zerlegung der Jahresrechnung, sondern sagt, dass das Monatsmodell misst, und verweist auf `/konten`.
+5. **Stichtag mitten im Monat, Verlauf nicht gespiegelt, Seite der Bestände:** lassen.
+
 ### E.8 Abschluss (gleich)
 
 - Die Liste bekannter Unterschiede im Paritätstest ist leer, bis auf die
@@ -996,6 +1003,26 @@ und `notizen/E.2_paritaet.md` der Entwicklungskopie.
   `/prognosebasis`; den Text erneuert Schritt 6.
 - `CONTEXT.md` bekommt die Begriffe, die sich geklärt haben (etwa „erwartete
   Einnahme“).
+
+**Zusammengetragen für E.8 (Opus, 26.10.2026)**, aus den Abnahmen von E.2d bis E.7:
+- *Code, gleich in den Zahlen außer wo genannt:*
+  - Treffer-Check: Er führt Verträge und Objektposten als eigene Posten. Die Jahresbasis misst ohne die Buchungen, die ein Vertrag oder eine erwartete Einnahme ersetzt.
+  - `_vertragsenden` auf die Verträge einer Police einengen, samt Tests.
+  - `jahre.verkaeufe`: Für ein Objekt mit Prognose misst es nichts mehr.
+  - Hinweis auf `/konten`, wenn eine Objektprognose kein Konto findet.
+  - Ein Test, der anschlägt, sobald eine Teilzeit in den Horizont von `/konten` rückt.
+  - Die Karte „Gehalt“ auf der Startseite summiert genau `einkommen/gehalt`. Das ändert eine Zahl auf der Startseite.
+  - `gilt_in_hochrechnung` und `ohne_wirkung_in_hochrechnung` umbenennen, so dass die Namen sagen, dass eine Zeile in keiner Prognose zählt.
+  - Die Wirkung bei einem Ziel im Monatsmodell (Abnahme E.7, Nummer 4).
+- *Doku:*
+  - Seiten, die erklärten, warum die Modelle auseinanderlaufen, verlieren diese Erklärung.
+  - `CONTEXT.md` prüfen.
+  - `CHANGELOG.md` unter „Unveröffentlicht“ erklärt in Worten des Haushalts, was sich mit 5b an seinen Zahlen ändert.
+- *Mit dem Haushalt, durch Opus:*
+  - die App aus `main` neu bauen;
+  - die erwarteten Einnahmen und die Löschung der drei Korrekturzeilen in den echten Ordner;
+  - die toten Schlüssel aus `forecast.yaml`;
+  - `netto_median_monatlich_cents` und die Notizen zum Median in `assumptions.yaml`.
 
 **Fertig wenn** (je Teilschritt E.2 bis E.7):
 - Der Paritätstest ist grün, und seine Liste ist um den Block des
