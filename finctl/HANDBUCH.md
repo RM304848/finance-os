@@ -813,11 +813,9 @@ Rechnungen.
 - Gespeichert wird in `config/assumptions.yaml`. Ein leeres Feld nimmt die Angabe heraus, wo die App
   einen eigenen Wert kennt; sonst lehnt die Seite es ab.
 - Was die Stellschrauben bewirken, zeigt die [Hochrechnung](#hochrechnung).
-- **Zinssätze je Konto**: Zeitraum und Satz. Ohne Eintrag zahlt ein
-  Tagesgeld den langfristigen Satz, ein Girokonto nichts; nach dem Zeitraum gilt wieder der
-  langfristige. Die Hochrechnung rechnet damit Zinsen und Steuer selbst, statt Gebuchtes
-  fortzuschreiben. Eine Planzeile auf Zinsen oder Kapitalertragsteuer gilt deshalb nur für
-  /konten.
+- **Zinssätze je Konto**: Zeitraum und Satz. Ohne Eintrag zahlt ein Tagesgeld den
+  langfristigen Satz, ein Girokonto nichts. /konten und die Hochrechnung rechnen damit Zinsen und
+  Steuer selbst (ein Freibetrag für den Haushalt); eine Planzeile darauf zählt in keiner Prognose.
 - Was ein Objekt abwirft, steht am Objekt ([/immobilie](#immobilie), Prognose).
 - **Prognosebasis** (unten, aufklappbar) zeigt je Kategorie, worin sich die beiden
   Rechnungen noch unterscheiden: **Konten** fragt, ob ein Konto ins Minus rutscht — Reihen an

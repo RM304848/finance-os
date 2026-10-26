@@ -22,7 +22,7 @@ DIE LISTE BEKANNTER UNTERSCHIEDE (`BEKANNT`) darf nur kuerzer werden, wie
 `ZU_VERZWEIGT` in `tests/test_lint.py`. Ein Block, der abweicht und nicht in ihr
 steht, laesst den Test fehlschlagen -- und einer, der in ihr steht und nicht mehr
 abweicht, ebenso. So muss jeder Teilschritt von 5b seinen Eintrag streichen.
-Drei Unterschiede stehen nicht in der Liste, weil sie bleiben (`DAUERHAFT`).
+Vier Unterschiede stehen nicht in der Liste, weil sie bleiben (`DAUERHAFT`).
 """
 
 from __future__ import annotations
@@ -54,22 +54,16 @@ pytestmark = pytest.mark.skipif(not DB_PATH.exists(), reason="kein Hauptbuch")
 #: auf wenige Cent. Ein Euro ist die Obergrenze, nicht der Normalfall.
 RUNDUNG_CENTS = 100
 
-#: Die Bloecke der Jahresrechnung vor der Kaskade, dazu `zinsen`: die Rendite des
-#: Tagesgelds und die Steuer darauf, die in der Jahresrechnung kein Block sind.
+#: Die Bloecke der Jahresrechnung vor der Kaskade.
 BLOECKE = ("gehalt", "miete", "einkommen_sonst", "objekt", "fixkosten", "immobilie",
-           "konsum", "steuern", "kredit", "einmalig", "rente", "zinsen")
+           "konsum", "steuern", "kredit", "einmalig", "rente")
 
 #: Die Liste bekannter Unterschiede: je Block die Gruende, jeder mit dem Teilschritt
 #: von Schritt 5b (`docs/schritt5b_zeitachsen.md`), der ihn beseitigt. DARF NUR
 #: KUERZER WERDEN. Hat ein Teilschritt seine Eingabe angeglichen, streicht er seinen
 #: Grund; weicht der Block danach nicht mehr ab, faellt er ganz aus der Liste, und
 #: der Test verlangt das.
-BEKANNT: dict[str, list[tuple[str, str]]] = {
-    "zinsen": [
-        (("Zinsen und Steuer gemessen, dazu Korrekturzeilen in Planung; die "
-          "Jahresrechnung rechnet beides aus dem Stand und dem Satz"), "E.6"),
-    ],
-}
+BEKANNT: dict[str, list[tuple[str, str]]] = {}
 
 #: Die Teilschritte von 5b, die einen Grund beseitigen koennen. E.8 ist kein Angleichen,
 #: sondern die Entscheidung, die ein Grund noch braucht, weil kein Teilschritt ihn
@@ -87,8 +81,13 @@ _SCHRITTE = ("E.2", "E.2b", "E.3", "E.4", "E.5", "E.6", "E.7", "E.8")
 #: * Reihen mit Takt steigen an ihrem Termin (gewollt, Abnahme E.2b, Nummer 3): Ein
 #:   Jahresposten im Januar steigt im Monatsmodell weniger als einer im Dezember, die
 #:   Jahresrechnung rechnet beide zur Jahresmitte. Der Test rechnet das Monatsmodell dafuer
-#:   zur Jahresmitte (`_zur_jahresmitte`) und fuehrt den Unterschied zu ihrem Termin hier.
-DAUERHAFT = ("nur_kontoprognose", "investment", "reihen_mit_takt")
+#:   zur Jahresmitte (`_zur_jahresmitte`) und fuehrt den Unterschied zu ihrem Termin hier;
+#: * Zinsen und die Steuer darauf (`zinsen`): die Jahresrechnung verzinst den Topf nach der
+#:   Kaskade; der Stand ist ihr Ergebnis, keine Eingabe. Das Monatsmodell verzinst den
+#:   Stand, den es selbst vorausrechnet. Beide rechnen mit derselben Regel (Abnahme E.1,
+#:   Nummer 1); dass sie bei gleichem Stand und gleichem Satz dasselbe ergeben, belegt
+#:   `tests/test_zinsen_paritaet.py`.
+DAUERHAFT = ("nur_kontoprognose", "investment", "reihen_mit_takt", "zinsen")
 
 
 @dataclass
@@ -271,13 +270,6 @@ def _jahresrechnung(conn, bis_jahr: int) -> jm.Projection:
     return jm.rechnen(je_tempo["schnitt"], end_year=bis_jahr)
 
 
-def _zinsen(jahr: jm.Year) -> int:
-    """Rendite des Tagesgelds minus die Steuer darauf: das, was das Monatsmodell als
-    gemessene Zinsen und Kapitalertragsteuer bucht."""
-    return sum(p.cents for p in jahr.posten.get("rendite", [])
-               if p.label in ("Tagesgeld", "Kapitalertragsteuer auf Zinsen"))
-
-
 def _vergleichbar(lauf: jm.Projection, jahre: list[int], vergangen: int) -> list[int]:
     """Die Jahre, die die Jahresrechnung ganz projiziert: das Basisjahr nur, wenn
     von ihm nichts im Bestand steckt."""
@@ -313,13 +305,8 @@ def rechnen(conn) -> Lauf:
     vergangen = ag.letzter_vollstaendiger_monat(conn)
     stand = vergangen.month if vergangen and vergangen.year == projektion.base_year else 0
     jahre = _vergleichbar(projektion, vollstaendig, stand)
-    jahr: dict[tuple[int, str], int] = {}
-    for y in projektion.years:
-        for block in BLOECKE:
-            if block == "zinsen":
-                jahr[(y.year, block)] = _zinsen(y)
-            else:
-                jahr[(y.year, block)] = y.blocks.get(block, 0)
+    jahr = {(y.year, block): y.blocks.get(block, 0)
+            for y in projektion.years for block in BLOECKE}
     return Lauf(jahre=jahre, monat=monat, jahr=jahr, ausgenommen=daneben, bilanz=bilanz,
                 erwartet_monat=erwartet, erwartet_jahr=_erwartet_jahresrechnung(projektion))
 

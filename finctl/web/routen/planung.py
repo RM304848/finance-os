@@ -91,7 +91,7 @@ def _sz_kinds():
 
 
 def _gerechnet_hinweise(scenarios: list) -> dict[str, str]:
-    """Je Planzeile, die die Hochrechnung nicht auswertet, der Satz dazu.
+    """Je Planzeile, die keine Prognose auswertet, der Satz dazu.
 
     Der Schluessel ist die Zeilenkennung der Vorlage (`<klammer>-<nummer>`).
     Der Satz steht hier und nicht in `_klammer.html`: Teilvorlagen tragen
@@ -99,9 +99,9 @@ def _gerechnet_hinweise(scenarios: list) -> dict[str, str]:
     """
     from finctl.forecast import jahre as _jm
 
-    gilt_nur = "gilt nur für /konten; die Hochrechnung rechnet "
-    text = {_jm.ZINSEN: gilt_nur + "Zinsen aus dem Zinssatz des Kontos (/annahmen)",
-            _jm.KAPITALERTRAGSTEUER: gilt_nur + "die Kapitalertragsteuer selbst (/annahmen)"}
+    gilt_nicht = "zählt in keiner Prognose; /konten und die Hochrechnung rechnen "
+    text = {_jm.ZINSEN: gilt_nicht + "Zinsen aus Stand und Zinssatz des Kontos (/annahmen)",
+            _jm.KAPITALERTRAGSTEUER: gilt_nicht + "die Kapitalertragsteuer selbst (/annahmen)"}
     return {f"{s.id}-{i}": text[line.category_id]
             for s, i, line in _jm.ohne_wirkung_in_hochrechnung(scenarios)}
 

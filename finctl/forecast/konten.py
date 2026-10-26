@@ -15,12 +15,14 @@ import sqlite3
 import statistics
 from collections.abc import Collection, Iterable, Mapping
 from datetime import date, timedelta
+from functools import partial
 from typing import TYPE_CHECKING
 
 from finctl import notizen as _notizen
 from finctl.dateien import yaml_lesen
 from finctl.forecast import messung, verfahren, vertraege, wachstum
 from finctl.forecast import objektposten as _ob
+from finctl.forecast import zinsen as _zn
 from finctl.forecast.fortschreibung import Vorschau
 from finctl.forecast.herkunft import Posten, eur_genau, prozent
 from finctl.forecast.stichtag import saldo_zum as _saldo_zum
@@ -365,6 +367,10 @@ def _planposten(conn, account: str, fcfg: dict, as_of: str, months: int,
         betrag = _sz.restbetrag_je_termin(zeilen[schluessel], gemessen[schluessel], steigt)
         if (row["account_id"] or betrieb) not in hier or not betrag:
             continue
+        if row["category_id"] in _zn.GERECHNET:
+            # Eine Korrektur der gemessenen Zinsen. Gemessen wird nichts mehr, der Zins
+            # kommt aus Stand und Satz: Die Zeile zoege einen Betrag ab, der nirgends steht.
+            continue
         out.append(fc.OneOff(
             label=row["label"], account_id=account, month=row["month"],
             amount_cents=betrag, reduces_cost=row.get("reduces_cost", False),
@@ -539,6 +545,126 @@ def _herkunft_konto(fcfg: dict, overrides: dict, recurring, one_offs, schedules,
                 label=e, cents=betraege[e], quelle="regel", verweis=None,
                 herleitung="ohne hinterlegte Herleitung")).als_herkunft()
             for e in betraege}
+
+
+def _art_des_kontos(konto: str) -> str:
+    """Die Bestandsart eines Kontos aus `kind` in balances.yaml -- wie die Jahresrechnung
+    (`ziele.tagesgeld_je_konto`). `accounts.account_type` ist die Art fuers Einlesen und
+    nennt dasselbe Konto bisweilen anders; fuer den Zins zaehlt eine Quelle."""
+    from finctl import bestaende
+
+    for zeile in bestaende.lesen().get("balances") or []:
+        if str(zeile.get("account_id") or zeile.get("name") or "") == konto:
+            return (zeile.get("kind") or "").lower()
+    return ""
+
+
+def _verzinsung(konto: str):
+    """Der Satz, den dieses Konto in einem Monat verdient, und woraus er besteht.
+
+    (`satz(monat)`, Text) -- oder None, wenn das Konto nie etwas verdient: Ein Konto ohne
+    Eintrag in den Zinssaetzen und ohne die Art Tagesgeld zahlt nichts. Der Satz eines
+    Monats ist `zinsen.satz_im_monat`, dieselbe Funktion wie in der Jahresrechnung.
+    """
+    from finctl import assumptions as _ann
+    from finctl import zinssaetze as _zs
+    from finctl.forecast.herkunft import monat, prozent
+
+    saetze = _zs.lesen().get(konto, ())
+    art = _art_des_kontos(konto)
+    if not saetze and art != _zn.VERZINST:
+        return None
+    langfristig = _ann.rendite_nominal_pa()
+    eintraege = [f"{prozent(z.satz)} ab {monat(z.ab)}" + (f" bis {monat(z.bis)}" if z.bis else "")
+                 for z in saetze]
+    text = ("; ".join(eintraege) + f"; sonst der langfristige Satz {prozent(langfristig)}"
+            if eintraege else f"der langfristige Satz {prozent(langfristig)} (Tagesgeld ohne "
+            "eigenen Eintrag in den Zinssätzen)")
+    return (lambda wann: _zn.satz_im_monat(saetze, art, wann, langfristig)), text
+
+
+def _herkunft_zins(text: str, cents: int) -> Posten:
+    return Posten(
+        label=_zn.ZINSEN, cents=cents, quelle="rendite", verweis="zinssaetze",
+        herleitung=("Stand zu Monatsbeginn × Satz ÷ 12, am Monatsende gebucht; Satz: "
+                    f"{text}. Gemessene Zinsen zählen nicht; die Jahresrechnung rechnet "
+                    "den Zins aus Stand und Satz, wie hier"))
+
+
+def _herkunft_steuer(cents: int) -> Posten:
+    from finctl import assumptions as _ann
+    from finctl.forecast.herkunft import eur, prozent
+
+    _, quote = _ann.vorabpauschale()
+    return Posten(
+        label=_zn.KAPITALERTRAGSTEUER, cents=cents, quelle="regel", verweis="sparerpauschbetrag",
+        herleitung=(f"{prozent(quote)} auf die Zinsen aller Konten im Kalenderjahr, soweit sie den "
+                    f"Sparerpauschbetrag ({eur(_ann.sparerpauschbetrag_cents())}, im ersten Jahr "
+                    "anteilig nach Restmonaten) übersteigen; fällt von dem Monat an, in dem die "
+                    "Zinsen seit Januar ihn überschreiten. Über ein Jahr dieselbe Steuer wie in "
+                    "der Jahresrechnung, auf die Konten nach ihrem Anteil an den Zinsen verteilt"))
+
+
+def steuer_auf_zinsen(zinsen: Mapping[tuple[str, date], int],
+                      erster: date) -> dict[tuple[str, date], int]:
+    """Die Steuer auf die Zinsen aller Konten je (Konto, Monat), mit EINEM Pauschbetrag
+    fuer den Haushalt (`zinsen.steuerplan`). `erster` ist der erste Projektionsmonat."""
+    from finctl import assumptions as _ann
+
+    _, quote = _ann.vorabpauschale()
+    return _zn.steuerplan(zinsen, pauschbetrag=_ann.sparerpauschbetrag_cents(),
+                          steuer_quote=quote, erster_monat=erster)
+
+
+def _zinsen_der_zeilen(konto: str, zeilen) -> dict[tuple[str, date], int]:
+    """Die Zinsen eines Kontos je Monat aus seinen Zeilen (Projektion oder Ausgabe)."""
+    out = {}
+    for z in zeilen:
+        wann, detail = (z.month, z.detail) if hasattr(z, "month") else (
+            date.fromisoformat(z["month"]), z["detail"])
+        if detail.get(_zn.ZINSEN):
+            out[(konto, wann)] = detail[_zn.ZINSEN]
+    return out
+
+
+def _mit_zins(projizieren, konto: str, steuer: Mapping[date, int] | None, erster: date):
+    """(Projektion, Verzinsung) eines Kontos, das Zinsen verdient und Steuer zahlt.
+
+    `projizieren(satz=…, steuer=…)` rechnet das Konto. Mit `steuer` (je Monatserster, Cent)
+    gilt dieser Plan, wie ihn `household_accounts` aus den Zinsen aller Konten bildet. Ohne
+    ist das Konto der Haushalt: Der Plan folgt aus seinen eigenen Zinsen und wird neu
+    gerechnet, bis er sich nicht mehr aendert (`_STEUER_DURCHLAEUFE`).
+    """
+    verzinsung = _verzinsung(konto)
+    plan = dict(steuer or {})
+    for _ in range(_STEUER_DURCHLAEUFE):
+        proj = projizieren(satz=verzinsung[0] if verzinsung else None, steuer=plan)
+        if steuer is not None or not verzinsung:
+            break
+        neu = {wann: cents for (_, wann), cents in steuer_auf_zinsen(
+            _zinsen_der_zeilen(konto, proj.rows), erster).items()}
+        if neu == plan:
+            break
+        plan = neu
+    return proj, verzinsung
+
+
+def _herkunft_zinsen(herkunft: dict, zeilen, verzinsung) -> None:
+    """Der Rechenweg von Zins und Steuer in der Ausgabe, wo das Konto sie bucht."""
+    if not verzinsung:
+        return
+    erste = {etikett: next((z.detail[etikett] for z in zeilen if etikett in z.detail), 0)
+             for etikett in (_zn.ZINSEN, _zn.KAPITALERTRAGSTEUER)}
+    posten = {_zn.ZINSEN: _herkunft_zins(verzinsung[1], erste[_zn.ZINSEN]),
+              _zn.KAPITALERTRAGSTEUER: _herkunft_steuer(erste[_zn.KAPITALERTRAGSTEUER])}
+    herkunft.update({etikett: p.als_herkunft() for etikett, p in posten.items()
+                     if etikett in herkunft})
+
+
+#: Wie oft hoechstens neu gerechnet wird, bis die Steuer zu den Zinsen passt, die sie
+#: selbst mitbestimmt: Sie mindert den Stand und damit den Zins ab dem Folgemonat, um
+#: Cent. Meist passt es nach zwei Laeufen, ohne Steuer nach einem.
+_STEUER_DURCHLAEUFE = 3
 
 
 def _erster_offener_monat(conn, account: str | None = None):
@@ -747,6 +873,9 @@ def kontoprognose(conn: sqlite3.Connection, account: str, fcfg: dict,
     # rate from the schedule, so an account that is neutral by construction
     # projected into the red.
     #
+    # Zinsen und Kapitalertragsteuer messen wir nicht, wir rechnen sie: `engine.project`
+    # verzinst den Stand jedes Monats (`_verzinsung`), `steuerplan` setzt den Freibetrag an.
+    # Was gemessen im Fenster steht, zaehlte die Zinsen doppelt.
     # Was durch eine Entscheidung AUFHOERT, steht nicht hier, sondern als
     # Wegfall-Zeile auf /planung oder als Kuendigung auf /abos -- siehe
     # `wegfall_posten`.
@@ -770,7 +899,7 @@ def kontoprognose(conn: sqlite3.Connection, account: str, fcfg: dict,
         until=(f.bis if f else heute - timedelta(days=1)).isoformat(),
         fenster_monate=f.monate if f else 0,
         exclude=(set(fcfg.get("exclude_from_recurring", []) or [])
-                 | kredite | abgewaehlt | set(einmalig)),
+                 | kredite | abgewaehlt | set(einmalig) | _zn.GERECHNET),
         include_transfers=False, deckung=deckung,
         escalation_pa=None,
         # Bekannte Enden, wo eines belegt ist. Ueber zwoelf Monate entbehrlich,
@@ -1042,7 +1171,8 @@ def _herkunft_objekt(p, was: str, cents: int, basisjahr: int, rate: float, verka
 
 def account_forecast(conn, account: str, *, months: int = HORIZON_DEFAULT,
                      extra_one_offs: list | None = None,
-                     allow_sweep: bool = True, reihen: Reihen | None = None) -> dict:
+                     allow_sweep: bool = True, reihen: Reihen | None = None,
+                     steuer: Mapping[date, int] | None = None) -> dict:
     """Per-account projection with the intra-month trough.
 
     Lived inside the Typer command, so the only way to see whether the Giro
@@ -1052,6 +1182,11 @@ def account_forecast(conn, account: str, *, months: int = HORIZON_DEFAULT,
 
     `reihen` sind die Reihen des Haushalts zum Stichtag (`reihen_vor`); wer mehrere
     Konten rechnet, baut sie einmal, sonst liest jedes Konto die Teile der 24 Monate.
+
+    Das Konto verdient Zinsen aus seinem Stand (`_verzinsung`), und die Steuer darauf
+    kommt als `steuer` (je Monatserster, Cent): Der Freibetrag gilt fuer den Haushalt,
+    also rechnet `household_accounts` sie aus den Zinsen aller Konten. Ohne `steuer`
+    ist dieses Konto der Haushalt und rechnet den Plan aus seinen eigenen Zinsen.
     """
     from datetime import date as _date
 
@@ -1209,18 +1344,18 @@ def account_forecast(conn, account: str, *, months: int = HORIZON_DEFAULT,
     one_offs.extend(extra_one_offs or [])
 
     start = _date.fromisoformat(as_of)
-    proj = fc.project(
-        account_id=account, opening_cents=opening,
-        start=fc.add_months(start.replace(day=1), 1), months=months,
-        recurring=recurring, one_offs=one_offs, loan_schedules=schedules,
-        dispo_threshold_cents=_floor_for(account, fcfg, acct),
-        sweep_above_cents=_sweep_ceiling(account, fcfg) if allow_sweep else None,
-        income_overrides=overrides,
-    )
-
-
+    erster = fc.add_months(start.replace(day=1), 1)
+    proj, verzinsung = _mit_zins(
+        partial(fc.project, account_id=account, opening_cents=opening, start=erster,
+                months=months, recurring=recurring, one_offs=one_offs,
+                loan_schedules=schedules,
+                dispo_threshold_cents=_floor_for(account, fcfg, acct),
+                sweep_above_cents=_sweep_ceiling(account, fcfg) if allow_sweep else None,
+                income_overrides=overrides),
+        account, steuer, erster)
     herkunft = _herkunft_konto(fcfg, overrides, recurring, one_offs, schedules,
                                proj.rows)
+    _herkunft_zinsen(herkunft, proj.rows, verzinsung)
 
     # An account can be wrong in two directions. A Giro is capped because its
     # only job is avoiding the Dispo and it pays no interest -- anything above
@@ -1269,6 +1404,35 @@ def account_forecast(conn, account: str, *, months: int = HORIZON_DEFAULT,
 
 
 def household_accounts(conn, *, months: int = HORIZON_DEFAULT) -> list[dict]:
+    """Jedes Konto mit seinen Umbuchungen, Zinsen und der Steuer darauf (`_haushalt`).
+
+    Der Freibetrag auf Zinsen gilt fuer den Haushalt und das Kalenderjahr, ueber alle
+    Konten. Welche Steuer wann faellt, folgt aus den Zinsen aller Konten; die Steuer
+    mindert den Stand und damit den Zins ab dem Folgemonat. Also wird gerechnet, den
+    Plan aus den Zinsen des Laufs davor gebildet, bis er sich nicht mehr aendert
+    (hoechstens `_STEUER_DURCHLAEUFE` Mal; ohne Steuer ist es einer). Die Ausgabe ist
+    die des letzten Laufs.
+    """
+    fcfg = forecast_config()
+    # Die Reihen des Haushalts einmal, nicht je Konto und je Durchlauf.
+    reihen = reihen_vor(conn, _stichtag(conn) + timedelta(days=1), fcfg=fcfg)
+    erster = add_months(_stichtag(conn).replace(day=1), 1)
+    plan: dict[tuple[str, date], int] = {}
+    for _ in range(_STEUER_DURCHLAEUFE):
+        out = _haushalt(conn, months, fcfg, reihen, plan)
+        zinsen = {}
+        for view in out:
+            if not view.get("error"):
+                zinsen.update(_zinsen_der_zeilen(view["id"], view["rows"]))
+        neu = steuer_auf_zinsen(zinsen, erster) if zinsen else {}
+        if neu == plan:
+            break
+        plan = neu
+    return out
+
+
+def _haushalt(conn, months: int, fcfg_cache: dict, reihen: Reihen,
+              plan: Mapping[tuple[str, date], int]) -> list[dict]:
     """Every account, with the transfers between them resolved.
 
     Three passes, and the order is the policy:
@@ -1302,18 +1466,16 @@ def household_accounts(conn, *, months: int = HORIZON_DEFAULT) -> list[dict]:
     # Einmal gelesen statt je Monat: die Datei aendert sich waehrend eines
     # Laufs nicht, und sie je Zeile neu zu parsen waere sechzig Mal dieselbe
     # Arbeit.
-    fcfg_cache = forecast_config()
     durchlaufend = durchlaufende_konten(fcfg_cache)
     accounts = [a for a in accounts if a["id"] not in durchlaufend]
     acct_cache = {a["id"]: a for a in accounts}
 
-    # Die Reihen des Haushalts einmal, nicht je Konto und je Durchlauf.
-    reihen = reihen_vor(conn, _stichtag(conn) + timedelta(days=1), fcfg=fcfg_cache)
-
     def run(account_id, extra=None, allow_sweep=True):
-        return account_forecast(conn, account_id, months=months,
-                                extra_one_offs=extra, allow_sweep=allow_sweep,
-                                reihen=reihen)
+        return account_forecast(
+            conn, account_id, months=months, extra_one_offs=extra,
+            allow_sweep=allow_sweep, reihen=reihen,
+            steuer={wann: cents for (konto, wann), cents in plan.items()
+                    if konto == account_id})
 
     base, errors = {}, {}
     for a in accounts:

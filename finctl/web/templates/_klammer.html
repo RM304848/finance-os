@@ -66,7 +66,7 @@
         {%- elif z.frequency == 'einmalig' %}{{ 'bezahlt' if z.buchungen else 'noch nicht bezahlt' }}
         {%- elif z.buchungen %}{{ z.buchungen|length }} zugeordnet
           {%- if m and m.reihe %} + {{ m.reihe|length }} gleiche Reihe{% endif %}
-          {#- Der Satz zu einer gerechneten Kategorie sagt "gilt nur für /konten" schon. #}
+          {#- Der Satz zu einer gerechneten Kategorie sagt "zählt in keiner Prognose" schon. #}
           {%- if z.nur_kontoprognose and not gerechnet.get(zid) %} · nur Kontoprognose{% endif %}
         {%- elif z.kind == 'wegfall' %}nichts zugeordnet — zieht nichts ab
         {%- else %}nichts zugeordnet — zählt voll{% endif %}

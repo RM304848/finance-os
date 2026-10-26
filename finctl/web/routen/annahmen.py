@@ -165,7 +165,7 @@ def _tagesgeldkonten() -> list[str]:
 
 
 def _zinszeilen_ohne_wirkung() -> list[dict]:
-    """Planzeilen auf Zinsen: die Hochrechnung wertet sie nicht aus, der Satz des Kontos tut es.
+    """Planzeilen auf Zinsen: keine Prognose wertet sie aus, Stand und Satz des Kontos tun es.
 
     Die Seite trägt nichts selbst ein; den Satz setzt der Haushalt. Eine Zeile ohne
     Konto bucht auf dem Betriebskonto, wie in der Kontoprognose.

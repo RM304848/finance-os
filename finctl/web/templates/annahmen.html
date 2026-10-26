@@ -60,7 +60,7 @@
 </table></div>
 {% for h in zinsen_ohne_wirkung %}
 <div class="note">Konto <code>{{ h.konto }}</code>: Die Planzeile „{{ h.name }}“ ({{ h.zeitraum }})
-  gilt in der Hochrechnung nicht, dort bestimmt der Zinssatz des Kontos die Zinsen.</div>
+  zählt in keiner Prognose, denn auf /konten wie in der Hochrechnung bestimmen Stand und Zinssatz des Kontos die Zinsen.</div>
 {% endfor %}
 
 <h2>Gemessen</h2>

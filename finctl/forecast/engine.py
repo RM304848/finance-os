@@ -22,11 +22,11 @@ not materialise costs nothing, while missing one costs Dispo interest.
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import date
 
-from finctl.forecast import fortschreibung, wachstum
+from finctl.forecast import fortschreibung, wachstum, zinsen
 from finctl.forecast.herkunft import Posten
 from finctl.forecast.takt import Reihen
 from finctl.forecast.verfahren import add_months
@@ -393,6 +393,23 @@ def _platz(event: OneOff, korrektur_tage: dict[tuple[str, bool], int]) -> tuple[
     return (UNDATED_COST_DAY if kosten else UNDATED_INCOME_DAY), False
 
 
+def _zins_und_steuer(stand: int, month: date, satz: Callable[[date], float] | None,
+                     steuer: Mapping[date, int] | None) -> list[tuple[int, int, str]]:
+    """(Tag, Betrag, Etikett) von Zins und Steuer dieses Monats: beide am Monatsende,
+    der Zins auf dem Stand zu Monatsbeginn."""
+    zins = zinsen.zins_im_monat(stand, satz(month)) if satz is not None else 0
+    abgabe = (steuer or {}).get(month, 0)
+    return ([(UNDATED_INCOME_DAY, zins, zinsen.ZINSEN)] if zins else []) + (
+        [(UNDATED_INCOME_DAY, -abgabe, zinsen.KAPITALERTRAGSTEUER)] if abgabe else [])
+
+
+def _raten(schedules: list[Schedule], month: date) -> list[tuple[int, int, str]]:
+    """(Tag, Betrag, Etikett) der Kreditraten, die in diesem Monat faellig sind."""
+    return [(payment.month.day, -payment.payment_cents, f"loan:{schedule.loan_id}")
+            for schedule in schedules for payment in schedule.payments
+            if (payment.month.year, payment.month.month) == (month.year, month.month)]
+
+
 def project(
     *,
     account_id: str,
@@ -405,8 +422,17 @@ def project(
     dispo_threshold_cents: int = 0,
     income_overrides: dict[str, int | Untergrenze] | None = None,
     sweep_above_cents: int | None = None,
+    satz: Callable[[date], float] | None = None,
+    steuer: Mapping[date, int] | None = None,
 ) -> Projection:
     """Project forward, splitting each month into costs then income.
+
+    `satz` verzinst das Konto: der Zins eines Monats ist sein Stand zu Monatsbeginn
+    mal der Satz dieses Monats durch zwoelf (`zinsen.zins_im_monat`), gebucht am Ende
+    des Monats. Leert eine Klammer das Konto, sinkt der Zins von selbst. `steuer` ist
+    die Steuer auf diese Zinsen je Monatserster, in Cent und positiv (`zinsen.steuerplan`:
+    der Freibetrag gilt fuer den Haushalt, nicht fuer ein Konto, also kommt der Plan
+    von aussen); sie faellt zusammen mit dem Zins.
 
     `sweep_above_cents` models the operating account actually being emptied
     down to its ceiling each month. Without it the projection shows 40.000
@@ -460,11 +486,9 @@ def project(
             add(UNDATED_COST_DAY if amount < 0 else UNDATED_INCOME_DAY,
                 amount, item.label)
 
-        for schedule in loan_schedules or []:
-            for payment in schedule.payments:
-                if payment.month.year == month.year and payment.month.month == month.month:
-                    add(payment.month.day, -payment.payment_cents,
-                        f"loan:{schedule.loan_id}")
+        for day, amount, label in (*_zins_und_steuer(balance, month, satz, steuer),
+                                   *_raten(loan_schedules or [], month)):
+            add(day, amount, label)
 
         for event in events:
             if event.account_id != account_id:

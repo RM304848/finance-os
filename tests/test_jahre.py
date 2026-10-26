@@ -974,10 +974,9 @@ def test_a_wegfall_on_a_calculated_category_does_not_apply(kategorie):
     assert _abzug(_zeile_auf("konsum/sonstiges", "wegfall"), 2028, gemessen) == 600_00
 
 
-def test_the_projection_ignores_a_line_on_interest_and_the_account_forecast_does_not(
-        conn, tmp_path, monkeypatch):
-    """Dieselbe Zeile, zwei Rechnungen: die Hochrechnung rechnet Zinsen aus dem
-    Satz des Kontos, die Kontoprognose misst sie weiter und bucht die Zeile."""
+def test_a_line_on_interest_counts_in_neither_model(conn, tmp_path, monkeypatch):
+    """Dieselbe Zeile, zwei Rechnungen: Beide rechnen Zinsen aus Stand und Satz des Kontos
+    (E.6). Die Zeile korrigierte die gemessenen Zinsen; die zaehlen nirgends mehr."""
     from finctl.forecast import konten
 
     def schreiben(name: str, kategorie: str | None) -> Path:
@@ -1003,9 +1002,14 @@ def test_the_projection_ignores_a_line_on_interest_and_the_account_forecast_does
     monkeypatch.setattr(konten, "CONFIG_DIR", tmp_path)
     (tmp_path / "szenarien.yaml").write_text(auf_zinsen.read_text(encoding="utf-8"),
                                              encoding="utf-8")
+    assert konten._planposten(conn, "tg-a", {}, "2026-10-01", 18) == []
+    (tmp_path / "szenarien.yaml").write_text(
+        schreiben("konsum.yaml", "konsum/sonstiges").read_text(encoding="utf-8"),
+        encoding="utf-8")
     posten = konten._planposten(conn, "tg-a", {}, "2026-10-01", 18)
     assert [(p.month, p.amount_cents, p.category) for p in posten][:2] == [
-        (date(2027, 1, 1), -500_00, jm.ZINSEN), (date(2027, 2, 1), -500_00, jm.ZINSEN)]
+        (date(2027, 1, 1), -500_00, "konsum/sonstiges"),
+        (date(2027, 2, 1), -500_00, "konsum/sonstiges")]
 
 
 def test_the_pages_list_lines_of_every_klammer_even_a_switched_off_one():

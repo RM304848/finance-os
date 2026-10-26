@@ -1041,14 +1041,14 @@ def test_a_toggled_scenario_reaches_the_account_forecast():
         client.post("/api/szenario", json={"id": sid, "loeschen": True})
 
 
-def test_a_plan_line_on_interest_says_where_it_applies_and_where_not():
-    """Die Hochrechnung rechnet Zinsen aus dem Zinssatz des Kontos. Eine Zeile
-    darauf gilt nur auf /konten, und beide Seiten sagen es an der Zeile."""
+def test_a_plan_line_on_interest_says_it_counts_nowhere():
+    """Beide Prognosen rechnen Zinsen aus Stand und Zinssatz des Kontos. Eine Zeile
+    darauf zaehlt in keiner, und beide Seiten sagen es an der Zeile."""
     sid = "pytest-zinsen"
     client.post("/api/szenario", json={"id": sid, "loeschen": True})
     # Ein Haushalt kann solche Zeilen schon haben; gezaehlt wird, was dazukommt.
-    vorher = (client.get("/planung").text.count("gilt nur für /konten"),
-              client.get("/annahmen").text.count("gilt in der Hochrechnung nicht"))
+    vorher = (client.get("/planung").text.count("zählt in keiner Prognose"),
+              client.get("/annahmen").text.count("zählt in keiner Prognose"))
     try:
         client.post("/api/szenario", json={"neu": True, "name": "Pytest Zinsen"})
         for label, kategorie in (("Zins aus", "einkommen/zinsen"),
@@ -1059,21 +1059,21 @@ def test_a_plan_line_on_interest_says_where_it_applies_and_where_not():
                 "konto": "pytest-tagesgeld", "kategorie": kategorie})
             assert res.status_code == 200, res.text
         planung = client.get("/planung").text
-        assert planung.count("gilt nur für /konten") == vorher[0] + 1
+        assert planung.count("zählt in keiner Prognose") == vorher[0] + 1
         annahmen = client.get("/annahmen").text
-        assert annahmen.count("gilt in der Hochrechnung nicht") == vorher[1] + 1
+        assert annahmen.count("zählt in keiner Prognose") == vorher[1] + 1
         for teil in ("pytest-tagesgeld", "Pytest Zinsen: Zins aus", "ab 2027-03, bis 2027-12"):
             assert teil in annahmen, teil
         assert "Kosten dazu" not in annahmen.split("Zinssätze je Konto")[1].split("Gemessen")[0]
     finally:
         client.post("/api/szenario", json={"id": sid, "loeschen": True})
-    assert client.get("/annahmen").text.count("gilt in der Hochrechnung nicht") == vorher[1]
+    assert client.get("/annahmen").text.count("zählt in keiner Prognose") == vorher[1]
 
 
 def test_a_removal_line_on_a_calculated_category_says_it_once():
     """Eine Wegfallzeile auf Kapitalertragsteuer, die nur ein Konto verlaesst und
     der Buchungen zugeordnet sind, trug "nur Kontoprognose" UND den Satz "gilt
-    nur fuer /konten". Beides sagt dasselbe; es genuegt der Satz."""
+    in keiner Prognose". Beides sagt dasselbe; es genuegt der Satz."""
     import sqlite3
 
     from finctl.forecast import jahre as jm
@@ -1088,7 +1088,7 @@ def test_a_removal_line_on_a_calculated_category_says_it_once():
     sid = "pytest-doppelt"
     client.post("/api/szenario", json={"id": sid, "loeschen": True})
     vorher = (client.get("/planung").text.count(nur),
-              client.get("/planung").text.count("gilt nur für /konten"))
+              client.get("/planung").text.count("zählt in keiner Prognose"))
     try:
         client.post("/api/szenario", json={"neu": True, "name": "Pytest Doppelt"})
         zeilen = (("Steuer weg", jm.KAPITALERTRAGSTEUER), ("Kosten weg", "konsum/sonstiges"))
@@ -1102,7 +1102,7 @@ def test_a_removal_line_on_a_calculated_category_says_it_once():
             assert res.status_code == 200, res.text
         planung = client.get("/planung").text
         # Die gerechnete Kategorie sagt es mit dem Satz; die andere behaelt ihre Marke.
-        assert planung.count("gilt nur für /konten") == vorher[1] + 1
+        assert planung.count("zählt in keiner Prognose") == vorher[1] + 1
         assert planung.count(nur) == vorher[0] + 1
     finally:
         client.post("/api/szenario", json={"id": sid, "loeschen": True})

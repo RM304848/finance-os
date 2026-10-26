@@ -130,10 +130,10 @@ def _konten_je_kategorie(conn: sqlite3.Connection) -> tuple[dict[str, int], dict
                            if a.get("kategorie") and not a["buchungen"]}}
 
 
-#: Zinsen und Kapitalertragsteuer schreibt die Jahresrechnung nicht fort, sie
-#: rechnet sie: Zinssatz je Konto, Steuer nach dem Sparerpauschbetrag.
-GERECHNET_GRUND = ("Jahresrechnung: nicht fortgeschrieben, gerechnet — "
-                   "Zinssatz je Konto, Steuer nach Sparerpauschbetrag")
+#: Zinsen und Kapitalertragsteuer schreibt keine der beiden Rechnungen fort, sie rechnen
+#: sie: Stand mal Zinssatz je Konto, Steuer nach dem Sparerpauschbetrag.
+GERECHNET_GRUND = ("beide Rechnungen: nicht fortgeschrieben, gerechnet — "
+                   "Stand mal Zinssatz je Konto, Steuer nach Sparerpauschbetrag")
 
 
 def vergleich(conn: sqlite3.Connection) -> dict:

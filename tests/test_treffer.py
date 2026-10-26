@@ -104,8 +104,9 @@ def test_the_account_derivation_stops_before_the_cut_off(konstant):
 
 
 def test_the_actual_of_an_account_leaves_out_what_no_derivation_describes(konstant):
-    """Umbuchung (Praefix oder Art), Investment und Einmaliges zaehlen im
-    Ist nicht; Kreditbuchungen nur, wenn das Soll sie auch nicht hat."""
+    """Umbuchung (Praefix oder Art), Investment, Einmaliges sowie Zinsen und Kapitalertragsteuer
+    (die rechnet das Konto aus seinem Stand) zaehlen im Ist nicht; Kreditbuchungen nur, wenn das
+    Soll sie auch nicht hat."""
     for kid, kind in (("transfer/eigenkonto", "transfer"), ("investment/depot", "expense"),
                       ("immobilie/kaufnebenkosten", "expense"), ("kredit/rate", "expense"),
                       ("konsum/umschichtung", "transfer")):
@@ -126,9 +127,9 @@ def test_the_actual_of_an_account_leaves_out_what_no_derivation_describes(konsta
     zeilen = tr._ist_je_konto(konstant, date(2026, 2, 1), ["a"], {})["a"]
     mit = sum(z.cents for z in zeilen if tr._ist_zaehlt(z, False))
     ohne = sum(z.cents for z in zeilen if tr._ist_zaehlt(z, True))
-    # Miete, Konsum und Zinsen des Monats, dazu die Kreditbuchung.
-    assert mit == -90000 - 25000 + 1500 - 4000
-    assert ohne == -90000 - 25000 + 1500
+    # Miete und Konsum des Monats, dazu die Kreditbuchung; die Zinsen des Monats fehlen.
+    assert mit == -90000 - 25000 - 4000
+    assert ohne == -90000 - 25000
 
 
 @pytest.mark.skipif(not Path("data/finance.db").exists(), reason="no ledger present")

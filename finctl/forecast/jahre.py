@@ -92,15 +92,13 @@ _EINNAHMEBLOECKE = ("gehalt", "miete", "einkommen_sonst", ag.OBJEKT, "rente")
 #: keine Rente --, sondern aus config/renten.yaml.
 RENTE = "rente"
 
-#: Feste Kennungen der mitgelieferten Taxonomie, wie `einkommen/gehalt`.
-ZINSEN = "einkommen/zinsen"
-KAPITALERTRAGSTEUER = "steuern/kapitalertragsteuer"
-
-#: Was die Hochrechnung rechnet, statt es fortzuschreiben: der Topf Tagesgeld
-#: verdient seine Zinsen mit dem Satz je Konto, und auf sie faellt die Steuer
-#: nur nach dem Sparerpauschbetrag an. Beides fortzuschreiben zaehlte die
-#: Zinsen doppelt und die Steuer ohne den Freibetrag.
-GERECHNET = frozenset({ZINSEN, KAPITALERTRAGSTEUER})
+#: Was beide Modelle rechnen, statt es fortzuschreiben (`zinsen.GERECHNET`): die Konten
+#: verdienen ihre Zinsen mit dem Satz je Konto, und auf sie faellt die Steuer nur nach
+#: dem Sparerpauschbetrag an. Beides fortzuschreiben zaehlte die Zinsen doppelt und die
+#: Steuer ohne den Freibetrag.
+ZINSEN = _zn.ZINSEN
+KAPITALERTRAGSTEUER = _zn.KAPITALERTRAGSTEUER
+GERECHNET = _zn.GERECHNET
 
 
 def gilt_in_hochrechnung(line: _sz.Line) -> bool:
@@ -109,8 +107,9 @@ def gilt_in_hochrechnung(line: _sz.Line) -> bool:
     Eine Zeile auf einer gerechneten Kategorie (`GERECHNET`) korrigierte, solange
     die gebuchten Zinsen fortgeschrieben wurden, genau diese. Seit sie nicht mehr
     in der Basis stehen, zoege sie einen Betrag ab, der nirgends steht; ihre
-    Aufgabe uebernimmt der Zinssatz des Kontos. Die Kontoprognose misst
-    die Zinsen weiter und wertet die Zeile wie bisher aus.
+    Aufgabe uebernimmt der Zinssatz des Kontos. Seit E.6 rechnet auch die
+    Kontoprognose die Zinsen aus Stand und Satz (`konten._planposten` wertet die Zeile
+    aus demselben Grund nicht aus), die Zeile gilt also in keiner Prognose mehr.
     """
     return line.category_id not in GERECHNET
 
@@ -402,11 +401,8 @@ def kaskade(tagesgeld: int, depot: int, policen: int, *, sparrate: int,
             "verkaufsteuer": verkaufsteuer, "einstand": einstand_neu}
 
 
-def _steuer_auf(ertrag: int, frei: int, steuer_quote: float) -> tuple[int, int, int]:
-    """(Steuer, verbrauchter Pauschbetrag, Pauschbetrag danach) auf einen Ertrag."""
-    ertrag = max(ertrag, 0)
-    verbraucht = min(frei, ertrag)
-    return round((ertrag - verbraucht) * steuer_quote), verbraucht, frei - verbraucht
+#: Eine Funktion fuer beide Modelle: erst der Freibetrag, dann der Satz.
+_steuer_auf = _zn.steuer_auf
 
 
 def _verkaufsteuer(wert: int, einstand: int, vorab: int, depot_abfluss: int,
