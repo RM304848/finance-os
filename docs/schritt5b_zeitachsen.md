@@ -919,6 +919,21 @@ und `notizen/E.2_paritaet.md` der Entwicklungskopie.
 - **Läufe:** Die volle Suite ist auf der Entwicklungskopie grün (2447 bestanden, 47 übersprungen) und auf dem Musterhaushalt (2443 bestanden, 60 übersprungen), jeweils ohne `test_referenz`, das bis zum Neuschreiben der Referenz rot bleibt. Die Browsertests sind grün (mit einem neuen Test für die Art: Richtung fest auf Einnahme, Betrag positiv gespeichert). `ruff` hat null Funde, `ZU_VERZWEIGT` ist nicht länger geworden (`_herkunft_planzeile`, `routen/planung._planzeile` und `_Zuordnung.von` im Paritätstest blieben darunter, indem ich sie geteilt habe). Der Abschnitt `/planung` im Handbuch stand bei 198 von 200 Wörtern; die Art steht jetzt dort, dafür fehlt das Beispiel mit dem neuen Auto. `CONTEXT.md` führt den Begriff „Erwartete Einnahme“.
 - **Tests:** neu ist `tests/test_erwartet.py` (die Art in beiden Rechnungen, jeder Takt, Ende, die ersetzte Messung samt Reihe, ausgeschaltete Klammer, der Block `gehalt`, die Seite einschließlich der Ablehnung eines Betrags unter null); geändert sind `test_paritaet` und der Musterhaushalt.
 
+**E.5 abgenommen am 26.10.2026 (Opus), Referenz neu geschrieben.** `pruefen --nur-zahlen` zeigte 19 Unterschiede, alle aus dem Block `gehalt` und den beiden Zeilen. `hauptbuch/` blieb gleich. `test_erwartet` und der Paritätstest sind auf beiden Datensätzen grün. `BEKANNT` hat nur noch `zinsen`. Zu den Abweichungen:
+1. **Keine Abwahl der Schenkung:** zur Kenntnis.
+2. **Die Nebentätigkeit fehlte in der Jahresrechnung:** zur Kenntnis, behoben.
+3. **Feste Beträge ohne Steigerung:** lassen. Der Haushalt hat „gleicher Betrag“ gesagt.
+4. **Eine ausgeschaltete Klammer gibt die Messung zurück:** bestätigt.
+5. **Klammern aus erwarteten Einnahmen zählen nicht in die Warnung „mehr als ein Plan“:** bestätigt.
+6. **Treffer-Check der Jahresbasis:** kommt zu E.8, mit den übrigen Punkten zum Treffer-Check.
+7. **Karte „Gehalt“ auf der Startseite:** angleichen auf genau `einkommen/gehalt`, in E.8.
+8. **`szenarien.yaml` im Format der App:** zur Kenntnis.
+9. **`tests/referenz.py`:** angenommen.
+
+**Im echten Ordner noch nicht eingetragen:** die beiden Zeilen „Erwartete Einnahmen“. Die installierte App ist älter als E.5 und kennt die Art `erwartet` nicht. Opus trägt sie ein, sobald die App aus dem Stand nach 5b neu gebaut ist.
+
+**Eingabe des Haushalts danach (26.10.2026):** Zinssätze 2,6 % für das Tagesgeld bei Scalable und 2,5 % bei Trade Republic, ab 10/2026. Opus hat sie im echten Ordner über `/api/zinssatz` eingetragen, in die Entwicklungskopie übernommen und die Referenz noch einmal neu geschrieben (`notizen/5b_zinssaetze.txt`). Fünf Unterschiede, alle in der Jahresrechnung, denn nur sie rechnet bisher mit den Sätzen.
+
 ### E.6 Zinsen aus dem Kontostand (gewollt)
 
 - Das Monatsmodell rechnet Zins und Steuer je Monat aus dem
