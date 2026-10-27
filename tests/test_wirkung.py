@@ -20,6 +20,7 @@ from finctl.forecast import abgleich as ag
 from finctl.forecast import jahre as jm
 from finctl.forecast import stichtag as st
 from finctl.forecast import wirkung as wk
+from finctl.forecast import ziel_monat as zm
 from finctl.forecast import ziele as zl
 from finctl.ledger.db import connect, init_db
 
@@ -366,6 +367,27 @@ def test_a_goal_without_a_date_has_only_its_bar(seite):
     assert offen.balken_aenderung == (
         12_000_00 + st.saldo_zum(c, "a", date(2026, 2, 28))
         - 10_000_00 - st.saldo_zum(c, "a", date(2026, 1, 31)))
+
+
+def test_a_goal_the_monthly_model_measures_has_no_causes_of_the_yearly_model(seite, monkeypatch):
+    c, annahmen, _ = seite
+    monkeypatch.setattr(zm, "misst_das_monatsmodell", lambda p, merged, monat: p.goal_id == "g")
+    for tempo in jm.TEMPI:
+        liste = wk.wirkung(c, ZIELE, tempo=tempo, basis=BASIS, assumptions=annahmen)
+        g = next(w for w in liste if w.ziel.goal_id == "g")
+        assert g.im_monatsmodell and g.modell == zm.MONATSMODELL
+        assert (g.vorher, g.heute, g.aenderung, g.ursachen) == (None, None, None, [])
+        assert g.balken_aenderung is not None, "der Balken bleibt beim Bestand"
+        offen = next(w for w in liste if w.ziel.goal_id == "offen")
+        assert not offen.im_monatsmodell
+
+
+def test_a_goal_the_yearly_model_measures_keeps_its_causes(seite):
+    c, annahmen, _ = seite
+    g = next(w for w in wk.wirkung(c, ZIELE, tempo="schnitt", basis=BASIS, assumptions=annahmen)
+             if w.ziel.goal_id == "g")
+    assert g.modell == zm.JAHRESRECHNUNG and g.ursachen
+    assert g.aenderung == sum(u.cents for u in g.ursachen)
 
 
 def test_a_stand_missing_from_back_then_gives_no_causes_but_a_sentence(seite):

@@ -347,7 +347,8 @@ async function verbindlichkeitStreichen(kennung, name){
 {% set w = wirkung %}
 {# Gerechnet ist alles in forecast/wirkung.py; die Seite ordnet nur. #}
 {% macro tempozelle(zw) %}
-  {%- if zw.aenderung is none %}<td class="num muted">—</td>
+  {%- if zw.im_monatsmodell %}<td class="num muted">Monatsmodell</td>
+  {%- elif zw.aenderung is none %}<td class="num muted">—</td>
   {%- else %}<td class="num"><strong class="{{ zw.aenderung|vz or 'muted' }}">{{ zw.aenderung|euro }}</strong>
     {%- if zw.pct_heute is not none %}<div class="muted fein">{{ '%.0f'|format(zw.pct_vorher) }} % → {{ '%.0f'|format(zw.pct_heute) }} %</div>{% endif %}</td>{% endif %}
 {% endmacro %}
@@ -397,7 +398,7 @@ async function verbindlichkeitStreichen(kennung, name){
     <th class="num">{{ w.tempo.schnitt }}</th><th class="num">{{ w.tempo.juengst }}</th></tr>
   {% for z in w.zeilen %}
   {% set id = z.schnitt.ziel.goal_id %}
-  {% set klappt = z.schnitt.aenderung is not none or z.juengst.aenderung is not none %}
+  {% set klappt = z.schnitt.im_monatsmodell or z.schnitt.aenderung is not none or z.juengst.aenderung is not none %}
   <tr{% if klappt %} class="klappbar" onclick="wirkungZeigen('{{ id|e }}')" style="cursor:pointer"{% endif %}>
     <td class="ziel">{% if klappt %}<span class="pfeil" id="wa-{{ id|e }}">▸</span> {% endif %}{{ z.schnitt.ziel.name }}
       <div class="muted fein">{{ ('Stichdatum ' ~ z.schnitt.ziel.due) if z.schnitt.ziel.due else 'ohne Stichdatum' }}</div></td>
@@ -410,6 +411,11 @@ async function verbindlichkeitStreichen(kennung, name){
     <td colspan="4">
       {# Feste Breite, wie im Rechenweg der Hochrechnung. #}
       <div style="position:sticky;left:0;width:min(100%, calc(100vw - 4rem))">
+      {% if z.schnitt.im_monatsmodell %}
+      <div class="note">Das Monatsmodell misst dieses Ziel: Sein Stichdatum liegt in der Prognose von
+        <a class="plain" href="/konten">Konten</a>. Dort steht, wie Klammern und Buchungen es bewegen. Eine Zerlegung
+        nach Ursachen gibt es nur für die Jahresrechnung.</div>
+      {% else %}
       {% for zw in [z.schnitt, z.juengst] %}
       {% if zw.aenderung is not none %}
       <h3>{{ w.tempo['schnitt' if loop.first else 'juengst'] }}</h3>
@@ -461,6 +467,7 @@ async function verbindlichkeitStreichen(kennung, name){
       </table></div>
       {% endif %}
       {% endfor %}
+      {% endif %}
       </div>
     </td>
   </tr>

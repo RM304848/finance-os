@@ -49,6 +49,7 @@ from finctl.forecast import jahre as jm
 from finctl.forecast import messung
 from finctl.forecast import rentenluecke as rl
 from finctl.forecast import treffer as tr
+from finctl.forecast import ziel_monat as zm
 from finctl.forecast import ziele as zl
 from finctl.forecast.fortschreibung import Fortgeschrieben, Zerlegung
 from finctl.forecast.herkunft import Posten, eur_genau, monat
@@ -163,6 +164,13 @@ class ZielWirkung:
     #: Je Block, dessen Tempo eine Ursache sein kann, die Kategorien, deren Jahreswert
     #: sich geaendert hat -- nach der Groesse der Aenderung. Fuer alle Ziele dieselben.
     kategorien: Mapping[str, tuple[KategorieWandel, ...]] = field(default_factory=dict)
+    #: Das Modell, das den Wert des Ziels misst (`ziel_monat`). Misst das Monatsmodell, gibt es
+    #: hier keinen Vergleich und keine Ursachen: Die Zerlegung ist die der Jahresrechnung.
+    modell: str = zm.JAHRESRECHNUNG
+
+    @property
+    def im_monatsmodell(self) -> bool:
+        return self.modell == zm.MONATSMODELL
 
     @property
     def pct_vorher(self) -> float | None:
@@ -319,17 +327,22 @@ class Messung:
     Bedarf von dort nimmt; fuer den Wert eines Ziels an seinem Stichdatum zaehlt
     nur, dass die Rechnung bis dahin reicht (spaetere Jahre aendern frueheren
     nichts).
+
+    Ein Ziel, das das Monatsmodell misst (`monatsmodell`, die Kennungen), misst die Jahresrechnung
+    nicht: sein Wert ist hier null, und es hat keine Ursachen.
     """
 
-    def __init__(self, progs: list[zl.Progress]) -> None:
+    def __init__(self, progs: list[zl.Progress],
+                 monatsmodell: frozenset[str] = frozenset()) -> None:
         self.progs = progs
+        self.monatsmodell = monatsmodell
         self.ende = max([2045, *(p.due.year for p in progs if p.due)])
 
     def __call__(self, e: jm.Eingaben) -> dict[str, int | None]:
         lauf = jm.rechnen(e, end_year=self.ende)
         out = {}
         for p in self.progs:
-            h = zl.hochgerechnet(lauf, p)
+            h = None if p.goal_id in self.monatsmodell else zl.hochgerechnet(lauf, p)
             out[p.goal_id] = h.cents if h else None
         return out
 
@@ -445,7 +458,10 @@ def vergleichen(conn: sqlite3.Connection, ziele: dict, *,
     if mit_luecke:
         ziele = _mit_luecke(ziele, heute["schnitt"])
     progs = zl.progress(ziele, jetzt)
-    messen = Messung(progs)
+    lauf = zm.Lauf(conn)
+    monatsmodell = frozenset(p.goal_id for p in progs
+                             if zm.misst_das_monatsmodell(p, jetzt, lauf))
+    messen = Messung(progs, monatsmodell)
     vorher = None if fehlt else _lesen(
         conn, tempi, damals, ziele, davor, assumptions, szenarien)
     balken = None if fehlt else {p.goal_id: p.have_cents
@@ -457,18 +473,23 @@ def vergleichen(conn: sqlite3.Connection, ziele: dict, *,
             werte = messen(heute[t])
             aus[t] = [ZielWirkung(
                 p, stichtag, davor, None, werte[p.goal_id], balken_heute=p.have_cents,
-                fehlt=tuple(fehlt), fehlt_grund=grund, ab=ab) for p in progs]
+                fehlt=tuple(fehlt), fehlt_grund=grund, ab=ab,
+                modell=_modell(p, monatsmodell)) for p in progs]
             continue
         w0, w1, ursachen = tauschen(vorher[t], heute[t], messen, davor, stichtag)
         wandel = kategorien(vorher[t], heute[t])
         aus[t] = [ZielWirkung(
             p, stichtag, davor, w0[p.goal_id], w1[p.goal_id], ursachen[p.goal_id],
-            balken_vorher=balken[p.goal_id], balken_heute=p.have_cents, kategorien=wandel)
-            for p in progs]
+            balken_vorher=balken[p.goal_id], balken_heute=p.have_cents, kategorien=wandel,
+            modell=_modell(p, monatsmodell)) for p in progs]
     hinweise = None
     if mit_hinweisen and vorher is not None:
         hinweise = _hinweise(conn, stichtag, jetzt, damals, list(heute[tempi[0]].tilgungsplaene))
     return Vergleich(stichtag, davor, aus, hinweise)
+
+
+def _modell(ziel: zl.Progress, monatsmodell: frozenset[str]) -> str:
+    return zm.MONATSMODELL if ziel.goal_id in monatsmodell else zm.JAHRESRECHNUNG
 
 
 def _mit_luecke(ziele: dict, heute: jm.Eingaben) -> dict:

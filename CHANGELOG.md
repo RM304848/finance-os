@@ -6,6 +6,69 @@ macht daraus beim Veröffentlichen die neue Version.
 
 ## Unveröffentlicht
 
+- **Konten und Hochrechnung rechnen aus denselben Eingaben:** Bisher zeigten **Konten** (Monat für
+  Monat, 60 Monate weit) und **Hochrechnung** und **Ziele** (Jahr für Jahr) verschiedene Zahlen
+  für denselben Haushalt, weil sie ihre Eingaben verschieden lasen. Jetzt nehmen beide dieselben:
+  Was nicht als Reihe mit Takt, Vertrag oder Planzeile dasteht, ist die **Summe der letzten zwölf
+  Monate**, auf **Konten** durch zwölf geteilt und auf dem Konto gebucht, auf dem gemessen wurde.
+  Bisher rechnete **Konten** mit sechs Monaten und dem Median; der ließ seltene Ausgaben (Arzt,
+  Reparatur) ganz weg. Jetzt zählen sie mit: **Konten** wird vorsichtiger und warnt bei einem
+  knapp geführten Girokonto öfter. Das ist gewollt. Eine Ausgabe, die nicht wiederkommt, markierst
+  du als „einmalig“ oder trägst sie in **Planung** ein. Gemessene Beträge und Verträge steigen
+  außerdem in beiden gleich, stetig ab der Mitte der zwölf Monate; Policenbeiträge und
+  Kreditraten bleiben fest. Die Zahlen auf **Konten**, **Ziele**, **Monatsabschluss** und im
+  Treffer-Check unter **Annahmen** ändern sich dadurch; **Hochrechnung** bewegt sich nur dort,
+  wo sie bisher etwas nicht sah (Nebentätigkeit, unten).
+- **Gehalt: eine Zahl für beide:** Beide rechnen mit der **Gehalts-Untergrenze** aus den
+  **Annahmen**, die zum 1. Januar mit der **Gehaltssteigerung** wächst. Der Median steht nur noch
+  als Vergleich auf **Annahmen**. Die Zahl „davon Gehalt“ in der Kachel Einnahmen im
+  **Monatsabschluss** (und der Anteil „vom Gehalt“ in der Kachel Ausgaben) summiert genau die
+  Kategorie `einkommen/gehalt`: Eine Nebentätigkeit zählt nicht mehr zum Gehalt, beide Zahlen
+  sind dadurch etwas anders.
+- **Planung: neue Zeilenart „Erwartete Einnahme“:** Für eine Schenkung oder eine Nebentätigkeit,
+  deren Buchungen kein Muster ergeben, legst du eine Zeile mit Betrag, Takt (monatlich,
+  quartalsweise, jährlich, einmalig), Start und optional Ende an und ordnest ihr die Buchungen
+  zu. Die Zeile **ersetzt** diese Buchungen und ihre Reihe in beiden Rechnungen und zählt voll, mit
+  festem Betrag. Schaltest du die Klammer aus, kehrt die Messung zurück. Die Nebentätigkeit fehlte
+  bisher in der **Hochrechnung** ganz; sie zählt jetzt, und die Endstände sind etwas höher.
+- **Zinsen und Steuer aus Kontostand und Zinssatz:** **Konten** rechnet den Zins jedes Monats aus
+  dem Stand des Kontos und seinem Satz (**Annahmen**, Zinssätze je Konto), die Kapitalertragsteuer
+  nach dem Sparerpauschbetrag des Haushalts, wie die **Hochrechnung**. Gebuchte Zinsen zählen in
+  keiner Prognose mehr; leert eine Klammer ein Konto, sinkt der Zins von selbst. Die Zeilen in
+  **Planung**, die Zinsen oder Kapitalertragsteuer von Hand ausgleichen, werden überflüssig und
+  zählen nicht mehr.
+- **Konten: Objekt, Verträge und durchlaufende Konten:** Die Prognose eines Objekts
+  (**Immobilien**, Miete und Kosten) rechnet jetzt auch auf **Konten**, auf dem Konto, auf dem die
+  Miete landet, statt der gemessenen Buchungen des Objekts; findet sie kein Konto, sagt **Konten**
+  es. Verträge zählen in beiden über Betrag, Takt, Laufzeit, Kündigung und den Anteil der
+  Mitzahler, nicht über ihre Buchungen. Die Ausgaben eines durchlaufenden Kontos zählen auf dem
+  Konto, das es deckt, und Teile ohne Kategorie stehen als „ohne Kategorie“ in den Posten. Der
+  Tiefpunkt des Betriebskontos kann dadurch tiefer liegen: Es trägt die Kosten des Objekts, bis
+  die Miete kommt.
+- **Notgroschen und kurzfristige Ziele:** Die Grenze des Notgroschens ist die Untergrenze des
+  Tagesgeldkontos auf **Konten**; eine Klammer, die ihn angreift, löst jetzt die Warnung aus. Ein
+  Ziel, dessen Stichdatum in den nächsten 60 Monaten liegt, misst **Konten**: Auf **Ziele** steht
+  „vorausgerechnet zum …“, und eine Klammer mit einer Ausgabe vor dem Stichdatum bewegt die
+  Karte. Hängt an der Basis etwas, das **Konten** nicht rechnet (ein Depot, eine Police), misst
+  weiter die **Hochrechnung**. Im **Monatsabschluss** zerlegt „Wirkung auf deine Ziele“ ein solches
+  Ziel nicht mehr nach Ursachen, sondern sagt, dass **Konten** es misst. Ein Konto ohne Auszug
+  nimmt in beiden den jüngsten getippten Stand bis zum Stichtag.
+- **Treffer-Check: Spalte „Verträge“:** Unter **Annahmen**, Prognosebasis, Treffer, stehen
+  Verträge und Objekte als eigene Posten mit eigener Spalte „Verträge“, statt in den Fixkosten zu
+  verschwinden. Eine Buchung, die ein Vertrag oder eine erwartete Einnahme ersetzt, steht in keinem
+  Block mehr; die Fixkosten stehen deshalb niedriger. Die Texte der Prognosebasis erklären nicht
+  mehr, warum beide Rechnungen verschieden rechnen, denn sie rechnen gleich. Verschieden bleiben
+  nur die Kaskade (Tagesgeld bis zum Ziel, der Rest ins Depot), die Rendite, Teilzeit, Verkauf und
+  Ruhestand, die nur die **Hochrechnung** kennt, und die Regeln der Konten, die nur **Konten**
+  kennt.
+- **Nach dem Update tun:** Lösche in **Planung** die Zeilen, die Zinsen oder Kapitalertragsteuer
+  ausgleichen (sie zählen nicht mehr). Lege Schenkung und Nebentätigkeit als „Erwartete
+  Einnahme“ an und ordne ihnen die Buchungen zu, sonst zählt die Messung weiter. Trage auf
+  **Annahmen** die Zinssätze deiner Tagesgelder ein: Ohne Eintrag zahlt ein Tagesgeld den
+  langfristigen Satz, ein Girokonto nichts. Markiere Ausgaben, die nicht wiederkommen, als
+  „einmalig“. Die Schlüssel `window_months`, `min_occurrences`, `variable_kosten` und
+  `window_months_fixkosten` in `forecast.yaml` liest die App nicht mehr; du kannst sie löschen.
+
 - **Begründungen stehen als Notizen am Eintrag:** Was bisher als `#`-Kommentar in den Dateien
   von `config/` stand, ist jetzt die **Notiz** des Eintrags: eines Kontos, Kredits, Objekts,
   Ziels, einer Rente, eines Vertrags, einer Regel, einer Kategorie oder einer Position im

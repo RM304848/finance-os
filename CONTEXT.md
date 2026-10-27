@@ -62,7 +62,7 @@ Eine Buchung zwischen zwei Konten desselben Haushalts; sie ist weder Einnahme no
 _Avoid_: Transfer, Übertrag
 
 **Durchlaufendes Konto**:
-Ein Konto, das Geld im selben Moment weiterreicht; seine Buchungen zählen auf dem Konto, das es deckt (das Gegenkonto seiner letzten Umbuchung), und die Umbuchung, die es ausgleicht, zählt nicht noch einmal.
+Ein Konto, das Geld im selben Moment weiterreicht; es hat keine eigene Prognose. Seine Buchungen zählen auf dem Konto, das es deckt (das Gegenkonto seiner letzten Umbuchung), und die Umbuchung, die es ausgleicht, zählt nicht noch einmal.
 
 ## Stände
 
@@ -137,8 +137,12 @@ _Avoid_: Budgettopf, Projekt, Topf, Geteilt, Budget
 ## Verträge und Dinge
 
 **Vertrag**:
-Eine Verpflichtung mit Gegenpartei, Betrag, Takt und Laufzeit, etwa ein Abo oder eine Versicherung. Monatsmodell und Jahresrechnung zählen ihn über diese Angaben, nicht über seine Buchungen: Betrag mit Steigerung je Termin, nichts vor dem Ende eines Vorrats (bezahlt bis zu einem Datum), nichts nach der Kündigung oder in den Monaten einer Wegfall-Zeile auf seiner Reihe, dazu die Mitzahler: der offene Anteil eines angelegten Zeitraums, im Einsammel-Monat, und wo es keinen Zeitraum gibt, der Anteil laut Besetzung je Termin (nur für Personen, die schon in einem Zeitraum standen oder mit „seit“ laufend zahlen), steigend wie der Betrag; im Monatsmodell auf dem Konto, auf dem die Mitzahler zuletzt gezahlt haben. Seine Buchungen und die Zahlungen der Mitzahler misst keines der beiden. Der Beitrag in eine Police bleibt gemessen und nominal fest.
+Eine Verpflichtung mit Gegenpartei, Betrag, Takt und Laufzeit, etwa ein Abo oder eine Versicherung. Monatsmodell und Jahresrechnung zählen ihn über diese Angaben, nicht über seine Buchungen: Betrag mit Steigerung je Termin, nichts vor dem Ende eines Vorrats (bezahlt bis zu einem Datum), nichts nach der Kündigung oder in den Monaten einer Wegfall-Zeile auf seiner Reihe, dazu der Anteil der Mitzahler. Seine Buchungen misst keines der beiden. Der Beitrag in eine Police bleibt gemessen und nominal fest.
 _Avoid_: Abo (als Oberbegriff), Mitgliedschaft
+
+**Mitzahler**:
+Ein Beteiligter, der einen Teil eines Vertrags trägt und dem Haushalt seinen Anteil zahlt. Wo der Haushalt einen Zeitraum angelegt hat, zählt der offene Anteil im Monat des Einsammelns; wo es keinen gibt, der Anteil laut Besetzung je Termin, nur für Personen, die schon in einem Zeitraum standen oder mit „seit“ laufend zahlen. Der Anteil steigt wie der Betrag des Vertrags und kommt im Monatsmodell auf dem Konto an, auf dem der Mitzahler zuletzt gezahlt hat. Seine Zahlungen misst keine Rechnung.
+_Avoid_: Teilnehmer, Untermieter
 
 **Takt**:
 Wie oft eine Reihe, ein Vertrag oder eine Planzeile zahlt: monatlich, alle zwei, drei, vier oder sechs Monate, jährlich, einmalig oder unregelmäßig. Bei einer Reihe erkennt die App ihn aus den Buchungen der letzten zwei Jahre, oder der Haushalt legt ihn fest. Eine Reihe mit festem Takt wird mit ihrem Betrag je Termin fortgeschrieben, solange sie läuft; eine unregelmäßige geht in der Summe ihrer Kategorie auf.
@@ -156,8 +160,12 @@ _Avoid_: Darlehen, Loan
 Ein Abschnitt eines Kredits mit festem Zins; an ihrem Ende steht eine Anschlussfinanzierung.
 
 **Objekt**:
-Eine Immobilie des Haushalts, der Buchungen, Kredite und eine Ertragsprognose zugeordnet werden.
+Eine Immobilie des Haushalts, der Buchungen, Kredite und eine Objektprognose zugeordnet werden.
 _Avoid_: Immobilie (als Eintrag), Property, Wohnung
+
+**Objektprognose**:
+Was ein Objekt künftig an Miete abwirft und an Kosten verursacht, angenommen statt gemessen, mit Zeitraum und Saison; sie gehört dem Objekt und ist kein Schalter in der Planung. Wo ein Objekt eine hat, zählen seine gemessenen Buchungen in keiner Rechnung mehr: Beide nehmen die Prognose, das Monatsmodell bucht sie auf dem Konto, auf dem die Miete landet.
+_Avoid_: Ertragsprognose, Mietprognose
 
 **Rentenquelle**:
 Etwas, das im Ruhestand regelmäßig zahlt, zum Beispiel die gesetzliche Rente oder eine Police, mit Betrag und dem Schreiben, aus dem er stammt.
@@ -193,23 +201,35 @@ Der Stand, über dem Geld auf einem Konto nur herumliegt und abgeräumt wird.
 _Avoid_: Ceiling, Obergrenze
 
 **Kontoprognose**:
-Die Vorschau je Konto und Monat bis auf den Tiefpunkt, für die Frage, ob das Geld reicht.
+Die Vorschau je Konto und Monat bis auf den Tiefpunkt, für die Frage, ob das Geld reicht; die Seite Konten zeigt sie, das Monatsmodell rechnet sie.
 _Avoid_: Liquiditätsprognose, Forecast
+
+**Monatsmodell**:
+Die Rechnung je Konto und Monat, 60 Monate weit, mit den eingeschalteten Klammern und den Kontenregeln; sie beantwortet, ob ein Konto ins Minus rutscht. Ein Ziel, dessen Stichdatum in diese 60 Monate fällt, misst ebenfalls sie.
+_Avoid_: Liquiditätsmodell
+
+**Jahresrechnung**:
+Die Rechnung je Jahr für den ganzen Haushalt, bis zur Lebenserwartung, mit Rendite, Ruhestand und der Kaskade: Das Tagesgeld füllt sich bis zu seinem Ziel, der Rest geht ins Depot. Sie beantwortet, wie das Vermögen wächst, und misst die Ziele mit späterem Stichdatum. Monatsmodell und Jahresrechnung nehmen dieselben Eingaben; verschieden bleibt nur, was die Jahresrechnung allein kennt (Kaskade, Rendite, Ruhestand, Teilzeit, Verkauf), und die Kontenregeln, die nur das Monatsmodell kennt.
+_Avoid_: Jahresmodell
 
 **Tiefpunkt**:
 Der niedrigste Stand eines Kontos innerhalb eines Monats, nicht der Stand am Monatsende.
 _Avoid_: Senke, Trough
 
 **Hochrechnung**:
-Die Vorschau in Jahren bis zum Lebensende, für die Frage, wo das Vermögen steht und ob es reicht.
-_Avoid_: Jahresrechnung, Tragfähigkeitsrechnung, Projektion
+Die Vorschau in Jahren bis zum Lebensende, für die Frage, wo das Vermögen steht und ob es reicht; die Seite Hochrechnung zeigt sie, die Jahresrechnung rechnet sie.
+_Avoid_: Tragfähigkeitsrechnung, Projektion
 
 **Fortschreibung**:
-Was Kontoprognose und Hochrechnung aus der Vergangenheit in die Zukunft übernehmen, je Kategorie und Takt.
+Was Monatsmodell und Jahresrechnung aus der Vergangenheit in die Zukunft übernehmen, je Kategorie und Takt.
 _Avoid_: Basis, Baseline, Prognosebasis
 
+**Messfenster**:
+Die zwölf letzten vollständigen Monate, aus denen beide Rechnungen ablesen, was fortzuschreiben ist. Was keine Reihe mit Takt, kein Vertrag und keine Planzeile erklärt, geht als ihre Summe, die Zwölfmonatssumme, in die Prognose ein: im Monatsmodell durch zwölf geteilt und auf dem Konto gebucht, auf dem gemessen wurde. Was eine Handentscheidung erklärt, steht nicht noch einmal im Messfenster.
+_Avoid_: Basisfenster, Referenzzeitraum
+
 **Verfahren**:
-Wie eine Fortschreibung aus vergangenen Monaten einen Monatsbetrag macht: die Summe der letzten zwölf Monate, in der Kontoprognose durch zwölf geteilt, oder Jüngst; der Haushalt wählt das Tempo, und die Vorschau sagt, welches gilt.
+Wie eine Fortschreibung aus vergangenen Monaten einen Monatsbetrag macht: die Zwölfmonatssumme des Messfensters, im Monatsmodell durch zwölf geteilt, oder Jüngst; der Haushalt wählt das Tempo, und die Vorschau sagt, welches gilt.
 _Avoid_: Methode, Modus, Basis
 
 **Jüngst**:
@@ -221,7 +241,7 @@ Die Posten, aus denen eine angezeigte Zahl besteht, jeder mit Kategorie, Fenster
 _Avoid_: Herkunft, Herleitung, Erklärung
 
 **Wirkung**:
-Wie weit sich eine Zahl der Hochrechnung, etwa der erwartete Stand eines Ziels an seinem Stichdatum, gegenüber dem Stichtag davor bewegt hat, aufgeteilt nach Ursache: der Monat selbst (was er anders brachte als erwartet), das Tempo je Block, die Planzeilen. Annahmen und Ziele gelten dabei für beide Stichtage so, wie sie heute stehen; die Wirkung zeigt, was die Buchungen bewegt haben, nicht was der Haushalt umgestellt hat.
+Wie weit sich eine Zahl der Hochrechnung, etwa der erwartete Stand eines Ziels an seinem Stichdatum, gegenüber dem Stichtag davor bewegt hat, aufgeteilt nach Ursache: der Monat selbst (was er anders brachte als erwartet), das Tempo je Block, die Planzeilen. Annahmen und Ziele gelten dabei für beide Stichtage so, wie sie heute stehen; die Wirkung zeigt, was die Buchungen bewegt haben, nicht was der Haushalt umgestellt hat. Ein Ziel, das das Monatsmodell misst, wird nicht zerlegt: Die Wirkung sagt das und verweist auf Konten.
 _Avoid_: Delta, Effekt, Veränderung
 
 **Kursbewegung**:
@@ -237,7 +257,7 @@ Eine Planzeile, die eine Reihe ab einem Datum aus der Fortschreibung nimmt.
 _Avoid_: Kündigung (in der Planung), discontinued
 
 **Erwartete Einnahme**:
-Eine Planzeile für eine Einnahme, die der Haushalt erwartet, ohne dass ihre Buchungen ein Muster ergeben: eine Schenkung, eine Nebentätigkeit. Sie hat Betrag, Takt (monatlich, quartalsweise, jährlich oder einmalig), Start, optional Ende, Kategorie und Konto. Die Buchungen, die der Haushalt ihr zuordnet, und ihre Reihe zählt keine Messung mehr; die Zeile zählt voll, mit festem Betrag und ohne Steigerung. Das Monatsmodell bucht sie auf ihr Konto, die Jahresrechnung zählt sie im Block ihrer Kategorie. Schaltet der Haushalt die Klammer aus, kehrt die Messung zurück.
+Eine Planzeile für eine Einnahme, die der Haushalt erwartet, ohne dass ihre Buchungen ein Muster ergeben: eine Schenkung, eine Nebentätigkeit. Sie hat Betrag, Takt (monatlich, quartalsweise, jährlich oder einmalig), Start, optional Ende, Kategorie und Konto. Die Buchungen, die der Haushalt ihr zuordnet, und ihre Reihe zählt keine Messung mehr; die Zeile zählt voll, mit festem Betrag und ohne Steigerung. Beide Rechnungen zählen sie als Einnahme ihrer Kategorie, das Monatsmodell auf ihrem Konto. Sie gehört nicht zum Gehalt. Schaltet der Haushalt die Klammer aus, kehrt die Messung zurück.
 _Avoid_: Prognose-Einnahme, geplante Einnahme
 
 **Klammer**:
@@ -245,8 +265,12 @@ Eine benannte Gruppe von Planzeilen, die sich als Ganzes ein- und ausschalten l�
 _Avoid_: Szenario, Plan, Variante
 
 **Ziel**:
-Ein Betrag zu einem Stichdatum, gemessen an dem, was heute an Vermögen da ist.
+Ein Betrag zu einem Stichdatum, gemessen an dem, was heute an Vermögen da ist. Wo es am Stichdatum steht, misst das Monatsmodell, wenn das Datum in seinen 60 Monaten liegt und die ganze Basis dort vorkommt, sonst die Jahresrechnung.
 _Avoid_: Sparziel, Target
+
+**Notgroschen**:
+Das Geld, das für den Notfall unangetastet bleiben soll, ein Ziel mit einer Grenze. Im Monatsmodell ist sie die Untergrenze des Tagesgeldkontos: Greift eine Klammer ihn an, warnt Konten. Die Kaskade der Jahresrechnung füllt ihn zuerst.
+_Avoid_: Reserve, Rücklage
 
 **Rentenlücke**:
 Das Kapital, das zum Rentenbeginn dastehen muss, damit Ausgaben minus Rentenquellen bis zur Lebenserwartung gedeckt sind.

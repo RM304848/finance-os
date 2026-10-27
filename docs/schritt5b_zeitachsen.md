@@ -1060,6 +1060,30 @@ Umgesetzt (Sonnet 5.5, 27.10.2026); Doku, CHANGELOG, Startkarte „Gehalt“ und
 4. **Zwei rote Tests am Handbuch:** Beide kamen aus E.7. Diese Sitzung hat das Handbuch nicht angefasst. Bei der Abnahme von E.7 habe ich sie übersehen. Opus hat die Wurzel an die Kopie angeglichen (`7ba3993`) und die Abschnitte `konten` und `ziele` unter 200 Wörter gekürzt.
 5. **`abos.termine` in einem langen Fenster vor `faellig`:** Heute ist keine Zahl betroffen. Die Korrektur ist für Schritt 8 notiert (`docs/Neufassung_plan.md`).
 
+### E.8b Wirkung, Startkarte, Doku
+
+Umgesetzt (Sonnet 5.5, 27.10.2026). Die Zahlen und der Text der Vergleiche stehen in `notizen/E.8b_pruefen_unterschiede.md` der Entwicklungskopie.
+
+1. **Karte „Gehalt“** (`routen/start.py`, `_kacheln`): summiert genau `einkommen/gehalt`, nicht mehr `einkommen/gehalt%`. Die Nebentätigkeit zählt nicht mehr zum Gehalt. Die Karte steht als Kachel im Monatsabschluss („davon Gehalt“ bei den Einnahmen, „% vom Gehalt“ bei den Ausgaben) und auf `/bestaende`. Test `test_the_salary_card_counts_exactly_the_salary_category` in `tests/test_erwartet.py`.
+2. **Wirkung bei einem Ziel im Monatsmodell:**
+   - `ziel_monat.misst_das_monatsmodell` sagt, ob das Monatsmodell ein Ziel misst (Stichtag im Horizont und die ganze Basis dort projiziert); `ziel_monat.messen` ruft sie auf, damit beide dieselbe Antwort geben.
+   - `wirkung.vergleichen` fragt sie für jedes Ziel. `wirkung.Messung` bekommt die Kennungen (`monatsmodell`) und rechnet für sie nichts in der Jahresrechnung: Wert null, keine Ursachen, keine Tauschrechnung. `ZielWirkung` hat dazu `modell` und `im_monatsmodell`.
+   - Auf `/monatsabschluss`, „Wirkung auf deine Ziele“, steht in beiden Tempo-Zellen „Monatsmodell“. Die Zeile klappt auf und sagt in einem Satz, dass das Monatsmodell das Ziel misst, mit Link auf Konten. Der Bestand-Balken bleibt. Der Satz steht einmal in `monatsabschluss.html`, als `div.note` im `{% if %}`, unter 40 Wörtern.
+   - Tests: `test_a_goal_the_monthly_model_measures_has_no_causes_of_the_yearly_model` und `test_a_goal_the_yearly_model_measures_keeps_its_causes` (`tests/test_wirkung.py`), `test_a_goal_the_monthly_model_measures_says_so_and_points_to_konten` (`tests/test_wirkung_seite.py`, auf der Seite).
+3. **Erklärungen des Auseinanderlaufens:** Gesucht wurde in den Vorlagen, den Texten der Routen, dem Handbuch und `design_conventions.yaml` nach „auseinander“, „nur in der Jahresrechnung“, „nur im Monatsmodell“, „anders als“, „Unterschied“, „verschieden“, „Median“ und „sechs Monate“.
+   - `forecast/prognosebasis.py`, Kopf und `vergleich`: der Satz „was die beiden noch trennt …“ und „warum beide verschieden sind“ entfallen; die Seite zeigt je Kategorie die Messung, beide Werte und die Quelle.
+   - `routen/annahmen._prognosebasis`: Docstring ohne „Grund jeder Differenz“.
+   - `HANDBUCH.md` und `finctl/HANDBUCH.md` (identisch), `/annahmen`: Der Absatz zur Prognosebasis nannte, worin sich beide Rechnungen unterscheiden (Termin gegen Jahressumme). Er nennt jetzt, was beide fortschreiben. Dazu ein Satz, was verschieden bleibt: nur, was die Hochrechnung allein kennt (Kaskade, Rendite, Teilzeit, Verkauf, Ruhestand), und die Regeln der Konten.
+   - `docs/design_conventions.yaml`, Regel `rechenweg-zu-jeder-prognose`: Der Satz „worin sich /konten und die Jahresrechnung unterscheiden, steht je Kategorie …“ verweist jetzt auf `DAUERHAFT` im Paritätstest.
+   - Geblieben und erklärt: Kaskade, Rendite, Teilzeit, Verkauf (`_klammer.html`: „nur Jahresrechnung“), „nur Kontoprognose“ (Planung), Verkauf-Hinweis auf `/konten`, die Gründe der Prognosebasis „in forecast.yaml ausgeschlossen“, „gleiche Basis … rundet je Konto“ und die Zeilen „beide Rechnungen: …“. Die Rechenwege, die schreiben „die Jahresrechnung rechnet dasselbe“, sagen Gleichheit und bleiben.
+   - Kein gerenderter Text einer Seite hat sich damit geändert; die Referenz zeigt daher in Teil 3 keinen Textunterschied.
+4. **`CONTEXT.md`:** neu **Monatsmodell**, **Jahresrechnung**, **Messfenster** (mit der Zwölfmonatssumme), **Mitzahler**, **Objektprognose**, **Notgroschen**. Berichtigt: **Durchlaufendes Konto** (hat keine eigene Prognose), **Vertrag** (die Mitzahler stehen jetzt in einem eigenen Eintrag), **Objekt** (Objektprognose statt Ertragsprognose), **Kontoprognose** und **Hochrechnung** (die Seite zeigt, das Modell rechnet; „Jahresrechnung“ steht nicht mehr unter _Avoid_), **Fortschreibung**, **Verfahren** (Zwölfmonatssumme des Messfensters), **Wirkung** (ein Ziel im Monatsmodell wird nicht zerlegt), **Erwartete Einnahme** (ohne „Block“, gehört nicht zum Gehalt), **Ziel** (welches Modell misst).
+5. **`CHANGELOG.md`**, „Unveröffentlicht“: sieben Einträge (Konten und Hochrechnung aus denselben Eingaben; Gehalt; erwartete Einnahme; Zinsen und Steuer; Objekt, Verträge, durchlaufende Konten; Notgroschen und kurzfristige Ziele; Treffer-Check mit der Spalte „Verträge“) und ein Eintrag „Nach dem Update tun“ (Korrekturzeilen auf Zinsen und Kapitalertragsteuer löschen, Schenkung und Nebentätigkeit als erwartete Einnahme anlegen, Zinssätze eintragen, einmalige Ausgaben markieren, die toten Schlüssel in `forecast.yaml`). Grundlage: `git log v0.4.1..HEAD`, die Abnahmen E.2 bis E.8a.
+
+**Was sich in der Referenz ändert:** `pruefen --nur-zahlen` vorher Gleich, nachher drei Unterschiede, alle dieselbe Kachel auf `/start`, `/monatsabschluss` und `/bestaende`: „davon Gehalt“ und der Anteil vom Gehalt an den Ausgaben. Die Differenz ist die Nebentätigkeit des Jahres. `pruefen` mit Text: sechs Unterschiede (je Seite einmal Zahlen und einmal Text), dieselbe Kachel, sonst nichts. Die Wirkung bewegt sich in der Kopie nicht, denn sie hat keinen Verlauf: Die Seite zeigt statt der Tabelle den Satz „kein Stand zum Stichtag“. Die Referenz ist nicht neu geschrieben.
+
+**Läufe:** Suite auf der Entwicklungskopie 2485 grün, 1 rot (`test_referenz`, wie erwartet); Musterhaushalt 2481 grün, 60 übersprungen; Browsertests 54 grün, 4 übersprungen; `ruff` und `ZU_VERZWEIGT` über `test_lint` grün.
+
 **Fertig wenn** (je Teilschritt E.2 bis E.7):
 - Der Paritätstest ist grün, und seine Liste ist um den Block des
   Teilschritts kürzer.
@@ -1072,6 +1096,11 @@ Umgesetzt (Sonnet 5.5, 27.10.2026); Doku, CHANGELOG, Startkarte „Gehalt“ und
 ## Gefundene Abweichungen
 
 (Hier trägt jede Sitzung ein, was nicht in den Plan passt.)
+
+- **E.8b, Prognosebasis zeigt in der Spalte „Jahresrechnung“ nicht immer die Rechnung.** Für Kategorien, die ein Vertrag oder die Objektprognose ersetzt, liest die Tabelle offenbar die Messung (`prognosebasis.vergleich` mit `jm._base_kategorien`; die Ursache habe ich nicht bis zum Ende verfolgt), nicht den Wert, den die Jahresrechnung zählt. Darum stehen dort ein Δ und zwei verschiedene Summen im Kopf („/konten … · Jahresrechnung …“), obwohl der Paritätstest gleiche Blöcke belegt. Der Grund „auf /konten als Vertrag mit Termin, nicht aus der Messung“ sagt noch „nur /konten“. Ich habe Zahlen und Texte der Seite nicht angefasst (Auftrag: nur streichen, was nicht mehr stimmt, und die Rechnung steht außerhalb). → Opus: Das gehört in den Neubau der Seite in Schritt 6; die Spalte sollte aus denselben Posten rechnen wie die Jahresrechnung, sonst bleibt die Tabelle ein Widerspruch zum Test.
+- **E.8b, Wirkung hat in der Kopie keine Anschauung.** Ohne `verlauf` in `balances.yaml` zeigt die Seite keine Tabelle, die Referenz sieht die neue Zeile also nicht; belegt ist sie durch die Tests mit einem Verlauf aus den heutigen Ständen. → Opus: zur Kenntnis. Die Zelle sagt in beiden Tempi „Monatsmodell“ ohne Zahl, auch im Tempo „Jüngst“, das das Monatsmodell nicht kennt.
+- **E.8b, `wirkung.vergleichen` entscheidet mit dem Monatsmodell der Standardkonfiguration.** `ziel_monat.Lauf(conn)` liest die Klammern aus `szenarien.yaml`, nicht den Pfad `szenarien=`, den ein Aufrufer an `vergleichen` übergibt. Die Entscheidung, welches Modell ein Ziel misst, hängt nur von Horizont und Basis ab, nicht von den Klammern; die Zahlen der Ursachen nehmen den Pfad weiter. → Opus: zur Kenntnis.
+- **E.8b, `CONTEXT.md` hat jetzt zwei Namen für dieselbe Seite:** „Kontoprognose“ und „Monatsmodell“, „Hochrechnung“ und „Jahresrechnung“. Ich habe die Seiten-Namen behalten und die Rechnungen dazugestellt, statt umzubenennen. → Opus: bestätigen oder zusammenlegen.
 
 - **E.0, Steigerung ist eine Eingabe, die in keinem Teilschritt steht.** Das Monatsmodell steigert
   abgeleitete Posten stufenweise ab dem Start der Projektion, die Jahresrechnung stetig ab der Mitte des

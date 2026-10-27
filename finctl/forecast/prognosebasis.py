@@ -2,13 +2,11 @@
 
 Zwei Rechnungen, eine Basis. /konten und die Jahresrechnung messen dieselben
 zwoelf Monate und nehmen die Zwoelfmonatssumme je Kategorie; /konten teilt sie
-durch zwoelf und bucht sie auf dem Konto, auf dem gemessen wurde. Was die beiden
-noch trennt, ist keine Frage der Basis (das Gehalt, Zinsen), aber
-eine Differenz, deren Grund niemand sieht, sieht aus wie ein Fehler oder wird fuer
-keinen gehalten.
+durch zwoelf und bucht sie auf dem Konto, auf dem gemessen wurde.
 
 Hier steht je Kategorie: die gemessenen Monate, was /konten daraus macht, was
-die Jahresrechnung daraus macht, und warum beide verschieden sind.
+die Jahresrechnung daraus macht, und woher der Wert kommt, wo er nicht aus der
+Messung stammt (Vertrag, Planzeile, Annahme, gerechnet).
 
 NICHT FORTSCHREIBEN wirkt in beiden Rechnungen. Eine Schenkung, die in zwei von
 zwoelf Monaten kam, schrieb die Jahresrechnung als 367 im Monat fort -- ein
@@ -137,7 +135,7 @@ GERECHNET_GRUND = ("beide Rechnungen: nicht fortgeschrieben, gerechnet — "
 
 
 def vergleich(conn: sqlite3.Connection) -> dict:
-    """Je Kategorie: gemessen, /konten, Jahresrechnung, Differenz mit Grund."""
+    """Je Kategorie: gemessen, /konten, Jahresrechnung, dazu die Quelle des Werts (`grund`)."""
     from finctl import assumptions as ann
     from finctl.forecast import abgleich as ag
     from finctl.forecast import engine as fc

@@ -422,8 +422,8 @@ def _fluss_prognose(r, namen: dict, fenster=None) -> dict:
 def _prognosebasis() -> dict:
     """Worauf /konten und die Jahresrechnung stehen, je Kategorie.
 
-    Zwei Rechnungen mit zwei Basen stehen hier nebeneinander, mit dem Grund
-    jeder Differenz -- und wer eine Kategorie nicht fortgeschrieben haben
+    Beide Rechnungen stehen hier nebeneinander, je Kategorie mit der Quelle
+    ihres Werts -- und wer eine Kategorie nicht fortgeschrieben haben
     will, waehlt sie hier fuer beide ab. Ein Abschnitt auf /annahmen und keine
     eigene Seite: es ist dieselbe Frage, woraus die Extrapolation rechnet.
     """

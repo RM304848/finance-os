@@ -120,14 +120,20 @@ class Lauf:
         return brauchbar(prog, self.stichtag, self.monate)
 
 
+def misst_das_monatsmodell(prog: _z.Progress, merged: Mapping, monat: Lauf) -> bool:
+    """Misst das Monatsmodell dieses Ziel: Stichtag im Horizont, ganze Basis dort projiziert."""
+    return monat.misst(prog) and basiskonten(prog, merged, monat.views) is not None
+
+
 def messen(prog: _z.Progress, jahresrechnung, merged: Mapping, puffer_cents: int | None,
            monat: Lauf) -> tuple[_z.Hochgerechnet | None, str]:
     """Der Wert des Ziels an seinem Stichtag und das Modell, das ihn misst.
 
     Das Monatsmodell, wenn der Stichtag in seinem Horizont liegt und die ganze Basis dort
-    projiziert wird; sonst die Jahresrechnung (`ziele.hochgerechnet`).
+    projiziert wird (`misst_das_monatsmodell`); sonst die Jahresrechnung
+    (`ziele.hochgerechnet`).
     """
-    if monat.misst(prog):
+    if misst_das_monatsmodell(prog, merged, monat):
         h = hochgerechnet(prog, merged, monat.views, puffer_cents)
         if h is not None:
             return h, MONATSMODELL

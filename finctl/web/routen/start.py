@@ -51,10 +51,12 @@ def _kacheln(c: sqlite3.Connection, jahr: str) -> dict:
         GROUP BY    COALESCE(p.id, cat.id, '__none__')""", args)]
     einnahmen = sum(v for v in netto if v > 0)
     ausgaben = sum(v for v in netto if v < 0)
+    # Genau `einkommen/gehalt`: eine Unterkategorie wie die Nebentaetigkeit ist
+    # eine erwartete Einnahme und zaehlt in den Prognosen nicht als Gehalt.
     gehalt = c.execute(f"""
         SELECT COALESCE(SUM(s.amount_cents), 0)
         FROM   splits s JOIN transactions t ON t.id = s.transaction_id
-        WHERE  s.mgmt_category_id LIKE 'einkommen/gehalt%' AND {where}""",
+        WHERE  s.mgmt_category_id = 'einkommen/gehalt' AND {where}""",
         args).fetchone()[0]
     konten = [dict(r) for r in c.execute("""
         SELECT a.id,

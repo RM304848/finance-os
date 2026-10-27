@@ -817,13 +817,14 @@ Rechnungen.
   langfristigen Satz, ein Girokonto nichts. /konten und die Hochrechnung rechnen damit Zinsen und
   Steuer selbst (ein Freibetrag für den Haushalt); eine Planzeile darauf zählt in keiner Prognose.
 - Was ein Objekt abwirft, steht am Objekt ([/immobilie](#immobilie), Prognose).
-- **Prognosebasis** (unten, aufklappbar) zeigt je Kategorie, worin sich die beiden
-  Rechnungen noch unterscheiden: **Konten** fragt, ob ein Konto ins Minus rutscht — Reihen an
-  ihrem Termin; die **Jahresrechnung** fragt, was sich anhäuft — Reihen mit Betrag je Termin
-  mal Termine je Jahr. Gehalt: beide mit Untergrenze, jährlich gesteigert. Der
-  Rest ist in beiden die Summe der letzten zwölf Monate, in Konten durch zwölf geteilt.
+- **Prognosebasis** (unten, aufklappbar) zeigt je Kategorie, was beide Rechnungen aus der
+  Messung fortschreiben. Gehalt: Untergrenze, jährlich gesteigert. Der Rest ist die Summe
+  der letzten zwölf Monate, in Konten durch zwölf geteilt. Wo ein Vertrag, eine Planzeile
+  oder eine Annahme die Messung ersetzt, steht darunter die Quelle.
   *unregelmäßig* heißt: in weniger als der Hälfte der Monate gebucht und trotzdem
   fortgeschrieben. Abgewählt gilt für **beide** Rechnungen.
+- Verschieden bleibt nur, was die Hochrechnung allein kennt — **Kaskade**, **Rendite**,
+  Teilzeit, Verkauf, Ruhestand — und die Regeln der Konten, die nur [/konten](#konten) kennt.
 
 ### /hochrechnung
 

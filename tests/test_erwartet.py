@@ -238,3 +238,12 @@ def test_an_expected_income_is_positive(cents):
         assert "positiv" in antwort.json()["error"]
     finally:
         _aufraeumen(sid)
+
+
+def test_the_salary_card_counts_exactly_the_salary_category(db):
+    """Die Nebentaetigkeit ist eine erwartete Einnahme und gehoert nicht ins Gehalt."""
+    from finctl.web.routen.start import _kacheln
+
+    karte = _kacheln(db, "2026")
+    assert karte["gehalt"] == 400000
+    assert karte["einnahmen"] > karte["gehalt"]

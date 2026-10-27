@@ -116,6 +116,23 @@ def test_with_a_history_the_page_shows_the_numbers_of_the_module(verlauf):
     assert w.tempo["schnitt"] in seite and w.tempo["juengst"] in seite
 
 
+def test_a_goal_the_monthly_model_measures_says_so_and_points_to_konten(verlauf):
+    verlauf(_stand_von_damals())
+    w = _abschnitt()
+    monat = [z for z in w.zeilen if z.schnitt.im_monatsmodell]
+    if not monat:
+        pytest.skip("kein Ziel mit Stichtag im Horizont von /konten")
+    assert all(z.juengst.im_monatsmodell for z in monat)
+    for z in monat:
+        for zw in (z.schnitt, z.juengst):
+            assert (zw.vorher, zw.heute, zw.ursachen) == (None, None, [])
+    seite = client.get("/monatsabschluss").text
+    assert seite.count("Das Monatsmodell misst dieses Ziel") == len(monat)
+    assert 'class="plain" href="/konten"' in seite
+    for z in monat:
+        assert _html.escape(z.schnitt.ziel.name) in seite
+
+
 def test_a_tempo_cause_lists_its_categories_with_the_months_and_their_bookings(verlauf):
     verlauf(_stand_von_damals())
     w = _abschnitt()

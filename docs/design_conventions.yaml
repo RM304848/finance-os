@@ -619,9 +619,9 @@ regeln:
       Posten aufklappen: Bezeichnung, Quelle, Herleitung, Betrag. Die Quelle
       ist eine Pill aus dem festen Satz in finctl/forecast/herkunft.py
       (gemessen, annahme, vertrag, plan, rendite, regel). Blocksummen werden
-      aus den Posten gebildet, nie daneben gerechnet. Worin sich /konten und
-      die Jahresrechnung unterscheiden, steht je Kategorie auf /annahmen unter
-      Prognosebasis.
+      aus den Posten gebildet, nie daneben gerechnet. Beide Modelle nehmen
+      dieselben Eingaben; was gewollt verschieden bleibt, steht in `DAUERHAFT`
+      in tests/test_paritaet.py.
     warum: >
       Zwei Rechenmaschinen mit verschiedenen Basen -- Median und Floor auf
       /konten, Zwoelfmonatsschnitt und Median in der Jahresrechnung -- fielen
