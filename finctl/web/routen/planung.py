@@ -103,7 +103,7 @@ def _gerechnet_hinweise(scenarios: list) -> dict[str, str]:
     text = {_jm.ZINSEN: gilt_nicht + "Zinsen aus Stand und Zinssatz des Kontos (/annahmen)",
             _jm.KAPITALERTRAGSTEUER: gilt_nicht + "die Kapitalertragsteuer selbst (/annahmen)"}
     return {f"{s.id}-{i}": text[line.category_id]
-            for s, i, line in _jm.ohne_wirkung_in_hochrechnung(scenarios)}
+            for s, i, line in _jm.ohne_wirkung_in_prognose(scenarios)}
 
 
 @router.get("/planung", response_class=HTMLResponse)

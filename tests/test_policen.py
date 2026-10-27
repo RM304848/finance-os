@@ -309,7 +309,8 @@ def test_a_wegfall_line_over_the_contracts_series_pauses_its_contribution(haus,
 def _enden(haus, police: pol.Police, geladen=()):
     f = ag.fenster(haus.c, bis=STICHTAG)
     basis = {"fixkosten": {"versicherung/rente": -3600_00}}
-    return jm._vertragsenden(haus.c, f, list(geladen), basis, None, {police.konto: police})
+    return jm._vertragsenden(haus.c, f, list(geladen), basis, None, {police.konto: police},
+                             police_vertraege={police.beitrag.vertrag})
 
 
 def test_the_contract_ends_with_the_payout_without_anyone_cancelling_it(haus, monkeypatch):

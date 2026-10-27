@@ -1032,6 +1032,26 @@ und `notizen/E.2_paritaet.md` der Entwicklungskopie.
 5. **Die Nebentätigkeit** bleibt jährlich ab Juni 2027.
 6. **Nachgereicht wird im Regelprozess:** Auszüge und Mitteilungen der Policen kommen über den Monatsabschluss, ohne Programmierung. Es fehlt nur ein Hinweis für eine Buchung, die doppelt zählt (`docs/Neufassung_plan.md`, Schritt 6).
 
+### E.8a Aufräumen im Code
+
+Umgesetzt (Sonnet 5.5, 27.10.2026); Doku, CHANGELOG, Startkarte „Gehalt“ und Wirkung folgen in E.8b.
+
+1. **Treffer-Check** (`forecast/treffer.py`):
+   - Neuer Posten `vertraege` (Spalte „Verträge“) in der Jahresbasis und je Konto. Soll: die Termine der Verträge mit Betrag und Steigerung wie die Modelle, dazu der erwartete Anteil der Mitzahler (`vertraege.anteil_am_termin`). Ist: die Buchungen, die der Vertrag ersetzt (Reihe und Zahlungen der Mitzahler), als Unterschied der Messung mit und ohne sie.
+   - Die Jahresbasis misst Soll und Ist ohne diese Buchungen und ohne die einer erwarteten Einnahme, wie `jahre._eingaben`. Die Nebentätigkeit steht damit in keinem Block des Checks mehr.
+   - Das Soll `objekt` der Jahresbasis rechnet wie die Jahresrechnung (`objektposten.netto`: Saison, Ende, Verkauf).
+   - Der Check der Konten führt Vertrag und Objekt je Konto als eigene Posten (`KontoMonat.vertrag_*`, `objekt_*`; im Tooltip der Seite). Das Objekt hat jetzt ein Soll (`konten._objektposten`) und ein Ist (alle Buchungen des Objekts, auch vor `ab`). Zinsen und Steuer bleiben, wie E.6 sie festgelegt hat.
+   - `konten()` ist in die Klasse `_Konten` zerlegt und steht nicht mehr in `ZU_VERZWEIGT`.
+2. **`_vertragsenden`** rechnet nur für Verträge einer Police (`police_vertraege`); der Filter in `_eingaben` entfällt. Die Tests übergeben die Police und prüfen, dass ein gewöhnlicher Vertrag nicht gemessen wird.
+3. **`jahre.verkaeufe`** misst für ein Objekt mit Prognose nichts mehr (`_miete_und_kosten_messen`).
+4. **Hinweis auf `/konten`** (`konten.objekte_ohne_konto`, `div.note` in der Vorlage), mit Tests.
+5. **Test `tests/test_teilzeit_horizont.py`**: schlägt an, sobald eine Teilzeit (auch einer ausgeschalteten Klammer, auch aus den Annahmen) innerhalb der 60 Monate von `/konten` beginnt, und nennt den Grund.
+6. **Umbenannt**: `zaehlt_in_prognose` und `ohne_wirkung_in_prognose`. Kein Verhalten geändert.
+
+**Was sich im Treffer-Check ändert:** `pruefen --nur-zahlen` vorher gleich, nachher drei Unterschiede, alle im Treffer-Check (`ableitung/treffer`, `/annahmen#prognosebasis` und seine Zahlenebene). Der Block `fixkosten` verliert die Verträge (Soll wie Ist) und steht deutlich niedriger; die Verträge stehen als eigene Spalte. `einkommen_sonst` verliert im Soll die Nebentätigkeit und im Ist die erwartete Einnahme. Das Soll des Objekts und der Konten ändert sich nur, wo eine Saison oder ein Objekt auf einem Konto liegt. Keine andere Seite ändert sich (kein Unterschied in `/konten`, `/hochrechnung`, `/ziele`, `/monatsabschluss`). Die Datei steht unter `notizen/E.8a_pruefen_unterschiede.md` im Datenordner der Entwicklungskopie. Die Referenz ist nicht neu geschrieben.
+
+**Tests (27.10.2026):** Suite auf der Entwicklungskopie 2479 grün, 2 rot; Musterhaushalt 2475 grün, 1 rot; Browsertests 54 grün, 4 übersprungen. Rot sind (a) `test_referenz` auf der Kopie, wie erwartet: Der Treffer-Check weicht von der Referenz ab, Opus schreibt sie neu; (b) `test_paket::test_the_shipped_handbook_is_the_one_that_is_maintained` auf beiden: `HANDBUCH.md` und `finctl/HANDBUCH.md` sind verschieden, schon vor E.8a (diese Sitzung hat das Handbuch nicht angefasst). → Opus: `cp HANDBUCH.md finctl/HANDBUCH.md` bzw. klären, welche Fassung gilt.
+
 **Fertig wenn** (je Teilschritt E.2 bis E.7):
 - Der Paritätstest ist grün, und seine Liste ist um den Block des
   Teilschritts kürzer.
@@ -1347,3 +1367,9 @@ und `notizen/E.2_paritaet.md` der Entwicklungskopie.
 - **E.7, Stichtag zwischen zwei Monatsenden.** Das Monatsmodell kennt Monatsenden; ein Stichtag mitten im Monat misst den Stand des Vormonatsendes, nicht anteilig wie `Projection.zum`. Bei einem Stichtag am Monatsersten (Normalfall) ist es der Stand des Vortags.
 - **E.7, die Anfangsstände kommen nur aus den Positionen.** Der `verlauf` in `balances.yaml` wird nicht in `balance_snapshots` gespiegelt (E.0 nannte ihn als mögliche Quelle). Ein Stand, der erst nach dem Stichtag eingetragen wurde, hat dann keinen älteren Stand dahinter. Eine Zeile je Position und Datum genügt dem Auftrag; ein früherer Stand aus dem Verlauf käme sonst zu jeder Position dazu. → Opus: so lassen oder den Verlauf mitnehmen.
 - **E.7, die Seite „Monatsabschluss: Bestände“ zeigt für ein Konto mit Auszug aber ohne Auszug jetzt den getippten Stand** mit leerem „Auszug bis“ und gesperrt (`aus_auszug` bleibt). Das Feld lässt sich dort nicht ändern, der Wert kommt aus der Datei; kein Fall in den Datensätzen.
+
+- **E.8a, das Ist des Vertrags enthält auch Zahlungen von Mitzahlern aus angelegten Zeiträumen.** Das Soll hat dafür nur den erwarteten Anteil laut Besetzung (wo es keinen Zeitraum gibt); der offene Anteil eines Zeitraums ist in einem vergangenen Monat null. Der Vertrag zeigt dann ein Ist über dem Soll. → Opus: so lassen, oder das Ist auf die Zahlungen ohne Zeitraum begrenzen.
+- **E.8a, `_vertragsenden` filtert über `vertraege.police_vertraege()`, nicht über die `auszahlungen`.** Zwei Rentenquellen auf demselben Konto lassen in `_policen_lesen` nur die letzte Police stehen; ein Vertrag der ersten behält so sein gemessenes Ende wie bisher. Der Zweig ohne Police in `_vertragsenden` ist damit nur in diesem Randfall erreichbar. → Opus: bestätigen, oder den Zweig samt `geladen` entfernen.
+- **E.8a, der Check der Konten setzt keine Pausen (Wegfall-Zeilen) an.** Er rechnet die Verträge, wie sie ohne Plan standen. Ein Vertrag auf einem durchlaufenden Konto zählt jetzt auf dem deckenden Konto, wie im Monatsmodell.
+- **E.8a, Objekt-Ist je Konto.** Das Ist sind alle Buchungen des Blocks `objekt` auf dem Konto, auf dem sie liegen; das Soll liegt auf dem Konto der Miete. Liegen Kosten auf einem anderen Konto, weichen die Konten gegenläufig ab, der Haushalt nicht.
+- **E.8a, die Spaltenbezeichnung „vertraege“** steht in `treffer.NAMEN` als „Verträge“; die übrigen Spalten zeigen weiter ihre Kennung.

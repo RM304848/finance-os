@@ -185,10 +185,14 @@ def konten(request: Request, months: int = 12, konto: str = ""):
                          (_grenze.month - 1 + months) % 12 + 1, 1)
         verkauf_hinweis = [v for v in _verkaeufe_aus_plan(c).values()
                            if v.ab < _bis]
+        from finctl.forecast import konten as _fk
+
+        objekt_hinweis = _fk.objekte_ohne_konto(c)
     finally:
         c.close()
     return TEMPLATES.TemplateResponse(request, "konten.html", {
-        "verkauf_hinweis": verkauf_hinweis, "ohne_objekt": ohne_objekt,
+        "verkauf_hinweis": verkauf_hinweis, "objekt_hinweis": objekt_hinweis,
+        "ohne_objekt": ohne_objekt,
         "policen": policen_im_notfall(),
         "rollen_namen": rollen_namen, "rollen_text": ROLLEN_TEXT,
         "views": views, "konten_daten": konten_daten, "gemessen_bis": gemessen_bis,

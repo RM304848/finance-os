@@ -414,7 +414,7 @@ def _hinweiszeilen(zeile) -> tuple[list[HinweisZeile], HinweisZeile]:
     from finctl.forecast import abgleich as ag
     from finctl.forecast import treffer as tr
 
-    namen = {b.id: b.label for b in ag.bloecke()}
+    namen = {b.id: b.label for b in ag.bloecke()} | tr.NAMEN
     zeilen = [HinweisZeile(namen.get(b, b), zeile.soll.get(b, 0), zeile.ist.get(b, 0),
                            zeile.delta(b))
               for b in tr.BLOECKE if zeile.soll.get(b) or zeile.ist.get(b)]

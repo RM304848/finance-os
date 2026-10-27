@@ -1015,9 +1015,9 @@ def test_a_line_on_interest_counts_in_neither_model(conn, tmp_path, monkeypatch)
 def test_the_pages_list_lines_of_every_klammer_even_a_switched_off_one():
     ausgeschaltet = _zeile_auf(jm.ZINSEN)
     ausgeschaltet[0].active = False
-    [(klammer, nr, line)] = jm.ohne_wirkung_in_hochrechnung(ausgeschaltet)
+    [(klammer, nr, line)] = jm.ohne_wirkung_in_prognose(ausgeschaltet)
     assert (klammer.id, nr, line.category_id) == ("k", 0, jm.ZINSEN)
-    assert jm.ohne_wirkung_in_hochrechnung(_zeile_auf("konsum/sonstiges")) == []
+    assert jm.ohne_wirkung_in_prognose(_zeile_auf("konsum/sonstiges")) == []
 
 
 def test_a_goal_is_measured_at_its_own_date_with_the_pot_and_without_the_buffer(conn):

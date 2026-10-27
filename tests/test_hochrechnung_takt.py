@@ -315,6 +315,10 @@ def test_a_plan_line_takes_the_rising_measurement_off_a_flat_amount(haushalt):
 # ------------------------------------------------------------- Vertragsende
 
 
+#: Der Vertrag aus `_vertrag` speist eine Police: nur dann misst die Rechnung sein Ende.
+POLICE = frozenset({"miete"})
+
+
 def _vertrag(monkeypatch, kennungen: list[str], **extra):
     basis = {"id": "miete", "name": "Miete", "kategorie": "wohnen/miete", "konto": "a",
              "betrag_cents": MIETE, "takt": 1, "faellig": "2026-11-01",
@@ -331,14 +335,14 @@ def test_a_cancelled_contract_takes_out_its_year_value_not_the_window_sum(hausha
     f = _fenster(haushalt)
     reihen_ = jm._reihen_laden(haushalt, f, None)
     basis = {"fixkosten": {"wohnen/miete": 12 * MIETE}}
-    [e] = jm._vertragsenden(haushalt, f, [], basis, reihen_)
+    [e] = jm._vertragsenden(haushalt, f, [], basis, reihen_, police_vertraege=POLICE)
     assert e["cents"] == 13 * MIETE
     assert e["jahr"] == 12 * -MIETE and not e["gedeckelt"]
     [post] = jm._vertragsende_posten([e], 2028, 0, 0.0, 0.0)["fixkosten"]
     assert post.cents == 12 * -MIETE
     assert post.herleitung.startswith("gekündigt zum 12/2026: −12.000 € im Jahr: vermieter:")
     # Ohne Reihen wie bisher: die Summe des Fensters aufs Jahr.
-    [alt] = jm._vertragsenden(haushalt, f, [], basis)
+    [alt] = jm._vertragsenden(haushalt, f, [], basis, police_vertraege=POLICE)
     assert alt["jahr"] == 13 * -MIETE
 
 
@@ -348,7 +352,8 @@ def test_the_contract_rate_still_caps_what_a_cancellation_promises(haushalt, mon
     _vertrag(monkeypatch, kennungen, betrag_cents=-90_000)
     f = _fenster(haushalt)
     basis = {"fixkosten": {"wohnen/miete": 12 * MIETE}}
-    [e] = jm._vertragsenden(haushalt, f, [], basis, jm._reihen_laden(haushalt, f, None))
+    [e] = jm._vertragsenden(haushalt, f, [], basis,
+                             jm._reihen_laden(haushalt, f, None), police_vertraege=POLICE)
     assert e["gedeckelt"] and e["jahr"] == 12 * 90_000
 
 
@@ -362,11 +367,12 @@ def test_a_wegfall_line_and_a_cancellation_on_one_series_count_once(haushalt, mo
     f = _fenster(haushalt)
     reihen_ = jm._reihen_laden(haushalt, f, None)
     basis = {"fixkosten": {"wohnen/miete": 12 * MIETE}}
-    assert len(jm._vertragsenden(haushalt, f, [], basis, reihen_)) == 1
+    assert len(jm._vertragsenden(haushalt, f, [], basis, reihen_, police_vertraege=POLICE)) == 1
     klammer = sz.Scenario(id="k", name="K", active=True, lines=[sz.Line(
         label="Miete entfällt", amount_cents=0, kind="wegfall", start=date(2027, 1, 1),
         buchungen=kennungen[:1])])
-    assert jm._vertragsenden(haushalt, f, [klammer], basis, reihen_) == []
+    assert jm._vertragsenden(haushalt, f, [klammer], basis, reihen_,
+                             police_vertraege=POLICE) == []
 
 
 def test_a_contract_whose_series_is_over_saves_nothing(haushalt, monkeypatch):
@@ -375,7 +381,8 @@ def test_a_contract_whose_series_is_over_saves_nothing(haushalt, monkeypatch):
     _vertrag(monkeypatch, kennungen)
     f = _fenster(haushalt)
     basis = {"fixkosten": {"wohnen/miete": 0}}
-    assert jm._vertragsenden(haushalt, f, [], basis, jm._reihen_laden(haushalt, f, None)) == []
+    assert jm._vertragsenden(haushalt, f, [], basis,
+                             jm._reihen_laden(haushalt, f, None), police_vertraege=POLICE) == []
 
 
 # ------------------------------------------------------------- Treffer-Check

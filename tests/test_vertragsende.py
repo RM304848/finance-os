@@ -4,6 +4,9 @@ Die Kontoprognose las `gekuendigt_zum` und hoerte am Stichtag auf zu buchen.
 Die Jahresrechnung kannte das Feld nicht und sah die Kuendigung erst, wenn die
 alten Buchungen aus dem Messfenster gelaufen waren -- zwoelf Monate lang eine
 Ersparnis, die es laengst gab, und deshalb Ziele, die zu spaet nachgaben.
+
+Gemessen wird das Ende nur noch fuer den Vertrag, der eine Police speist (`POLICE`);
+jeden anderen zaehlt die Rechnung ueber seine Termine (`test_vertraege.py`).
 """
 
 from __future__ import annotations
@@ -55,17 +58,21 @@ def _vertrag(conn, monkeypatch, **extra):
 
 
 BASIS = {"fixkosten": {"abo/video-streaming": -36000}}
+#: Der Vertrag aus `_vertrag` speist eine Police: nur dann misst die Rechnung sein Ende.
+POLICE = frozenset({"stream"})
 
 
 def test_a_running_contract_changes_nothing(conn, monkeypatch):
     _vertrag(conn, monkeypatch)
-    assert jm._vertragsenden(conn, FENSTER, [], BASIS) == []
+    assert jm._vertragsenden(conn, FENSTER, [], BASIS,
+                           police_vertraege=POLICE) == []
 
 
 def test_a_cancelled_contract_leaves_the_base(conn, monkeypatch):
     """Was gekuendigt ist, kuerzt den Block, in dem es gemessen wurde."""
     _vertrag(conn, monkeypatch, gekuendigt_zum="2026-10-31")
-    [e] = jm._vertragsenden(conn, FENSTER, [], BASIS)
+    [e] = jm._vertragsenden(conn, FENSTER, [], BASIS,
+                           police_vertraege=POLICE)
     assert (e["cents"], e["block"], e["gedeckelt"]) == (-36000, "fixkosten", False)
     [post] = jm._vertragsende_posten([e], 2028, 0, 0.0, INFLATION)["fixkosten"]
     assert (post.cents, post.quelle) == (36000, "vertrag")
@@ -75,7 +82,8 @@ def test_the_year_of_the_cancellation_counts_only_its_remaining_months(conn,
                                                                       monkeypatch):
     """Bis Oktober lief der Vertrag. Nur November und Dezember sind frei."""
     _vertrag(conn, monkeypatch, gekuendigt_zum="2026-10-31")
-    [e] = jm._vertragsenden(conn, FENSTER, [], BASIS)
+    [e] = jm._vertragsenden(conn, FENSTER, [], BASIS,
+                           police_vertraege=POLICE)
     [post] = jm._vertragsende_posten([e], 2026, 0, 0.0, INFLATION)["fixkosten"]
     assert post.cents == 6000                      # 36.000 × 2/12
 
@@ -87,7 +95,8 @@ def test_a_cancellation_before_the_elapsed_months_does_not_double(conn, monkeypa
     gutzuschreiben waere derselbe Doppelzaehler, nur mit umgekehrtem Vorzeichen.
     """
     _vertrag(conn, monkeypatch, gekuendigt_zum="2026-03-31")
-    [e] = jm._vertragsenden(conn, FENSTER, [], BASIS)
+    [e] = jm._vertragsenden(conn, FENSTER, [], BASIS,
+                           police_vertraege=POLICE)
     [post] = jm._vertragsende_posten([e], 2026, 8, 0.0, INFLATION)["fixkosten"]
     assert post.cents == 12000                     # 36.000 × 4/12, nicht 9/12
 
@@ -97,7 +106,8 @@ def test_the_saving_shrinks_as_the_window_moves_past_the_end(conn, monkeypatch):
     Basis -- und dann darf auch nichts mehr abgezogen werden."""
     _vertrag(conn, monkeypatch, gekuendigt_zum="2026-08-31")
     spaeter = ag.Fenster(von=date(2026, 9, 1), bis=date(2027, 8, 31), monate=12)
-    assert jm._vertragsenden(conn, spaeter, [], BASIS) == []
+    assert jm._vertragsenden(conn, spaeter, [], BASIS,
+                           police_vertraege=POLICE) == []
 
 
 def test_a_cancellation_never_promises_more_than_the_contract_costs(conn,
@@ -110,7 +120,8 @@ def test_a_cancellation_never_promises_more_than_the_contract_costs(conn,
     conn.execute("INSERT INTO splits VALUES (99, 'abo/video-streaming', -60000)")
     _vertrag(conn, monkeypatch, gekuendigt_zum="2026-10-31",
              buchungen=["b12", "geraet"])
-    [e] = jm._vertragsenden(conn, FENSTER, [], BASIS)
+    [e] = jm._vertragsenden(conn, FENSTER, [], BASIS,
+                           police_vertraege=POLICE)
     assert e["gedeckelt"] and e["jahr"] == 36000
     [post] = jm._vertragsende_posten([e], 2028, 0, 0.0, INFLATION)["fixkosten"]
     assert post.cents == 36000
@@ -124,11 +135,20 @@ def test_a_wegfall_line_for_the_same_series_is_not_counted_twice(conn, monkeypat
     klammer = sz.Scenario(id="k", name="K", active=True, lines=[sz.Line(
         label="Streaming entfällt", amount_cents=0, kind="wegfall",
         start=date(2026, 11, 1), buchungen=["b12"])])
-    assert jm._vertragsenden(conn, FENSTER, [klammer], BASIS) == []
+    assert jm._vertragsenden(conn, FENSTER, [klammer], BASIS,
+                           police_vertraege=POLICE) == []
 
 
 def test_a_category_that_is_not_projected_saves_nothing(conn, monkeypatch):
     """Unter Prognosebasis abgewaehlt heisst: steht nicht in der Basis. Dann
     gibt es dort auch nichts zu kuerzen."""
     _vertrag(conn, monkeypatch, gekuendigt_zum="2026-10-31")
-    assert jm._vertragsenden(conn, FENSTER, [], {"fixkosten": {}}) == []
+    assert jm._vertragsenden(conn, FENSTER, [], {"fixkosten": {}},
+                           police_vertraege=POLICE) == []
+
+
+def test_an_ordinary_contract_is_not_measured_at_all(conn, monkeypatch):
+    """Die Rechnung zaehlt ihn ueber seine Termine; sie braucht kein gemessenes Ende."""
+    _vertrag(conn, monkeypatch, gekuendigt_zum="2026-10-31")
+    assert jm._vertragsenden(conn, FENSTER, [], BASIS) == []
+    assert jm._vertragsenden(conn, FENSTER, [], BASIS, police_vertraege=frozenset()) == []

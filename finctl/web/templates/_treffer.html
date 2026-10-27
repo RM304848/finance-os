@@ -7,7 +7,7 @@
 <h3>Jahresbasis</h3>
 <div class="wrap"><table>
   <tr><th>Monat</th>
-    {% for b in treffer.bloecke %}<th class="num">{{ b }}</th>{% endfor %}
+    {% for b in treffer.bloecke %}<th class="num">{{ treffer.namen.get(b, b) }}</th>{% endfor %}
     <th class="num">Saldo Prognose</th><th class="num">Saldo Ist</th><th class="num">Δ</th>
     <th class="num">nicht vorhersehbar</th></tr>
   {% for j in treffer.jahres %}
@@ -39,7 +39,7 @@
     {% set z = (treffer.konten|selectattr('konto', 'equalto', k)|selectattr('monat', 'equalto', m)|list) %}
     {% if z %}{% set z = z[0] %}
     <td class="num {{ 'muted' if not z.delta_cents else ('neg' if z.delta_cents < 0 else 'pos') }}"
-        title="Prognose {{ z.soll_cents|euro }} · Ist {{ z.ist_cents|euro }}{{ ' · ohne Kreditbuchungen' if z.ohne_kredit }}">
+        title="Prognose {{ z.soll_cents|euro }} · Ist {{ z.ist_cents|euro }}{{ ' · ohne Kreditbuchungen' if z.ohne_kredit }}{% if z.vertrag_soll_cents or z.vertrag_ist_cents %} · Verträge Prognose {{ z.vertrag_soll_cents|euro }} · Ist {{ z.vertrag_ist_cents|euro }}{% endif %}{% if z.objekt_soll_cents or z.objekt_ist_cents %} · Objekt Prognose {{ z.objekt_soll_cents|euro }} · Ist {{ z.objekt_ist_cents|euro }}{% endif %}">
       {{ z.delta_cents|euro }}</td>
     {% else %}<td class="num muted">—</td>{% endif %}
     {% endfor %}</tr>

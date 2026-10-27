@@ -2056,6 +2056,20 @@ def test_konten_shows_the_cashflow_without_the_object():
     assert "Gemeinschaftskonto" in html
 
 
+def test_konten_says_so_when_a_forecast_of_an_object_finds_no_account(monkeypatch):
+    """Ohne Konto fehlen Miete und Kosten auf der Seite -- das steht dort, nicht nur im Code."""
+    from finctl import objekte as _objekte
+    from finctl.forecast import konten as _fk
+
+    ohne = _objekte.Prognose(id="haus", name="Testhaus", miete_cents=100_000, kosten_cents=0)
+    monkeypatch.setattr(_fk, "objekte_ohne_konto", lambda _c, _f=None: [ohne])
+    html = client.get("/konten").text
+    assert re.search(r'<div class="note">Die Prognose von <strong>Testhaus</strong> findet '
+                     r'hier kein Konto', html)
+    monkeypatch.setattr(_fk, "objekte_ohne_konto", lambda _c, _f=None: [])
+    assert "findet hier kein Konto" not in client.get("/konten").text
+
+
 def test_an_account_rule_is_edited_in_the_table_and_not_beside_it():
     """Jeder Wert stand zweimal auf der Seite: als Text und als Feld.
 

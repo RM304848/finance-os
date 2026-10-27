@@ -235,7 +235,7 @@ def test_the_count_of_a_cancelled_contracts_bookings_stops_at_the_end_of_the_win
     base = {"fixkosten": {"wohnen/miete": -900_00 * 12}}
     for bis, erwartet in ((None, 14), (date(2025, 6, 30), 6)):
         f = ag.fenster(umschwung, bis=bis)
-        [ende] = jm._vertragsenden(umschwung, f, [], base)
+        [ende] = jm._vertragsenden(umschwung, f, [], base, police_vertraege={"v"})
         assert ende["buchungen"] == erwartet, bis
 
 

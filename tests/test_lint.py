@@ -56,7 +56,6 @@ ZU_VERZWEIGT = {
     "finctl/forecast/konten.py::_anzeigenamen": 11,
     "finctl/forecast/konten.py::_haushalt": 18,
     "finctl/forecast/konten.py::account_forecast": 11,
-    "finctl/forecast/treffer.py::konten": 13,
     "finctl/ingest/profiles/c24_giro.py::parse": 16,
     "finctl/ingest/profiles/dkb_giro.py::parse": 16,
     "finctl/ingest/profiles/sparda_giro.py::parse": 13,

@@ -1081,6 +1081,20 @@ def konto_des_objekts(conn: sqlite3.Connection, fcfg: Mapping, property_id: str,
                      "der Prognose zugeordnet ist")
 
 
+def objekte_ohne_konto(conn: sqlite3.Connection, fcfg: Mapping | None = None) -> list:
+    """Die Objekte mit Prognose, die das Monatsmodell auf kein Konto buchen kann.
+
+    Ihre Miete ist auf keinem Konto der Prognose gebucht, und es gibt kein Betriebskonto, auf
+    das sie ausweichen (`konto_des_objekts`): Miete und Kosten fehlen dann auf `/konten`,
+    ohne dass etwas es sagt."""
+    from finctl import objekte as _objekte
+
+    fcfg = forecast_config() if fcfg is None else fcfg
+    betrieb, stichtag = _operating_account(fcfg), _stichtag(conn)
+    return [p for p in _objekte.prognosen()
+            if konto_des_objekts(conn, fcfg, p.id, stichtag, betrieb)[0] is None]
+
+
 #: Der Tag, auf den ein Posten ohne Buchung fällt: die Monatsmitte.
 _TAG_OHNE_BUCHUNG = 15
 

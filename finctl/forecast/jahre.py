@@ -35,7 +35,7 @@ gebuchten Zinsen und die gebuchte Kapitalertragsteuer bleiben aus der Basis
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
@@ -101,8 +101,8 @@ KAPITALERTRAGSTEUER = _zn.KAPITALERTRAGSTEUER
 GERECHNET = _zn.GERECHNET
 
 
-def gilt_in_hochrechnung(line: _sz.Line) -> bool:
-    """Ob die Hochrechnung eine Planzeile auswertet.
+def zaehlt_in_prognose(line: _sz.Line) -> bool:
+    """Ob eine Prognose eine Planzeile auswertet -- die Jahresrechnung wie das Monatsmodell.
 
     Eine Zeile auf einer gerechneten Kategorie (`GERECHNET`) korrigierte, solange
     die gebuchten Zinsen fortgeschrieben wurden, genau diese. Seit sie nicht mehr
@@ -114,15 +114,15 @@ def gilt_in_hochrechnung(line: _sz.Line) -> bool:
     return line.category_id not in GERECHNET
 
 
-def ohne_wirkung_in_hochrechnung(
+def ohne_wirkung_in_prognose(
         geladen: list) -> list[tuple[_sz.Scenario, int, _sz.Line]]:
-    """Die Planzeilen aller Klammern, die die Hochrechnung nicht auswertet.
+    """Die Planzeilen aller Klammern, die in keiner Prognose zaehlen.
 
     Auch die einer ausgeschalteten Klammer: die Seiten sagen es an der Zeile,
     nicht erst, wenn sie wirkt.
     """
     return [(s, i, line) for s in geladen for i, line in enumerate(s.lines)
-            if not gilt_in_hochrechnung(line)]
+            if not zaehlt_in_prognose(line)]
 
 
 @dataclass(slots=True)
@@ -694,6 +694,9 @@ def verkaeufe(conn: sqlite3.Connection, base_year: int,
 
     Mit `bis` messen Miete und Kosten des Objekts nur, was bis dahin gebucht
     war (`eingaben`). Termin, Preis und Kredit bleiben, wie sie heute stehen.
+
+    Ein Objekt mit Prognose misst nichts: Seine Miete und seine Kosten kommen aus der
+    Prognose (`objektposten`), und `rechnen` zieht dort nichts ab.
     """
     from finctl.realestate.loan import lade_kredite
 
@@ -724,6 +727,7 @@ def verkaeufe(conn: sqlite3.Connection, base_year: int,
 
     kredite = {k.get("property_id"): k for k in lade_kredite(CONFIG_DIR)}
     f = ag.fenster(conn, bis=bis)
+    mit_prognose = _kennungen_mit_prognose()
     for v in out.values():
         loan = kredite.get(v.property_id)
         if loan:
@@ -734,24 +738,39 @@ def verkaeufe(conn: sqlite3.Connection, base_year: int,
                     v.restschuld_stand = stand
             except Exception:
                 v.restschuld_cents = 0
-        # Miete und laufende Kosten aus DEMSELBEN Fenster wie die Basisbloecke,
-        # sonst subtrahiert man eine anders gemessene Groesse von ihnen.
-        gemessen = conn.execute(
-            "SELECT COALESCE(SUM(CASE WHEN s.mgmt_category_id IN "
-            "  ('immobilie/mieteinnahme','einkommen/mieteinnahmen') "
-            "  THEN s.amount_cents END), 0) AS miete, "
-            " COALESCE(SUM(CASE WHEN s.mgmt_category_id LIKE 'immobilie/%' "
-            "  AND s.mgmt_category_id NOT IN "
-            "  ('immobilie/mieteinnahme','einkommen/mieteinnahmen') "
-            "  THEN s.amount_cents END), 0) AS kosten "
-            "FROM splits s JOIN transactions t ON t.id = s.transaction_id "
-            "WHERE s.property_id = ? AND t.booking_date BETWEEN ? AND ?",
-            (v.property_id, f.von.isoformat() if f else "",
-             f.bis.isoformat() if f else "")).fetchone()
-        monate = f.monate if f else 12
-        v.miete_jahr_cents = _vf.summe_aufs_jahr(gemessen["miete"] or 0, monate)
-        v.kosten_jahr_cents = _vf.summe_aufs_jahr(gemessen["kosten"] or 0, monate)
+        _miete_und_kosten_messen(conn, v, f, mit_prognose)
     return sorted(out.values(), key=lambda v: v.ab)
+
+
+def _kennungen_mit_prognose() -> frozenset[str]:
+    """Die Objekte, deren Miete und Kosten die Prognose liefert (`objektposten`)."""
+    return frozenset(p.id for p in _objekte.prognosen())
+
+
+def _miete_und_kosten_messen(conn: sqlite3.Connection, v: Verkauf, f,
+                             mit_prognose: frozenset[str]) -> None:
+    """Miete und laufende Kosten des Objekts im Fenster, aufs Jahr, in den Verkauf.
+
+    Ein Objekt mit Prognose (`mit_prognose`) misst nichts."""
+    if v.property_id in mit_prognose:
+        return
+    # Aus DEMSELBEN Fenster wie die Basisbloecke, sonst subtrahiert man eine anders
+    # gemessene Groesse von ihnen.
+    gemessen = conn.execute(
+        "SELECT COALESCE(SUM(CASE WHEN s.mgmt_category_id IN "
+        "  ('immobilie/mieteinnahme','einkommen/mieteinnahmen') "
+        "  THEN s.amount_cents END), 0) AS miete, "
+        " COALESCE(SUM(CASE WHEN s.mgmt_category_id LIKE 'immobilie/%' "
+        "  AND s.mgmt_category_id NOT IN "
+        "  ('immobilie/mieteinnahme','einkommen/mieteinnahmen') "
+        "  THEN s.amount_cents END), 0) AS kosten "
+        "FROM splits s JOIN transactions t ON t.id = s.transaction_id "
+        "WHERE s.property_id = ? AND t.booking_date BETWEEN ? AND ?",
+        (v.property_id, f.von.isoformat() if f else "",
+         f.bis.isoformat() if f else "")).fetchone()
+    monate = f.monate if f else 12
+    v.miete_jahr_cents = _vf.summe_aufs_jahr(gemessen["miete"] or 0, monate)
+    v.kosten_jahr_cents = _vf.summe_aufs_jahr(gemessen["kosten"] or 0, monate)
 
 
 def _monate_ohne(v: Verkauf, year: int, after_month: int) -> int:
@@ -808,7 +827,7 @@ def _planposten(geladen: list, messungen: dict, year: int, after_month: int,
     for s in _sz.active(geladen):
         for i, line in enumerate(s.lines):
             # Eine erwartete Einnahme zaehlt im Block ihrer Kategorie (`_erwartete_posten`).
-            if line.kind == "erwartet" or not gilt_in_hochrechnung(line):
+            if line.kind == "erwartet" or not zaehlt_in_prognose(line):
                 continue
             m = messungen.get((s.id, i), leer)
             steigt = 1.0 if (s.id, i) in nominal else steigerung
@@ -866,7 +885,7 @@ def _erwartete_posten(geladen: list, bloecke: Mapping[tuple[str, int], str], yea
     out: dict[str, list[Posten]] = {}
     for s in _sz.active(geladen):
         for i, line in enumerate(s.lines):
-            if line.kind != "erwartet" or not gilt_in_hochrechnung(line):
+            if line.kind != "erwartet" or not zaehlt_in_prognose(line):
                 continue
             cents = _sz.jahreswirkung(line, {}, year, after_month, horizon)
             if not cents:
@@ -899,6 +918,17 @@ def _gemessen_text(m: dict, *, mit_fenster: bool = False) -> str:
     return f"{eur(jahr)} im Jahr: " + "; ".join(teile)
 
 
+def gezaehlte_vertraege(conn: sqlite3.Connection, police: frozenset[str],
+                        ) -> list[tuple[dict, str]]:
+    """Die Vertraege, die die Jahresrechnung ueber ihre Tatsachen zaehlt, mit dem Block ihrer
+    Kategorie: alle, deren Kategorie in einem Block der Basis steht, ausser dem Beitrag in
+    eine Police (`police`)."""
+    from finctl import abos as _ab
+
+    return [(a, block) for a in _ab.alle_vertraege() if a["id"] not in police
+            if (block := ag.block_der_kategorie(conn, a["kategorie"])) in FROM_BASE]
+
+
 def _vertraege_lesen(conn: sqlite3.Connection, geladen: list, police: frozenset[str],
                      erster: date) -> tuple[tuple[Vertrag, ...], set[str]]:
     """Die Vertraege, die die Jahresrechnung ueber ihre Tatsachen zaehlt, und die Buchungen,
@@ -909,10 +939,7 @@ def _vertraege_lesen(conn: sqlite3.Connection, geladen: list, police: frozenset[
     (`_vertragsenden`). `erster` ist der erste offene Monat; dorthin rueckt eine verstrichene
     Rueckzahlung.
     """
-    from finctl import abos as _ab
-
-    gezaehlt = [(a, block) for a in _ab.alle_vertraege() if a["id"] not in police
-                if (block := ag.block_der_kategorie(conn, a["kategorie"])) in FROM_BASE]
+    gezaehlt = gezaehlte_vertraege(conn, police)
     abos = [a for a, _ in gezaehlt]
     pausen = _vt.pausen(conn, geladen, abos)
     return (tuple(Vertrag(abo=a, block=block, pausen=pausen.get(a["id"], ()),
@@ -931,13 +958,14 @@ def ohne_messung(conn: sqlite3.Connection, geladen: list) -> set[str]:
 
 def _vertragsenden(conn: sqlite3.Connection, f, geladen: list,
                    base: dict, reihen: _tk.Reihen | None = None,
-                   auszahlungen: Mapping[str, _pol.Police] | None = None) -> list[dict]:
+                   auszahlungen: Mapping[str, _pol.Police] | None = None,
+                   police_vertraege: Collection[str] | None = None) -> list[dict]:
     """Gekuendigte Vertraege, gemessen -- ohne dass jemand eine Zeile schreibt.
 
-    Seit E.2d nur noch fuer den Vertrag, der eine Police speist: Alle anderen zaehlt die
-    Rechnung ueber den Vertrag selbst (`_vertragsposten`), und der endet mit seinen Terminen.
-    Die Messung unten gilt fuer jeden Vertrag und bleibt, was sie war; `_eingaben` nimmt
-    die Vertraege heraus, die ueber ihre Tatsachen zaehlen.
+    Nur fuer den Vertrag, der eine Police speist (`police_vertraege`, ohne Angabe
+    `vertraege.police_vertraege`): Alle anderen zaehlt die Rechnung ueber den Vertrag selbst
+    (`_vertragsposten`), und der endet mit seinen Terminen. Ihre Reihe zu messen kostete
+    Arbeit fuer nichts.
 
     EIN SACHVERHALT, EINE ANTWORT. Das Ende eines Vertrags steht schon am
     Vertrag. Die Kontoprognose las es und hoerte am Stichtag auf zu buchen;
@@ -970,7 +998,7 @@ def _vertragsenden(conn: sqlite3.Connection, f, geladen: list,
         return []
     gemessene = [b for s in _sz.active(geladen) for line in s.lines
                  if line.kind == "wegfall" and not line.nur_kontoprognose
-                 and gilt_in_hochrechnung(line)
+                 and zaehlt_in_prognose(line)
                  for b in (_sz.messung(conn, line, f).get("buchungen") or [])]
     schon = {b["dedup_hash"] for b in gemessene}
     # Eine Reihe, die eine Wegfall-Zeile schon abzieht, zaehlt hier nicht noch einmal,
@@ -984,8 +1012,12 @@ def _vertragsenden(conn: sqlite3.Connection, f, geladen: list,
                          if p.beitrag is not None and p.letzter_beitragsmonat()}
     beitraege = {p.beitrag.vertrag: p.beitrag for p in (auszahlungen or {}).values()
                  if p.beitrag is not None}
+    if police_vertraege is None:
+        police_vertraege = _vt.police_vertraege()
     out = []
     for a in _ab.alle_vertraege():
+        if a["id"] not in police_vertraege:
+            continue
         block = block_je_kategorie.get(a.get("kategorie"))
         ende, police = _ende_des_vertrags(a, police_je_vertrag.get(a["id"]))
         if not ende or not a["buchungen"] or block not in FROM_BASE:
@@ -2093,8 +2125,7 @@ def _eingaben(conn: sqlite3.Connection, tempi: tuple[Tempo, ...], *,
             # und das ist in jedem Tempo gleich.
             # Ein Vertrag, der ueber seine Tatsachen zaehlt, endet mit ihnen: nur die Vertraege,
             # die gemessen bleiben (Policen), brauchen den Abzug.
-            enden=tuple(e for e in _vertragsenden(conn, f, geladen, erste, reihen, policen)
-                        if e["id"] not in {v.abo["id"] for v in vertraege}),
+            enden=tuple(_vertragsenden(conn, f, geladen, erste, reihen, policen, police)),
             verkaeufe=tuple(verkaeufe(conn, base_year, szenarien, bis=bis)),
             beitraege=tuple(_beitragsausgaben(conn, f, erste, reihen, policen)),
             nominal=_beitrags_wegfaelle(conn, quellen, geladen),
@@ -2145,7 +2176,7 @@ def _wegfall_zeilen(conn: sqlite3.Connection, geladen: list, vertraege: Mapping,
             for s in _sz.active(geladen) for i, line in enumerate(s.lines)
             if vertraege and line.kind == "wegfall" and line.start
             and line.frequency != "einmalig" and not line.nur_kontoprognose
-            and gilt_in_hochrechnung(line)]
+            and zaehlt_in_prognose(line)]
 
 
 def _beitrags_wegfaelle(conn: sqlite3.Connection, quellen: tuple, geladen: list,

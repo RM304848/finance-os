@@ -50,6 +50,11 @@
   bisher. Der Verkauf wirkt nur in der
   <a class="plain" href="/hochrechnung#jahr-{{ vk.ab.year }}">Hochrechnung</a>.</div>
 {% endfor %}
+{% for o in objekt_hinweis %}
+<div class="note">Die Prognose von <strong>{{ o.name }}</strong> findet hier kein Konto: Miete und
+  Kosten fehlen auf dieser Seite. Es braucht ein Konto mit Auszügen, auf dem die Miete gebucht wird, oder
+  ein Giro mit Auszügen als Betriebskonto.</div>
+{% endfor %}
 {% if months > horizon_default %}
 <div class="note" id="gemessen-bis">Gemessen ist bis <strong>{{ gemessen_bis or '—' }}</strong>;
   alles danach ist fortgeschrieben. Über Jahre gelesen: ein Vertrag, dessen Ende niemand

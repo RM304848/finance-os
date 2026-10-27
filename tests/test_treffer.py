@@ -142,3 +142,35 @@ def test_the_check_runs_on_the_real_ledger():
     assert len(r["jahres"]) == 3
     for j in r["jahres"]:
         assert j.sparrate_soll or j.sparrate_ist
+
+
+def _miete_als_vertrag(konstant, monkeypatch):
+    """Die Miete des Ledgers (14 Buchungen, h1, h4, ...) als Vertrag, ohne Steigerung."""
+    from finctl import abos
+    from finctl.forecast import konten as ops
+
+    hashes = [r[0] for r in konstant.execute(
+        "SELECT t.dedup_hash FROM transactions t JOIN splits s ON s.transaction_id = t.id "
+        "WHERE s.mgmt_category_id = 'wohnen/miete'")]
+    vertrag = abos.normalisieren({
+        "id": "miete", "name": "Miete", "kategorie": "wohnen/miete", "konto": "a",
+        "betrag_cents": -90000, "takt": 1, "faellig": "2026-03-01", "buchungen": hashes})
+    monkeypatch.setattr(abos, "alle_vertraege", lambda: [vertrag])
+    monkeypatch.setattr(ops, "steigerung", lambda _=None: 0.0)
+
+
+def test_a_contract_is_its_own_item_in_the_year_base(konstant, monkeypatch):
+    """Soll aus dem Termin, Ist aus den Buchungen, die der Vertrag ersetzt -- und der Block, in
+    dem die Miete stand, misst sie nicht mehr."""
+    _miete_als_vertrag(konstant, monkeypatch)
+    [m] = tr.jahresbasis(konstant, [date(2026, 2, 1)], plaene=[], objekt_cents=lambda _m: 0)
+    assert (m.soll[tr.VERTRAEGE], m.ist[tr.VERTRAEGE]) == (-90000, -90000)
+    assert m.soll["fixkosten"] == 0 and m.ist["fixkosten"] == 0
+    assert m.delta(tr.VERTRAEGE) == 0
+
+
+def test_a_contract_is_its_own_item_per_account(konstant, monkeypatch):
+    _miete_als_vertrag(konstant, monkeypatch)
+    [k] = [z for z in tr.konten(konstant, [date(2026, 2, 1)]) if z.konto == "a"]
+    assert (k.vertrag_soll_cents, k.vertrag_ist_cents) == (-90000, -90000)
+    assert k.objekt_soll_cents == k.objekt_ist_cents == 0

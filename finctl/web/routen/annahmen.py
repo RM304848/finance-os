@@ -174,7 +174,7 @@ def _zinszeilen_ohne_wirkung() -> list[dict]:
     from finctl.forecast import konten as _kf
     from finctl.forecast import szenarien as _sz
 
-    zeilen = [(s, line) for s, _, line in _jm.ohne_wirkung_in_hochrechnung(
+    zeilen = [(s, line) for s, _, line in _jm.ohne_wirkung_in_prognose(
         _sz.load(_lies("szenarien.yaml"))) if line.category_id == _jm.ZINSEN]
     if not zeilen:
         return []

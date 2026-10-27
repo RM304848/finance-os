@@ -164,6 +164,31 @@ def test_a_pass_through_account_counts_on_the_account_that_covers_it(monkeypatch
     assert _monatsmodell(monkeypatch, conn, _objekt(), 3, fcfg=fcfg, konto="giro") == []
 
 
+# ------------------------------------------------------------------ ein Objekt ohne Konto
+
+def _ohne_konto(monkeypatch, conn, betrieb):
+    monkeypatch.setattr(objekte, "prognosen", lambda *a, **k: [_objekt()])
+    monkeypatch.setattr(ops, "_stichtag", lambda _c: STICHTAG)
+    monkeypatch.setattr(ops, "_operating_account", lambda _f: betrieb)
+    return ops.objekte_ohne_konto(conn, {})
+
+
+def test_an_object_that_finds_no_account_is_listed(monkeypatch, conn):
+    """Keine gebuchte Miete und kein Betriebskonto: Miete und Kosten stuenden nirgends."""
+    assert [p.id for p in _ohne_konto(monkeypatch, conn, None)] == ["haus"]
+
+
+def test_an_object_with_an_operating_account_or_a_rent_is_not_listed(monkeypatch, conn):
+    assert _ohne_konto(monkeypatch, conn, "giro") == []
+    _miete(conn, "2026-09-30", "zweit")
+    assert _ohne_konto(monkeypatch, conn, None) == []
+
+
+def test_a_rent_on_a_closed_account_does_not_count_as_an_account(monkeypatch, conn):
+    _miete(conn, "2026-09-30", "alt")
+    assert [p.id for p in _ohne_konto(monkeypatch, conn, None)] == ["haus"]
+
+
 # ------------------------------------------------------------------ der Tag (E.4-N)
 
 def test_the_rent_keeps_its_day_and_the_costs_take_the_median(conn):
