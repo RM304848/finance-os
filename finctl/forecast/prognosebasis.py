@@ -6,7 +6,11 @@ durch zwoelf und bucht sie auf dem Konto, auf dem gemessen wurde.
 
 Hier steht je Kategorie: die gemessenen Monate, was /konten daraus macht, was
 die Jahresrechnung daraus macht, und woher der Wert kommt, wo er nicht aus der
-Messung stammt (Vertrag, Planzeile, Annahme, gerechnet).
+Messung stammt (Vertrag, Planzeile, Annahme, gerechnet). Beide Spalten zaehlen,
+was die Rechnung zaehlt: bleibt von der Messung nichts, weil ein Vertrag, eine
+erwartete Einnahme oder die Objektprognose ihre Buchungen ersetzt, stehen dessen
+Posten da (`_ersetzt`). Ein Delta, das ueber die Rundung hinausgeht, hat dann nur
+noch einen dauerhaften Grund (`dauerhaft`: eine Regel, die nur /konten kennt).
 
 NICHT FORTSCHREIBEN wirkt in beiden Rechnungen. Eine Schenkung, die in zwei von
 zwoelf Monaten kam, schrieb die Jahresrechnung als 367 im Monat fort -- ein
@@ -110,10 +114,10 @@ def _konten_je_kategorie(conn: sqlite3.Connection) -> tuple[dict[str, int], dict
     for konto in konten:
         for item in ops.abgeleitete_posten(conn, konto, fcfg, abos, abwahl=False,
                                            reihen=reihen):
-            if not item.category:
-                continue
-            summe[item.category] = (summe.get(item.category, 0.0)
-                                    + item.amount_cents / (item.every_months or 1))
+            # Teile ohne Kategorie zaehlen in beiden Rechnungen, unter dem leeren Namen.
+            kategorie = item.category or ""
+            summe[kategorie] = (summe.get(kategorie, 0.0)
+                                + item.amount_cents / (item.every_months or 1))
     overrides = ops._income_overrides(fcfg, ops._erster_offener_monat(conn).year)
     return {k: round(v) for k, v in summe.items()}, {
         "fcfg": fcfg, "overrides": overrides,
@@ -157,6 +161,7 @@ def vergleich(conn: sqlite3.Connection) -> dict:
     block_von = {k: b for b, kat in basis.items() for k in kat}
 
     konten, kontext = _konten_je_kategorie(conn)
+    ersetzt = _ersetzt(conn, geladen)
     fcfg = kontext["fcfg"]
     ausgeschlossen_konten = set(fcfg.get("exclude_from_recurring") or [])
     fixkosten = {r[0] for r in conn.execute(
@@ -167,7 +172,9 @@ def vergleich(conn: sqlite3.Connection) -> dict:
     erster_offener = ops._erster_offener_monat(conn)
 
     zeilen = []
-    for kategorie in sorted(set(gemessen) | set(konten)):
+    kategorien = (set(gemessen) | set(konten) | set(ersetzt["monatsmodell"])
+                  | set(ersetzt["erwartet"]))
+    for kategorie in sorted(kategorien):
         werte = gemessen.get(kategorie, {})
         mit_buchung = sum(1 for m in monatsliste if werte.get(m))
         block = block_von.get(kategorie) or _block_fuer(conn, kategorie)
@@ -183,10 +190,17 @@ def vergleich(conn: sqlite3.Connection) -> dict:
         else:
             jahr = None
         konto = konten.get(kategorie)
+        if block == _ag.OBJEKT:
+            # Die Objektprognose ersetzt die Messung in beiden Rechnungen (eigene Zeilen unten).
+            konto, jahr = None, None
         if kategorie in kontext["overrides"]:
             # Im ersten Monat nach dem Fenster: die Untergrenze steigt erst danach.
             konto = fc.override_in(kontext["overrides"], kategorie, erster_offener)
         konto_wirksam, jahr_wirksam = (None, None) if abgewaehlt else (konto, jahr)
+        # Dazu, was ein Vertrag oder eine erwartete Einnahme statt der Messung zaehlt: das
+        # bleibt, auch wenn die Messung abgewaehlt ist.
+        konto_wirksam = _plus_ersetztes(konto_wirksam, ersetzt, "monatsmodell", kategorie)
+        jahr_wirksam = _plus_ersetztes(jahr_wirksam, ersetzt, "jahresrechnung", kategorie)
 
         unregelmaessig = (block in jm.FROM_BASE and 0 < mit_buchung < REGELMAESSIG_AB
                           and kategorie not in fixkosten)
@@ -198,15 +212,92 @@ def vergleich(conn: sqlite3.Connection) -> dict:
             "konten": konto_wirksam, "jahr": jahr_wirksam,
             "konten_roh": konto, "jahr_roh": jahr,
             "delta": ((jahr_wirksam or 0) - (konto_wirksam or 0)),
+            "dauerhaft": kategorie in ausgeschlossen_konten,
             "grund": GERECHNET_GRUND if kategorie in jm.GERECHNET else _grund(
                 kategorie, block, konto, jahr, abgewaehlt, ausgeschlossen_konten,
                 kontext),
             "unregelmaessig": unregelmaessig, "abgewaehlt": abgewaehlt,
             "abwaehlbar": block in jm.FROM_BASE,
         })
+    zeilen += _objektzeilen(ersetzt, len(monatsliste))
     return {"fenster": f, "monate": monatsliste, "zeilen": zeilen,
             "summe_konten": sum(z["konten"] or 0 for z in zeilen),
             "summe_jahr": sum(z["jahr"] or 0 for z in zeilen)}
+
+
+def _ersetzt(conn: sqlite3.Connection, geladen: list) -> dict:
+    """Was Vertraege, erwartete Einnahmen und Objektprognosen statt der Messung zaehlen, je Monat.
+
+    Die Zwoelf Monate ab dem ersten offenen, zu Preisen der Messung (ohne Steigerung), aus
+    denselben Tatsachen wie beide Rechnungen: `vertraege` und `objektposten`, die Zeilen der
+    Klammern. Der Beitrag in eine Police zaehlt nur im Monatsmodell als Vertrag; die
+    Jahresrechnung laesst ihn gemessen (`vertraege.police_vertraege`).
+    """
+    from finctl import objekte as objekte_
+    from finctl.forecast import abgleich as ag
+    from finctl.forecast import jahre as jm
+    from finctl.forecast import konten as ops
+    from finctl.forecast import objektposten as ob
+    from finctl.forecast import szenarien as sz
+    from finctl.forecast import vertraege as vt
+
+    ab = ops._erster_offener_monat(conn).replace(day=1)
+    bis = ag._month_end(date(ab.year + (ab.month + 10) // 12, (ab.month + 10) % 12 + 1, 1))
+
+    def wert(abo: dict, pausen, rueck) -> int:
+        summe = sum(vt.vertragsbetrag(abo, t, mitte=None, rate=0.0, police=())
+                    + vt.anteil_am_termin(abo, t, mitte=None, rate=0.0, police=())
+                    for t in vt.termine(abo, pausen, ab=ab, bis=bis))
+        return summe + sum(c for m, c in rueck if ab <= m <= bis)
+
+    police = vt.police_vertraege()
+    alle = jm.gezaehlte_vertraege(conn, frozenset())
+    pausen = vt.pausen(conn, geladen, [a for a, _ in alle])
+    monatsmodell: dict[str, int] = {}
+    jahresrechnung: dict[str, int] = {}
+    for abo, _ in alle:
+        if abo["id"] in police:
+            # Das Ende regelt die Police, nicht der Vertrag: die Rate steht ohne Ende da,
+            # zwoelf Monate lang, wie die Jahresrechnung den Beitrag gemessen fortschreibt.
+            w = round(abo["betrag_cents"] * 12 / abo["takt"])
+        else:
+            w = wert(abo, pausen.get(abo["id"], ()), vt.rueckzahlungen(conn, abo, ab=ab))
+        monatsmodell[abo["kategorie"]] = monatsmodell.get(abo["kategorie"], 0) + w
+        if abo["id"] not in police:
+            jahresrechnung[abo["kategorie"]] = jahresrechnung.get(abo["kategorie"], 0) + w
+    erwartet: dict[str, int] = {}
+    for sc in sz.active(geladen):
+        for line in sc.lines:
+            if line.kind != "erwartet" or not jm.zaehlt_in_prognose(line) or not line.category_id:
+                continue
+            w = sum(line.amount_cents for t in line.months(bis) if ab <= date(t.year, t.month, 1))
+            erwartet[line.category_id] = erwartet.get(line.category_id, 0) + w
+    objekte = {p.id: (p.name, sum(ob.netto(p, date(ab.year + (ab.month - 1 + i) // 12,
+                                                  (ab.month - 1 + i) % 12 + 1, 1),
+                                           ab.year, 0.0) for i in range(12)))
+               for p in objekte_.prognosen()}
+    return {"monatsmodell": monatsmodell, "jahresrechnung": jahresrechnung,
+            "erwartet": erwartet,
+            "objekte": {k: (n, round(w / 12)) for k, (n, w) in objekte.items()}}
+
+
+def _plus_ersetztes(wert: int | None, ersetzt: dict, rechnung: str, kategorie: str) -> int | None:
+    """Der Wert einer Kategorie in einer Rechnung samt dem, was ein Vertrag oder eine erwartete
+    Einnahme statt der Messung zaehlt (je Monat). Das bleibt, auch wo die Messung abgewaehlt ist."""
+    dazu = ersetzt[rechnung].get(kategorie, 0) + ersetzt["erwartet"].get(kategorie, 0)
+    return wert if not dazu else (wert or 0) + round(dazu / 12)
+
+
+def _objektzeilen(ersetzt: dict, monate: int) -> list[dict]:
+    """Je Objekt mit Prognose eine Zeile: beide Rechnungen nehmen dieselbe Zahl."""
+    return [{
+        "kategorie": f"{name} (Objektprognose)", "name": name, "block": _ag.OBJEKT,
+        "werte": [0] * monate, "mit_buchung": 0, "schnitt": 0,
+        "konten": netto, "jahr": netto, "konten_roh": netto, "jahr_roh": netto,
+        "delta": 0, "dauerhaft": False,
+        "grund": "Objektprognose (Immobilien): beide Rechnungen nehmen sie statt der Messung",
+        "unregelmaessig": False, "abgewaehlt": False, "abwaehlbar": False}
+        for name, netto in ersetzt["objekte"].values()]
 
 
 def _block_fuer(conn: sqlite3.Connection, kategorie: str) -> str | None:
@@ -231,7 +322,7 @@ def _grund_vertrag(konto, ohne_zuordnung: bool) -> str:
         return ("Vertrag ohne zugeordnete Buchung: zählt doppelt, solange "
                 "seine Buchungen in der Messung stehen — eine genügt")
     if konto is None:
-        return "auf /konten als Vertrag mit Termin, nicht aus der Messung"
+        return "Vertrag mit Termin in beiden Rechnungen, nicht aus der Messung"
     return ("Vertrag mit Termin für seine Reihe; was daneben in der "
             "Kategorie liegt, bleibt gemessen")
 
@@ -241,7 +332,7 @@ _GRUND_JE_BLOCK = {
     "kredit": "Kreditraten kommen in beiden Rechnungen aus dem Tilgungsplan",
     "investment": "Umschichtung, keine Ausgabe: in beiden Rechnungen nicht fortgeschrieben",
     _ag.EINMALIG: "eigene Quelle: Planung bzw. Annahme, nicht die Messung",
-    _ag.OBJEKT: "eigene Quelle: Planung bzw. Annahme, nicht die Messung",
+    _ag.OBJEKT: "ersetzt durch die Objektprognose (Immobilien), nicht die Messung",
 }
 
 

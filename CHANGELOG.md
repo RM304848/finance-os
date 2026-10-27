@@ -56,8 +56,12 @@ macht daraus beim Veröffentlichen die neue Version.
 - **Treffer-Check: Spalte „Verträge“:** Unter **Annahmen**, Prognosebasis, Treffer, stehen
   Verträge und Objekte als eigene Posten mit eigener Spalte „Verträge“, statt in den Fixkosten zu
   verschwinden. Eine Buchung, die ein Vertrag oder eine erwartete Einnahme ersetzt, steht in keinem
-  Block mehr; die Fixkosten stehen deshalb niedriger. Die Texte der Prognosebasis erklären nicht
-  mehr, warum beide Rechnungen verschieden rechnen, denn sie rechnen gleich. Verschieden bleiben
+  Block mehr; die Fixkosten stehen deshalb niedriger. Die Prognosebasis
+  zählt in beiden Spalten, was die Rechnungen zählen: bei Verträgen, erwarteten Einnahmen und
+  der Objektprognose deren Posten statt der ersetzten Buchungen (das Objekt steht als eigene
+  Zeile „… (Objektprognose)“). Die Summen im Kopf stimmen dadurch bis auf Rundung überein, und
+  ihre Texte erklären nicht mehr, warum beide Rechnungen verschieden rechnen, denn sie rechnen
+  gleich. Verschieden bleiben
   nur die Kaskade (Tagesgeld bis zum Ziel, der Rest ins Depot), die Rendite, Teilzeit, Verkauf und
   Ruhestand, die nur die **Hochrechnung** kennt, und die Regeln der Konten, die nur **Konten**
   kennt.

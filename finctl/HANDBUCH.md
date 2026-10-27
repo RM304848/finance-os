@@ -819,12 +819,12 @@ Rechnungen.
 - Was ein Objekt abwirft, steht am Objekt ([/immobilie](#immobilie), Prognose).
 - **Prognosebasis** (unten, aufklappbar) zeigt je Kategorie, was beide Rechnungen aus der
   Messung fortschreiben. Gehalt: Untergrenze, jährlich gesteigert. Der Rest ist die Summe
-  der letzten zwölf Monate, in Konten durch zwölf geteilt. Wo ein Vertrag, eine Planzeile
-  oder eine Annahme die Messung ersetzt, steht darunter die Quelle.
+  der letzten zwölf Monate, in Konten durch zwölf geteilt. Ersetzen Vertrag, erwartete
+  Einnahme oder Objektprognose die Messung, zählen beide deren Posten; die Quelle steht darunter.
   *unregelmäßig* heißt: in weniger als der Hälfte der Monate gebucht und trotzdem
   fortgeschrieben. Abgewählt gilt für **beide** Rechnungen.
-- Verschieden bleibt nur, was die Hochrechnung allein kennt — **Kaskade**, **Rendite**,
-  Teilzeit, Verkauf, Ruhestand — und die Regeln der Konten, die nur [/konten](#konten) kennt.
+- Verschieden bleibt nur, was die Hochrechnung allein kennt (**Kaskade**, **Rendite**,
+  Teilzeit, Verkauf, Ruhestand), und die Regeln der Konten.
 
 ### /hochrechnung
 
