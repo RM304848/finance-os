@@ -174,3 +174,24 @@ def test_a_contract_is_its_own_item_per_account(konstant, monkeypatch):
     [k] = [z for z in tr.konten(konstant, [date(2026, 2, 1)]) if z.konto == "a"]
     assert (k.vertrag_soll_cents, k.vertrag_ist_cents) == (-90000, -90000)
     assert k.objekt_soll_cents == k.objekt_ist_cents == 0
+
+
+def test_the_agreed_share_of_a_period_counts_in_the_forecast_of_a_contract(konstant, monkeypatch):
+    """Ein angelegter Zeitraum: Das Ist hat die Zahlungen der Mitzahler, also hat das Soll den
+    vereinbarten Anteil -- auf die Termine des Zeitraums verteilt, nie den offenen Rest."""
+    from finctl import abos
+    from finctl.forecast import konten as ops
+
+    vertrag = abos.normalisieren({
+        "id": "tarif", "name": "Tarif", "kategorie": "wohnen/miete", "konto": "a",
+        "betrag_cents": -30000, "takt": 1, "faellig": "2026-06-01", "buchungen": [],
+        "geteilt": {"zeitraeume": [{"von": "2026-01", "bis": "2026-04", "einsammeln": "2026-05",
+                                    "personen": [{"name": "Eine", "anteil_cents": 9000},
+                                                 {"name": "Andere", "anteil_cents": 3000}]}]}})
+    monkeypatch.setattr(abos, "alle_vertraege", lambda: [vertrag])
+    monkeypatch.setattr(ops, "steigerung", lambda _=None: 0.0)
+    # Drei Termine (Januar bis Maerz) teilen 12.000: je 4.000.
+    assert tr._zeitraumanteil(vertrag, date(2026, 2, 1)) == 4000
+    assert tr._zeitraumanteil(vertrag, date(2026, 4, 1)) == 0       # das Ende gehoert dem naechsten
+    soll = tr._vertragssoll(konstant, [vertrag], date(2026, 2, 1), {}, ())
+    assert soll == {"a": -30000 + 4000}

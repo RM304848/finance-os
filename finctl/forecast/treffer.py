@@ -219,6 +219,30 @@ def _objekt_annahme(conn: sqlite3.Connection):
     return netto
 
 
+def _zeitraumanteil(abo: dict, termin: date) -> int:
+    """Der vereinbarte Anteil der Mitzahler an diesem Termin, wo ein angelegter Zeitraum ihn deckt.
+
+    Die Modelle zaehlen dort nur den offenen Rest (`abos.rueckzahlungen`), im Einsammel-Monat.
+    Das Ist des Checks enthaelt aber ihre Zahlungen, also gehoert der vereinbarte Anteil ins
+    Soll: der Anteil aller Personen des Zeitraums, auf dessen Termine verteilt. Den offenen
+    Rest nimmt das Soll nicht."""
+    from finctl import abos as _ab
+
+    zeitraum = _ab.zeitraum_am(abo, termin)
+    if zeitraum is None:
+        return 0
+    von = _ab._monat_erster(zeitraum["von"])
+    bis = max(_ab._monat_erster(zeitraum["bis"]), _ab.plus_monate(von, 1))
+    # Monat fuer Monat: `abos.termine` zaehlt in einem langen Fenster nur vom letzten Termin an.
+    termine = [t for i in range(12 * 10)
+               if (monat := _ab.plus_monate(von, i)) < bis
+               for t in _vt.termine(abo, (), ab=monat, bis=ag._month_end(monat))
+               if _ab.zeitraum_am(abo, t) is zeitraum]
+    if not termine:
+        return 0
+    return round(sum(p["anteil_cents"] for p in zeitraum["personen"]) / len(termine))
+
+
 def _vertragssoll(conn: sqlite3.Connection, abos: list[dict], monat: date,
                   deckung: dict[str, str], police) -> dict[str, int]:
     """Was die Vertraege in diesem Monat kosten und die Mitzahler erwartet zahlen, je Konto.
@@ -239,7 +263,8 @@ def _vertragssoll(conn: sqlite3.Connection, abos: list[dict], monat: date,
         for termin in _vt.termine(abo, (), ab=monat, bis=ag._month_end(monat)):
             out[konto] = out.get(konto, 0) + _vt.vertragsbetrag(
                 abo, termin, mitte=mitte, rate=rate, police=police)
-            anteil = _vt.anteil_am_termin(abo, termin, mitte=mitte, rate=rate, police=police)
+            anteil = (_vt.anteil_am_termin(abo, termin, mitte=mitte, rate=rate, police=police)
+                      + _zeitraumanteil(abo, termin))
             if anteil:
                 eingang = _ab.eingangskonto(conn, abo) or abo["konto"]
                 eingang = deckung.get(eingang, eingang)
