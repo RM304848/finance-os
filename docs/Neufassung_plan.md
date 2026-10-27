@@ -432,6 +432,16 @@ Objekte). Sobald die Notiz sichtbar ist, sagt die Rückfrage, dass sie mitgeht.
 ein Haken. Ohne Kredit schreibt er `true`, und das bewirkt nichts (Schritt 5,
 N.3f). Die Karte bietet stattdessen die Kredite zur Auswahl an.
 
+**Nachreichen gehört in den Regelprozess** (Haushalt, 27.10.2026). Was der
+Haushalt im Laufe des Jahres nachreicht, nämlich Auszüge und die Mitteilung
+einer Police, ist kein Auftrag für die Programmierung. Der Monatsabschluss
+fragt beides schon ab: fehlende Auszüge und unter „jährlich“ die vier Werte
+einer Mitteilung. Es fehlt ein Hinweis für eine eingelesene Buchung, die zu
+einer einmaligen Planzeile passt, ihr aber nicht zugeordnet ist. Diese
+Buchung zählt sonst doppelt, einmal gemessen und einmal geplant. Bisher prüft
+Opus das von Hand nach dem Import. Künftig sagt es der Abgleich auf
+`/planung` oder der Monatsabschluss.
+
 Kleine Umbenennungen dürfen schon mit den Schritten davor kommen; hier wird
 der Rest erledigt.
 

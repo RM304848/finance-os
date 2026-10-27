@@ -1024,6 +1024,14 @@ und `notizen/E.2_paritaet.md` der Entwicklungskopie.
   - die toten Schlüssel aus `forecast.yaml`;
   - `netto_median_monatlich_cents` und die Notizen zum Median in `assumptions.yaml`.
 
+**Entscheidungen des Haushalts, 27.10.2026:**
+1. **Die drei Korrekturzeilen** werden gelöscht, nachdem die App neu gebaut ist.
+2. **Die toten Schlüssel** in `forecast.yaml` und der Median in `assumptions.yaml` werden entfernt.
+3. **Der Notgroschen bleibt, wie er ist.** Die Warnung auf dem Tagesgeld bleibt stehen, weil die Monate um die Klammer des Objekts tatsächlich knapp waren.
+4. **Die Schenkung kommt nicht monatlich.** Sie ist eine erwartete Einnahme mit Takt jährlich, gebucht im Januar, mit der Jahressumme als Betrag. Das gilt für den echten Ordner und genauso für die Entwicklungskopie. In der Kopie ändert das die Referenz, deshalb ist es ein eigener Schritt von Opus nach E.8b.
+5. **Die Nebentätigkeit** bleibt jährlich ab Juni 2027.
+6. **Nachgereicht wird im Regelprozess:** Auszüge und Mitteilungen der Policen kommen über den Monatsabschluss, ohne Programmierung. Es fehlt nur ein Hinweis für eine Buchung, die doppelt zählt (`docs/Neufassung_plan.md`, Schritt 6).
+
 **Fertig wenn** (je Teilschritt E.2 bis E.7):
 - Der Paritätstest ist grün, und seine Liste ist um den Block des
   Teilschritts kürzer.
