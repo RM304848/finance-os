@@ -1053,6 +1053,13 @@ Umgesetzt (Sonnet 5.5, 27.10.2026); Doku, CHANGELOG, Startkarte „Gehalt“ und
 
 **Tests (27.10.2026, nach der Änderung des Mitzahler-Anteils nochmals; Browsertests nicht wiederholt, keine Vorlage oder Route geändert):** Suite auf der Entwicklungskopie 2480 grün, 2 rot; Musterhaushalt 2476 grün, 1 rot; Browsertests 54 grün, 4 übersprungen. Rot sind (a) `test_referenz` auf der Kopie, wie erwartet: Der Treffer-Check weicht von der Referenz ab, Opus schreibt sie neu; (b) `test_paket::test_the_shipped_handbook_is_the_one_that_is_maintained` auf beiden: `HANDBUCH.md` und `finctl/HANDBUCH.md` sind verschieden, schon vor E.8a (diese Sitzung hat das Handbuch nicht angefasst). → Opus: von Opus selbst angeglichen (7ba3993). Seitdem rot auf beiden Läufen: `test_design::test_a_handbook_section_stays_shorter_than_the_page_it_explains` (Abschnitte `konten` 226 und `ziele` 224 Wörter, Grenze 200); die Texte stammen nicht aus E.8a.
 
+**E.8a abgenommen am 27.10.2026 (Opus), Referenz neu geschrieben.** `pruefen` zeigte fünf Unterschiede, alle im Treffer-Check: `ableitung/treffer.json` und die Seiten `/annahmen` und `/prognosebasis`, jeweils mit Zahlen und Text. Die neue Spalte heißt „Verträge“. Die Ausgabe liegt in `notizen/E.8a_referenz_vor_neuschreiben.txt`. Zu den Abweichungen:
+1. **Ist des Vertrags mit den Zeiträumen der Mitzahler:** Das Soll nimmt jetzt den vereinbarten Anteil eines angelegten Zeitraums mit (`8626885`). Soll und Ist zählen damit dasselbe.
+2. **Der Zweig ohne Police in `_vertragsenden`:** bestätigt, er bleibt für den Randfall.
+3. **Keine Pausen im Check, Ist des Objekts je Konto, Name der Spalte:** angenommen.
+4. **Zwei rote Tests am Handbuch:** Beide kamen aus E.7. Diese Sitzung hat das Handbuch nicht angefasst. Bei der Abnahme von E.7 habe ich sie übersehen. Opus hat die Wurzel an die Kopie angeglichen (`7ba3993`) und die Abschnitte `konten` und `ziele` unter 200 Wörter gekürzt.
+5. **`abos.termine` in einem langen Fenster vor `faellig`:** Heute ist keine Zahl betroffen. Die Korrektur ist für Schritt 8 notiert (`docs/Neufassung_plan.md`).
+
 **Fertig wenn** (je Teilschritt E.2 bis E.7):
 - Der Paritätstest ist grün, und seine Liste ist um den Block des
   Teilschritts kürzer.

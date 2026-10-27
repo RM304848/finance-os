@@ -457,6 +457,15 @@ Basis und Module, Einrichtung ohne Texteditor, ein Paket zum Weitergeben.
 Voraussetzung ist, dass die Umbenennungsprobe und der Musterhaushalt zeigen,
 dass der Code keinen Einzelfall mehr kennt.
 
+**Die Termine eines Vertrags ohne Aufsummieren** (gefunden in 5b E.8a). Es geht um
+`abos.termine` in einem Fenster, das vor `faellig` beginnt und länger als ein Takt ist.
+Dort liefert die Funktion nur die Termine ab dem letzten vor `bis`. Heute ruft sie niemand
+so auf: Der Treffer-Check fragt je Monat, die Modelle ab heute. Richtig wäre, jeden Termin
+als `faellig` plus ein Vielfaches des Takts zu rechnen, statt Schritt für Schritt
+weiterzuzählen. Dann verrutscht auch ein Termin am 29. bis 31. nicht mehr, nachdem er
+einmal auf einen kurzen Monat gefallen ist. Das kann Tage im Monatsmodell verschieben.
+Deshalb ist es ein eigener Schritt mit neuer Referenz.
+
 ## Umstieg
 
 **Geschehen am 25.10.2026 (Opus, mit dem Haushalt).** Den ganzen Datenordner

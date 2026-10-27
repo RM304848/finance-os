@@ -673,17 +673,14 @@ ohne Umbuchungen zwischen eigenen Konten, ohne Kaufraten, ohne Investments.
   Entscheidung, und Historie sieht keine Entscheidung.
 - **Deckel** gibt es nur beim Betriebskonto: Guthaben dort wird nicht verzinst, alles
   darüber gehört aufs Tagesgeld. **Abräumen** ist deshalb ein Auftrag, kein Befund.
-- Die **Reihenfolge ist die Regel**: erst wird jedes Konto aufgefüllt, das sonst unter
-  seine Grenze fiele, dann erst geht der Rest aufs Tagesgeld. Andersherum würde gespart,
-  während ein Girokonto im Dispo steht.
-- **Bewusst pessimistisch**: ein Posten ohne Tagesangabe zählt als Kosten früh und als
-  Einnahme spät, das Gehalt mit seiner Untergrenze. Eine Warnung ins Leere kostet nichts;
-  eine übersehene Delle kostet Dispozinsen.
+- Die **Reihenfolge ist die Regel**: erst auffüllen, was unter seine Grenze fiele, dann
+  erst den Rest aufs Tagesgeld. Sonst würde gespart, während ein Girokonto im Dispo steht.
+- **Bewusst pessimistisch**: Kosten ohne Tag zählen früh, Einnahmen spät, das Gehalt mit
+  seiner Untergrenze. Eine übersehene Delle kostet Dispozinsen.
 - Eine Zahlung gilt nur als gedeckt, wenn die Umbuchung dorthin datiert dasteht. Sonst
   sieht das Konto den Abfluss ohne den Zufluss.
-- Die **Grenze des Notgroschens** (Ziele) ist die Untergrenze des Tagesgeldkontos, wenn sie
-  höher liegt als die der Regel; die Tabelle nennt dann „Notgroschen“. Eine Klammer, die ihn
-  angreift, löst die Warnung aus.
+- Der **Notgroschen** (Ziele) ist die Untergrenze des Tagesgeldkontos, wenn er höher liegt;
+  eine Klammer, die ihn angreift, löst die Warnung aus.
 - **Policen im Notfall**: Rückkaufswert nach Steuer, nur zur Anzeige; „mind.“: eingezahlt fehlt.
 
 ### /einrichtung
@@ -753,19 +750,16 @@ eingeschaltete Pläne eintreten. Erst beide zusammen sagen, ob du ankommst.
   dort nicht.
 - Jedes Ziel misst gegen dasselbe liquide Vermögen, außer es trägt eine eigene **Basis**.
   Nichts angehakt heißt: alles, abzüglich Verbindlichkeiten und Notgroschen.
-- Die **Rentenlücke** ist fest und gerechnet: laufende Ausgaben im ersten vollen
-  Rentenjahr minus Renten und Mieten, entnommen bis zur Lebenserwartung. Gedreht wird
-  auf [Annahmen](#annahmen), die Renten im Monatsabschluss.
+- Die **Rentenlücke** ist gerechnet: Ausgaben im ersten vollen Rentenjahr minus Renten
+  und Mieten, entnommen bis zur Lebenserwartung. Gedreht wird auf [Annahmen](#annahmen).
 - Die Extrapolation steht **zweimal** da: im Schnitt und im Tempo der letzten drei Monate.
-  Liegt der Stichtag im Horizont von [/konten](#konten) und rechnet das Monatsmodell die
-  ganze Basis, steht sie **einmal** da, „vorausgerechnet“: der Stand der Basiskonten zum
-  Stichtag, mit den eingeschalteten Klammern.
+  Liegt der Stichtag im Horizont von [/konten](#konten), steht sie **einmal** da,
+  „vorausgerechnet“ aus dem Stand der Konten mit den eingeschalteten Klammern.
 - Ein Ziel **ohne Stichtag** bekommt weder Extrapolation noch zweite Rate.
 - Die Karte nennt zwei **Monatsraten**: vorn die vorsichtige **ohne Rendite**, dahinter die
-  **mit Rendite**, bei der Bestand und Rate mit den Sätzen der Hochrechnung wachsen. Satz
-  und Herleitung stehen im **Rechenweg**.
-- Die **Notiz** hält die Herleitung fest, damit niemand die Zahl ohne sie „korrigiert“.
-  **Löschen** nimmt das Ziel samt Notiz aus `goals.yaml`.
+  **mit Rendite** nach den Sätzen der Hochrechnung; die Herleitung steht im **Rechenweg**.
+- Die **Notiz** hält die Herleitung fest, damit niemand die Zahl „korrigiert“.
+  **Löschen** nimmt Ziel und Notiz aus `goals.yaml`.
 
 ### /planung
 
