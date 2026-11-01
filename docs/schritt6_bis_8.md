@@ -306,6 +306,15 @@ Die Schwellen sind so gesetzt, dass der Hinweis eher anschlägt als schweigt: Ei
 - `tests/referenz.py pruefen --nur-zahlen`: **Zahlen gleich**; neu ist nur `seiten/vorschlaege.txt` („ist neu“). Die Referenz habe ich nicht neu geschrieben.
 
 
+**7b abgenommen am 01.11.2026 (Opus), Referenz neu geschrieben.** Auf der Zahlenebene ist nur `seiten/vorschlaege` neu. Im Text kommt auf zehn Seiten der Eintrag „Vorschläge“ in der Navigation hinzu (Ausgabe in `notizen/7b_referenz_vor_neuschreiben.txt`). Danach meldet `pruefen` Gleich. Zu den Abweichungen:
+1. **Begriff „Vorschlag“:** angenommen, umformuliert, damit er nicht mehr auf sich selbst verweist (`4cf5a7c`). Die Datenregel in `CLAUDE.md` folgt ADR 0002 im selben Commit.
+2. **Notiz nur an Ziel und Konto; Feld `warum`; Planzeile legt die Klammer an:** angenommen.
+3. **Keine Notiz in Antworten:** bleibt so. Notizen tragen das Persönliche; ob ein lokales Modell sie lesen darf, entscheidet der Haushalt später.
+4. **`Finance OS mcp` aus dem Paket:** wird beim nächsten Bau der App mit geprüft.
+5. **Lücken:** Sie sind die Liste für 8c1 und für spätere Arten von Vorschlägen.
+
+**Glossar (Opus, 01.11.2026):** Neu sind Saldo, Teilung, Mindestbestand, Block und Quelle (aus 6b und 6d). Nicht aufgenommen: Rücklagen, Review, Ledger und Rendite als Spalte eines Objekts. Sie sollen auf der Seite einem vorhandenen Begriff weichen, statt das Glossar zu dehnen. „Basis“ eines Ziels und der Kredittabelle widerspricht „Basis“ im Betrieb; beides geht in die letzte Durchsicht.
+
 ### 5b-H
 
 **Im echten Ordner erledigt am 01.11.2026 (Opus).** Die App in `/Applications` ist aus `7349ddb` neu gebaut (0.5.0; Rauchtest grün); die alte liegt im Papierkorb. Danach im echten Ordner, mit Sicherung der drei Dateien unter `notizen/vor_5b-H_2026-11-01`:
