@@ -137,6 +137,13 @@ Keine weitere Stelle zählt Vertragstermine auf.
 
 **Weitere Änderungen.** Tests an den neuen Wörtern nachgezogen (`test_web.py`, `test_geteilt.py`, `test_kredite_anlegen.py`, `test_kontostand.py`, `test_browser.py`). Die Navigation heißt in `design_conventions.yaml` (`navigation`) jetzt Themenkassen. `CHANGELOG.md` „Unveröffentlicht“ hat drei neue Einträge in Worten der Nutzer.
 
+**8a und 6b abgenommen am 01.11.2026 (Opus), Referenz neu geschrieben.** `pruefen` auf einem sauberen Arbeitsbaum von `1c588a6` ergab 47 Unterschiede. `hauptbuch/` und `ableitung/` sind gleich, auf der Zahlenebene gibt es elf Seiten mit Unterschieden. Jede Zahl, die wegfällt, steht wieder auf der Seite (auf `/regeln` und `/ziele` nur in einer anderen Zeile). Dazu kommen die Ziffern aus den Notizen. Die Ausgabe liegt in `notizen/6b_8a_referenz_vor_neuschreiben.txt`. 8a ändert für die Daten der Kopie keine Zahl. Zu den Abweichungen:
+1. **8a, Fenster im Kündigungstest:** angenommen. `faellig` ist der nächste Termin; ein Fenster davor hat Termine.
+2. **6b, fehlende Begriffe** (Saldo als Überschuss, Teilung, Block, Mindestbestand, Rücklagen, Basis, Review, Rendite): Opus klärt sie in 8c mit dem Glossar. Bis dahin bleibt der Text.
+3. **6b, Ziel im Monatsabschluss nach Kennung:** Die Ausnahme `routen/auswertung.py: 2` bleibt. Ein Merkmal in `goals.yaml` kommt in 8c, wenn der Haushalt es will.
+4. **6b, „Gemeinschaftskonto“ als fester Begriff im Code** (Karte, Linie, `forecast/ohne_objekt.py`): ein Einzelfall im Code, Teil des Abschlusses in 8c.
+5. **6b, Notizdatum aus `notiz_vom`:** angenommen. Es wird nichts geschrieben, ohne dass jemand speichert.
+
 ### 5b-H
 
 **Im echten Ordner erledigt am 01.11.2026 (Opus).** Die App in `/Applications` ist aus `7349ddb` neu gebaut (0.5.0; Rauchtest grün); die alte liegt im Papierkorb. Danach im echten Ordner, mit Sicherung der drei Dateien unter `notizen/vor_5b-H_2026-11-01`:
