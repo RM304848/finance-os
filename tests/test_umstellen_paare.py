@@ -2216,9 +2216,12 @@ def test_settings_the_twelve_values_go_to_the_path_the_loader_gave_them():
              "gehalt_steigerung_pa": 0.03, "salary_floor_cents": 400_000, "teilzeit_anteil": 0.8,
              "teilzeit_ab": "2040-01", "lebenserwartung": 92, "abzug_renten": 0.3,
              "aufbrauchen": 0.9}
-    assert set(werte) == set(ann.UEBERSCHREIBBAR)
+    # Die zwei Annahmen seit 8c1 (Steuersatz, Basiszins) gab es in der alten Tabelle nie.
+    alt = {k: p for k, p in ann.UEBERSCHREIBBAR.items()
+           if k not in ("steuersatz_kapital", "basiszins_pa")}
+    assert set(werte) == set(alt)
     neu, _ = _legen(ANNAHMEN_PAAR, ANNAHMEN, {"einstellungen": werte})
-    for schluessel, pfad in ann.UEBERSCHREIBBAR.items():
+    for schluessel, pfad in alt.items():
         knoten = neu
         for teil in pfad:
             knoten = knoten[teil]

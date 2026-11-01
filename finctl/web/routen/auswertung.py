@@ -555,6 +555,7 @@ def monatsabschluss(request: Request):
     c = conn()
     try:
         balances = _best.zusammenfuehren(c, bal)["balances"]
+        freie_konten = _best.freie_konten(c, bal)
         geparst = {r[0] for r in c.execute(
             "SELECT id FROM accounts WHERE ingest_mode = 'parsed'")}
         posten = (_ma.konten(c, heute, periode, balances)
@@ -607,6 +608,7 @@ def monatsabschluss(request: Request):
         "staende": _staende(posten, bestand, auszug, jahr, _MONATE[heute.month],
                             _MONATE[12 if heute.month == 1 else heute.month - 1]),
         "kacheln": kacheln, "ohne_objekt": ohne_objekt, "bestand": bestand,
+        "freie_konten": freie_konten, "positionsarten": _best.POSITIONSARTEN,
         "wirkung": wirkung, "quellen": _QUELLEN,
         "fristen_bald": [f for f in fristen if f.bald(heute)],
         "naechste_frist": next((f for f in fristen if f.ab > heute), None),

@@ -17,8 +17,7 @@
   <tr>
     <td>{{ d.label }}{{ nz.zeile(d.notiz, d.notiz_vom) }}</td>
     <td><input id="a-{{ d.key }}" style="width:100%"
-        value="{{ ('%.2f'|format(d.wert * 100))|replace('.', ',') if d.einheit == 'prozent'
-                  else (d.wert if d.einheit in ('jahre', 'monat') else d.wert|betrag) }}"
+        value="{{ d.text }}"
         {%- if d.einheit == 'monat' %} placeholder="2045-01"{% endif %}></td>
     <td class="muted klein">{{ d.wirkung }}</td>
     <td>

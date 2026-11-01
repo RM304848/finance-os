@@ -660,6 +660,10 @@ rotes ○ davor und sie zählt oben bei „offen" mit.
   Stand. Sie gehen zusammen weg. Daraus rechnet [Konten](#konten) den Notfallwert; das Feld
   „Policenwert laut Mitteilung“ darf leer bleiben, solange es denselben Stand hat wie die
   Zeile.
+- **Position anlegen:** Ein Depot, Krypto, Tagesgeld oder eine Rentenversicherung gehört zu einem
+  Konto ohne Auszug. Das Konto legst du zuerst in der Einrichtung an; hier trägst du Art, Stand,
+  Stichtag und Notiz ein. **Entfernen** nimmt die Position samt Notiz und Verlauf aus
+  `balances.yaml`; das Konto bleibt.
 - **davon Gewinn** (nur Depots): wie in der Depot-App. Die Hochrechnung versteuert ihn
   beim Verkauf; leer gilt der ganze Wert als Einstand.
 - **Verbindlichkeiten** werden hier nicht gepflegt. Geld, das jemand anderem gehört,
@@ -757,6 +761,10 @@ ein Auszug gelesen wird und wo er liegt.
   beim Tippen mit, wohin die Dateien kommen.
 - Angelegt wird in `accounts.yaml`, hinter den Konten, die dort stehen; ihre Notizen
   bleiben.
+- **Öffnen** bearbeitet ein Konto: Namen, Art, Einlesen, Schwelle, Auszugsordner und
+  Notiz. Die Kennung bleibt. **Geschlossen am** nimmt das Konto aus jeder Auswahl, die
+  Buchungen bleiben; leer öffnet es wieder. Ein anderer Auszugsordner verschiebt keine
+  Dateien.
 - **Auszug erkennen:** eine Datei aus dem Online-Banking wählen. Die App nennt
   Bank, Konto, Zeitraum und ob der Auszug aufgeht, und füllt damit das Formular für
   ein neues Konto — oder legt die Datei in ein Konto, das dieselbe Bank schon liest.
@@ -853,6 +861,8 @@ Rechnungen.
 - Gespeichert wird in `config/assumptions.yaml`. Ein leeres Feld nimmt die Angabe heraus, wo die App
   einen eigenen Wert kennt; sonst lehnt die Seite es ab.
 - Was die Stellschrauben bewirken, zeigt die [Hochrechnung](#hochrechnung).
+- **Steuersatz auf Kapitalerträge** und **Basiszins** stehen hier auch; den Satz setzt dein
+  persönlicher Satz, den Basiszins nennt das Bundesfinanzministerium jedes Jahr.
 - **Zinssätze je Konto**: Zeitraum und Satz. Ohne Eintrag zahlt ein Tagesgeld den
   langfristigen Satz, ein Girokonto nichts. /konten und die Hochrechnung rechnen damit Zinsen und
   Steuer selbst (ein Freibetrag für den Haushalt); eine Planzeile darauf zählt in keiner Prognose.
@@ -943,6 +953,10 @@ Steuerposition, Objekt und Notiz.
 
 Der Kategorienbaum: anlegen, umbenennen, stilllegen — und das `fix`-Flag setzen, das
 entscheidet, was unter Fixkosten erscheint.
+
+**Neue Oberkategorie** legt einen Ast ohne Kinder an (Einnahme oder Ausgabe); die
+Subkategorien kommen danach. **Fixkosten** und **Einmalig** stehen an der geöffneten
+Subkategorie; gilt schon der Wert des Asts, schreibt die Seite nichts.
 
 **Stilllegen tut zwei Dinge, die zusammen gehören**: die Buchungen wandern zur
 Ersatzkategorie, und jede Regel, die die alte Kennung nennt, muss umgehängt werden. Nur

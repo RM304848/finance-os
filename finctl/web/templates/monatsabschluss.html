@@ -185,6 +185,8 @@
       <button class="ghost" data-knopf onclick="standAblegen(this)"
         {%- if z.auszug or p.erledigt or z.cents is none %} hidden{% endif %}
         title="Denselben Stand mit heutigem Datum ablegen">unverändert</button>
+      {%- if z.notiz and not z.auszug %}
+      <button class="ghost" onclick="positionEntfernen(this)"{{ nz.geht_mit(z.note) }}>entfernen</button>{% endif %}
       <span class="meldung fein"></span>{% endif %}</td>
   </tr>
   {% if feld and g.id == 'jaehrlich' %}{% set r = z.rueckkauf %}
@@ -209,6 +211,29 @@
 </table></div>
 {% endfor %}
 
+{% if bestand %}
+<details class="klapp" id="position-neu">
+  <summary>Position anlegen</summary>
+  {% if freie_konten %}
+  <div class="zeilen-form">
+    <label>Konto<select id="pn-konto" data-no-combo>
+      {% for k in freie_konten %}<option value="{{ k.id }}">{{ k.id }}</option>{% endfor %}
+    </select></label>
+    <label>Art<select id="pn-art" data-no-combo>
+      {% for id, name in positionsarten.items() %}<option value="{{ id }}">{{ name }}</option>{% endfor %}
+    </select></label>
+    <label>Stand (€)<input id="pn-betrag" class="betrag" placeholder="12.000,00"></label>
+    <label>Stichtag<input id="pn-stand" placeholder="2026-01-01" value="{{ heute.isoformat() }}"></label>
+    <label>Notiz<textarea id="pn-notiz" class="notizfeld" rows="2"
+      placeholder="Notiz — woher, wem gehört es?"></textarea></label>
+  </div>
+  <p class="zeilen-knoepfe"><button onclick="positionAnlegen(this)">Anlegen</button></p>
+  {% else %}
+  <div class="note">Jede Position gehört zu einem Konto ohne Auszug. Lege das Konto zuerst
+    <a class="plain" href="/einrichtung#konten">in der Einrichtung</a> an.</div>
+  {% endif %}
+</details>
+{% endif %}
 
 {% if bestand and bestand.obligations %}
 {% set eine = bestand.obligations|length == 1 %}
@@ -316,6 +341,28 @@ function standAblegen(knopf){
   const body = standKoerper(tr);
   if (!body){ standSagen(tr, 'keine Zahl', 'bad'); return; }
   standPost(tr, body);
+}
+async function positionAnlegen(knopf){
+  const g = id => document.getElementById(id);
+  const r = await fetch('/api/bestand-neu', {method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({konto: g('pn-konto').value, art: g('pn-art').value,
+                          cents_text: g('pn-betrag').value, as_of: g('pn-stand').value.trim(),
+                          note: g('pn-notiz').value})});
+  const j = await r.json();
+  if (j.error){ g('pn-betrag').classList.toggle('feld-fehlt', j.feld === 'cents');
+                meldenNeben(knopf, j.error, true); return; }
+  meldenNeben(knopf, 'angelegt');
+  setTimeout(() => location.reload(), 600);
+}
+async function positionEntfernen(knopf){
+  const tr = knopf.closest('tr');
+  if (!rueckfrage('Position „' + tr.dataset.key + '“ entfernen? Sie fällt aus jeder Rechnung, '
+                  + 'ihr Verlauf geht mit.', knopf)) return;
+  const r = await fetch('/api/bestand-entfernen', {method: 'POST',
+    headers: {'Content-Type': 'application/json'}, body: JSON.stringify({key: tr.dataset.key})});
+  const j = await r.json();
+  if (j.error){ meldenNeben(knopf, j.error, true); return; }
+  location.reload();
 }
 async function verbindlichkeitStreichen(kennung, name){
   if (!confirm(name + ' aus dem Vermögen streichen? Die Notiz geht mit.')) return;

@@ -343,6 +343,103 @@ Die Schwellen sind so gesetzt, dass der Hinweis eher anschlägt als schweigt: Ei
 
 **Git.** Die Dateien `CHANGELOG.md`, `docs/design_conventions.yaml`, `finctl/web/routen/auswertung.py`, `finctl/web/routen/konten.py` und `tests/test_web.py` tragen im Arbeitsbaum auch Änderungen anderer Sitzungen. Ich habe nur meine Teile (Hunks) in den Commit genommen.
 
+### 8c1
+
+**Umgesetzt am 01.11.2026 (Sonnet).** Alles an der Entwicklungskopie (`FINCTL_DATEN`); der echte Datenordner ist nicht berührt, die Referenz nicht neu geschrieben. `finctl/forecast/`, `prognosebasis`, `goals.yaml`, `/ziele`, `/vorlagen` und die Karte des Gemeinschaftskontos auf `/konten` habe ich nicht angefasst.
+
+**1. Bestandsaufnahme.** Geprüft an der Kopie und am Musterhaushalt (`tests/musterhaushalt/config/`), je Schlüssel gegen den Code (Leser und Schreiber) und gegen die Routen. Zusätzlich auf einem leeren Datenordner nach `finctl init` gemessen, was ein neuer Haushalt tun kann (Konto anlegen, Stand eintragen): Dort scheiterte das Eintragen eines Standes für ein Depot mit „unbekannte Position“. „Seite“ heißt: anlegen, ändern und entfernen gehen auf der genannten Seite. „tot“: Der Code liest den Schlüssel nirgends.
+
+| Datei | Schlüssel | Seite oder Texteditor |
+|---|---|---|
+| `accounts.yaml` | `id`, `display_name`, `institution`, `account_type`, `ingest_mode`, `parser_profile`, `statement_folder`, `dispo_threshold_cents` | **anlegen:** `/einrichtung`. **ändern: neu in 8c1,** `/einrichtung` → Öffnen |
+| | `closed_on` (`active`) | **neu:** „Geschlossen am“ (leer öffnet). `active: false` aus alten Dateien bleibt, wie es ist |
+| | `notiz` | **neu:** im selben Bereich |
+| | `iban`, `account_no`, `currency` | nur Texteditor; die App liest sie nirgends (Anzeige ohne Wirkung) |
+| | Konto löschen | nur Texteditor, bewusst: schließen genügt, Buchungen und Verweise bleiben |
+| `accounts.example.yaml` | – | Beispiel in der Kopie, vom Code nicht gelesen |
+| `balances.yaml` | `balances` (Stand, Stichtag, `gewinn_cents`, Rückkauf-Felder, `notiz`) | `/monatsabschluss` → Stände. **Position anlegen und entfernen: neu in 8c1** |
+| | `kind`, `account_id`, `name` | **neu:** beim Anlegen (Konto, Art) |
+| | `liquidity`, `realised_cents` | nur Texteditor (Beschreibung; nur der Stand zählt) |
+| | `obligations` | Streichen: `/monatsabschluss`; anlegen: `/planung` (Verpflichtung) |
+| | `verlauf` | von der Seite geschrieben (Monatsabschluss), nicht eingegeben |
+| `assumptions.yaml` | `inflation_pa`, `kapital.rendite_*`, `kapital.sparerpauschbetrag_cents`, `kostenschwelle_pa`, `erwerbseinkommen.gehalt_steigerung_pa`, `…netto_floor_monatlich_cents`, `teilzeit_*`, `ruhestand.*` | `/annahmen` |
+| | `kapital.vorabpauschale.steuersatz`, `….basiszins_pa` | **neu in 8c1:** `/annahmen` |
+| | `kapital.vorabpauschale.teilfreistellung`, `erwerbseinkommen.netto_median_monatlich_cents`, `ziel.*` | tot (die Prognose rechnet ohne Teilfreistellung; der Median wird nur gemessen) |
+| | `immobilien.objekte` | nur Datei, nur für `finctl jahre --szenario` |
+| `assumptions.optimistisch.yaml`, `.pessimistisch.yaml` | alle | nur Texteditor und Befehlszeile (`finctl jahre --szenario`); keine Seite liest sie |
+| `lebensplan.yaml` | `person.birth_date`, `person.krankenversicherung`, `schwellen.grv_ab_alter` | `/einrichtung` |
+| | alle übrigen (`schwellen.*`, `reise`, `erwerbseinkommen`, `kapital`, `birth_year*`) | tot |
+| `forecast.yaml` | `account_roles.*`, `account_budgets` | `/konten` (Kontokarte) |
+| | `exclude_from_recurring`, `overrides`, `enden` | nur Texteditor; die Seiten schreiben sie nicht (Abwahl je Kategorie: `/prognosebasis`, andere Datei). Gehört zu `forecast/` und 8c2 |
+| | `cashflow_ohne_objekt` | 8c2 |
+| | `min_occurrences`, `variable_kosten`, `window_months`, `window_months_fixkosten` | tot |
+| `goals.yaml` | `ziele`, `reihenfolge` | `/ziele` (8c2) |
+| `groups.yaml` | `gruppen` | nur Texteditor und `finctl gruppen`; keine Seite zeigt `group_id` |
+| `loans.yaml` | Ratenkredit (neun Felder) | `/kredite`: anlegen, entfernen |
+| | `anschluss_eingegeben`, `vorlage` | `/kredite` |
+| | Immobiliendarlehen (`segments`, `zinsbindung_*`, `followup_*`, `beobachtete_raten` …) | nur Texteditor, **große Lücke** (siehe unten) |
+| | `notiz` | `/kredite` (am ganzen Eintrag) |
+| `overrides.yaml` | `overrides` | `/transactions`, `/split`, `/regeln` (Umhängen) |
+| `properties.yaml` | `id`, `name`, `status` | `/immobilien`: anlegen, entfernen |
+| | Kaufpreis, Nebenkosten, Eigenkapital, Grundanteil, AfA, Datum, Verkauf, `prognose` | `/immobilie/<id>` |
+| | `address`, `afa_base_cents`, `afa_extra_annual_cents` | nur Texteditor (`address` zeigt die Seite an) |
+| | `living_space_sqm`, `contract_on`, `handover_on`, `ownership_*`, `erbbauzins_*`, `lease_*`, `tenure` u. a. | tot |
+| `renten.yaml` | `name`, `art`, `cents`, `stand`, `ab`, `kosten_pa`, `notiz` | `/renten` (Betrag und Stand auch `/monatsabschluss`) |
+| | `kaufkraft`, `konto`, `beitrag`, `pruefwert`, `stand_cents`, `stand_wert`, `beitrag_ag_cents` | nur Texteditor, bewusst: Die Seite legt nominal an; die Prüfwerte einer Police sind Sache der Datei |
+| `rules.yaml` | `rules` (Name, `match`, `set`, `priority`, `notiz`) | `/regeln`; Grundschicht: `/regeln` |
+| | `split` (Regel mit Teilung), `provenance` | nur Texteditor (Regel wird angezeigt, nicht angelegt) |
+| `taxonomy.yaml` | Name einer Subkategorie | `/kategorien`: anlegen, umbenennen, stilllegen, löschen |
+| | **neu in 8c1:** Oberkategorie anlegen; `fix`, `einmalig` an der Subkategorie | `/kategorien` |
+| | `kind` einer bestehenden Oberkategorie, Name einer Oberkategorie, `tax` je Subkategorie, der `tax`-Baum (Steuerzuordnung) | nur Texteditor |
+| | `notiz` an der Oberkategorie | nur Texteditor (die Seite zeigt sie) |
+| `taxonomy_migrations.yaml` | `remap` | von `/kategorien` → Stilllegen geschrieben; `retire` tot |
+| `szenarien.yaml` | Klammern, Planzeilen, `aktiv`, `pflicht` | `/planung` |
+| `geteilt_custom.yaml` | `personen`, `projekte`, `buchungen` | `/projekte`, `/salden`, `/geteilt/buchungen` |
+| `strom.yaml`, `energie.yaml` | Zeiträume, Ablesungen, Zähler, Vorräte | `/energie` |
+| `reihen_custom.yaml` | `reihen` (Takt, einmalig, zusammenführen) | `/reihen` |
+| `zinssaetze_custom.yaml` | `zinssaetze` | `/annahmen` |
+| `abos.yaml`, `versicherungen.yaml` | alle Felder eines Vertrags, Mitzahler, Zeiträume | `/vertraege` |
+| `module_custom.yaml` | Auswahl der Module | `/einrichtung` |
+| `csv_profile_custom.yaml` | eigene Profile | `/einrichtung` (anlegen; ändern und entfernen nur Texteditor) |
+| `prognosebasis_custom.yaml` | Abwahl je Kategorie | `/prognosebasis` (6d) |
+| `adjustments.yaml` | `corrections` | nur Texteditor; Korrektur eines Auszugskopfs, kommt im ersten Jahr nicht vor |
+| `backup.yaml` (technisch) | `directory`, `keep` | `/einrichtung` |
+| `server.yaml` (technisch) | `host`, `port`, `passwort_hash`, `geheimnis` | Befehlszeile (`finctl passwort`, `finctl serve --host`); keine Seite |
+| `verbotene_namen.yaml` | – | nur für Entwickler (`tests/`), die App liest sie nicht |
+
+
+**2. Lücken geschlossen** (je mit Handbuch in beiden Kopien, Abschnitte unter 200 Wörtern, `CHANGELOG.md` und Test; jede Eingabe schreibt über `finctl/dateien.py`):
+- **Stände: Position anlegen und entfernen** (`/monatsabschluss`, `bestaende.position_anlegen`, `position_entfernen`, Routen `/api/bestand-neu`, `/api/bestand-entfernen`). Der größte Befund: Auf einem leeren Datenordner ließ sich ein Konto für ein Depot anlegen, sein Stand aber nicht eintragen (`/api/bestand` änderte nur, was die Datei schon trug). Die neue Position hängt an einem offenen Konto ohne Auszug und beginnt mit Art, Stand, Stichtag und Notiz; der Stand zählt sofort (Spiegelung wie bei `finctl init`) und beginnt den Verlauf. Entfernen nimmt Notiz und Verlauf mit (Rückfrage nennt die Notiz) und lässt das Konto stehen; eine Position, die ein Auszug belegt, lehnt es ab. Test: `tests/test_positionen_anlegen.py` (19; Anlegen, jede Ablehnung ändert nichts, Topf und Verlauf, Seite, Entfernen ohne Spur).
+- **Konten: bearbeiten und schließen** (`/einrichtung` → Öffnen, `konten.aendern`, `/api/konto-stammdaten/<id>`). Die Einrichtung legte ein Konto an und ließ es danach in Ruhe. Jetzt: Anzeigename, Institut, Art, Einlesen, Parserprofil, Warnschwelle, Auszugsordner, Notiz, „Geschlossen am“. Die Kennung bleibt; ein anderer Auszugsordner verschiebt keine Dateien. **Speichern ohne Änderung schreibt nichts**, auch nicht bei `active: false` in einer alten Datei. `konten.pruefen` prüft die Kennung nur noch bei neuen Konten (`neu=True`), damit ein altes Konto mit einer früher erlaubten Kennung bearbeitbar bleibt. Test: Abschnitt „bearbeiten“ in `tests/test_konten_anlegen.py`.
+- **Annahmen: Steuersatz auf Kapitalerträge und Basiszins** (`/annahmen`, `assumptions.UEBERSCHREIBBAR`). Beide waren gelesen (Vorabpauschale, Steuer in Ziele und Konten), aber nur im Texteditor änderbar. Das Feld zeigt jetzt den Satz ohne Rundung (`_feldtext`: 26,375 bleibt 26,375), sonst hätte Speichern ohne Änderung den Satz verschoben. Zwei feste Sätze „26,375 %“ (Hilfe auf `/hochrechnung`, Beschreibung der Depot-Rendite) sind weg, weil der Satz jetzt drehbar ist. Test: `tests/test_annahmen_steuer.py`.
+- **Kategorien: Oberkategorie anlegen, Fixkosten und Einmalig** (`/kategorien`, `taxonomy.oberkategorie_anlegen`, `merkmale_setzen`). Das Handbuch versprach das `fix`-Flag auf der Seite; die Seite kannte es nicht. Gilt der Wert des Asts schon, schreibt die Seite nichts; ein Eintrag, der nur den Ast wiederholt, fällt weg. Test: `tests/test_kategorien_merkmale.py`.
+
+**3. Große Lücken, nicht geschlossen, mit Aufwand.**
+- **Immobiliendarlehen anlegen und ändern** (`loans.yaml`, rund dreißig Felder: Segmente, Zinsbindung, Anschluss, beobachtete Raten): groß. Ein Assistent mit mehreren Segmenten und einer Prüfung gegen den Tilgungsplan; mit eigener Seite und Tests rund so viel wie 6a. Das ist die wichtigste offene Lücke für einen Haushalt mit Wohneigentum.
+- **Regel mit Teilung** (`split` in `rules.yaml`) anlegen: mittel. Die Seite zeigt sie, legt sie nicht an.
+- **Steuerzuordnung** (`tax` je Subkategorie und der Baum `tax:`): mittel, nur für das Steuermodul.
+- **Konto löschen** (nur ohne Buchungen, Positionen, Rollen, Kredite, Verträge): klein bis mittel; Schließen genügt bis dahin.
+- **Netzzugang und Passwort** (`server.yaml`) in der App: mittel, sicherheitsrelevant (`finctl passwort`).
+- **Rentenquellen: `kaufkraft`, Prüfwerte einer Police**: mittel, bewusst Datei.
+- **Klein:** Anschrift und AfA-Basis eines Objekts; Name und Art einer bestehenden Oberkategorie, Notiz an einer Kategorie; eigene CSV-Profile ändern und entfernen.
+- **Nicht von hier:** `forecast.yaml` (`exclude_from_recurring`, `overrides`, `enden`) und `cashflow_ohne_objekt` gehören zu `forecast/` und 8c2; `goals.yaml` ebenso.
+- **Tote Schlüssel** (Tabelle oben, „tot“): `lebensplan.yaml` (bis auf drei Angaben), `forecast.yaml` (vier), `assumptions.yaml` (`ziel.*`, Median, Teilfreistellung), `properties.yaml` (rund zwanzig), `taxonomy_migrations.yaml: retire`. Entfernen wäre ein Schritt mit dem Haushalt (wie 5b-H), nicht hier.
+
+**Abweichungen.**
+1. → Opus: **Neue Felder erscheinen auf der Zahlenebene.** `/einrichtung` trägt die Daten der Konten zum Bearbeiten (ohne IBAN), `/annahmen` zwei Zeilen mit Werten, `/monatsabschluss` die Zahl der freien Konten im Auswahlfeld und `/kategorien` die Merkmale als Zahl 0/1 im Seitenzustand. Das ist bei einem neuen Feld nicht zu vermeiden. Hauptbuch und Ableitung bleiben gleich. Die Liste steht in `notizen/8c1_text_unterschiede.txt`.
+2. → Opus: **Zwei feste Sätze mit „26,375 %“ entfernt** (siehe oben); ein Text, der einen jetzt drehbaren Wert nennt, wäre falsch geworden.
+3. → Opus: **Eine Position hängt immer an einem Konto.** Ich habe keine Position „nur mit Namen“ angelegt, obwohl `balances.yaml` sie kennt: Eine Rentenversicherung ohne Konto fiele still aus der Auszahlungsrechnung (`policen_je_konto`). Wer ein Depot hat, legt zuerst das Konto an; die Seite sagt es.
+4. → Opus: **`active: false` ohne Schliessdatum** bleibt, wie es ist, solange das Feld leer bleibt; nur ein anderer Wert im Feld ändert die Datei.
+
+**Prüfen.**
+- Suite (Entwicklungskopie): im ersten Gesamtlauf 2805 grün, 62 übersprungen, 9 rot. Fünf davon waren von mir und sind behoben (zwei Zeilen zu lang für `ruff`; `konten.aendern` und `api_category` über der Verzweigungsgrenze, jetzt aufgeteilt; ein gerundeter Satz im Text, den `test_leck` als krummen Betrag liest). `test_plattform` und `test_web` (Netz) liefen einzeln grün. Übrig und fremd: `test_design` (`vorlagen.html`, 7c, zu viel Text), `test_referenz` (erwartet, Opus schreibt neu).
+- Musterhaushalt (`FINCTL_TESTDATEN=muster`): 2810 grün, 78 übersprungen, 2 rot. Eines war meins (`test_umstellen_paare` kannte die zwei neuen Annahmen nicht; behoben, 173 grün), das andere ist `test_leck` (fremd, siehe unten).
+- Browsertests (`-m browser -n 0`): 68 grün, 4 übersprungen.
+- `ruff`: null Funde.
+- `tests/referenz.py pruefen --nur-zahlen`: `hauptbuch/` **gleich**. Von mir auf der Zahlenebene nur: `/annahmen` und `/hochrechnung` verlieren die Zeile „26,375“ (der feste Satz ist weg, der Wert steht im Feld), und `/einrichtung` und `kontenregister` zeigen „3 von 14 angepasst“ statt „3 von 12“ (zwei Stellschrauben mehr). Nicht von mir: `ableitung/prognosebasis` (`grund`, `delta`, `dauerhaft`: 6d/8c2), `vorlagen` und `vorlagen__anbindung` (7c). Die Textebene liegt in `notizen/8c1_text_unterschiede.txt` der Kopie.
+
+**Fremde Fehlschläge, nicht behoben.** `test_design` für `vorlagen.html` (7c). `test_leck::test_amounts_in_prose_are_round` meldet auf dem Musterhaushalt einen gerundeten Prozentsatz in `docs/schritt6_bis_8.md` im Bericht von 8c2 (Satz über den Steuersatz im Text der Annahmen). `test_referenz` (erwartet).
+
 ### 5b-H
 
 **Im echten Ordner erledigt am 01.11.2026 (Opus).** Die App in `/Applications` ist aus `7349ddb` neu gebaut (0.5.0; Rauchtest grün); die alte liegt im Papierkorb. Danach im echten Ordner, mit Sicherung der drei Dateien unter `notizen/vor_5b-H_2026-11-01`:

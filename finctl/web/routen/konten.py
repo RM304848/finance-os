@@ -403,6 +403,27 @@ async def api_konto_neu(request: Request):
             "ohne_backup": _kn.eigener_pfad(angelegt)}
 
 
+@router.post("/api/konto-stammdaten/{account_id}")
+async def api_konto_stammdaten(account_id: str, request: Request):
+    """Die Angaben eines bestehenden Kontos aendern: Namen, Einlesen, Schwelle, Schliessen, Notiz.
+
+    Die Kennung bleibt. Bisher legte die Einrichtung ein Konto an und liess es danach in
+    Ruhe; ein Tippfehler im Namen oder ein gekuendigtes Konto ging nur im Texteditor.
+    """
+    body = lies_texte(await request.json(), {"dispo_threshold_cents": "betrag"})
+    felder = {k: body[k] for k in (*_kn.AENDERBAR, "notiz") if k in body}
+    c = conn()
+    try:
+        try:
+            eintrag = _kn.aendern(c, account_id, felder)
+        except ValueError as fehler:
+            return JSONResponse({"error": str(fehler)}, status_code=400)
+    finally:
+        c.close()
+    return {"ok": True, "konto": eintrag, "ordner": str(_kn.auszugsordner(eintrag)),
+            "ohne_backup": _kn.eigener_pfad(eintrag)}
+
+
 #: Die Rollen heissen in accounts- und forecast-Konfiguration englisch; auf der
 #: Seite stehen sie deutsch (oberflaeche-auf-deutsch). Gespeichert wird weiter
 #: der Schluessel.
@@ -613,6 +634,56 @@ async def api_bestand(request: Request):
         finally:
             c.close()
     return {"ok": True, "count": len(spec.get("balances") or [])}
+
+
+@router.post("/api/bestand-neu")
+async def api_bestand_neu(request: Request):
+    """Eine Position anlegen: ein Depot, Krypto, Tagesgeld oder eine Rentenversicherung.
+
+    Sie haengt an einem Konto ohne Auszug und beginnt mit einem Stand. Ohne diesen Weg ging
+    eine Position nur im Texteditor: `/api/bestand` aendert nur, was die Datei schon traegt.
+    """
+    from finctl import bestaende as _best
+
+    body = lies_texte(await request.json(), {"cents": "betrag"})
+    spec = _best.lesen(CONFIG_DIR / _best.DATEI)
+    c = conn()
+    try:
+        vorher = _best.zusammenfuehren(c, spec)
+        try:
+            key = _best.position_anlegen(c, spec, body)
+            nachher = _best.zusammenfuehren(c, spec)
+        except ValueError as fehler:
+            return JSONResponse({"error": str(fehler)}, status_code=400)
+        _best.verlauf_fortschreiben(spec, vorher, nachher, key, _dtm.date.today())
+        yaml_schreiben(CONFIG_DIR / _best.DATEI, spec)
+        # Der Stand gilt sofort, nicht erst beim naechsten `finctl init`.
+        _best.spiegeln(c, spec)
+        c.commit()
+    finally:
+        c.close()
+    return {"ok": True, "key": key}
+
+
+@router.post("/api/bestand-entfernen")
+async def api_bestand_entfernen(request: Request):
+    """Eine Position samt Notiz und Verlauf aus `balances.yaml` nehmen. Das Konto bleibt."""
+    from finctl import bestaende as _best
+
+    body = await request.json()
+    spec = _best.lesen(CONFIG_DIR / _best.DATEI)
+    c = conn()
+    try:
+        try:
+            _best.position_entfernen(c, spec, str(body.get("key") or "").strip())
+        except ValueError as fehler:
+            return JSONResponse({"error": str(fehler)}, status_code=400)
+        yaml_schreiben(CONFIG_DIR / _best.DATEI, spec)
+        _best.spiegeln(c, spec)
+        c.commit()
+    finally:
+        c.close()
+    return {"ok": True}
 
 
 @router.post("/api/verpflichtung")

@@ -34,8 +34,13 @@ STELLSCHRAUBEN = (
     ("rendite_nominal_pa", "Rendite Tagesgeld, langfristig", "prozent",
      "Ziele, vor Steuer. Gilt, wo unten für ein Konto kein Zinssatz steht."),
     ("rendite_depot_pa", "Rendite Depot und Policen (vor Steuern)", "prozent",
-     ("Ziele. Alles über dem Tagesgeld-Ziel fließt ins Depot. "
-      "Steuer 26,375 %, ohne Teilfreistellung.")),
+     ("Ziele. Alles über dem Tagesgeld-Ziel fließt ins Depot, ohne Teilfreistellung.")),
+    ("steuersatz_kapital", "Steuersatz auf Kapitalerträge", "prozent",
+     ("Ziele. Gilt für Zinsen, Vorabpauschale und Verkaufsgewinne über dem "
+      "Sparerpauschbetrag; Abgeltungsteuer mit Soli und gegebenenfalls Kirchensteuer.")),
+    ("basiszins_pa", "Basiszins für die Vorabpauschale", "prozent",
+     ("Ziele. Das Bundesfinanzministerium nennt ihn jedes Jahr; "
+      "er bestimmt, wie viel vom Depotwert gilt.")),
     ("sparerpauschbetrag_cents", "Sparerpauschbetrag", "euro",
      ("Ziele. So viel Zinsen, Vorabpauschale und Verkaufsgewinne bleiben im Jahr "
       "steuerfrei; bei Zusammenveranlagung der doppelte.")),
@@ -80,6 +85,24 @@ def _renten() -> list[tuple]:
     return aus
 
 
+def _feldtext(einheit: str, wert) -> str:
+    """Der Wert einer Stellschraube, wie ihr Feld ihn zeigt.
+
+    Ein Prozentsatz mit zwei Stellen, ausser er braucht mehr (26,375 %): Ein Feld, das auf
+    zwei Stellen rundet, schriebe beim Speichern einen anderen Satz in die Datei, auch ohne dass
+    jemand etwas getippt hat.
+    """
+    from finctl.web.basis import betrag
+
+    if einheit == "prozent":
+        prozent = float(wert) * 100
+        text = f"{prozent:.2f}"
+        if abs(float(text) - prozent) > 1e-9:
+            text = f"{prozent:.6f}".rstrip("0")
+        return text.replace(".", ",")
+    return str(wert) if einheit in ("jahre", "monat") else betrag(wert)
+
+
 @router.get("/annahmen", response_class=HTMLResponse)
 def annahmen(request: Request):
     """Die Zahlen, an denen der ganze Plan haengt.
@@ -102,7 +125,7 @@ def annahmen(request: Request):
                         default=_ann.VORGABEN.get(key, "" if einheit == "monat" else 0))
         notiz = notizen.get(".".join(_ann.UEBERSCHREIBBAR[key]), _notizen.Notiz())
         dreh.append({"key": key, "label": label, "einheit": einheit,
-                     "wirkung": wirkung, "wert": wert,
+                     "wirkung": wirkung, "wert": wert, "text": _feldtext(einheit, wert),
                      "notiz": notiz.text, "notiz_vom": notiz.vom})
 
     c = conn()

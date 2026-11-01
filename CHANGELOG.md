@@ -6,6 +6,31 @@ macht daraus beim Veröffentlichen die neue Version.
 
 ## Unveröffentlicht
 
+- **Kategorien: neue Oberkategorie, Fixkosten und Einmalig:** **Neue Oberkategorie** legt einen
+  Ast an (Einnahme oder Ausgabe); danach wählst du ihn bei **Neue Subkategorie**. An jeder
+  geöffneten Subkategorie stehen **Fixkosten** (zählt unter Fixkosten und wird über zwölf Monate
+  gemessen) und **Einmalig** (kommt nicht wieder und fällt aus der Fortschreibung). Das Handbuch
+  nannte das schon; die Seite kannte es nicht. Gilt der Wert des Asts schon, schreibt Speichern
+  nichts.
+- **Annahmen: Steuersatz und Basiszins selbst setzen:** Auf **Annahmen** gibt es zwei neue
+  Zeilen, **Steuersatz auf Kapitalerträge** und **Basiszins für die Vorabpauschale**. Beide
+  rechneten bisher mit den Startwerten, die nur im Texteditor änderbar waren. Wer Kirchensteuer
+  zahlt oder keine, trägt hier seinen Satz ein. Das Feld zeigt den Satz genau (26,375 % bleibt 26,375 %, wird nicht
+  gerundet), damit ein Speichern ohne Änderung nichts verschiebt. Der feste Satz „26,375 %“ in der
+  Hilfe der Hochrechnung und in der Beschreibung der Depot-Rendite ist weg; dort steht jetzt,
+  dass der Satz aus den Annahmen gilt.
+- **Einrichtung: ein Konto später ändern oder schließen:** In der Liste der Konten öffnet
+  **Öffnen** eine Zeile zum Bearbeiten: Anzeigename, Institut, Art, Einlesen, Parserprofil,
+  Schwelle für die Warnung, Auszugsordner, Notiz und **Geschlossen am**. Die Kennung bleibt.
+  Ein geschlossenes Konto fällt aus jeder Auswahl, seine Buchungen bleiben; ohne Datum ist es
+  wieder offen. Ein anderer Auszugsordner verschiebt keine Dateien. Bisher legte die Einrichtung
+  ein Konto nur an; jede Änderung ging im Texteditor.
+- **Monatsabschluss: Positionen selbst anlegen und entfernen:** Unter den Ständen gibt es den
+  Bereich **Position anlegen**. Du wählst das Konto (ein Konto ohne Auszug, das noch keine
+  Position hat), die Art (Depot, Krypto, Tagesgeld oder Rentenversicherung), den Stand, den
+  Stichtag und eine Notiz. Der Stand zählt sofort in Ziele und Hochrechnung. Neben jeder
+  Position steht **entfernen**; die Rückfrage nennt den Anfang der Notiz, die mit der Position
+  samt Verlauf geht. Das Konto bleibt. Bisher ging beides nur im Texteditor.
 - **Vorschläge von einem Modell:** Ein Modell deiner Wahl kann sich über den Befehl `finctl mcp`
   (in der App: das Programm mit dem Argument `mcp`) mit Finance OS verbinden. Es liest Konten und
   Kontoprognose, die Jahresrechnung, die Fortschreibung, Buchungen, Verträge, Klammern, Kredite,
