@@ -124,7 +124,7 @@ Was der Haushalt selbst festlegt und keine Regel überschreibt: die Kategorie ei
 _Avoid_: Override, manuelle Korrektur
 
 **Vorschlag**:
-Eine Handentscheidung, die ein Modell dem Haushalt vorlegt und die noch nichts ändert; erst wenn der Haushalt in der App übernimmt, ist sie eine Handentscheidung wie jede andere.
+Was ein Modell dem Haushalt vorlegt und noch nichts ändert; erst wenn der Haushalt es in der App übernimmt, wird daraus eine Handentscheidung wie jede andere.
 _Avoid_: Änderung (vor der Zusage), Auftrag
 
 **Reihe**:
