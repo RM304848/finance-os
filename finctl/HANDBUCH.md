@@ -62,7 +62,8 @@ Der Befehl nennt den Ordner **und warum er es ist** — das ist die Auskunft, di
 braucht, wenn plötzlich ein leeres Hauptbuch aufgeht. Es gibt vier Regeln, in dieser
 Reihenfolge: die Variable `FINCTL_DATEN`, der eingetragene Ort
 (`finctl ort --setzen <ordner>`), ein `config/` im aktuellen Verzeichnis, und sonst
-die Vorgabe des Systems (`~/Library/Application Support/Finance OS`).
+die Vorgabe des Systems (macOS: `~/Library/Application Support/Finance OS`, Windows:
+`%APPDATA%\Finance OS`).
 
 Ohne eigene Angabe greift die letzte: der Systemordner. Dann arbeitet `finctl`
 von jedem Verzeichnis aus mit denselben Daten, und die Beispiele unten laufen

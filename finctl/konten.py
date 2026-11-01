@@ -38,6 +38,12 @@ DATEI = "accounts.yaml"
 
 _ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,40}$")
 
+#: Namen, die Windows nicht als Ordner zulaesst. Die Kennung ist der Standardname des
+#: Auszugsordners, und ein Konto "con" liesse sich dort weder anlegen noch einlesen.
+_WINDOWS_GERAETE = frozenset({"con", "prn", "aux", "nul",
+                              *(f"com{i}" for i in range(1, 10)),
+                              *(f"lpt{i}" for i in range(1, 10))})
+
 #: Was ein Konto ist. `loan` ist ein Kredit, der als Konto gefuehrt wird.
 ARTEN = ("giro", "tagesgeld", "depot", "broker", "credit_card", "loan")
 
@@ -132,6 +138,8 @@ def pruefen(konto: dict, vergeben: set[str]) -> list[str]:
     elif not _ID.match(kennung):
         fehler.append("Kennung: klein, Ziffern und Bindestriche, "
                       "höchstens 41 Zeichen")
+    elif kennung in _WINDOWS_GERAETE:
+        fehler.append(f"Kennung „{kennung}“ ist unter Windows kein Ordnername")
     elif kennung in vergeben:
         fehler.append(f"Kennung „{kennung}“ ist schon vergeben")
     if not str(konto.get("display_name") or "").strip():
