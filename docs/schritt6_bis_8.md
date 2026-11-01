@@ -33,6 +33,27 @@ der Bericht die Unterschiede erklärt; ein Abschnitt mit Bericht und
 Abweichungen in dieser Datei; `CHANGELOG.md` „Unveröffentlicht“ in Worten
 der Nutzer.
 
+## Plan für 7b (Opus, 01.11.2026)
+
+**Ziel:** Ein Modell, das der Haushalt wählt, liest über MCP dieselben Lagen wie die Seiten und kann Handentscheidungen vorschlagen. Es schreibt nie selbst. Den Vorschlag bestätigt der Haushalt in der App, und danach ist er eine Handentscheidung wie jede andere.
+
+1. **Ein Befehl, kein Netz:** `finctl mcp` spricht MCP über stdin/stdout (JSON-RPC, `initialize`, `tools/list`, `tools/call`, `resources/list`, `resources/read`). Er öffnet keinen Port. Die Umsetzung ist klein und eigen, unter `finctl/mcp/`, ohne neue Abhängigkeit, damit Rad und App ohne Netz gebaut werden. Ein Modell bindet ihn ein wie jeden MCP-Server über stdio. Das Handbuch nennt als Standard ein lokales Modell und zeigt die Einbindung allgemein, ohne Produktnamen im festen Text.
+2. **Lesen:** Werkzeuge über die Funktionen, aus denen die Seiten rechnen, nicht über SQL. Dazu gehören Konten mit Kontoprognose, Jahresrechnung, Fortschreibung je Block (`forecast/quellen.py`), Buchungen suchen (höchstens 200 Zeilen, bereinigter Text, ohne IBAN, wie 7a), Kategorien, Verträge, Klammern mit Planzeilen, Kredite, Objekte, Ziele und offene Punkte des Monatsabschlusses. Das Glossar steht als Ressource (`CONTEXT.md`). Jede Antwort geht durch dieselbe Sperre wie die Vorlagen aus 7a (`_ohne_nummern`).
+3. **Vorschlagen statt Schreiben:** Das Werkzeug `vorschlagen` nimmt eine Art und die Felder genau so, wie die bestehende Route sie nimmt. Arten zu Beginn: Regel, Planzeile in einer Klammer, Kredit, Notiz an einem Eintrag. Der Vorschlag landet in `data/vorschlaege/` (eine Datei je Vorschlag), nicht in `config/`. Er ist noch keine Entscheidung. Er wird mit derselben Prüfung gelesen, die die Route benutzt, und ein ungültiger Vorschlag kommt mit der Meldung der Route zurück.
+4. **Bestätigen in der App:** Die neue Seite `/vorschlaege` zeigt jeden Vorschlag mit dem, was sich ändern würde. „Übernehmen“ schickt die Felder an die **bestehende** Route, „Verwerfen“ löscht die Vorschlagsdatei. Die Navigation zeigt die Zahl offener Vorschläge.
+5. **Lücken nennen:** Liste im Bericht, welche Handentscheidungen die Schnittstelle noch nicht ausdrückt (ADR 0002, „vollständig genug“).
+6. **Regel zu den Daten:** In `CLAUDE.md` wird „Alles bleibt lokal; Daten verlassen den Rechner nicht“ zu „Daten verlassen den Rechner nur auf ausdrückliche Wahl des Haushalts (ADR 0002); die App selbst sendet nichts ohne diese Wahl“. Das schreibt Opus bei der Abnahme.
+
+**Tests:**
+- Protokoll: Handshake, Liste und Aufruf über eine echte Pipe zu `finctl mcp`.
+- Keine IBAN und keine lange Nummer in einer Antwort; die Prüfung liest sie zur Laufzeit aus `config/`.
+- `vorschlagen` lässt `config/` byteweise gleich.
+- Übernehmen ergibt dieselbe Datei wie derselbe Eintrag über die Seite.
+- Verwerfen lässt nichts zurück.
+- Ein Browsertest für `/vorschlaege`.
+
+**Modell:** Sonnet. **Fertig wenn:** wie oben, dazu `pruefen --nur-zahlen` gleich.
+
 ## Berichte
 
 (Hier trägt jede Sitzung ihren Abschnitt ein; Opus seine Abnahme.)
