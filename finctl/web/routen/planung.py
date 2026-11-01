@@ -137,6 +137,7 @@ def planung(request: Request):
         # Je Zeile: was davon im Messfenster steckt, was sie deshalb noch
         # beitraegt, und welche Buchungen zugeordnet sind oder passen.
         messungen, zuordnung, offen = {}, {}, []
+        doppelt = _sz.doppelt_je_zeile(c1, scenarios, fenster)
         for s in scenarios:
             for i, line in enumerate(s.lines):
                 zid = f"{s.id}-{i}"
@@ -152,7 +153,9 @@ def planung(request: Request):
                     # vorgeschlagen und noch ohne Wirkung.
                     "zugeordnet": _buchungen_nach_hash(c1, line.buchungen),
                     "reihe": [b for b in m["buchungen"] if b["dedup_hash"] not in eigene],
-                    "kandidaten": kandidaten}
+                    "kandidaten": kandidaten,
+                    # Einmalige Zeile und eine eingelesene Buchung dazu, die ihr fehlt.
+                    "doppelt": doppelt.get((s.id, i), [])}
                 zuordnung[zid] = {"szenario": s.id, "index": i,
                                   "hashes": list(line.buchungen),
                                   "kandidaten": [b["dedup_hash"] for b in kandidaten]}

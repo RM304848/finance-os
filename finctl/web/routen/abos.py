@@ -39,7 +39,7 @@ def abo_zustand(a: dict) -> dict:
     werden muss.
     """
     feste = ("id", "name", "kategorie", "konto", "betrag_cents", "takt", "faellig",
-             "vorrat_bis", "gekuendigt_zum", "weg", "warum")
+             "vorrat_bis", "gekuendigt_zum", "weg", "notiz")
     return _copy.deepcopy({
         **{f: a.get(f) for f in feste},
         "buchungen": a.get("buchungen") or [], "ignoriert": a.get("ignoriert") or [],
@@ -134,7 +134,7 @@ def _vertragsseite(request: Request, art: str, ansicht: str, reiter: list[dict])
                 "vorschlaege": _ab.vorschlaege(c, a),
                 "fruehere": _ab.fruehere(c, a),
                 "laufend": _ab.laufend(c, a, heute=heute),
-                "warum_vom": notiz_felder(roh.get(a["id"]))["notiz_vom"],
+                "notiz_vom": notiz_felder(roh.get(a["id"]))["notiz_vom"],
             }))
     finally:
         c.close()
@@ -206,7 +206,7 @@ def api_abo_neu(art: str = "abo"):
         konten, kategorien = _auswahl(c)
     finally:
         c.close()
-    st = abo_zustand({"id": "", "name": "", "kategorie": "", "weg": "", "warum": "",
+    st = abo_zustand({"id": "", "name": "", "kategorie": "", "weg": "", "notiz": "",
                       "konto": konten[0]["id"] if konten else "", "takt": 12, "faellig": ""})
     info = {"belege": [], "vorschlaege": [], "fruehere": [], "quelle": {}}
     return {"st": st, "info": info, "html": stueck(

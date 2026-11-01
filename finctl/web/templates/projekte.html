@@ -34,7 +34,7 @@
       </p>
       <p class="zeilen-knoepfe">
         <button type="button" onclick="projektSpeichern(this)">Speichern</button>
-        <button type="button" class="ghost" onclick="projektEntfernen(this, '{{ p.id }}', {{ z.posten|length }})">Themenkasse entfernen</button>
+        <button type="button" class="ghost" onclick="projektEntfernen(this, '{{ p.id }}', {{ z.posten|length }})"{{ nz.geht_mit(p.notiz.text) }}>Themenkasse entfernen</button>
         <a class="plain" href="/geteilt/buchungen?projekt={{ p.id }}&von=2000-01-01">Buchungen zuordnen und teilen</a>
         <span class="meldung muted klein"></span></p>
 
@@ -100,7 +100,7 @@ async function projektSpeichern(knopf){
   } catch (e) { melden(knopf, e, true); }
 }
 async function projektEntfernen(knopf, id, n){
-  if (!confirm(n ? `Themenkasse entfernen? ${n} Buchungen verlieren ihre Zuordnung.` : 'Themenkasse entfernen?')) return;
+  if (!rueckfrage(n ? `Themenkasse entfernen? ${n} Buchungen verlieren ihre Zuordnung.` : 'Themenkasse entfernen?', knopf)) return;
   try { await senden('/api/geteilt/projekt/entfernen', {id}); }
   catch (e) { melden(knopf, e, true); return; }
   location.href = '/projekte';

@@ -691,7 +691,7 @@ def test_the_probe_leaves_the_data_folder_untouched_and_writes_a_converted_copy(
 @pytest.mark.parametrize("wo", ["config", "."])
 def test_the_probe_folder_must_lie_outside_the_data_folder(tmp_path, wo):
     wurzel = _datenordner(tmp_path)
-    with pytest.raises(ValueError, match="ausserhalb"):
+    with pytest.raises(ValueError, match="außerhalb"):
         umstellen.probieren(wurzel, wurzel / wo)
     assert not (wurzel / "umstellung_2026-10-08.md").exists()
 
@@ -763,7 +763,7 @@ def test_the_command_refuses_a_probe_folder_inside_the_data_folder(tmp_path, mon
     wurzel = _datenordner(tmp_path)
     monkeypatch.setattr(cli, "CONFIG_DIR", wurzel / "config")
     lauf = CliRunner().invoke(cli.app, ["umstellen", "--probe", str(wurzel / "probe")])
-    assert lauf.exit_code == 1 and "ausserhalb" in lauf.output
+    assert lauf.exit_code == 1 and "außerhalb" in lauf.output
     assert not (wurzel / "probe").exists()
 
 

@@ -72,7 +72,7 @@
     </div>
   </td></tr>
   {% for r in rows %}
-  <tr id="r-{{ r.id }}" class="klappbar" onclick="oeffne('{{ r.id }}')">
+  <tr id="r-{{ r.id }}" class="klappbar" onclick="oeffne('{{ r.id }}')"{{ nz.geht_mit(r.notiz) }}>
     <td class="num muted">{{ r.priority }}</td>
     <td><code>{{ r.id }}</code>{% if r.herkunft != 'basis' %} <span class="pill eigen">{{ r.herkunft }}</span>{% endif %}
       <br><span class="muted">{{ r.name }}</span>
@@ -217,8 +217,9 @@ async function speichern(){
   setTimeout(() => { location.href = '/regeln' + (p.toString() ? '?' + p : ''); }, 600);
 }
 async function loeschen(){
-  if (!offen || !confirm(`Regel ${offen} löschen?\n\nIhre Buchungen fallen an die nächste `
-                         + `passende Regel oder zurück ins Review.`)) return;
+  if (!offen || !rueckfrage(`Regel ${offen} löschen?\n\nIhre Buchungen fallen an die nächste `
+                            + `passende Regel oder zurück ins Review.`,
+                            document.getElementById('r-' + offen))) return;
   meldung('lösche und ordne neu zu …');
   const j = await senden('/api/regeln/' + encodeURIComponent(offen) + '/entfernen', {});
   if (j.error){ meldung(j.error, true); return; }

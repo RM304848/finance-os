@@ -115,7 +115,7 @@ def abgleichen(config: Path, text: str) -> Abgleich:
             else:
                 ergebnis.fehler.append(zeile)
         if notiz and " ".join(str(notiz).split()) not in " ".join(notizen):
-            ergebnis.fehler.append(f"Tabelle settings, Zeile `{key}` traegt eine Notiz, die in "
+            ergebnis.fehler.append(f"Tabelle settings, Zeile `{key}` trägt eine Notiz, die in "
                                    f"keiner Datei steht: {notiz}")
     return ergebnis
 

@@ -774,7 +774,7 @@ def test_a_loan_value_the_page_replaced_stays_in_the_note_and_the_notes_meet_bas
 
 def test_what_the_old_reader_ignored_of_the_page_is_reported():
     _, gelegt = _legen(KREDITE_PAAR, KREDITE, {**KREDITE_SEITE, "erfunden": {"x": 1}})
-    assert "erfunden (Schluessel der Seite, den kein Leser kannte)" in gelegt.ungelesen
+    assert "erfunden (Schlüssel der Seite, den kein Leser kannte)" in gelegt.ungelesen
 
 
 def test_a_loan_the_page_has_and_the_base_lacks_may_carry_its_own_follow_up_and_no_template():
@@ -1365,7 +1365,7 @@ def test_the_two_notes_of_the_area_meet_base_first_and_the_page_key_nobody_read_
              "erfunden": 1}
     neu, gelegt = _legen_b(BESTAENDE, seite, tmp_path, "giro-a")
     assert neu["notizen"]["bereich"]["notiz"].startswith("Fuer die Bestaende.\n\nAus der Seite.")
-    assert any("erfunden (Schluessel" in u for u in gelegt.ungelesen)
+    assert any("erfunden (Schlüssel" in u for u in gelegt.ungelesen)
 
 
 def test_the_init_mirror_takes_every_stand_under_its_own_date(tmp_path):
@@ -2706,7 +2706,7 @@ def test_settings_a_note_in_the_table_stops_the_run(tmp_path):
     vorher = _pruefsumme(wurzel)
     plan, sicherung, _ = umstellen.ausfuehren(wurzel, heute=HEUTE)
     assert sicherung is None and _pruefsumme(wurzel) == vorher
-    assert any("`teilzeit_ab` traegt eine Notiz" in f and "Nur hier begruendet." in f
+    assert any("`teilzeit_ab` trägt eine Notiz" in f and "Nur hier begruendet." in f
                for f in plan.fehler)
 
 
@@ -2799,7 +2799,7 @@ def test_settings_a_stopped_run_and_the_probe_leave_the_table_alone(tmp_path):
     plan, bericht = umstellen.probieren(ok, tmp_path / "Probe", heute=HEUTE)
     assert bericht is not None and not plan.tabelle_entfernt
     assert _tabellen(db) == {"settings"}
-    assert "wuerde beim Umstellen" in bericht.read_text(encoding="utf-8")
+    assert "würde beim Umstellen" in bericht.read_text(encoding="utf-8")
 
 
 def test_settings_discarding_lets_the_run_through_and_names_what_goes(tmp_path):

@@ -305,3 +305,24 @@ def notiz_felder(eintrag, alt=()) -> dict:
     """
     n = _notizen.lesen(eintrag, alt)
     return {"notiz": n.text, "notiz_vom": n.vom}
+
+
+#: Wie viele Zeichen der Notiz die Rückfrage beim Entfernen zeigt: genug, um sie wiederzuerkennen.
+NOTIZ_ANFANG = 60
+
+
+def notiz_geht_mit(text) -> str:
+    """Der Satz der Rückfrage beim Entfernen: die Notiz geht mit, hier ihr Anfang.
+
+    Leer, wo der Eintrag keine Notiz hat. Der Anfang endet an einer Wortgrenze; ein
+    Zeilenumbruch wird zum Leerzeichen, damit der Dialog eine Zeile zeigt.
+    """
+    anfang = " ".join(str(text or "").split())
+    if not anfang:
+        return ""
+    if len(anfang) > NOTIZ_ANFANG:
+        anfang = anfang[:NOTIZ_ANFANG].rsplit(" ", 1)[0].rstrip(" ,.;:") + " …"
+    return f"Die Notiz geht mit: „{anfang}“"
+
+
+TEMPLATES.env.filters["notiz_geht_mit"] = notiz_geht_mit

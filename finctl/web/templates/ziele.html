@@ -158,7 +158,7 @@
       {% endfor %}
     </div>
     <p class="zeilen-knoepfe"><button onclick="speichern('{{ t.id }}')">Speichern</button>
-      <button class="ghost" onclick="loeschen('{{ t.id }}', '{{ t.name|e }}')">Löschen</button>
+      <button class="ghost" onclick="loeschen(this, '{{ t.id }}', '{{ t.name|e }}')"{{ nz.geht_mit(t.notiz) }}>Löschen</button>
       <span class="meldung fein" id="z-fmeldung-{{ t.id }}"></span></p>
   </div>
   {% endif %}
@@ -295,8 +295,8 @@ async function anlegen(){
   liste.addEventListener('pointerup', fertig);
   liste.addEventListener('pointercancel', fertig);
 })();
-async function loeschen(id, name){
-  if (!confirm(`Ziel „${name}“ löschen?`)) return;
+async function loeschen(knopf, id, name){
+  if (!rueckfrage(`Ziel „${name}“ löschen?`, knopf)) return;
   const r = await fetch('/api/ziel', {method:'POST',
     headers:{'Content-Type':'application/json'},
     body: JSON.stringify({id: id, loeschen: true})});

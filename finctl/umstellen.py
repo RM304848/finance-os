@@ -325,10 +325,10 @@ def _pruefen(name: str, text: str, neu: str, daten: dict, neu_daten: Any,
     vorher = lesen(text)
     gezaehlt = sum(s.zeilen for s in stuecke)
     if gezaehlt != len(vorher):
-        fehler.append(f"{name}: {len(vorher)} Kommentarzeilen, aber {gezaehlt} in Stuecken")
+        fehler.append(f"{name}: {len(vorher)} Kommentarzeilen, aber {gezaehlt} in Stücken")
     belegt = [z for s in stuecke for z in range(s.von, s.bis + 1)]
     if sorted(belegt) != sorted(k.zeile for k in vorher):
-        fehler.append(f"{name}: nicht jede Kommentarzeile steht in genau einem Stueck")
+        fehler.append(f"{name}: nicht jede Kommentarzeile steht in genau einem Stück")
     if lesen(neu):
         fehler.append(f"{name}: die neue Datei hat noch Kommentare")
     if ohne_notizen(daten, datei_) != ohne_notizen(neu_daten, datei_):
@@ -599,8 +599,8 @@ def halt_wenn_offen(config: Path | None = None) -> None:
     raise AlteFormError(
         f"Der Datenordner {config.parent} ist noch nicht umgestellt: "
         f"{'; '.join(plan.beschreibung())}.\n"
-        "Die App liest diese Form nicht mehr und aendert nichts, bis es soweit ist.\n"
-        f"  Ansehen:   {befehl} umstellen --probe <ordner ausserhalb>\n"
+        "Die App liest diese Form nicht mehr und ändert nichts, bis es soweit ist.\n"
+        f"  Ansehen:   {befehl} umstellen --probe <Ordner außerhalb>\n"
         f"  Umstellen: {befehl} umstellen")
 
 
@@ -661,7 +661,7 @@ def probieren(wurzel: Path, ziel: Path, *, heute: date | None = None,
     """
     heute = heute or date.today()
     if wurzel.resolve() in (ziel.resolve(), *ziel.resolve().parents):
-        raise ValueError("Der Probeordner muss ausserhalb des Datenordners liegen.")
+        raise ValueError("Der Probeordner muss außerhalb des Datenordners liegen.")
     plan = planen(wurzel / "config", tabelle_verwerfen=tabelle_verwerfen)
     if plan.fehler or not plan.zu_tun:
         return plan, None
@@ -729,7 +729,7 @@ def bericht_text(plan: Plan, heute: date, sicherung: Path | None) -> str:
     paare = plan.zusammenlegungen
     z += [f"- umgewandelt: {len(zu_tun)} Dateien",
           f"- zusammengelegt: {len(paare)} Paare, die Seitendatei ist entfernt",
-          f"- unveraendert: {len(plan.umwandlungen) - len(plan.zu_schreiben)} Dateien",
+          f"- unverändert: {len(plan.umwandlungen) - len(plan.zu_schreiben)} Dateien",
           f"- ohne Seite, nicht angefasst: {', '.join(plan.unberuehrt) or '–'}", ""]
     z += _paare_text(paare)
     z += _tabelle_text(plan, sicherung)
@@ -773,13 +773,13 @@ def _paare_text(paare: list[Zusammenlegung]) -> list[str]:
     z: list[str] = []
     for p in paare:
         z += [f"## Zusammengelegt: `{p.seite}` in `{p.basis}`", ""]
-        z.append(f"- Basiswerte, die die Seite ueberschrieben hatte und die jetzt in einer "
+        z.append(f"- Basiswerte, die die Seite überschrieben hatte und die jetzt in einer "
                  f"Notiz stehen: {len(p.ueberschrieben)}")
         z += [f"  - `{ort}`: {wert}" for ort, wert in p.ueberschrieben]
         z += _liste("Notizen, die zusammentrafen (Basis zuerst)", p.notizen)
         z += _liste("Budgets aus der Seite", p.budgets)
         z += _liste("Was die Seite brachte", p.aus_seite)
-        z += _liste("Felder der Seite, die kein Leser je las (nicht uebernommen, in der "
+        z += _liste("Felder der Seite, die kein Leser je las (nicht übernommen, in der "
                     "Sicherung)", p.ungelesen)
         z += _liste("Ausgeblendet gewesen, jetzt nicht mehr in der Datei (nur in der Sicherung; "
                     "die Notiz steht beim Bereich)", p.ausgeblendet)
@@ -794,9 +794,9 @@ def _tabelle_text(plan: Plan, sicherung: Path | None) -> list[str]:
     if plan.tabelle_entfernt:
         stand = "Die Tabelle ist aus der Datenbank entfernt."
     elif sicherung is None:
-        stand = "Die Tabelle wuerde beim Umstellen aus der Datenbank entfernt."
+        stand = "Die Tabelle würde beim Umstellen aus der Datenbank entfernt."
     else:
-        stand = "Die Tabelle liess sich nicht entfernen; niemand liest sie."
+        stand = "Die Tabelle ließ sich nicht entfernen; niemand liest sie."
     return ["## Tabelle `settings` der Datenbank", "", f"- {stand}",
             *[f"- Datei gilt: {h}" for h in plan.tabelle_hinweise],
             *[f"- Verworfen (auf Wunsch): {v}" for v in plan.tabelle_verworfen], ""]

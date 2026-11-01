@@ -110,12 +110,38 @@ async function vorschau(frage){
 }
 
 // Der Editor wird neu gezeichnet, indem der Entwurf zum Server geht und das
-// fertige Stueck zurueckkommt.
+// fertige Stueck zurueckkommt. Wer tippt, solange die Anfrage unterwegs ist,
+// tippt in den alten Editor: Kommt die Antwort, wird der Entwurf noch einmal
+// gelesen und noch einmal gefragt, bis nichts mehr dazukam. Danach steht der
+// Fokus wieder im selben Feld, an derselben Stelle.
 async function editor(box, st, info, neu){
-  const r = await fetch('/api/abos/editor?art=' + ART, {method: 'POST',
-    headers: {'Content-Type': 'application/json'}, body: JSON.stringify({st, info, neu})});
-  box.innerHTML = (await r.json()).html;
-  verdrahten(box, st, info, neu);
+  for(;;){
+    box._getippt = false;
+    const r = await fetch('/api/abos/editor?art=' + ART, {method: 'POST',
+      headers: {'Content-Type': 'application/json'}, body: JSON.stringify({st, info, neu})});
+    const html = (await r.json()).html;
+    if(box._getippt){ lesen(box, st); continue; }
+    const fokus = fokusMerken(box);
+    box.innerHTML = html;
+    verdrahten(box, st, info, neu);
+    fokusZurueck(box, fokus);
+    return;
+  }
+}
+
+// Ein Feld heisst nach seinen data-Attributen (`data-f`, `data-b` + `data-k`, ...).
+function fokusMerken(box){
+  const el = document.activeElement;
+  if(!el || !box.contains(el) || !Object.keys(el.dataset).length) return null;
+  const sel = Object.entries(el.dataset)
+    .map(([k, v]) => `[data-${k.replace(/[A-Z]/g, c => '-' + c.toLowerCase())}="${CSS.escape(v)}"]`).join('');
+  return {sel, von: el.selectionStart, bis: el.selectionEnd};
+}
+function fokusZurueck(box, fokus){
+  const el = fokus && box.querySelector(fokus.sel);
+  if(!el) return;
+  el.focus();
+  if(fokus.von !== null && el.setSelectionRange) try { el.setSelectionRange(fokus.von, fokus.bis); } catch(e) {}
 }
 
 function lesen(box, st){
@@ -136,7 +162,7 @@ function lesen(box, st){
     st.kategorie = katFeld.dataset.id || (treffer ? treffer.id : text);
   }
   st.takt = Number(wert('takt'));
-  ['faellig','vorrat_bis','gekuendigt_zum','weg','warum'].forEach(f => st[f] = wert(f) || null);
+  ['faellig','vorrat_bis','gekuendigt_zum','weg','notiz'].forEach(f => st[f] = wert(f) || null);
   const person = (p, el) => {
     if(el.dataset.k === 'anteil') p.anteil_text = el.value;
     else if(el.dataset.k === 'aliase') p.aliase = el.value.split(',').map(s => s.trim()).filter(Boolean);
@@ -222,6 +248,7 @@ function verdrahten(box, st, info, neu){
   box._zustand = {st, info, neu};
   if(box._verdrahtet) return;
   box._verdrahtet = true;
+  box.addEventListener('input', () => { box._getippt = true; });
   box.addEventListener('click', async ev => {
     const {st, info, neu} = box._zustand;
     const neuZeichnen = () => editor(box, st, info, neu);
@@ -302,7 +329,7 @@ function verdrahten(box, st, info, neu){
     if(a === 'speichern') return speichern(st, msg);
     if(a === 'abbrechen'){ document.getElementById('neu').replaceChildren(); return; }
     if(a === 'entfernen'){
-      if(!confirm('Löschen?')) return;
+      if(!rueckfrage('Löschen?', btn)) return;
       const r = await fetch(`/api/abos/${encodeURIComponent(st.id)}/entfernen?art=${ART}`, {method: 'POST'});
       if(r.ok) location.reload(); else msg.textContent = 'fehlgeschlagen';
     }

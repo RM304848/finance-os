@@ -33,7 +33,7 @@
         oninput="renteGeaendert(this)"></td>
     <td class="aktionen"><button class="ghost" data-knopf onclick="renteSpeichern(this)"
         title="Denselben Betrag mit heutigem Datum ablegen">unverändert</button>
-      <button class="ghost" onclick="renteLoeschen(this)">löschen</button>
+      <button class="ghost" onclick="renteLoeschen(this)"{{ nz.geht_mit(z.notiz) }}>löschen</button>
       <span class="meldung fein"></span></td>
   </tr>
   <tr class="unterzeile" data-zu="{{ q.id }}"><td></td>
@@ -147,7 +147,7 @@ function renteSpeichern(knopf){
   renteSenden(knopf, body);
 }
 function renteLoeschen(knopf){
-  if (!confirm('Diese Rentenquelle löschen?')) return;
+  if (!rueckfrage('Diese Rentenquelle löschen?', knopf)) return;
   renteSenden(knopf, {key: knopf.closest('tr').dataset.key, loeschen: true});
 }
 async function renteAnlegen(knopf){

@@ -116,6 +116,13 @@ def _verlauf(views: list[dict], konto: str) -> tuple[str, object]:
     return konto, _diagramm_konto(next(v for v in views if v["id"] == konto))
 
 
+def _lade_kredite() -> list[dict]:
+    """Die Kredite aus `loans.yaml`: Auswahl der Untergrenze aus einem Kredit."""
+    from finctl.realestate.loan import lade_kredite
+
+    return [k for k in lade_kredite(CONFIG_DIR) if k.get("id")]
+
+
 @router.get("/konten", response_class=HTMLResponse)
 # 12 als Literal, weil `ops` hier bewusst erst in den Funktionen importiert
 # wird. Die Begruendung fuer die beiden Horizonte steht bei ops.HORIZON_LONG.
@@ -157,6 +164,7 @@ def konten(request: Request, months: int = 12, konto: str = ""):
         rolle = dict((regeln.get("account_roles") or {}).get(v["id"]) or {})
         rolle["budget_cents"] = (regeln.get("account_budgets") or {}).get(v["id"])
         v["regel"] = rolle
+    kredit_optionen = [(str(k["id"]), str(k.get("name") or k["id"])) for k in _lade_kredite()]
     rollen_namen = ["operating", "consumption", "budget", "servicing", "savings",
                     "durchlaufend"]
 
@@ -197,6 +205,7 @@ def konten(request: Request, months: int = 12, konto: str = ""):
         "ohne_objekt": ohne_objekt,
         "policen": policen_im_notfall(),
         "rollen_namen": rollen_namen, "rollen_text": ROLLEN_TEXT,
+        "kredit_optionen": kredit_optionen,
         "views": views, "konten_daten": konten_daten, "gemessen_bis": gemessen_bis,
         "konto": konto, "verlauf": verlauf,
         "konto_optionen": [(ZUSAMMEN, "Giro + Tagesgeld zusammen")]
@@ -334,12 +343,25 @@ async def api_konto(account_id: str, request: Request):
             felder[feld] = None if wert in (None, "") else int(wert)
         elif art == "schalter":
             felder[feld] = None if wert is None else bool(wert)
+        elif art == "kredit":
+            # Die Kennung eines Kredits; `True` kommt nur von einem alten Aufruf (kein Kredit).
+            felder[feld] = wert if wert is True else (str(wert).strip()[:FELD_MAX] or None
+                                                      if isinstance(wert, str) else None)
         else:
             text = _notizen.eingabe(wert) if feld == "note" else str(wert).strip()[:FELD_MAX]
             felder[feld] = text or None
     if "budget_cents" in body:
         felder["budget_cents"] = (None if body["budget_cents"] in (None, "")
                                   else int(body["budget_cents"]))
+    # Ein Kredit, der in loans.yaml nicht steht, ist keine Untergrenze. Die Kennung, die schon
+    # an der Regel steht, darf bleiben: Speichern ohne Aenderung schreibt nichts, auch wenn
+    # der Kredit inzwischen fehlt.
+    gewaehlt = felder.get("floor_from_loan")
+    if isinstance(gewaehlt, str) and gewaehlt != str(
+            _kr.wirksam()["account_roles"].get(account_id, {}).get("floor_from_loan")) \
+            and gewaehlt not in {str(k.get("id")) for k in _lade_kredite()}:
+        return JSONResponse({"error": f"Kein Kredit „{gewaehlt}“ in loans.yaml"},
+                            status_code=400)
     # Die Karte schickt die Untergrenze, die sie zeigt. Zeigt sie die Vorgabe (die Schwelle
     # des Kontos), weil die Datei keine nennt, ist das Speichern ohne Aenderung kein Anlass,
     # sie einzutragen.

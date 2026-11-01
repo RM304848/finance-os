@@ -442,7 +442,7 @@ def test_saving_an_unchanged_entry_leaves_the_file_as_it_is(tmp_path):
     datei.write_text(MICROSOFT, encoding="utf-8")
     [seite] = abos.laden(datei)
     seite["faellig"] = seite["faellig"].isoformat()
-    seite["warum"] = seite["warum"]
+    seite["notiz"] = seite["notiz"]
     abos.speichern(seite, datei)
     assert datei.read_text(encoding="utf-8") == MICROSOFT
 

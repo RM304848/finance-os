@@ -566,6 +566,7 @@ def monatsabschluss(request: Request):
             posten += _ma.renten(heute, jahr)
         auszug = _best.auszugsstaende(c, sorted(geparst))
         posten += _ma.planung_offen(c, heute, periode)
+        posten += _ma.planung_doppelt(c, periode)
         # Eine kaputte abos.yaml soll den Monatsabschluss nicht mitreissen;
         # /abos zeigt den Fehler an der Stelle, wo er zu beheben ist.
         with contextlib.suppress(ValueError):

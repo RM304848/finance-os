@@ -873,12 +873,12 @@ def ort(
 
 def _umstellen_fehler(p: dict) -> None:
     """Eine Pruefung scheiterte: nichts wurde geschrieben, und wie es weitergeht."""
-    typer.secho("Die Umwandlung wurde nicht geschrieben, eine Pruefung scheiterte:",
+    typer.secho("Die Umwandlung wurde nicht geschrieben, eine Prüfung scheiterte:",
                 fg=typer.colors.RED, err=True)
     for zeile in p["fehler"]:
         typer.echo(f"  {zeile}", err=True)
     if any(z.startswith("Tabelle settings") for z in p["fehler"]):
-        typer.echo("Uebernimm den Wert oder die Notiz in die Datei der Einstellungen (unter "
+        typer.echo("Übernimm den Wert oder die Notiz in die Datei der Einstellungen (unter "
                    "`einstellungen:` und `notizen:`) und lass den Befehl noch einmal laufen, "
                    "oder verwirf die Zeilen mit `umstellen --tabelle-verwerfen`.", err=True)
     if p["probe"] is not None:
@@ -904,13 +904,13 @@ def _umstellen_bericht(p: dict) -> None:
         _umstellen_fehler(p)
         return
     if not p["zu_tun"]:
-        typer.secho("Nichts umzustellen: keine Datei traegt Kommentare oder alte Namen, "
+        typer.secho("Nichts umzustellen: keine Datei trägt Kommentare oder alte Namen, "
                     "und es gibt keine Seitendatei zum Zusammenlegen."
                     + (" Es wurde keine Kopie geschrieben." if probe else ""),
                     fg=typer.colors.GREEN)
         return
     typer.secho(f"{'Probe: ' if probe else ''}{len(zu_tun)} Dateien "
-                f"{'wuerden umgewandelt' if probe else 'umgewandelt'}.", fg=typer.colors.GREEN)
+                f"{'würden umgewandelt' if probe else 'umgewandelt'}.", fg=typer.colors.GREEN)
     for d in zu_tun:
         weg = f", {d['weggefallen']} weggefallen" if d["weggefallen"] else ""
         umb = "".join(f", {n} {a} -> notiz" for a, n in d["umbenannt"].items())
@@ -921,7 +921,7 @@ def _umstellen_bericht(p: dict) -> None:
             typer.echo(f"  {d['name']}: neu geschrieben")
     for z in paare:
         typer.echo(f"  {z['seite']} in {z['basis']} zusammengelegt: "
-                   f"{z['ueberschrieben']} ueberschriebene Basiswerte in Notizen, "
+                   f"{z['ueberschrieben']} überschriebene Basiswerte in Notizen, "
                    f"{len(z['notizen_zusammen'])} Notizen zusammengelegt")
     if p["sicherung"]:
         typer.echo(f"Gesichert nach {p['sicherung']}")
@@ -936,11 +936,11 @@ def umstellen_befehl(
     probe: Path = typer.Option(
         None, "--probe",
         help="Nur ansehen: die umgewandelte Kopie und den Bericht in diesen Ordner schreiben "
-             "(ausserhalb des Datenordners). Der Datenordner bleibt unberuehrt."),
+             "(außerhalb des Datenordners). Der Datenordner bleibt unberührt."),
     tabelle_verwerfen: bool = typer.Option(
         False, "--tabelle-verwerfen",
         help="Zeilen der alten Tabelle settings, die in der Datei der Einstellungen nicht stehen, "
-             "nicht uebernehmen: Sie kommen in den Bericht und werden mit der Tabelle entfernt."),
+             "nicht übernehmen: Sie kommen in den Bericht und werden mit der Tabelle entfernt."),
     json: bool = typer.Option(False, "--json"),
 ) -> None:
     """Kommentare in config/ zu Notizen umwandeln (Schritt 5).

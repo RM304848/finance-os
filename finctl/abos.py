@@ -137,7 +137,7 @@ def normalisieren(roh: dict) -> dict:
         "gekuendigt_zum": (_datum(roh["gekuendigt_zum"])
                            if roh.get("gekuendigt_zum") else None),
         "weg": roh.get("weg") or "",
-        "warum": _notizen.lesen(roh).text,
+        "notiz": _notizen.lesen(roh).text,
         "buchungen": [str(h) for h in roh.get("buchungen") or [] if h],
         "ignoriert": [str(h) for h in roh.get("ignoriert") or [] if h],
         "geteilt": {
@@ -299,8 +299,8 @@ def speichern(abo: dict, pfad: Path | None = None, art: str = "abo") -> dict:
     alt_notiz = _notizen.lesen(bisher) if bisher else _notizen.Notiz()
     # Die Notiz vergleicht die Datumsregel; hier zaehlen die Felder des Vertrags.
     gleich = bisher is not None and (
-        {k: v for k, v in normalisieren(bisher).items() if k != "warum"}
-        == {k: v for k, v in neu.items() if k != "warum"})
+        {k: v for k, v in normalisieren(bisher).items() if k != "notiz"}
+        == {k: v for k, v in neu.items() if k != "notiz"})
 
     neuer = {"id": abo_id}
     if bisher:
@@ -308,7 +308,7 @@ def speichern(abo: dict, pfad: Path | None = None, art: str = "abo") -> dict:
         neuer |= {k: v for k, v in bisher.items() if k != "id" and k not in _FELDER
                   and k not in (_notizen.NOTIZ, _notizen.VOM)}
     neuer |= eintrag
-    notiz = _notizen.fortschreiben(alt_notiz, str(abo.get("warum") or ""))
+    notiz = _notizen.fortschreiben(alt_notiz, str(abo.get("notiz") or ""))
     neuer |= notiz.als_dict()
     if gleich and notiz == alt_notiz:
         return bisher

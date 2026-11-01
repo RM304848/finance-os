@@ -197,11 +197,6 @@ function neueKlammer(){
                          pflicht: document.getElementById('nk-art').value === 'pflicht'},
        true, 'meldung-neue-klammer');
 }
-function neueKlammer(){
-  post('/api/szenario', {neu: true, name: document.getElementById('nk-name').value.trim(),
-                         pflicht: document.getElementById('nk-art').value === 'pflicht'},
-       true, 'meldung-neue-klammer');
-}
 async function floorSpeichern(){
   const r = await fetch('/api/setting', {method:'POST',
     headers:{'Content-Type':'application/json'},

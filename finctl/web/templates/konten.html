@@ -151,8 +151,11 @@
         <select id="f-sweep" data-no-combo></select></label>
       <label class="schalter" title="Aus: eine Unterschreitung bleibt sichtbar, statt still gedeckt zu werden">
         <input type="checkbox" id="f-fill"> vom Betriebskonto auffüllen</label>
-      <label class="schalter" title="Die Untergrenze ist dann eine Monatsrate des Kredits">
-        <input type="checkbox" id="f-loanfloor" onchange="sperren()"> Untergrenze aus Kreditrate</label>
+      <label title="Die Untergrenze ist dann eine Monatsrate dieses Kredits">Untergrenze aus einem Kredit
+        <select id="f-loan" data-no-combo onchange="sperren()">
+          <option value="">kein Kredit gewählt</option>
+          {% for kid, kname in kredit_optionen %}<option value="{{ kid }}">{{ kname }}</option>{% endfor %}
+        </select></label>
     </div>
     <label style="display:block;margin:.5rem 0 0">Notiz <span class="muted fein" id="f-note-stand"></span>
       <textarea id="f-note" class="notizfeld" rows="3"
@@ -320,7 +323,7 @@ const feld = n => document.getElementById('f-' + n);
 // jeden anderen Uebertrag gibt es keine Gegenbuchung. Gesperrt zeigt das
 // Abraeumziel deshalb "—": ein Wert darin rechnet nicht, Speichern loescht ihn.
 function sperren(){
-  feld('floor').disabled = feld('loanfloor').checked;
+  feld('floor').disabled = feld('loan').value !== '';
   const sweep = feld('sweep');
   sweep.disabled = feld('role').value !== 'operating';
   sweep.value = sweep.disabled ? '' : (sweep.dataset.wert || '');
@@ -344,7 +347,13 @@ function oeffne(id){
     .join('');
   feld('sweep').dataset.wert = r.sweep_to || '';
   feld('fill').checked = r.auffuellen !== false;
-  feld('loanfloor').checked = !!r.floor_from_loan;
+  // Ein `true` aus einer alten Fassung nennt keinen Kredit; eine Kennung ohne Kredit in
+  // loans.yaml bleibt auswaehlbar, damit Speichern ohne Aenderung nichts schreibt.
+  const kredit = typeof r.floor_from_loan === 'string' ? r.floor_from_loan : '';
+  if(kredit && ![...feld('loan').options].some(o => o.value === kredit)){
+    feld('loan').add(new Option(kredit + ' (kein solcher Kredit)', kredit));
+  }
+  feld('loan').value = kredit;
   feld('note').value = r.note || '';
   feld('note-stand').textContent = r.note ? (r.notiz_vom ? 'vom ' + r.notiz_vom : 'ohne Datum') : '';
   sperren();
@@ -396,7 +405,7 @@ async function regelSpeichern(){
       role: feld('role').value,
       sweep_to: feld('sweep').disabled ? undefined : feld('sweep').value,
       auffuellen: feld('fill').checked,
-      floor_from_loan: feld('loanfloor').checked,
+      floor_from_loan: feld('loan').value,
       note: feld('note').value})});
   if(res.ok){ meldung('gespeichert — neu rechnen…');
               setTimeout(() => location.reload(), 600); }

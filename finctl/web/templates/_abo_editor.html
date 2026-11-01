@@ -25,11 +25,10 @@
   {% if art != 'versicherung' %}{% call bs.feld('Vorrat bis', 'nur bei vorausbezahlten Codes') %}<input data-f="vorrat_bis" value="{{ st.vorrat_bis or '' }}" placeholder="2028-04-06" style="max-width:9rem">{% endcall %}{% endif %}
   {% call bs.feld('Gekündigt zum', 'danach rechnet die Prognose nicht mehr damit') %}<input data-f="gekuendigt_zum" value="{{ st.gekuendigt_zum or '' }}" placeholder="2027-12-31" style="max-width:9rem">{% endcall %}
   {% call bs.feld('Zahlweg') %}<input data-f="weg" value="{{ st.weg or '' }}" placeholder="über einen Händler">{% endcall %}
-  {# Stand bisher in der Datei, wurde gespeichert und nie angezeigt. "Warum
-     habe ich das" ist genau die Frage, die man sich beim naechsten Termin
-     stellt -- und die kein Betrag beantwortet. #}
-  {% call bs.feld('Warum', ('Notiz ' ~ nz.stand(info.warum_vom)) if st.warum else '') %}<textarea data-f="warum" class="notizfeld" rows="3"
-    placeholder="wofür es da ist, seit wann, worüber gekauft">{{ st.warum or '' }}</textarea>{% endcall %}
+  {# Die Notiz des Vertrags: "Warum habe ich das" ist genau die Frage, die man sich beim
+     naechsten Termin stellt -- und die kein Betrag beantwortet. #}
+  {% call bs.feld('Notiz', nz.stand(info.notiz_vom) if st.notiz else '') %}<textarea data-f="notiz" class="notizfeld" rows="3"
+    placeholder="wofür es da ist, seit wann, worüber gekauft">{{ st.notiz or '' }}</textarea>{% endcall %}
 </div>
 
 {# --------------------------------------------------------- Buchungen #}
@@ -67,5 +66,5 @@
 <div style="margin-top:1rem;display:flex;gap:.5rem;align-items:center;flex-wrap:wrap">
   <button data-a="speichern">{{ 'Anlegen' if neu else 'Speichern' }}</button>
   {% if neu %}<button class="ghost" data-a="abbrechen">Abbrechen</button>
-  {% else %}<button class="ghost" data-a="entfernen">Löschen</button>{% endif %}
+  {% else %}<button class="ghost" data-a="entfernen"{{ nz.geht_mit(st.notiz) }}>Löschen</button>{% endif %}
   <span data-msg class="muted klein"></span></div>

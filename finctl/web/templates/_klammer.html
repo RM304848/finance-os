@@ -70,6 +70,7 @@
           {%- if z.nur_kontoprognose and not gerechnet.get(zid) %} · nur Kontoprognose{% endif %}
         {%- elif z.kind == 'wegfall' %}nichts zugeordnet — zieht nichts ab
         {%- else %}nichts zugeordnet — zählt voll{% endif %}
+        {%- if m and m.doppelt %} · <span class="neg">{{ m.doppelt|length }} passende {{ 'Buchung' if m.doppelt|length == 1 else 'Buchungen' }} nicht zugeordnet — zählt doppelt</span>{% endif %}
         {%- if gerechnet.get(zid) %} · {{ gerechnet[zid] }}{% endif %}</td>
       {% set geplant = 0 if z.kind == 'wegfall' else (z.amount_cents if z.kind == 'verkauf'
            or z.frequency == 'einmalig' else z.monthly_equivalent_cents()) %}
@@ -190,6 +191,13 @@
             <tr><td class="muted" colspan="6">Noch nichts zugeordnet.</td></tr>
             {% endif %}
           </table>
+          {# Dieselbe Zeile wie die Vorschlaege, mit demselben „zuordnen“. #}
+          {% if m.doppelt %}
+          <p class="vorschlag-kopf neg">Zählt doppelt: gemessen und geplant</p>
+          <table class="detail" id="bd-{{ zid }}">
+            {% for b in m.doppelt %}{% include "_planung_buchungszeile.html" %}{% endfor %}
+          </table>
+          {% endif %}
           {# Eine Liste, ein Filter. Vorbelegt mit der Kategorie der Zeile und dem
              Messfenster; Text und Kategorie lassen sich frei aendern, Ein- und
              Ausgaenge kommen beide. #}

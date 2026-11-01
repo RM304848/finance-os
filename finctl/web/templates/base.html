@@ -482,6 +482,13 @@ async function appBeenden(){
   main.append(titel, satz);
   document.body.replaceChildren(main);
 }
+// Die Rueckfrage vor dem Entfernen. Nimmt der Knopf einen Eintrag samt Notiz aus
+// einer Datei, traegt er `data-notiz-geht` (`geht_mit` in _notiz.html), und die
+// Frage sagt, dass die Notiz mitgeht.
+function rueckfrage(frage, knopf){
+  const satz = knopf && knopf.dataset ? knopf.dataset.notizGeht : '';
+  return confirm(satz ? frage + '\n\n' + satz : frage);
+}
 // Eine Rueckmeldung steht neben dem Knopf, der sie ausgeloest hat
 // (speichern-rueckmeldung), nie in einem Dialog. Fehlt dort ein Platz, entsteht er.
 function meldenNeben(knopf, text, fehler){

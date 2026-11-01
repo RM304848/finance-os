@@ -1150,9 +1150,9 @@ def test_notiz_eines_vertrags_ist_mehrzeilig(seite, config, adresse, ansicht):
         vorgeben=lambda: _datei_aendern(datei, lambda d: _notiz_legen(
             next(e for e in d[ansicht] if e["id"] == kennung))),
         # Die Seite merkt, welcher Vertrag offen war; ein Klick auf den offenen schlosse ihn.
-        oeffnen=lambda s: None if s.locator(f"{box} [data-f='warum']").is_visible()
+        oeffnen=lambda s: None if s.locator(f"{box} [data-f='notiz']").is_visible()
         else s.locator(f"#abo-{kennung} summary").click(),
-        feld=lambda s: s.locator(f"{box} [data-f='warum']"),
+        feld=lambda s: s.locator(f"{box} [data-f='notiz']"),
         speichern=lambda s: _speichern_und_warten(s, s.locator(f"{box} [data-a='speichern']")))
 
 
@@ -1219,6 +1219,46 @@ def test_notiz_eines_bestands_ist_mehrzeilig(seite, config, adresse):
     seite.goto_("/monatsabschluss")
     treffer = seite.locator(
         "table.staende tr[data-key]:not([data-api]):has(textarea[data-feld='notiz'])").first
+#: Der Editor zeichnet nach jedem Klick ueber den Server neu. Damit der Test die Zeit
+#: dazwischen trifft, verzoegert er die Antwort im Browser (nicht auf dem Server): Die
+#: Anfrage geht mit dem Stand beim Klick ab, getippt wird, solange sie unterwegs ist.
+VERZOEGERT = """(ms) => {
+  const echt = window.fetch;
+  window.fetch = (url, opt) => String(url).includes('/api/abos/editor')
+    ? new Promise(r => setTimeout(r, ms)).then(() => echt(url, opt)) : echt(url, opt);
+}"""
+
+
+@pytest.mark.parametrize("ansicht", ["abos", "versicherungen"])
+def test_tippen_waehrend_des_neuzeichnens_geht_nicht_verloren(seite, config, adresse, ansicht):
+    """Wer tippt, waehrend der Editor neu gezeichnet wird, verliert keinen Buchstaben.
+
+    Gemessen mit einer Antwort, die 700 ms braucht, und acht Buchstaben im Abstand von 150 ms:
+    Der Klick liegt vor dem ersten, die Antwort mitten dazwischen. Jeder Buchstabe muss im
+    Feld stehen, in der Reihenfolge, und der Fokus bleibt im Feld.
+    """
+    seite.goto(adresse + f"/vertraege?ansicht={ansicht}")
+    zeile = seite.locator("table tr.klappbar").first
+    if zeile.count() == 0:
+        pytest.skip(f"{ansicht}: kein Vertrag")
+    kennung = zeile.get_attribute("onclick").split("oeffne('")[1].split("'")[0]
+    seite.evaluate(f"document.getElementById('abo-{kennung}').open = true")
+    box = seite.locator(f"#editor-{kennung}")
+    name = box.locator("[data-f='name']")
+    vorher = name.input_value()
+    seite.evaluate(VERZOEGERT, 700)
+    personen = box.locator("input[data-b][data-k='name']")
+    anzahl = personen.count()
+    box.locator("[data-a='b-neu']").click()
+    name.evaluate("el => { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }")
+    seite.keyboard.type("QWERTZUI", delay=150)
+    expect(personen).to_have_count(anzahl + 1)
+    expect(box.locator("[data-f='name']")).to_have_value(vorher + "QWERTZUI")
+    assert box.locator("[data-f='name']").evaluate("el => el === document.activeElement"), \
+        "der Fokus blieb nicht im Feld"
+    assert _dateien() == config
+
+
     if treffer.count() == 0:
         pytest.skip("/monatsabschluss: keine Position mit Notiz")
     kennung = treffer.get_attribute("data-key")

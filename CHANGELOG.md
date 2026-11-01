@@ -6,6 +6,27 @@ macht daraus beim Veröffentlichen die neue Version.
 
 ## Unveröffentlicht
 
+- **Entfernen sagt, dass die Notiz mitgeht:** Wer einen Kredit, ein Objekt, eine Rentenquelle,
+  ein Ziel, eine Regel, eine Themenkasse oder einen Vertrag entfernt, liest in der Rückfrage
+  den Anfang der Notiz, die mit dem Eintrag aus der Datei geht. Ohne Notiz fragt sie wie bisher.
+- **Kontokarte: Untergrenze aus einem Kredit wählen:** Statt eines Hakens bietet die Karte auf
+  **Konten** die Kredite aus der Datei zur Auswahl an („kein Kredit gewählt“ vorn). Der Haken ohne
+  Kredit schrieb nur ein „ja“, das nichts bewirkte. Bestehende Dateien mit „ja“ bleiben, wie sie
+  sind; die Karte zeigt dann „kein Kredit gewählt“.
+- **Umstieg: Meldungen mit Umlauten:** Die Texte von `finctl umstellen` und seinem Bericht
+  schreiben ä, ö, ü und ß statt ae, oe, ue und ss.
+- **Verträge: das Feld heißt Notiz:** Das Feld „Warum“ am Vertrag heißt **Notiz** und zeigt neben
+  sich das Datum, wie jede Notiz. In der Datei steht dieselbe Notiz wie vorher.
+- **Verträge: Tippen beim Neuzeichnen:** Wer im Vertragseditor tippt, während er sich nach einem
+  Klick neu zeichnet, verliert keinen Buchstaben mehr, und der Cursor bleibt im Feld.
+- **Planung und Monatsabschluss: Hinweis auf doppelt gezählte Buchungen:** Passt eine eingelesene
+  Buchung zu einer **einmaligen** Planzeile (gleiche Kategorie, ein Betrag nahe dem geplanten, das
+  Datum im Monat der Zeile oder zwei Wochen daneben) und ist ihr nicht zugeordnet, steht an der
+  Planzeile „zählt doppelt“, mit den Buchungen und „zuordnen“. Der **Monatsabschluss** führt sie
+  als Punkt unter Planung auf. Zugeordnet verschwindet der Hinweis.
+- **Handbuch: neue Begriffe:** Das Handbuch spricht überall von Themenkassen, Beteiligten,
+  Buchungen, Stand, Sicherung und den übrigen Begriffen des Glossars.
+
 - **Notizen sind überall zu sehen:** Wo eine Seite einen Eintrag zeigt, steht seine Notiz dabei,
   aufklappbar und mit dem Datum, an dem sie zuletzt geändert wurde. Das gilt für Kredite, Objekte,
   Regeln, Annahmen, Kategorien (an der Oberkategorie) und Themenkassen; auf Ziele, Rentenquellen,
