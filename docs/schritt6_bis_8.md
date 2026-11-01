@@ -64,6 +64,13 @@ der Nutzer.
 2. **Referenz:** Vor der Abnahme für die Versionsnummer 0.5.0 neu geschrieben (`8aec989`, alte Ausgabe in `notizen/Version_0.5.0_referenz_vor_neuschreiben.txt`): 72 Unterschiede, alle „0.4.1“ zu „0.5.0“ im Fuß. Danach Gleich. 6a misst gegen diese Referenz.
 3. **Leere `hauptbuch/*.json` gilt als gleich:** angenommen.
 
+**6a abgenommen am 01.11.2026 (Opus), Referenz neu geschrieben.** `pruefen` auf einem sauberen Arbeitsbaum von `730e7f8`: sechs Unterschiede, nur `abos`, `versicherungen` und `vertraege`, und nur hinzugekommene Zeilen (alte Ausgabe in `notizen/6a_referenz_vor_neuschreiben.txt`). Danach Gleich; beide Suiten und die Browsertests grün. Zu den Abweichungen:
+1. **Vorzeichenfarbe der Treffer:** angenommen.
+2. **Editoren schon beim Laden in der Seite:** angenommen, so war es gemeint. Die Seite und die Schnittstelle zeichnen aus derselben Vorlage, und die Referenz sieht den Editor jetzt.
+3. **Drei Erklärabsätze in Teilvorlagen:** gehen in 6b mit den Begriffen der Seite (`details.hilfe` oder Handbuch); die Ausnahmen sind `offen` und dürfen nur weniger werden.
+4. **Tippen während des Neuzeichnens:** in 6c messen und, wenn nötig, absichern (das Neuzeichnen wartet, bis kein Feld mehr den Fokus hat, oder übernimmt den Fokus).
+5. **`neueKlammer` doppelt in `planung.html`:** in 6c entfernen.
+
 ### 5b-H
 
 **Im echten Ordner erledigt am 01.11.2026 (Opus).** Die App in `/Applications` ist aus `7349ddb` neu gebaut (0.5.0; Rauchtest grün); die alte liegt im Papierkorb. Danach im echten Ordner, mit Sicherung der drei Dateien unter `notizen/vor_5b-H_2026-11-01`:
