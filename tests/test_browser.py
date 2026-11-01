@@ -1229,12 +1229,6 @@ def test_neuer_vertrag_kommt_als_kasten_vom_server(seite, config, adresse, ansic
     assert _dateien() == config
 
 
-def test_notiz_eines_bestands_ist_mehrzeilig(seite, config, adresse):
-    """Eine Verpflichtung hat auf keiner Seite ein Notizfeld (nur "streichen"); ihren Weg
-    ueber die Schnittstelle prueft `tests/test_notizen_seiten.py`."""
-    seite.goto_("/monatsabschluss")
-    treffer = seite.locator(
-        "table.staende tr[data-key]:not([data-api]):has(textarea[data-feld='notiz'])").first
 #: Der Editor zeichnet nach jedem Klick ueber den Server neu. Damit der Test die Zeit
 #: dazwischen trifft, verzoegert er die Antwort im Browser (nicht auf dem Server): Die
 #: Anfrage geht mit dem Stand beim Klick ab, getippt wird, solange sie unterwegs ist.
@@ -1275,6 +1269,12 @@ def test_tippen_waehrend_des_neuzeichnens_geht_nicht_verloren(seite, config, adr
     assert _dateien() == config
 
 
+def test_notiz_eines_bestands_ist_mehrzeilig(seite, config, adresse):
+    """Eine Verpflichtung hat auf keiner Seite ein Notizfeld (nur "streichen"); ihren Weg
+    ueber die Schnittstelle prueft `tests/test_notizen_seiten.py`."""
+    seite.goto_("/monatsabschluss")
+    treffer = seite.locator(
+        "table.staende tr[data-key]:not([data-api]):has(textarea[data-feld='notiz'])").first
     if treffer.count() == 0:
         pytest.skip("/monatsabschluss: keine Position mit Notiz")
     kennung = treffer.get_attribute("data-key")

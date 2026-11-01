@@ -765,6 +765,25 @@ regeln:
       sich mit dem Kalender aendert, ohne dass sich etwas geaendert hat, ist
       keine Kennzahl.
 
+  - id: antwort-ist-vorschlag
+    regel: >
+      Eine Antwort, die der Haushalt aus einem KI-Modell einfuegt, wird zuerst
+      gelesen und geprueft und steht dann als Vorschlag da: Zeilen zum Anhaken
+      oder eine Erklaerung, deren Kennungen und Betraege die Seite gegen die
+      Lage haelt. Eine falsche Form ergibt eine Meldung neben dem Knopf und
+      keinen Schreibzugriff. Geschrieben wird erst, wenn jemand anhakt und
+      bestaetigt, ueber den Weg, den es schon gibt (`/api/regeln/vorschlaege/
+      uebernehmen`). Die Seite sagt neben dem Kopierknopf, dass die App nichts
+      sendet. Das Stueck mit dem Vorschlag kommt vom Server (`_vorlage_antwort.html`).
+    warum: >
+      Ein Modell erfindet Kategorien, Konten und Betraege, die es nicht gibt, und
+      eine Regel aus einem Vorschlag kann still das halbe Hauptbuch umordnen. Der
+      Haushalt soll sehen, was sich aendern wuerde, bevor es sich aendert (ADR 0002).
+    pruefung:
+      art: datei_enthaelt
+      datei: finctl/web/templates/vorlagen.html
+      muss: ['Die App sendet nichts', "'/api/vorlagen/pruefen'", 'vlUebernehmen']
+
   - id: kein-cdn
     regel: Keine Bibliothek aus dem Netz. Diagramme sind SVG aus finctl/web/diagramm.py.
     warum: Das Werkzeug muss ohne Netz laufen; ein CDN ist genau die Abhaengigkeit, die das bricht.
@@ -798,25 +817,6 @@ regeln:
       als `p.zweck` direkt unter der h1. Seiten, die man jeden Tag oeffnet
       (Monatsabschluss, Rueckblick, Transaktionen), tragen keinen, und kein
       Abschnitt traegt eine Unterzeile unter seiner h2. Alles Weitere steht am Feld, das es
-  - id: antwort-ist-vorschlag
-    regel: >
-      Eine Antwort, die der Haushalt aus einem KI-Modell einfuegt, wird zuerst
-      gelesen und geprueft und steht dann als Vorschlag da: Zeilen zum Anhaken
-      oder eine Erklaerung, deren Kennungen und Betraege die Seite gegen die
-      Lage haelt. Eine falsche Form ergibt eine Meldung neben dem Knopf und
-      keinen Schreibzugriff. Geschrieben wird erst, wenn jemand anhakt und
-      bestaetigt, ueber den Weg, den es schon gibt (`/api/regeln/vorschlaege/
-      uebernehmen`). Die Seite sagt neben dem Kopierknopf, dass die App nichts
-      sendet. Das Stueck mit dem Vorschlag kommt vom Server (`_vorlage_antwort.html`).
-    warum: >
-      Ein Modell erfindet Kategorien, Konten und Betraege, die es nicht gibt, und
-      eine Regel aus einem Vorschlag kann still das halbe Hauptbuch umordnen. Der
-      Haushalt soll sehen, was sich aendern wuerde, bevor es sich aendert (ADR 0002).
-    pruefung:
-      art: datei_enthaelt
-      datei: finctl/web/templates/vorlagen.html
-      muss: ['Die App sendet nichts', "'/api/vorlagen/pruefen'", 'vlUebernehmen']
-
       erklaert (Beschriftung, Spaltenkopf, title=, hoechstens zwoelf Woerter),
       in einem aufklappbaren `details.hilfe` (hoechstens 60 Woerter je Bereich,
       120 je Seite), als bedingt gerenderter Hinweis, der nur erscheint, wenn
