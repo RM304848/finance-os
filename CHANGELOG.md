@@ -6,6 +6,8 @@ macht daraus beim Veröffentlichen die neue Version.
 
 ## Unveröffentlicht
 
+## 0.5.0 – 2026-11-01
+
 **Auf einen Blick:** Diese Version ist die erste, die jemand ohne Vorkenntnisse unter Windows
 einrichten kann.
 - **Sparkasse:** Exporte aus dem Online-Banking werden gelesen (CSV-CAMT V8/V2, CSV-MT940). Den
