@@ -6,6 +6,11 @@ macht daraus beim Veröffentlichen die neue Version.
 
 ## Unveröffentlicht
 
+- **Sparkasse: Kontostand aus einem eingetragenen Stand:** Die Sparkasse-CSV trägt keinen Saldo; bisher
+  zeigte die App als Kontostand die Summe der letzten Datei. Jetzt trägst du im **Monatsabschluss**
+  unter **Konten** einmal den „Kontostand laut Online-Banking“ ein, und alle Seiten rechnen von dort mit
+  den Umsätzen vor und zurück. Bis dahin steht dort „Kontostand fehlt: einmal eintragen“. Das gilt auch
+  für Commerzbank und N26.
 - **Der erste Start läuft durch:** Das erste **Update** eines neuen Datenordners brach mit einem
   Datenbankfehler ab, sobald die mitgelieferten allgemeinen Regeln an waren (die Voreinstellung);
   das ist behoben. Wer nur die Basis eingeschaltet hat, liest auf dem **Monatsabschluss** keine
