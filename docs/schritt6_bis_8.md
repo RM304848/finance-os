@@ -58,3 +58,8 @@ der Nutzer.
 **Prüfen.** `tests/referenz.py pruefen --nur-zahlen` meldet **nicht** Gleich, aber nichts aus 8b: `hauptbuch/` und `ableitung/` sind gleich, auf `seiten/` stehen die Versionsnummer (0.4.1 → 0.5.0 auf annahmen, bestaende, einrichtung und weiteren Seiten, von Commit „Version 0.5.0“) und die Zeilen aus 6a (`abos`, `api__abos__neu`, `vertraege` …). → Opus: Die Referenz ist vor 0.5.0 geschrieben; sie muss vor der Abnahme von 6a neu, sonst lässt sich 6a und 8b nicht trennen. Fremde Fehlschläge: die drei `test_design`-Tests (6a); `test_referenz` aus demselben Grund.
 
 **Zu 8b im selben Commit:** `CHANGELOG.md` trägt in „Unveröffentlicht“ auch den Eintrag von 6a (Treffer der Buchungssuche), weil beide in einer Datei stehen.
+
+**8b abgenommen am 01.11.2026 (Opus).** Die Deutung von Punkt 3 stimmt: Gemeint war die Notiz in der Tabelle `settings` (N.4d). Zu den Abweichungen:
+1. **Tabelle im echten Ordner und in der Kopie:** Sie bleibt stehen. Nichts liest sie, und ein `DROP TABLE` von Hand ist genau der Eingriff, den 8b abschafft.
+2. **Referenz:** Vor der Abnahme für die Versionsnummer 0.5.0 neu geschrieben (`8aec989`, alte Ausgabe in `notizen/Version_0.5.0_referenz_vor_neuschreiben.txt`): 72 Unterschiede, alle „0.4.1“ zu „0.5.0“ im Fuß. Danach Gleich. 6a misst gegen diese Referenz.
+3. **Leere `hauptbuch/*.json` gilt als gleich:** angenommen.
