@@ -44,7 +44,6 @@
   <a class="card" href="{{ vorjahr }}saldo"><div class="k">Saldo {{ k.jahr }}</div>
     <div class="v {{ (k.einnahmen + k.ausgaben)|vz }}">{{ (k.einnahmen + k.ausgaben)|euro }}</div>
     <div class="muted klein">ohne Investments und einmalige Objektkosten</div></a>
-  {# Die Kachel rechnet mit der Prognose und fuehrt auf eine ihrer Seiten. #}
   {% if 'prognose' in aktive_module() %}
   {% set ob = ohne_objekt %}
   <a class="card" href="/konten#ohne-objekt"><div class="k">Cashflow ohne {{ ob.label }}{% if ob.letzter %} · {{ ob.letzter.monat.strftime('%Y-%m') }}{% endif %}</div>
