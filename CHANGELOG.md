@@ -43,6 +43,14 @@ macht daraus beim Veröffentlichen die neue Version.
   übernehmen willst, verwirfst du mit `finctl umstellen --tabelle-verwerfen`; der Bericht hält
   fest, was wegfällt. Danach ist die Tabelle aus der Datenbank entfernt, SQL brauchst du dafür
   nicht. Wer schon umgestellt hat, merkt nichts davon.
+- **Neu: Vorlagen für ein KI-Modell:** Unter **Vorlagen** (Gruppe Stammdaten) erzeugt die App einen
+  Text, den du selbst in ein Modell deiner Wahl kopierst. Es gibt drei: **Buchungen einordnen**,
+  **Monat erklären** und **Frage zur Prognose**. Jeder Text nennt die Begriffe der App, die Lage
+  (die Zahlen und Einträge, die die Frage braucht) und die Frage mit der Form der Antwort. Die App
+  sendet nichts. Die Antwort fügst du wieder ein; sie wird geprüft und als Vorschlag gezeigt. Beim
+  Einordnen kannst du Zeilen anhaken und als Regel übernehmen, bei den beiden anderen markiert die
+  Seite Kennungen und Beträge, die nicht in der Lage stehen. Ohne dein Anhaken wird nichts
+  geschrieben. Die Vorschläge auf der Seite **Regeln** sind dorthin umgezogen; ein Link bleibt.
 
 ## 0.5.0 – 2026-11-01
 

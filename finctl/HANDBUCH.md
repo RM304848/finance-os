@@ -952,8 +952,28 @@ Welche Regel welche Buchung zuordnet.
   Änderung ändert nichts.
 - **Allgemeine Regeln** liefert die App mit: Supermärkte, Tankstellen, Streaming,
   Steuern. Sie gelten nach allen eigenen und lassen sich einzeln oder ganz abschalten.
-- **Vorschläge über ein KI-Modell**: Die App kopiert einen Auftrag mit den offenen Texten,
-  ohne Nummern und Beträge; die Antwort wird geprüft, übernommen wird nur Angehaktes.
+- **Vorschläge über ein KI-Modell** stehen unter [/vorlagen](#vorlagen): offene Texte ohne
+  Nummern und Beträge, die Antwort wird geprüft, übernommen wird nur Angehaktes.
+
+### /vorlagen
+
+Ein Text für ein KI-Modell deiner Wahl. Die App sendet nichts: Du kopierst die Vorlage selbst
+ins Modell und fügst die Antwort wieder ein.
+
+- Eine **Vorlage** hat drei Teile: die **Begriffe** aus `CONTEXT.md`, die **Lage** aus denselben
+  Rechnungen wie die Seiten und die **Frage** mit der Form der Antwort. Auszugstexte und Nummern
+  stehen nie darin.
+- **Buchungen einordnen**: Die Lage hat die Kategorien und die Texte der offenen Buchungen, ohne
+  Beträge; abgewählte gehen nicht hinaus. Die Antwort sind Zeilen „Suchtext ; Kategorie“. Die
+  Seite zeigt, was jede fängt und wo sie einer Zuordnung widerspräche. Übernommen wird nur
+  Angehaktes, als Regel in `config/rules.yaml`.
+- **Monat erklären** hat die Summen je Oberkategorie gegen den Schnitt der zwölf Monate davor und
+  die offenen Punkte des Monatsabschlusses. **Frage zur Prognose** hat die Kontoprognose, das
+  Vermögen je Jahr und die Annahmen; die Frage schreibst du selbst.
+- Beide antworten mit „ZUSAMMENFASSUNG: …“ und „AUFFÄLLIG: Kennung ; Satz“. Die Seite markiert
+  Kennungen und Beträge, die nicht in der Lage stehen. Übernehmen lässt sich daraus nichts.
+- Namen von Konten und Kategorien und Beträge stehen in diesen beiden Texten; sie verlassen den
+  Rechner, sobald du sie in ein Modell außerhalb einfügst.
 
 ### /reihen
 

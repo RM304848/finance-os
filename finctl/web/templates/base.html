@@ -442,7 +442,7 @@ try {
   </span>
   {% endif %}
 
-  {% if seite_an("/annahmen", "/kategorien", "/regeln", "/reihen", "/einrichtung", aktiv=an) %}
+  {% if seite_an("/annahmen", "/kategorien", "/regeln", "/reihen", "/vorlagen", "/einrichtung", aktiv=an) %}
   <span class="navgruppe">
     <span class="navlabel">Stammdaten</span>
     <span class="navlinks">
@@ -450,6 +450,7 @@ try {
     {% if seite_an("/kategorien", aktiv=an) %}<a class="{% block n_kat %}{% endblock %}" href="/kategorien">Kategorien</a>{% endif %}
     {% if seite_an("/regeln", aktiv=an) %}<a class="{% block n_regeln %}{% endblock %}" href="/regeln">Regeln</a>{% endif %}
     {% if seite_an("/reihen", aktiv=an) %}<a class="{% block n_reihen %}{% endblock %}" href="/reihen">Reihen</a>{% endif %}
+    {% if seite_an("/vorlagen", aktiv=an) %}<a class="{% block n_vorlagen %}{% endblock %}" href="/vorlagen">Vorlagen</a>{% endif %}
     {% if seite_an("/einrichtung", aktiv=an) %}<a class="{% block n_einrichtung %}{% endblock %}" href="/einrichtung">Einrichtung</a>{% endif %}
     </span>
   </span>

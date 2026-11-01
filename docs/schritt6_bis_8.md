@@ -144,6 +144,38 @@ Keine weitere Stelle zählt Vertragstermine auf.
 4. **6b, „Gemeinschaftskonto“ als fester Begriff im Code** (Karte, Linie, `forecast/ohne_objekt.py`): ein Einzelfall im Code, Teil des Abschlusses in 8c.
 5. **6b, Notizdatum aus `notiz_vom`:** angenommen. Es wird nichts geschrieben, ohne dass jemand speichert.
 
+### 7a
+
+**Umgesetzt am 01.11.2026 (Sonnet).** Alles an der Entwicklungskopie (`FINCTL_DATEN`). Neue Seite `/vorlagen` (Gruppe Stammdaten, `APP_SEITEN`), Logik in `finctl/web/vorlagen.py`, Route in `finctl/web/routen/vorlagen.py`, Vorlagen `vorlagen.html` und `_vorlage_antwort.html`. Die App schickt nichts; geschrieben wird nur über `/api/regeln/vorschlaege/uebernehmen`, nachdem jemand anhakt.
+
+**1. Welche Vorlagen.** Drei, wie vorgeschlagen: **Buchungen einordnen**, **Monat erklären**, **Frage zur Prognose**. Begründung: Jede beantwortet eine Frage, die der Haushalt heute von Hand stellt, und jede hat Funktionen, aus denen die Seiten schon rechnen (Offene Texte und Regeln; Monatsabschluss und Rückblick; Kontoprognose und Jahresrechnung). Weitere (Verträge, Ziele, Kredite) kommen mit 7b über den MCP-Zugang, wo das Modell selbst nachfragt.
+
+**2. Aufbau.** Begriffe, Lage, Frage. Die Begriffe liest `glossar()` aus `CONTEXT.md` (Erklärung und „Nicht: …“), je Vorlage eine feste Liste von Namen; ein Name ohne Eintrag wirft, ein Test hält das. `CONTEXT.md` liegt dafür wie das Handbuch als Kopie unter `finctl/` (`pyproject.toml`, `test_paket.py` hält beide byteweise gleich).
+- *Einordnen:* Kategorien und die bereinigten Texte der offenen Buchungen (`vorschlaege.offene_texte`), abwählbar; die Seite nimmt nur Texte, die sie selbst angeboten hat.
+- *Monat:* Summen je Oberkategorie im gewählten Monat gegen den Schnitt der zwölf davor (`_je_monat`, Basis „laufend“), Einnahmen und Ausgaben, Zahl der Buchungen ohne Kategorie, offene Posten des Monatsabschlusses (`monatsabschluss.konten/bestaende`).
+- *Prognose:* Kontoprognose (`ops.household_accounts`), Vermögen je Jahr (`_jahresrechnung`), Annahmen, dazu die eigene Frage (höchstens 500 Zeichen).
+- Als letzte Sperre ersetzt `_ohne_nummern` jede IBAN und jede Ziffernfolge ab neun Stellen in der Lage.
+
+**3. Antwort.** Einordnen: `Suchtext ; Kategorie`, Prüfung und Anhaken wie bisher (`vorschlaege.pruefen`). Monat und Prognose: `ZUSAMMENFASSUNG: …` und `AUFFÄLLIG: Kennung ; Satz`. Die Seite markiert Kennungen und Beträge, die in der Lage nicht stehen. Eine falsche Form gibt eine Meldung neben dem Knopf (400) und schreibt nichts.
+
+**Abweichungen.**
+1. → Opus: **Einordnen antwortet weiter als Tabelle, nicht als YAML von `rules.yaml`.** Der Weg stand mit Tests schon da und ist beim Einfügen aus einem Chatfenster robuster (Einrückung geht verloren). Übernommen wird als gewöhnliche Textregel (`PRIORITAET` 80).
+2. → Opus: **Der bestehende Abschnitt „Vorschläge über ein KI-Modell“ auf `/regeln` ist in die neue Seite umgezogen** (ein Link bleibt), samt `/api/regeln/vorschlaege/prompt` und `…/pruefen`. Zwei Wege für dasselbe wären die zweite Wahrheit. `regeln.html` verliert dabei fünf Skriptzeilen mit HTML (Ausnahme 11 → 6). `vorschlaege.prompt` ist in `FRAGE` und `lage` zerlegt.
+3. → Opus: **Nur Einordnen liefert etwas zum Übernehmen.** Monat und Prognose liefern eine geprüfte Erklärung. Ein Vorschlag für eine Planzeile oder Notiz bräuchte je Art eine Form und eine Prüfung; das gehört zu 7b, wo die Schnittstelle alle Handentscheidungen ausdrückt.
+4. → Opus, **Entscheidung des Haushalts:** Welche Daten in die Vorlage dürfen. Gewählt nach dem bisherigen Maß beim Einordnen: Gegenparteien nur dort, bereinigt und abwählbar; in Monat und Prognose stehen **Namen von Konten und Kategorien und Beträge**, weil die Frage ohne sie sinnlos ist. Das steht im Handbuch („verlassen den Rechner, sobald du sie in ein Modell außerhalb einfügst“). Will der Haushalt Beträge schwärzen oder runden, ist das eine Wahl mehr auf der Seite; ich habe sie nicht gebaut.
+5. **Einstieg in Dateien von 6c/6d:** keiner. Der Link zur Vorlage steht in `regeln.html` und in der Navigation (`base.html`), beide nicht von 6c/6d verantwortet, aber von 6c im Arbeitsbaum ebenfalls geändert (andere Hunks).
+
+**Tests.** `tests/test_vorlagen.py`: Begriffe sind Glossareinträge; keine IBAN, keine Nummer aus `config/` (ab sieben Ziffern), kein Rohtext eines Auszugs, keine Gegenpartei in Monat und Prognose (ein Kontoname gilt nicht); fremder Text wird verworfen; falsche Antwort → 400 und `config/` byteweise gleich; gültige Antwort → Vorschlag, Datei gleich, erst `übernehmen` ändert sie (danach zurückgestellt); Seite sagt „Die App sendet nichts“. `test_browser.py`: „Text hin, Antwort zeigen“ für Monat und Prognose, Neu erzeugen mit Monat und Frage; der Einordnen-Test überspringt sich, wo die Kopie keine offene Buchung hat (hier der Fall) — das Skript `vlUebernehmen` ist deshalb im Browser nicht gelaufen. `design_conventions.yaml`: neue Regel `antwort-ist-vorschlag`. Handbuch: Abschnitt `/vorlagen` in beiden Kopien.
+
+**Prüfen.** Auf dem Arbeitsbaum mit den Änderungen von 6c und 6d daneben:
+- Suite (Entwicklungskopie): 2629 grün, 11 rot, keine davon von 7a. Fremd: `test_umstellen*` (Verträge/`abos_custom.yaml`), `test_leck` (`forecast/szenarien.py`, ein krummer Betrag), `test_lint` (`ruff` meldet `tests/test_notizen_eintraege.py`), `test_referenz` (siehe unten). Zwei Fehlschläge waren meine und sind behoben (zwei krumme Beträge in `test_vorlagen.py`, `_prognose` zu verzweigt, jetzt in drei Funktionen).
+- Musterhaushalt (`FINCTL_TESTDATEN=muster`): 2666 grün, 8 rot, alle fremd (`test_umstellen*`, derselbe krumme Betrag in `test_leck`).
+- Browsertests (`-m browser -n 0`): 65 grün, 5 übersprungen (darunter Einordnen, weil die Kopie keine offene Buchung hat).
+- `tests/referenz.py pruefen --nur-zahlen`: **Zahlen gleich bei `hauptbuch/`, `ableitung/` und allen Seiten bis auf `annahmen`, `konten`, `prognosebasis`** — das sind 6c und 6d, nicht 7a. Neu ist `seiten/vorlagen.txt` („ist neu“, erwartet). Die Referenz habe ich nicht neu geschrieben.
+- Nicht mehr bestanden, aber fremd: `test_design` meldet `prognosebasis.html` (`strftime('%m/` , datum-iso) und zu lange Handbuchabschnitte `konten`, `ziele`, `vertraege`, `kredite`.
+
+
+
 ### 5b-H
 
 **Im echten Ordner erledigt am 01.11.2026 (Opus).** Die App in `/Applications` ist aus `7349ddb` neu gebaut (0.5.0; Rauchtest grün); die alte liegt im Papierkorb. Danach im echten Ordner, mit Sicherung der drei Dateien unter `notizen/vor_5b-H_2026-11-01`:

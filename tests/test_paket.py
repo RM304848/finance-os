@@ -110,6 +110,20 @@ def test_the_shipped_handbook_is_the_one_that_is_maintained():
         "  cp HANDBUCH.md finctl/HANDBUCH.md")
 
 
+def test_the_wheel_carries_the_glossary(rad):
+    """Ohne Glossar hat keine Vorlage Begriffe, und die Seite /vorlagen stuerzt ab."""
+    assert "finctl/CONTEXT.md" in rad
+
+
+def test_the_shipped_glossary_is_the_one_that_is_maintained():
+    """Zwei Orte, eine Datei -- wie das Handbuch."""
+    wurzel = (WURZEL / "CONTEXT.md").read_bytes()
+    paket = (WURZEL / "finctl" / "CONTEXT.md").read_bytes()
+    assert wurzel == paket, (
+        "Die Kopie im Paket ist nicht mehr die gepflegte Fassung.\n"
+        "  cp CONTEXT.md finctl/CONTEXT.md")
+
+
 def test_the_entry_point_is_declared(rad):
     """Ohne Eintragspunkt gibt es nach der Installation kein `finctl`."""
     [eintraege] = [n for n in rad if n.endswith(".dist-info/entry_points.txt")]

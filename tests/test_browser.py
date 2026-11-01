@@ -1231,3 +1231,54 @@ def test_notiz_eines_bestands_ist_mehrzeilig(seite, config, adresse):
         feld=lambda s: s.locator(f"{zeile_} textarea[data-feld='notiz']"),
         speichern=lambda s: _speichern_und_warten(s, s.locator(f"{zeile_} [data-knopf]")),
         unveraendert=_tippen_und_zuruecknehmen)
+
+
+# --------------------------------------------------------------- /vorlagen
+
+@pytest.mark.parametrize("art", ["monat", "prognose"])
+def test_vorlage_text_hin_antwort_zeigen(seite, config, adresse, art):
+    seite.goto(adresse + f"/vorlagen?art={art}")
+    text = seite.locator("#vl-text")
+    expect(text).to_contain_text("# Begriffe")
+    expect(text).to_contain_text("# Lage")
+    expect(text).to_contain_text("# Frage")
+    seite.get_by_role("button", name="Kopieren").click()
+    expect(seite.locator(".meldung").first).to_be_visible()
+    # Eine Antwort in falscher Form: eine Meldung neben dem Knopf, kein Vorschlag.
+    seite.locator("#vl-antwort").fill("Das sieht gut aus.")
+    seite.get_by_role("button", name="Prüfen").click()
+    expect(seite.locator(".meldung", has_text="ZUSAMMENFASSUNG")).to_be_visible()
+    expect(seite.locator("#vl-ergebnis")).to_be_hidden()
+    # Eine Antwort in der Form: sie steht als Vorschlag da, geschrieben ist nichts.
+    seite.locator("#vl-antwort").fill("ZUSAMMENFASSUNG: Nichts fällt auf.")
+    seite.get_by_role("button", name="Prüfen").click()
+    expect(seite.locator("#vl-ergebnis")).to_contain_text("Nichts fällt auf.")
+    assert _dateien() == config
+
+
+def test_vorlage_neu_erzeugen_nimmt_monat_und_frage(seite, config, adresse):
+    seite.goto(adresse + "/vorlagen?art=monat")
+    seite.locator("#vl-monat").fill("2026-03")
+    seite.get_by_role("button", name="Vorlage neu erzeugen").click()
+    expect(seite.locator("#vl-text")).to_have_value(re.compile(r"Monat: 2026-03"))
+    seite.locator("#vl-monat").fill("Oktober")
+    seite.get_by_role("button", name="Vorlage neu erzeugen").click()
+    expect(seite.locator(".meldung", has_text="JJJJ-MM")).to_be_visible()
+    expect(seite.locator("#vl-text")).to_have_value(re.compile(r"Monat: 2026-03"))     # unverändert
+    seite.goto(adresse + "/vorlagen?art=prognose")
+    seite.locator("#vl-frage").fill("Reicht das Geld bis zur Rente?")
+    seite.get_by_role("button", name="Vorlage neu erzeugen").click()
+    expect(seite.locator("#vl-text")).to_have_value(re.compile("Reicht das Geld bis zur Rente"))
+    assert _dateien() == config
+
+
+def test_vorlage_einordnen_antwort_wird_nicht_ohne_haken_uebernommen(seite, config, adresse):
+    seite.goto(adresse + "/vorlagen?art=einordnen")
+    if seite.locator(".vl-text").count() == 0:
+        pytest.skip("keine offenen Buchungen")
+    kategorie = sqlite3.connect(DB).execute(
+        "SELECT id FROM mgmt_categories WHERE active = 1 ORDER BY id LIMIT 1").fetchone()[0]
+    seite.locator("#vl-antwort").fill(f"zzzz erfundener suchtext ; {kategorie}")
+    seite.get_by_role("button", name="Prüfen").click()
+    expect(seite.locator("#vl-ergebnis")).to_contain_text("zzzz erfundener suchtext")
+    assert _dateien() == config

@@ -70,8 +70,8 @@ APP = ("finctl/cli.py", "finctl/ops.py", "finctl/monatsabschluss.py", "finctl/fr
        "finctl/umstellen_paare.py", "finctl/umstellen_tabelle.py", "finctl/web/")
 
 #: Seiten, die keinem Modul gehoeren.
-APP_SEITEN = ("/", "/monatsabschluss", "/fristen.ics", "/einrichtung", "/handbuch", "/healthz",
-              "/login")
+APP_SEITEN = ("/", "/monatsabschluss", "/fristen.ics", "/einrichtung", "/vorlagen", "/handbuch",
+              "/healthz", "/login")
 
 MODULE: tuple[Modul, ...] = (
     # ------------------------------------------------------------ Basis

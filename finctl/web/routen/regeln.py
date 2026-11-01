@@ -205,50 +205,7 @@ def api_regeln_entfernen(rule_id: str):
     return {"ok": True, "queue": result.unmatched}
 
 
-# ------------------------------------------------------- Vorschlaege (Claude)
-
-
-@router.post("/api/regeln/vorschlaege/prompt")
-async def api_vorschlaege_prompt(request: Request):
-    """Der Auftrag zum Kopieren. Die App schickt ihn nirgends hin."""
-    from finctl.rules import regelwerk as rw
-    from finctl.rules import vorschlaege as vs
-
-    body = await request.json()
-    erlaubt = set()
-    c = conn()
-    try:
-        erlaubt = {z["text"] for z in vs.offene_texte(c)}
-        kats = categories(c)
-    finally:
-        c.close()
-    # Nur Texte, die die Seite selbst angeboten hat -- also bereinigte.
-    texte = [str(x) for x in body.get("texte") or [] if str(x) in erlaubt]
-    if not texte:
-        return JSONResponse({"error": "Keinen Text gewählt."}, status_code=400)
-    regeln_je: dict[str, int] = {}
-    for e in rw.laden():
-        mgmt = (e.get("set") or {}).get("mgmt")
-        if mgmt:
-            regeln_je[mgmt] = regeln_je.get(mgmt, 0) + 1
-    return {"prompt": vs.prompt(kats, texte, regeln_je)}
-
-
-@router.post("/api/regeln/vorschlaege/pruefen")
-async def api_vorschlaege_pruefen(request: Request):
-    """Die eingefuegte Antwort lesen und gegen das Hauptbuch halten. Schreibt nichts."""
-    from finctl.rules import vorschlaege as vs
-
-    body = await request.json()
-    zeilen = vs.antwort_lesen(str(body.get("antwort") or ""))
-    if not zeilen:
-        return JSONResponse({"error": "Keine Zeile der Form „Suchtext ; Kategorie“ gefunden."},
-                            status_code=400)
-    c = conn()
-    try:
-        return {"zeilen": vs.pruefen(c, zeilen)}
-    finally:
-        c.close()
+# ------------------------------------------------------- Vorschlaege (KI-Modell)
 
 
 @router.post("/api/regeln/vorschlaege/uebernehmen")
