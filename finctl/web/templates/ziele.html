@@ -4,6 +4,7 @@
 <h1>Ziele</h1>
 <p class="zweck">Wie weit du bist — heute gemessen und auf den Stichtag hochgerechnet.</p>
 
+{% if kreuzung.bedarf > 0 %}
 <div class="card">
   <div class="k klein" style="color:var(--muted);text-transform:uppercase;letter-spacing:.05em"
        title="Ab wann du nicht mehr arbeiten musst: laufendes Einkommen ohne Gehalt gegen laufenden Bedarf">Wendepunkt</div>
@@ -19,6 +20,7 @@
      der Wendepunkt, ab wann man nicht mehr MUSS. Gehalt und Einmalposten
      zaehlen deshalb nicht mit. #}
 </div>
+{% endif %}
 
 
 

@@ -169,15 +169,27 @@ if antwort.status_code == 200:
 vorlage = pathlib.Path("finctl/web/templates/base.html").read_text(encoding="utf-8")
 kopf = vorlage[vorlage.index("<header>"):vorlage.index("</header>")]
 ziele = list(dict.fromkeys(["/"] + re.findall(r'href="(/[^"{]*)"', kopf)))
-seiten = {}
+seiten, texte = {}, {}
 for name, wahl in (("basis", {m.id: False for m in module.MODULE}),
                    ("alles", {m.id: True for m in module.MODULE})):
     module.setzen(wahl)
     for ziel in ziele:
         # Eine Seite eines ausgeschalteten Moduls gibt es nicht: 404 ist dort die richtige Antwort.
         erwartet = 200 if module.seite_an(ziel) else 404
-        seiten[f"{name} {ziel}"] = [cl.get(ziel).status_code, erwartet]
+        antwort_seite = cl.get(ziel)
+        seiten[f"{name} {ziel}"] = [antwort_seite.status_code, erwartet]
+        texte[f"{name} {ziel}"] = antwort_seite.text
 ergebnis["seiten"] = seiten
+# Was ein Neuling NICHT lesen soll: Urteile und Namen ohne Grundlage in seinen Daten.
+ohne_grundlage = {
+    "basis /monatsabschluss": ["keine eingeschaltet", "zwoelf", "Barista", "Cashflow ohne",
+                               "PDFs", "note bad\">Die Einrichtung"],
+    "alles /monatsabschluss": ["zwoelf", "Barista", "kein Barista", "note bad\">Die Einrichtung"],
+    "alles /ziele": ["Wendepunkt"],
+    "alles /konten": ["Gemeinschaftskonto"],
+}
+ergebnis["zu_viel"] = {k: [w for w in worte if w in texte.get(k, "")]
+                       for k, worte in ohne_grundlage.items()}
 print("###" + json.dumps(ergebnis))
 """
 
@@ -204,3 +216,5 @@ def test_the_first_update_and_every_page_afterwards_work(frisch):
     kaputt = {z: s[0] for z, s in ergebnis["seiten"].items() if s[0] != s[1]}
     assert not kaputt, "Mit Daten antworten diese Seiten nicht:\n  " + "\n  ".join(
         f"{z}: {s}" for z, s in sorted(kaputt.items()))
+    zu_viel = {k: w for k, w in ergebnis["zu_viel"].items() if w}
+    assert not zu_viel, f"Das gehoert nicht in die ersten Tage eines Neulings: {zu_viel}"
