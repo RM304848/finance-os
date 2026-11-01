@@ -129,8 +129,6 @@ const st = document.getElementById('st');
 // welche Reihe gemeint ist -- beim Wegfall die, die endet, bei neuen Kosten die,
 // die schon gebucht ist. Gespeichert wird sofort, weil die Wirkung davon abhaengt.
 const ZUORDNUNG = {{ zuordnung|tojson }};
-const KATNAMEN = {{ kategorie_namen|tojson }};
-const escH = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // Immer nur eine Zeile offen; nach dem Speichern oeffnet sie sich wieder.
 function oeffneZeile(zid){
   document.querySelectorAll('tr.panel').forEach(p => { if (p.id !== 'panel-' + zid) p.hidden = true; });
@@ -168,29 +166,18 @@ async function buchungSuchen(zid){
   const sichtbar = verborgen && verborgen.previousElementSibling;
   const kat = (sichtbar && sichtbar.tagName === 'INPUT' && !sichtbar.value.trim())
     ? '' : ((verborgen && verborgen.value) || '');
-  const ziel = document.getElementById('bt-' + zid);
+  // Was oben schon zugeordnet ist, nimmt der Server aus der Liste; die Liste
+  // selbst und den Satz darueber liefert er fertig.
+  const frage = new URLSearchParams({q, kategorie: kat, zid});
+  ZUORDNUNG[zid].hashes.forEach(h => frage.append('ausser', h));
+  const j = await (await fetch('/api/buchungen/suche?' + frage)).json();
+  document.getElementById('bt-' + zid).outerHTML = j.html;
+  if (j.kopf === null) return;
+  ZUORDNUNG[zid].kandidaten = j.rows.map(b => b.dedup_hash);
   const kopf = document.getElementById('bkopf-' + zid);
+  if (kopf && kopf.firstChild) kopf.firstChild.nodeValue = j.kopf + ' ';
   const alle = document.getElementById('balle-' + zid);
-  if (q.length < 2 && !kat){
-    ziel.innerHTML = '<tr><td class="muted">Text oder Kategorie angeben.</td></tr>'; return;
-  }
-  const r = await fetch('/api/buchungen/suche?q=' + encodeURIComponent(q) + '&kategorie=' + encodeURIComponent(kat));
-  const schon = new Set(ZUORDNUNG[zid].hashes);
-  const alleTreffer = (await r.json()).rows;
-  const rows = alleTreffer.filter(b => !schon.has(b.dedup_hash));
-  const bereits = alleTreffer.length - rows.length;
-  ZUORDNUNG[zid].kandidaten = rows.map(b => b.dedup_hash);
-  // Bereits Zugeordnetes steht oben und wird hier ausgeblendet -- das muss die
-  // Meldung sagen, sonst liest sich "nichts gefunden" wie ein Fehler der Suche.
-  const zusatz = bereits ? ` (${bereits} bereits zugeordnet, siehe oben)` : '';
-  if (kopf && kopf.firstChild) kopf.firstChild.nodeValue = rows.length
-    ? `${rows.length} Buchungen${kat ? '' : ' aus allen Kategorien'} — zählen erst nach dem Zuordnen${zusatz} `
-    : `Keine weitere Buchung gefunden${zusatz} `;
-  if (alle) alle.hidden = !rows.length;
-  ziel.innerHTML = rows.map(b => `<tr><td class="muted">${escH(b.booking_date)}</td>
-      <td class="muted">${escH(b.account_id)}</td><td>${escH(b.text)}</td>
-      <td class="num">${centsAlsText(b.amount_cents)} €</td><td class="muted">${escH(KATNAMEN[b.kategorie] || b.kategorie || '')}</td>
-      <td class="aktionen"><button class="ghost" onclick="buchungZu('${zid}', '${escH(b.dedup_hash)}')">zuordnen</button></td></tr>`).join('');
+  if (alle) alle.hidden = !j.alle;
 }
 const eur = centsAus;   // gemeinsamer Parser, siehe _betrag.html
 // Die Rueckmeldung steht neben dem Knopf, der sie ausgeloest hat (`ort`),

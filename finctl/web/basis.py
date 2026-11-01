@@ -133,6 +133,17 @@ def vorzeichen(cents) -> str:
 TEMPLATES.env.filters["vz"] = vorzeichen
 
 
+def stueck(vorlage: str, **kontext) -> str:
+    """Ein Stück Seite, gerendert aus derselben Vorlage, die die Seite einbindet.
+
+    Skripte setzen Tabellenzeilen und Editoren nicht selbst zusammen
+    (docs/design_conventions.yaml, html-vom-server): die Schnittstelle liefert
+    das fertige Stück als `html`, das Skript setzt es ein. Die Seite bindet
+    dieselbe Vorlage mit `{% include %}` ein, sodass beide gleich aussehen.
+    """
+    return TEMPLATES.get_template(vorlage).render(**kontext)
+
+
 def adresse(request, pfad: str | None = None, **setzen) -> str:
     """Die Adresse der Seite mit ausgetauschten Parametern -- fuer Reiter.
 

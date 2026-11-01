@@ -1156,6 +1156,63 @@ def test_notiz_eines_vertrags_ist_mehrzeilig(seite, config, adresse, ansicht):
         speichern=lambda s: _speichern_und_warten(s, s.locator(f"{box} [data-a='speichern']")))
 
 
+# ----------------------------------- Stuecke vom Server (Schritt 6a)
+#
+# Die Skripte von /planung und /vertraege setzen nur noch ein, was der Server
+# schickt. Geprueft wird deshalb nur die Naht: Text hin, Antwort zeigen. Wie
+# das Stueck aussieht, steht in tests/test_html_stuecke.py.
+
+#: Ein Suchtext, der nichts findet, sonst haengt der Test an den Daten.
+NIRGENDS = "zzzz-gibt-es-nirgends"
+
+
+def test_planung_suche_zeigt_die_antwort_des_servers(seite, config, adresse):
+    seite.goto(adresse + "/planung")
+    seite.evaluate("document.querySelectorAll('details').forEach(d => d.open = true)")
+    formular = seite.locator("form.suchzeile[onsubmit*='buchungSuchen(']")
+    if formular.count() == 0:
+        pytest.skip("keine Planzeile mit Suche")
+    zid = formular.first.get_attribute("onsubmit").split("'")[1]
+    seite.evaluate(f"document.getElementById('panel-{zid}').hidden = false")
+    seite.locator(f"#bq-{zid}").fill(NIRGENDS)
+    seite.locator(f"#bq-{zid}").press("Enter")
+    expect(seite.locator(f"#bkopf-{zid}")).to_contain_text("Keine weitere Buchung gefunden")
+    expect(seite.locator(f"#balle-{zid}")).to_be_hidden()
+    # Das Stueck ersetzt die Tabelle samt Kennung: die naechste Suche findet sie wieder.
+    expect(seite.locator(f"#bt-{zid}")).to_have_count(1)
+    assert _dateien() == config
+
+
+@pytest.mark.parametrize("ansicht", ["abos", "versicherungen"])
+def test_vertragseditor_zeichnet_die_antwort_des_servers(seite, config, adresse, ansicht):
+    seite.goto(adresse + f"/vertraege?ansicht={ansicht}")
+    zeile = seite.locator("table tr.klappbar").first
+    if zeile.count() == 0:
+        pytest.skip(f"{ansicht}: kein Vertrag")
+    kennung = zeile.get_attribute("onclick").split("oeffne('")[1].split("'")[0]
+    box = seite.locator(f"#editor-{kennung}")
+    seite.evaluate(f"document.getElementById('abo-{kennung}').open = true")
+    personen = box.locator("input[data-b][data-k='name']")
+    vorher = personen.count()
+    box.locator("[data-a='b-neu']").click()
+    expect(personen).to_have_count(vorher + 1)
+    box.locator("[data-q]").fill(NIRGENDS)
+    box.locator("[data-suche] button[type='submit']").click()
+    expect(box.locator("[data-treffer]")).not_to_be_empty()
+    # Gezeichnet ist nur, nicht gespeichert.
+    assert _dateien() == config
+
+
+@pytest.mark.parametrize("ansicht", ["abos", "versicherungen"])
+def test_neuer_vertrag_kommt_als_kasten_vom_server(seite, config, adresse, ansicht):
+    seite.goto(adresse + f"/vertraege?ansicht={ansicht}")
+    seite.locator("button[onclick='neuesAbo()']").click()
+    expect(seite.locator("#neu-editor [data-f='id']")).to_be_visible()
+    seite.locator("#neu-editor [data-a='abbrechen']").click()
+    expect(seite.locator("#neu")).to_be_empty()
+    assert _dateien() == config
+
+
 def test_notiz_eines_bestands_ist_mehrzeilig(seite, config, adresse):
     """Eine Verpflichtung hat auf keiner Seite ein Notizfeld (nur "streichen"); ihren Weg
     ueber die Schnittstelle prueft `tests/test_notizen_seiten.py`."""

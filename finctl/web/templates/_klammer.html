@@ -206,14 +206,8 @@
             {%- else %}Keine weiteren Buchungen dieser Kategorie{% endif %}
             <button class="ghost" onclick="buchungenAlle('{{ zid }}')"{% if not m.kandidaten %} hidden{% endif %}
               id="balle-{{ zid }}">alle zuordnen</button></p>
-          <table class="detail" id="bt-{{ zid }}">
-            {% for b in m.kandidaten %}
-            <tr><td class="muted">{{ b.booking_date }}</td><td class="muted">{{ b.account_id }}</td>
-              <td>{{ b.text }}</td><td class="num {{ b.amount_cents|vz }}">{{ b.amount_cents|euro }}</td>
-              <td class="muted">{{ kategorie_namen.get(b.kategorie, b.kategorie or '') }}</td>
-              <td class="aktionen"><button class="ghost" onclick="buchungZu('{{ zid }}', '{{ b.dedup_hash }}')">zuordnen</button></td></tr>
-            {% endfor %}
-          </table>
+          {# Dieselbe Vorlage liefert die Suche als Stück ihrer Antwort. #}
+          {% with kandidaten=m.kandidaten, meldung=none %}{% include "_planung_vorschlaege.html" %}{% endwith %}
         </div>
         {% endif %}
         {% endif %}

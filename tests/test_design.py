@@ -63,7 +63,7 @@ def test_every_check_has_an_implementation():
     bekannt = {"vorlagen_verbieten", "punktdezimalen", "reihenfolge", "datei_enthaelt",
                "ueberschriften", "kein_cdn", "fliesstext", "konfig_fuss", "navigation",
                "zwecktext", "textdubletten", "kommentare", "seitenrhythmus",
-               "kontrast", "themengleich", "nur_in"}
+               "kontrast", "themengleich", "nur_in", "skript_ohne_html"}
     for r in REGELN:
         art = (r.get("pruefung") or {}).get("art")
         assert art is None or art in bekannt, f"{r['id']}: unbekannte Pruefung {art}"
@@ -100,6 +100,59 @@ def test_an_exception_that_is_fixed_is_removed_from_the_list(regel):
         text = _ohne_kommentare((VORLAGEN / name).read_text(encoding="utf-8"))
         assert any(re.search(m, text) for m in p["muster"]), (
             f"{regel['id']}: {name} ist behoben -- aus `ausnahmen` und `offen` streichen")
+
+
+# Ein Tag, der in einem Skript als Text steht, und eine Zeile, die im Skript
+# mit createElement entsteht: beides ist HTML, das ein Skript zusammensetzt.
+_TAG_IM_TEXT = re.compile(
+    r"<(?:tr|td|th|div|span|table|tbody|thead|ul|li|p|a|button|input|select|option|label"
+    r"|form|details|summary|textarea|strong|em|b|code|h[1-6]|small|pre)(?=[\s>/])")
+_ZEILE_AUS_SKRIPT = re.compile(r"createElement\(\s*['\"](?:tr|td|th|tbody)['\"]")
+_SKRIPT = re.compile(r"<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>", re.S)
+
+
+def _skript_html_zeilen(text: str) -> int:
+    """In wie vielen Skriptzeilen setzt eine Vorlage HTML zusammen?"""
+    zeilen = 0
+    for skript in _SKRIPT.findall(_ohne_kommentare(text)):
+        skript = re.sub(r"/\*.*?\*/", " ", skript, flags=re.S)
+        skript = re.sub(r"(?m)(?<![:'\"\\])//.*$", "", skript)
+        zeilen += sum(1 for z in skript.splitlines()
+                      if _TAG_IM_TEXT.search(z) or _ZEILE_AUS_SKRIPT.search(z))
+    return zeilen
+
+
+def _skript_html_funde() -> dict[str, int]:
+    funde = {v.name: _skript_html_zeilen(v.read_text(encoding="utf-8"))
+             for v in sorted(VORLAGEN.glob("*.html"))}
+    return {name: n for name, n in funde.items() if n}
+
+
+@pytest.mark.parametrize("regel", _mit("skript_ohne_html"), ids=_ids)
+def test_scripts_insert_pieces_from_the_server_and_build_no_html(regel):
+    """Die Ratsche: neue Stellen gibt es nicht, und bekannte werden nicht mehr.
+
+    `ausnahmen` fuehrt je Vorlage die Zahl der Skriptzeilen, die heute noch
+    HTML zusammensetzen -- wie ZU_VERZWEIGT in test_lint.py.
+    """
+    erlaubt = regel["pruefung"]["ausnahmen"]
+    funde = _skript_html_funde()
+    neu = {f"{name}: {n}" for name, n in funde.items() if n > erlaubt.get(name, 0)}
+    assert not neu, (
+        f"{regel['id']}: Diese Skripte setzen HTML zusammen. Das Stueck gehoert in eine "
+        f"Teilvorlage, die Schnittstelle liefert es als `html`:\n  " + "\n  ".join(sorted(neu)))
+
+
+@pytest.mark.parametrize("regel", _mit("skript_ohne_html"), ids=_ids)
+def test_a_script_that_builds_less_html_lowers_its_number(regel):
+    """Sonst bleibt eine behobene Altlast als Erlaubnis stehen."""
+    funde = _skript_html_funde()
+    veraltet = [f"{name}: {n} -> {funde.get(name, 0)}"
+                for name, n in regel["pruefung"]["ausnahmen"].items()
+                if funde.get(name, 0) < n]
+    assert not veraltet, (
+        f"{regel['id']}: in `ausnahmen` (und `offen`) senken oder streichen:\n  "
+        + "\n  ".join(veraltet))
 
 
 @pytest.mark.parametrize("regel", _mit("nur_in"), ids=_ids)

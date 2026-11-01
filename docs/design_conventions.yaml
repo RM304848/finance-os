@@ -101,7 +101,7 @@ regeln:
       Einnahme dazu.
     pruefung:
       art: datei_enthaelt
-      datei: finctl/web/templates/abos.html
+      datei: finctl/web/templates/_abo_editor.html
       muss: ['Ausgabe, ohne Vorzeichen', 'betrag_text']
 
   - id: vorschlagsliste
@@ -592,6 +592,40 @@ regeln:
       Seitenueberlauf), Zahlenspalten tragen `.num`.
     warum: Auf 375 Pixeln schob eine breite Tabelle die ganze Seite zur Seite.
 
+  - id: html-vom-server
+    regel: >
+      Ein Skript baut kein HTML, es setzt Stuecke vom Server ein. Zeilen,
+      Trefferlisten und Editoren sind Teilvorlagen (`_planung_vorschlaege.html`,
+      `_abo_editor.html`): die Seite bindet sie beim Laden mit `{% include %}`
+      ein, die Schnittstelle liefert dasselbe Stueck als `html`
+      (`stueck()` in finctl/web/basis.py), und das Skript setzt es mit
+      `innerHTML` oder `outerHTML` ein. Das Skript liest Formularwerte und
+      schickt sie; es setzt weder Tags noch Zeilen aus Text zusammen.
+    warum: >
+      Dieselbe Zeile stand zweimal da, einmal in der Vorlage, einmal im
+      Skript, und die beiden liefen auseinander: die Treffer der Suche auf
+      /planung trugen keine Vorzeichenfarbe, die jede andere Buchungszeile
+      hat. Der Vertragseditor auf /vertraege existierte nur im Skript, stand
+      also weder in der Seite noch in der Referenz und liess sich nur im
+      Browser pruefen.
+    pruefung:
+      art: skript_ohne_html
+      # Skriptzeilen je Vorlage, die heute noch HTML zusammensetzen. Die Zahl
+      # darf sinken, bis die Vorlage aus der Liste faellt, und nie steigen.
+      ausnahmen:
+        _combo.html: 1
+        _ops.html: 6
+        einrichtung.html: 18
+        energie.html: 7
+        konten.html: 5
+        regeln.html: 11
+        split.html: 9
+    offen: >
+      Die Auswahlliste des Filterfelds (_combo.html), die Aktionsliste
+      (_ops.html), Einrichtung, Energie, Konten, Regeln und Aufteilen setzen
+      noch HTML im Skript zusammen. Sie ziehen in Teilvorlagen um, sobald
+      die Seite ohnehin angefasst wird.
+
   - id: seitenrhythmus
     regel: >
       Der Abstand zwischen zwei Bloecken einer Seite steht einmal in
@@ -751,7 +785,13 @@ regeln:
       # Zu allgemein und deshalb draussen: `Pflege` (Pflegeversicherung),
       # `Sommer` (Jahreszeit). Dort steht die laengere Form oder nichts.
       verbotene_namen: config/verbotene_namen.yaml
-      ausnahmen: []
+      ausnahmen: [_abo_editor.html, _abo_neu.html, _abo_teilen.html]
+    offen: >
+      Der Vertragseditor traegt drei Absaetze Erklaertext (Buchungen, Geteilt,
+      neuer Vertrag) und steht je Vertrag in der Seite. Der Text stand bis
+      Schritt 6a im Skript von abos.html, wo die Pruefung ihn nicht sah; mit
+      dem Umzug in Teilvorlagen sieht sie ihn. Er zieht in ein `details.hilfe`
+      auf der Seite oder ins Handbuch, wenn die Seite ihre Begriffe bekommt.
 
   - id: app-zweck
     regel: >
