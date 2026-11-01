@@ -79,7 +79,7 @@ der Nutzer.
 3. Die vier toten Schlüssel in `forecast.yaml` und der Median in `assumptions.yaml` samt Notizen entfernt.
 Geprüft auf einer Kopie des echten Ordners mit dem neuen Stand: `/planung`, `/konten`, `/hochrechnung`, `/monatsabschluss`, `/annahmen` und `/ziele` laden, die Klammer zeigt beide Zeilen.
 
-**Offen:** dieselbe Schenkung in der Entwicklungskopie (monatlich → jährlich im Januar), mit neuer Referenz. Das kommt nach der Abnahme von 6a, damit 6a gegen eine unveränderte Referenz misst.
+**In der Entwicklungskopie am 01.11.2026 (Opus), Referenz neu geschrieben.** Die Schenkung steht dort jetzt auch jährlich ab Januar 2027 mit der Jahressumme statt monatlich (alte Datei in `notizen/szenarien_vor_schenkung_jaehrlich_2026-11-01.yaml`). `pruefen --nur-zahlen` zeigte neun Unterschiede: `hochrechnung_jahre`, `kontoprognose_12` und `_60` und die Seiten `bestaende`, `hochrechnung`, `konten`, `monatsabschluss`, `start` und `ziele`. Die Einnahmen der Kontoprognose sinken in jedem Monat um den alten Monatsbetrag. Im Januar steigen sie um die Jahressumme minus diesen Betrag. Weitere Unterschiede gab es nicht (Ausgabe in `notizen/5b-H_schenkung_referenz_vor_neuschreiben.txt`). Danach Gleich; beide Suiten grün. Damit ist 5b-H abgeschlossen.
 
 ### 6a
 
