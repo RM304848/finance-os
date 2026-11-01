@@ -1,6 +1,7 @@
 {% extends "base.html" %}{% block n_regeln %}on{% endblock %}
 {% block title %}Regeln{% endblock %}
 {% block body %}
+{% import "_notiz.html" as nz %}
 {% include "_combo.html" %}
 <h1>Regeln</h1>
 <p class="zweck">Welche Regel welche Buchung zuordnet — mit Vorschau, bevor du speicherst.</p>
@@ -74,7 +75,8 @@
   <tr id="r-{{ r.id }}" class="klappbar" onclick="oeffne('{{ r.id }}')">
     <td class="num muted">{{ r.priority }}</td>
     <td><code>{{ r.id }}</code>{% if r.herkunft != 'basis' %} <span class="pill eigen">{{ r.herkunft }}</span>{% endif %}
-      <br><span class="muted">{{ r.name }}</span></td>
+      <br><span class="muted">{{ r.name }}</span>
+      <div onclick="event.stopPropagation()">{{ nz.zeile(r.notiz, r.notiz_vom) }}</div></td>
     <td class="muted">{{ r.bedingung }}</td>
     <td>{{ r.setzt }}</td>
     <td class="num{{ ' muted' if not r.treffer }}">{{ r.treffer }}</td>
@@ -236,7 +238,7 @@ document.addEventListener('DOMContentLoaded', () => {
    Zwischenablage, und uebernommen wird nur, was angehakt ist
    (finctl/rules/vorschlaege.py). #}
 <details class="klapp" id="vorschlaege">
-  <summary>Vorschläge über Claude
+  <summary>Vorschläge über ein KI-Modell
     {%- if offene_texte %} <span class="zahl">— {{ offene_texte|length }} offene Texte</span>{% endif %}</summary>
   {% if not offene_texte %}
   <div class="note ok">Keine offenen Buchungen — alles ist zugeordnet.</div>
@@ -262,7 +264,7 @@ document.addEventListener('DOMContentLoaded', () => {
   <details class="hilfe">
     <summary>Was mit den Texten passiert</summary>
     <p>Die App schickt nichts ins Netz.</p>
-    <p>Du kopierst den Auftrag und fügst ihn selbst in Claude ein.</p>
+    <p>Du kopierst den Auftrag und fügst ihn selbst in dein Modell ein.</p>
     <p>Er enthält nur Kategorien und die angehakten Texte.</p>
     <p>Beträge und Nummern sind vorher entfernt.</p>
     <p>Übernommen wird nur, was du anhakst, als gewöhnliche Regel.</p>
@@ -282,7 +284,7 @@ async function vsPrompt(knopf){
   if (!ok){ meldenNeben(knopf, j.error, true); return; }
   const feld = document.getElementById('vs-prompt');
   feld.value = j.prompt; feld.hidden = false;
-  try { await navigator.clipboard.writeText(j.prompt); meldenNeben(knopf, 'kopiert — jetzt in Claude einfügen'); }
+  try { await navigator.clipboard.writeText(j.prompt); meldenNeben(knopf, 'kopiert — jetzt ins Modell einfügen'); }
   catch (e) { feld.select(); meldenNeben(knopf, 'markiert — mit Cmd/Strg+C kopieren'); }
 }
 // Die Antwort ist fremder Text: jede Zelle mit textContent, nie als HTML.

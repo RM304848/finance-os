@@ -21,6 +21,7 @@ from starlette.responses import RedirectResponse
 
 import finctl as _finctl
 from finctl import module as _module
+from finctl import notizen as _notizen
 from finctl import pfade as _p
 from finctl.forecast.herkunft import prozent
 from finctl.ledger import db as ledger
@@ -294,3 +295,13 @@ def _slug(text: str) -> str:
     while "--" in out:
         out = out.replace("--", "-")
     return out or "szenario"
+
+
+def notiz_felder(eintrag, alt=()) -> dict:
+    """Die Notiz eines Eintrags fuer eine Seite: `notiz` und `notiz_vom`.
+
+    Das Datum fehlt, wo die Notiz aus der Zeit vor den Notizen stammt; die Seite
+    sagt dann „ohne Datum“ (`_notiz.html`).
+    """
+    n = _notizen.lesen(eintrag, alt)
+    return {"notiz": n.text, "notiz_vom": n.vom}

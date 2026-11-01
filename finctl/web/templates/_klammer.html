@@ -8,7 +8,7 @@
 <details class="klapp" id="klammer-{{ k.id }}"{% if k.active and k.lines %} open{% endif %}>
   <summary>
     {{ k.name }}
-    <span class="zahl">— {% if k.obligation %}Verpflichtung{% else %}Plan · {{ 'an' if k.active else 'aus' }}{% endif %}
+    <span class="zahl">— {% if k.obligation %}Verpflichtung{% else %}Klammer · {{ 'an' if k.active else 'aus' }}{% endif %}
       {%- if k.summiert %} · wirkt noch <span class="{{ ns.rest|vz }}">{{ ns.rest|euro }}</span>/Monat
       {%- else %}{% for z in k.lines %} · {% if z.anteil is not none and z.start %}{{ (z.anteil * 100)|round|int }} % Gehalt ab {{ z.start.strftime('%Y-%m') }}
         {%- else %}Beginn fehlt{% endif %}{% endfor %}{% endif %}
@@ -28,12 +28,12 @@
     <span id="meldung-{{ k.id }}" class="muted"></span>
     {% if not k.obligation and k.id != 'teilzeit' %}
     <span style="flex:1"></span>
-    <button class="ghost" onclick="entfernen('{{ k.id }}', '{{ k.name|e }}')">Plan löschen</button>
+    <button class="ghost" onclick="entfernen('{{ k.id }}', '{{ k.name|e }}')">Klammer löschen</button>
     {% endif %}
   </div>
 
   <div class="wrap"><table class="planzeilen">
-    <tr><th>Position</th><th style="width:150px">Art</th><th>zählt</th>
+    <tr><th>Planzeile</th><th style="width:150px">Art</th><th>zählt</th>
         <th class="num" style="width:130px">geplant</th>
         <th class="num" style="width:110px">wirkt noch</th><th></th></tr>
     {% for z in k.lines %}
@@ -137,7 +137,7 @@
             {% for a in accounts %}<option value="{{ a }}"
               {% if a == z.account_id %}selected{% endif %}>{{ a }}</option>{% endfor %}
           </select></label>
-          <label>Frequenz<select id="e-freq-{{ zid }}" data-no-combo
+          <label>Takt<select id="e-freq-{{ zid }}" data-no-combo
               {% if z.kind == 'wegfall' %}disabled{% endif %}>
             {% for f in frequencies %}<option value="{{ f }}"
               {% if f == z.frequency %}selected{% endif %}>{{ f }}</option>{% endfor %}
@@ -214,14 +214,14 @@
       </td>
     </tr>
     {% else %}
-    <tr><td colspan="6" class="muted">Noch keine Position.</td></tr>
+    <tr><td colspan="6" class="muted">Noch keine Planzeile.</td></tr>
     {% endfor %}
     {# Eine neue Position entsteht IN ihrer Klammer, als letzte Zeile -- nicht in
        einem Formular oben auf der Seite, in das man den Klammernamen tippen
        musste. Derselbe Aufklappbereich wie beim Bearbeiten. #}
     {% set nid = k.id ~ "-neu" %}
     <tr class="klappbar" onclick="oeffneZeile('{{ nid }}')">
-      <td colspan="5" class="muted">+ Position hinzufügen</td>
+      <td colspan="5" class="muted">+ Planzeile hinzufügen</td>
       <td class="aktionen"><button class="ghost"
         onclick="event.stopPropagation();oeffneZeile('{{ nid }}')">Hinzufügen</button></td>
     </tr>
@@ -249,7 +249,7 @@
             <option value="">{{ betriebskonto ~ " (Betriebskonto)" if betriebskonto else "Betriebskonto" }}</option>
             {% for a in accounts %}<option value="{{ a }}">{{ a }}</option>{% endfor %}
           </select></label>
-          <label>Frequenz<select id="e-freq-{{ nid }}" data-no-combo>
+          <label>Takt<select id="e-freq-{{ nid }}" data-no-combo>
             {% for f in frequencies %}<option value="{{ f }}"{% if f == 'monatlich' %} selected{% endif %}>{{ f }}</option>{% endfor %}
           </select></label>
           <label>Richtung<select id="e-richtung-{{ nid }}" data-no-combo>

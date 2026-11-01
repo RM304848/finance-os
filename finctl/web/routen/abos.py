@@ -8,11 +8,14 @@ import datetime as _dtm
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
+from finctl.dateien import yaml_lesen
 from finctl.web.basis import (
+    CONFIG_DIR,
     TEMPLATES,
     _jsonfaehig,
     adresse,
     conn,
+    notiz_felder,
     stueck,
     umleiten,
 )
@@ -112,6 +115,9 @@ def _vertragsseite(request: Request, art: str, ansicht: str, reiter: list[dict])
         except ValueError as exc:
             liste, fehler = [], str(exc)
         konten, kategorien = _auswahl(c)
+        datei, schluessel = CONFIG_DIR / _ab.ARTEN[art][0], _ab.ARTEN[art][1]
+        roh = {str(e.get("id")): e for e in
+               ((yaml_lesen(datei) or {}).get(schluessel) or [] if datei.exists() else [])}
         daten = []
         for a in liste:
             termine = _ab.posten([a], a["konto"], ab=heute,
@@ -128,6 +134,7 @@ def _vertragsseite(request: Request, art: str, ansicht: str, reiter: list[dict])
                 "vorschlaege": _ab.vorschlaege(c, a),
                 "fruehere": _ab.fruehere(c, a),
                 "laufend": _ab.laufend(c, a, heute=heute),
+                "warum_vom": notiz_felder(roh.get(a["id"]))["notiz_vom"],
             }))
     finally:
         c.close()

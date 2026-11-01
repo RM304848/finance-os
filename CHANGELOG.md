@@ -6,6 +6,23 @@ macht daraus beim Veröffentlichen die neue Version.
 
 ## Unveröffentlicht
 
+- **Notizen sind überall zu sehen:** Wo eine Seite einen Eintrag zeigt, steht seine Notiz dabei,
+  aufklappbar und mit dem Datum, an dem sie zuletzt geändert wurde. Das gilt für Kredite, Objekte,
+  Regeln, Annahmen, Kategorien (an der Oberkategorie) und Themenkassen; auf Ziele, Rentenquellen,
+  Konten, Verträge und den Monatsabschluss kommt das Datum neben das Feld. Eine Notiz aus der
+  Zeit vor den Notizen zeigt „ohne Datum“. Ein Speichern ohne Änderung macht sie nicht jünger.
+- **Die Seiten sprechen dieselbe Sprache wie das Glossar:** Aus „Budgettöpfen“ werden
+  **Themenkassen** (die Gruppe in der Navigation heißt jetzt so, der Reiter „Buchungen“ dort
+  **Zuordnen**), aus „Transaktionen“ **Buchungen**, aus „Immobilien“ **Objekte**, aus „Renten“
+  **Rentenquellen**, aus „Abos und Versicherungen“ **Verträge**. Auf der Planung heißen Pläne
+  **Klammern** und ihre Positionen **Planzeilen**; „Frequenz“ ist **Takt**. Der Stand eines Kontos
+  heißt überall **Stand** (nicht Saldo oder Kontostand), „Backup“ heißt **Sicherung**, die Teile
+  einer Buchung heißen **Teile**, wer an einem Vertrag mitzahlt **Mitzahler**, und die Prognosebasis
+  auf den Annahmen heißt **Fortschreibung**. Die Zahlen sind dieselben.
+- **Verträge: Erklärung in der Seite, nicht im Editor:** Die drei Absätze im Vertragseditor
+  (Buchungen, Mitzahler, neuer Vertrag) stehen jetzt in zwei aufklappbaren Hilfen oben auf der
+  Seite. Die Beispiele in Eingabefeldern nennen keinen Anbieter und keine Bank mehr; das
+  Vorschlagsfeld bei den Regeln sagt „KI-Modell“ statt eines Namens.
 - **Verträge: Termine am Monatsende bleiben am Monatsende:** Ein Vertrag, der am 29., 30. oder 31.
   fällig ist, rutschte nach einem kurzen Monat dauerhaft auf den 28. und kam in der Prognose
   Monat für Monat zu früh. Jetzt kommt er nach dem Februar wieder am 31. beziehungsweise am

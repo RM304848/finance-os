@@ -20,6 +20,7 @@ from finctl.web.basis import (
     TEMPLATES,
     _slug,
     conn,
+    notiz_felder,
 )
 
 router = APIRouter()
@@ -131,7 +132,7 @@ def _karte(prog, goals: dict, luecke, today: date, zweite) -> dict:
     declared = next((g for g in (goals.get("ziele") or [])
                      if g.get("id") == prog.goal_id), {})
     return {
-        "id": prog.goal_id, "notiz": declared.get("notiz") or "",
+        "id": prog.goal_id, **notiz_felder(declared),
         "fest": bool(declared.get("fest")),
         "rechenweg": luecke.rechenweg if declared.get("fest") and luecke else [],
         "name": prog.name, "have": prog.have_cents,

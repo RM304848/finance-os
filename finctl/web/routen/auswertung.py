@@ -600,7 +600,7 @@ def monatsabschluss(request: Request):
     from finctl import fristen as _fr
 
     fristen = _fr.alle(heute)
-    gruppen = [("abos", "Geteilte Abos"), ("planung", "Planung")]
+    gruppen = [("abos", "Verträge mit Mitzahlern"), ("planung", "Planung")]
     return TEMPLATES.TemplateResponse(request, "monatsabschluss.html", {
         "posten": posten, "schritte": schritte, "gruppen": gruppen,
         "staende": _staende(posten, bestand, auszug, jahr, _MONATE[heute.month],
@@ -641,7 +641,7 @@ _STAENDE_TEXT = {
     "konten": "Aktuell, wenn der Auszug den {vormonat} abdeckt.",
     "vermoegen": "Aktuell, wenn der Stand aus dem {monat} ist.",
     "jaehrlich": "Aktuell, wenn die Standmitteilung aus {jahr} ist.",
-    "renten": "Aktuell, wenn die Renteninformation aus {jahr} ist. Gepflegt unter Renten.",
+    "renten": "Aktuell, wenn die Renteninformation aus {jahr} ist. Gepflegt unter Rentenquellen.",
 }
 
 
@@ -683,6 +683,7 @@ def _staende(posten: list, bestand: dict | None, auszug: dict, jahr: str,
                 # Nur was in balances.yaml steht, hat eine Notiz: nur das
                 # zaehlt zum Vermoegen.
                 "notiz": key in zu, "note": b.get("note", ""),
+                "notiz_vom": b.get("notiz_vom", ""),
                 # Nur ein Depot hat einen Gewinn, der beim Verkauf Steuer kostet.
                 "depot": _TOPF.get(str(p.art or "").lower()) == "depot",
                 "gewinn": b.get("gewinn_cents"),
@@ -719,7 +720,7 @@ def _rentenzeilen(posten: list) -> list[dict]:
         q = je[p.schluessel]
         zeilen.append({"p": p, "key": q.id, "kind": q.art, "cents": q.cents,
                        "as_of": q.stand.isoformat() if q.stand else "",
-                       "auszug": False, "notiz": True, "note": q.notiz,
+                       "auszug": False, "notiz": True, "note": q.notiz, "notiz_vom": q.notiz_vom,
                        "api": "/api/rente",
                        "ab": q.ab.strftime("%Y-%m") if q.ab else "",
                        "ab_vorgabe": rentenbeginn.strftime("%Y-%m") if rentenbeginn else "",
@@ -732,7 +733,7 @@ def _staende_titel(gid: str, zeilen: list[dict], jahr: str) -> str:
     if gid == "konten":
         return "Konten"
     if gid == "renten":
-        return f"Renten laut Mitteilung · {jahr}"
+        return f"Rentenquellen · {jahr}"
     if gid == "jaehrlich":
         return f"Rentenversicherungen · {jahr}"
     # Ein Konto ohne Parser wird getippt wie ein Depot und steht deshalb hier.

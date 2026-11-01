@@ -245,7 +245,7 @@ async def api_szenario(request: Request):
     else:
         target = next((x for x in items if x.get("id") == sid), None)
         if target is None:
-            return JSONResponse({"error": "unbekanntes Szenario"}, status_code=404)
+            return JSONResponse({"error": "unbekannte Klammer"}, status_code=404)
         # Eine LEERE Verpflichtungsklammer darf weg. Sonst ist eine versehentlich
         # als Verpflichtung angelegte Klammer für immer da -- die Sperre soll
         # davor schützen, eine Schuld wegzuklicken, nicht davor, einen Vertipper
@@ -278,7 +278,7 @@ def _sperre(target: dict, body: dict) -> str | None:
     if (target.get("pflicht") and schutz
             and (target.get("zeilen") or not body.get("loeschen"))):
         return ("Verpflichtungen lassen sich nicht abschalten. Zum Entfernen zuerst "
-                "die einzelnen Positionen löschen -- eine Schuld wegzuklicken darf "
+                "die einzelnen Planzeilen löschen -- eine Verpflichtung wegzuklicken darf "
                 "kein Versehen sein.")
     # Die Teilzeit ist ein Schalter, den es immer gibt (szenarien.mit_teilzeit).
     if body.get("loeschen") and target.get("id") == "teilzeit":
@@ -370,7 +370,7 @@ def _planzeile(body: dict, label: str, freq: str, klammer: str = ""):
     from finctl.forecast import szenarien as _sz
 
     if freq not in _sz.FREQUENCIES:
-        return JSONResponse({"error": f"unbekannte Frequenz {freq}"},
+        return JSONResponse({"error": f"unbekannter Takt {freq}"},
                             status_code=400)
     art = body.get("art") or "betrag"
     if art not in _sz_kinds():

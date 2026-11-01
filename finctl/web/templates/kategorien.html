@@ -1,6 +1,7 @@
 {% extends "base.html" %}{% block n_kat %}on{% endblock %}
 {% block title %}Kategorien{% endblock %}
 {% block body %}
+{% import "_notiz.html" as nz %}
 {% include "_combo.html" %}
 <h1>Kategorien</h1>
 <p class="zweck">Der Kategorienbaum: anlegen, umbenennen, stilllegen — mit den Regeln je Zeile.</p>
@@ -40,7 +41,8 @@
   </td></tr>
   {% for r in rows %}
   <tr id="k-{{ r.id|replace('/', '--') }}" class="klappbar" onclick="oeffne('{{ r.id }}')">
-    <td class="muted">{{ r.parent }}</td>
+    <td class="muted">{{ r.parent }}
+      {%- if loop.changed(r.parent_id) and notizen.get(r.parent_id) %}<div onclick="event.stopPropagation()">{{ nz.zeile(notizen[r.parent_id].notiz, notizen[r.parent_id].notiz_vom) }}</div>{% endif %}</td>
     <td>{{ r.name }}{% if not r.active %} <span class="pill">stillgelegt</span>{% endif %}</td>
     <td class="num {{ '' if r.n else 'muted' }}">{{ r.n }}</td>
     <td class="muted klein">

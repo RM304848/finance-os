@@ -91,15 +91,20 @@ def annahmen(request: Request):
     ueberschreiben, weil sie neben der Inflationsrate steht.
     """
     from finctl import assumptions as _ann
+    from finctl import notizen as _notizen
+    from finctl.dateien import yaml_lesen
     from finctl.forecast import jahre as _jm
 
     _ann.reset_cache()
+    notizen = _notizen.bereiche(yaml_lesen(_ann.PATH) if _ann.PATH.exists() else {})
     dreh = []
     for key, label, einheit, wirkung in STELLSCHRAUBEN:
         wert = _ann.get(*_ann.UEBERSCHREIBBAR[key],
                         default=_ann.VORGABEN.get(key, "" if einheit == "monat" else 0))
+        notiz = notizen.get(".".join(_ann.UEBERSCHREIBBAR[key]), _notizen.Notiz())
         dreh.append({"key": key, "label": label, "einheit": einheit,
-                     "wirkung": wirkung, "wert": wert})
+                     "wirkung": wirkung, "wert": wert,
+                     "notiz": notiz.text, "notiz_vom": notiz.vom})
 
     c = conn()
     try:
@@ -624,7 +629,7 @@ async def api_setting(request: Request):
     if fehler:
         return JSONResponse({"error": fehler}, status_code=400)
     if key not in _ann.UEBERSCHREIBBAR:
-        return JSONResponse({"error": "unbekannte Einstellung"}, status_code=400)
+        return JSONResponse({"error": "unbekannte Annahme"}, status_code=400)
 
     # Die Seite schreibt die ganze Datei, `assumptions.yaml`, an den Pfad der Stellschraube.
     # Ein Wert, der schon so gilt (auch der Vorgabewert im Code), aendert sie nicht.

@@ -150,6 +150,8 @@ Das **Warum** steht als **Notiz** am Eintrag (`notiz`, dazu `notiz_vom` mit dem 
 letzten Änderung), nicht als Kommentar. Eine Einstellung ohne Kennung und eine ganze Datei
 tragen ihre Notiz unter `notizen:` ganz unten, mit dem Schlüsselpfad (`kapital.rendite_depot_pa`)
 oder `bereich` als Ort. Eine Notiz ohne Datum stammt aus der Zeit vor den Notizen.
+Jede Seite, die einen Eintrag zeigt, zeigt auch seine Notiz, aufklappbar und mit dem Datum ihrer
+letzten Änderung; fehlt es, steht dort „ohne Datum“. Ein Speichern ohne Änderung macht sie nicht jünger.
 
 **Wer eine Datei von Hand ändert, schreibt das Warum in `notiz` und nicht als `#`-Kommentar.**
 Ein neuer Kommentar in einer Datei, die eine Seite hat, gilt als alte Form: Die App hält
@@ -950,7 +952,7 @@ Welche Regel welche Buchung zuordnet.
   Änderung ändert nichts.
 - **Allgemeine Regeln** liefert die App mit: Supermärkte, Tankstellen, Streaming,
   Steuern. Sie gelten nach allen eigenen und lassen sich einzeln oder ganz abschalten.
-- **Vorschläge über Claude**: Die App kopiert einen Auftrag mit den offenen Texten,
+- **Vorschläge über ein KI-Modell**: Die App kopiert einen Auftrag mit den offenen Texten,
   ohne Nummern und Beträge; die Antwort wird geprüft, übernommen wird nur Angehaktes.
 
 ### /reihen
@@ -996,7 +998,7 @@ Messfensters; der Beitrag in eine Police bleibt fest.
   Wegfall-Zeile brauchst du dafür nicht — die bleibt für Dinge ohne Vertrag. Hast du
   beides, zählt es einmal, und versprochen wird nie mehr als die Vertragsrate.
 - **Löschen** nimmt einen Vertrag samt Notiz aus `abos.yaml` bzw. `versicherungen.yaml`.
-- Unter **Geteilt** steht, wer mitzahlt. Rückzahlungen werden aus den Eingängen
+- Unter **Mitzahler** steht, wer mitzahlt. Rückzahlungen werden aus den Eingängen
   abgeglichen, nicht abgehakt: ein Haken wäre eine Behauptung neben den Daten.
 
 ### /immobilien

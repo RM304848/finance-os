@@ -31,11 +31,19 @@ def kategorien(request: Request):
             "AND active=1 ORDER BY sort_order")]
     finally:
         c.close()
+    from finctl import notizen as _notizen
     from finctl.tax.taxonomy import rules_referencing
     for r in rows:
         r["rules"] = rules_referencing(r["id"])
+    from finctl.dateien import yaml_lesen
+    from finctl.web.basis import CONFIG_DIR, notiz_felder
+
+    datei = CONFIG_DIR / "taxonomy.yaml"
+    baum = ((yaml_lesen(datei) or {}).get("management") or {}) if datei.exists() else {}
+    notizen = {kennung: notiz_felder(eintrag) for kennung, eintrag in baum.items()
+               if isinstance(eintrag, dict) and _notizen.lesen(eintrag)}
     return TEMPLATES.TemplateResponse(request, "kategorien.html",
-                                      {"rows": rows, "parents": parents})
+                                      {"rows": rows, "parents": parents, "notizen": notizen})
 
 
 def _blattkennung(name: str) -> tuple[str, str | None]:

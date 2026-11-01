@@ -193,8 +193,8 @@ def eigene_angaben() -> list[dict]:
         ("Depots, Krypto, Rentenversicherungen", "/monatsabschluss#vermoegen",
          "balances.yaml", _anzahl(len(lies("balances.yaml").get("balances") or []),
                                   "Position", "Positionen")),
-        ("Renten laut Mitteilung", "/renten" if renten else "/renten#rente-neu", "renten.yaml",
-         _anzahl(len(renten), "Quelle", "Quellen")
+        ("Rentenquellen", "/renten" if renten else "/renten#rente-neu", "renten.yaml",
+         _anzahl(len(renten), "Rentenquelle", "Rentenquellen")
          + (f", {sum(1 for q in renten if not q.stand)} ohne Stand"
             if any(not q.stand for q in renten) else "")),
         ("Objekte und ihre Prognose", "/immobilien", "properties.yaml",

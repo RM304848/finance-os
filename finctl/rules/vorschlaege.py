@@ -65,7 +65,7 @@ def prompt(kategorien: list[dict], texte: list[str], regeln_je: dict[str, int]) 
         "",
         "Regeln:",
         "- Suchtext ist ein kurzer, eindeutiger Teil des Buchungstexts, der auch",
-        "  künftige Buchungen desselben Empfängers trifft (z. B. der Firmenname).",
+        "  künftige Buchungen derselben Gegenpartei trifft (z. B. der Firmenname).",
         "- Kategorie ist GENAU eine Kennung aus der Liste unten, sonst nichts.",
         "- Bist du unsicher, lass die Zeile weg. Keine Erklärungen.",
         "",

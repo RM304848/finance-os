@@ -136,7 +136,7 @@ def konten(conn: sqlite3.Connection, heute: date, periode: str,
         if _ks.braucht_anker(conn, row["id"]):
             # Ohne Saldo im Export steht der Kontostand in keinem Auszug: einmal abschreiben.
             p.erledigt, p.beleg = False, ""
-            p.hinweis = "Kontostand fehlt: einmal eintragen"
+            p.hinweis = "Stand fehlt: einmal eintragen"
         b = live.get(row["id"])
         if b and b.get("as_of"):
             a = b["as_of"]

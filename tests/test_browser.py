@@ -228,7 +228,7 @@ def test_split_gleichmaessig_verteilt_und_speichert_nichts(seite, config):
 SEITEN = ["/annahmen", "/einrichtung", "/renten", "/kredite", "/immobilie/{objekt}", "/konten",
           "/ziele", "/planung", "/abos", "/vertraege", "/monatsabschluss", "/energie", "/regeln",
           "/projekte", "/kategorien", "/geteilt/buchungen", "/tx/{buchung}"]
-SPEICHERN = r"^(Speichern|Aufteilung speichern|Anlegen)$"
+SPEICHERN = r"^(Speichern|Teile speichern|Anlegen)$"
 
 
 def _adresse(pfad: str) -> str:
@@ -600,7 +600,7 @@ def test_split_speichern_liest_den_betrag_als_text(seite, config, adresse):
     text = f"{gesamt / 100:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
     _betraege(seite, text)
     expect(seite.locator("#balance")).to_contain_text("geht genau auf")
-    seite.get_by_role("button", name="Aufteilung speichern").click()
+    seite.get_by_role("button", name="Teile speichern").click()
     expect(seite.locator("#status")).to_contain_text("Teile gespeichert")
     db = sqlite3.connect(DB)
     assert db.execute("SELECT SUM(amount_cents) FROM splits WHERE transaction_id=?",

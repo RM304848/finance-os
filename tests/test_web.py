@@ -1473,7 +1473,7 @@ def test_a_collapsed_fixed_cost_block_still_says_what_is_inside():
     html = client.get("/rueckblick?ansicht=fixkosten").text
     summaries = re.findall(r"<summary>(.*?)</summary>", html, re.S)
     assert summaries
-    assert any("Position" in s and "/ Monat" in s for s in summaries)
+    assert any("Kategorie" in s and "/ Monat" in s for s in summaries)
 
 
 # ------------------------------------------------- Planung: merged page
@@ -2013,7 +2013,7 @@ def test_planung_shows_commitments_and_plans_separately():
     """
     html = " ".join(client.get("/planung").text.split())
     assert "Verpflichtungen" in html and "Pläne" in html
-    assert "gelten in jeder Projektion" in html
+    assert "gelten in jeder Hochrechnung" in html
 
 
 def test_the_overview_is_gone_and_its_tiles_live_in_the_monthly_close():
@@ -2036,7 +2036,7 @@ def test_the_overview_is_gone_and_its_tiles_live_in_the_monthly_close():
 
     koerper = html[html.index("</header>"):]
     for kachel in ("Einnahmen", "Ausgaben", "Saldo", "Cashflow ohne ",
-                   "Transaktionen offen"):
+                   "Buchungen offen"):
         assert re.search(rf'<div class="k">{kachel}', koerper), kachel
     # Die Konten stehen als Zeilen mit Saldo und Beleg, nicht noch einmal
     # als Kacheln daneben.
@@ -2451,7 +2451,7 @@ def test_a_filtered_list_says_what_it_adds_up_to():
                  .group(1))
     assert eines <= gesamt
 
-    objekt = kopf(f"/immobilie/{_ein_objekt()}", r"<h2>Transaktionen(.*?)</h2>")
+    objekt = kopf(f"/immobilie/{_ein_objekt()}", r"<h2>Buchungen(.*?)</h2>")
     assert "Treffer" in objekt and "Summe" in objekt
 
 
@@ -4095,7 +4095,7 @@ def test_the_year_comparison_shows_every_year_without_asking_for_two():
 
     html = client.get("/rueckblick?ansicht=vorjahr").text
     tabelle = html[html.index("Kategorie und Subkategorie"):]
-    kopf = re.search(r"<tr><th>Position</th>(.*?)</tr>", tabelle, re.S).group(1)
+    kopf = re.search(r"<tr><th>Kategorie</th>(.*?)</tr>", tabelle, re.S).group(1)
     jahre = re.findall(r'<th class="num"[^>]*>(\d{4})', kopf)
     assert jahre and jahre == sorted(jahre), "jedes Jahr eine Spalte, aelteste zuerst"
     assert '<select name="year"' not in html and '<select name="vs"' not in html

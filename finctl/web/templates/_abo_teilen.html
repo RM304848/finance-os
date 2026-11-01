@@ -3,21 +3,17 @@
 {% import "_abo_bausteine.html" as bs %}
 {% set g = st.geteilt %}
 {% set lauf = info.laufend or [] %}
-<div class="abo-teil"><strong>Geteilt</strong>
-  <p class="muted klein" style="margin:.2rem 0 .4rem">Die Besetzung ist die Vorlage für
-    neue Zeiträume. Ein angelegter Zeitraum behält seine Personen, auch wenn sich die Besetzung
-    später ändert. Rückzahlungen mit dem Namen einer Person werden automatisch erkannt; alles andere
-    ordnest du mit „Zahlung zuordnen" zu. Monate als Jahr-Monat.</p>
-  <table class="besetzung"><tr><th>Person</th><th class="num" style="width:120px">Anteil</th><th>Heißt auch</th><th style="width:110px">zahlt laufend seit</th><th style="width:40px"></th></tr>
+<div class="abo-teil"><strong>Mitzahler</strong>
+  <table class="besetzung"><tr><th>Mitzahler</th><th class="num" style="width:120px">Anteil</th><th>Heißt auch</th><th style="width:110px">zahlt laufend seit</th><th style="width:40px"></th></tr>
     {% for p in g.besetzung %}
     {% set j = loop.index0 %}
     <tr><td><input data-b="{{ j }}" data-k="name" value="{{ p.name }}"></td>
       <td class="num"><input data-b="{{ j }}" data-k="anteil" value="{{ p.anteil_text if p.anteil_text is defined and p.anteil_text is not none else (p.anteil_cents or 0)|betrag }}" class="betrag"></td>
-      <td><input data-b="{{ j }}" data-k="aliase" value="{{ (p.aliase or [])|join(', ') }}" placeholder="Name bei PayPal"></td>
+      <td><input data-b="{{ j }}" data-k="aliase" value="{{ (p.aliase or [])|join(', ') }}" placeholder="Name auf der Rückzahlung"></td>
       <td><input data-b="{{ j }}" data-k="seit" value="{{ p.seit or '' }}" placeholder="2026-08"></td>
       <td><button class="ghost" data-a="b-weg" data-i="{{ j }}" aria-label="Entfernen">×</button></td></tr>
     {% endfor %}
-  </table><button class="ghost" data-a="b-neu">Person hinzufügen</button>
+  </table><button class="ghost" data-a="b-neu">Mitzahler hinzufügen</button>
   <button class="ghost" data-a="zr-neu">Zeitraum anlegen</button>
 
   {# Laufend: wer jeden Takt selbst überweist, braucht keinen Zeitraum. #}
@@ -28,7 +24,7 @@
   {% set ziel = 'L:' ~ j %}
   <div class="zr"><div class="zr-kopf"><span>{{ p.name }} zahlt laufend seit {{ p.seit }}</span>
     <span style="flex:1"></span>{% if rp.offen %}<span class="neg">{{ bs.eur(rp.offen) }} offen</span>{% else %}<span class="pos">ausgeglichen</span>{% endif %}</div>
-    <table class="personen"><tr><th>Person</th><th class="num" style="width:120px">Soll</th>
+    <table class="personen"><tr><th>Mitzahler</th><th class="num" style="width:120px">Soll</th>
       <th class="num" style="width:100px">zurück</th><th class="num" style="width:100px">offen</th><th></th></tr>
     <tr><td>{{ p.name }}</td><td class="num">{{ bs.eur(rp.soll) }}</td><td class="num">{{ bs.eur(rp.zurueck) }}</td>
       <td class="num {{ 'neg' if rp.offen else 'pos' }}">{{ bs.eur(rp.offen) if rp.offen else '✓' }}</td>
@@ -51,7 +47,7 @@
       {%- elif r.status == 'faellig' %}<span class="neg">{{ bs.eur(r.offen) }} offen, fällig</span>
       {%- else %}<span class="muted">{{ bs.eur(r.offen) }} offen</span>{% endif %}{% endif %}
     <button class="ghost" data-a="zr-weg" data-i="{{ i }}" aria-label="Zeitraum entfernen">×</button></div>
-    <table class="personen"><tr><th>Person</th><th class="num" style="width:120px">Anteil</th>
+    <table class="personen"><tr><th>Mitzahler</th><th class="num" style="width:120px">Anteil</th>
       <th class="num" style="width:100px">zurück</th><th class="num" style="width:100px">offen</th><th></th></tr>
     {% for p in z.personen %}
     {% set j = loop.index0 %}
@@ -63,11 +59,11 @@
       <td class="num">{{ bs.eur(rp.zurueck) if rp else '—' }}</td>
       <td class="num {{ 'muted' if offen is none else ('pos' if not offen else ('neg' if r.status == 'faellig' else 'muted')) }}">{{ '—' if offen is none else (bs.eur(offen) if offen else '✓') }}</td>
       <td class="aktionen"><button class="ghost" data-a="zahlung-suche" data-i="{{ ziel }}">Zahlung zuordnen</button>
-        <button class="ghost" data-a="zp-weg" data-i="{{ ziel }}" aria-label="Person entfernen">×</button></td></tr>
+        <button class="ghost" data-a="zp-weg" data-i="{{ ziel }}" aria-label="Mitzahler entfernen">×</button></td></tr>
     {% for tr in (rp.treffer if rp else []) %}{{ bs.trefferzeile(tr, ziel) }}{% endfor %}
     {% if info.suche == ziel %}{{ bs.zahlungspanel(rp, ziel, info) }}{% endif %}
     {% endfor %}
-    <tr class="neu"><td><input data-zp-neu-name="{{ i }}" placeholder="Person" style="width:100%"></td>
+    <tr class="neu"><td><input data-zp-neu-name="{{ i }}" placeholder="Mitzahler" style="width:100%"></td>
       <td class="num"><input data-zp-neu-anteil="{{ i }}" placeholder="0,00" class="betrag"></td>
       <td colspan="2"></td>
       <td class="aktionen"><button class="ghost" data-a="zp-neu" data-i="{{ i }}">hinzufügen</button></td></tr>

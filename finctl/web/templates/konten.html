@@ -113,7 +113,7 @@
    an der man etwas aendert. #}
 <details class="klapp"{{ ' open' if unter }}>
   <summary>{{ views|length }} Konten
-    <span class="zahl">— Rolle, Grenzen und Zweck
+    <span class="zahl">— Rolle, Grenzen und Notiz
       {%- if unter %}, {{ unter|length }} unter der eigenen Grenze{% endif %}</span>
   </summary>
 <div class="wrap">
@@ -147,14 +147,14 @@
         <select id="f-role" data-no-combo onchange="sperren()">
           {% for name in rollen_namen %}<option value="{{ name }}">{{ rollen_text.get(name, name) }}</option>{% endfor %}
         </select></label>
-      <label title="Was über dem Deckel liegt, geht am Monatsende dorthin. Nur das Betriebskonto räumt ab — nur für dessen Übertrag gibt es die Gegenbuchung">Abräumen nach
+      <label title="Was über dem Deckel liegt, geht am Monatsende dorthin. Nur das Betriebskonto räumt ab — nur für dessen Umbuchung gibt es die Gegenbuchung">Abräumen nach
         <select id="f-sweep" data-no-combo></select></label>
       <label class="schalter" title="Aus: eine Unterschreitung bleibt sichtbar, statt still gedeckt zu werden">
         <input type="checkbox" id="f-fill"> vom Betriebskonto auffüllen</label>
       <label class="schalter" title="Die Untergrenze ist dann eine Monatsrate des Kredits">
         <input type="checkbox" id="f-loanfloor" onchange="sperren()"> Untergrenze aus Kreditrate</label>
     </div>
-    <label style="display:block;margin:.5rem 0 0">Zweck
+    <label style="display:block;margin:.5rem 0 0">Notiz <span class="muted fein" id="f-note-stand"></span>
       <textarea id="f-note" class="notizfeld" rows="3"
                 placeholder="wofür dieses Konto da ist"></textarea></label>
     <p class="zeilen-knoepfe">
@@ -346,6 +346,7 @@ function oeffne(id){
   feld('fill').checked = r.auffuellen !== false;
   feld('loanfloor').checked = !!r.floor_from_loan;
   feld('note').value = r.note || '';
+  feld('note-stand').textContent = r.note ? (r.notiz_vom ? 'vom ' + r.notiz_vom : 'ohne Datum') : '';
   sperren();
   meldung('');
   document.getElementById('u-' + id).after(panel);
@@ -405,8 +406,8 @@ async function regelSpeichern(){
 </script>
 {% import "_konfig.html" as kf %}
 {{ kf.fuss([
-  ('config/forecast.yaml', 'Rolle, Budget und Mindestniveau je Konto — mit der Notiz, die sagt, warum.'),
-  ('config/abos.yaml', 'Abos mit Termin, die der Auszug nicht zeigt — etwa ein Zahlweg über einen Händler.'),
+  ('config/forecast.yaml', 'Rolle, Untergrenze, Deckel und Auffüllen je Konto — mit der Notiz, die sagt, warum.'),
+  ('config/abos.yaml', 'Verträge mit Termin, die der Auszug nicht zeigt — etwa ein Zahlweg über einen Händler.'),
   ('config/assumptions.yaml', 'Gehaltsuntergrenze, Inflation, Objektertrag.'),
   ('config/loans.yaml', 'Kreditraten, die abgebucht werden.'),
   ('config/szenarien.yaml', 'Eingeschaltete Pläne, die in der Vorschau mitlaufen.'),

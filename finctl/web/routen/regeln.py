@@ -12,6 +12,7 @@ from finctl.web.basis import (
     categories,
     conn,
     euro,
+    notiz_felder,
     tax_categories,
 )
 
@@ -103,6 +104,7 @@ def regeln_seite(request: Request, q: str = "", kategorie: str = "", aus: int | 
             "setzt": (namen.get(mgmt, mgmt) if mgmt else "Review" if s.get("review")
                       else "Aufteilung" if e.get("split") else "—"),
             "treffer": treffer.get(e["id"], 0), "herkunft": e["herkunft"],
+            **notiz_felder(e),
         })
     rows.sort(key=lambda r: (r["priority"], r["id"]))
     return TEMPLATES.TemplateResponse(request, "regeln.html", {

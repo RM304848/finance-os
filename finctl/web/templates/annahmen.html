@@ -1,6 +1,7 @@
 {% extends "base.html" %}{% block n_annahmen %}on{% endblock %}
 {% block title %}Annahmen{% endblock %}
 {% block body %}
+{% import "_notiz.html" as nz %}
 <h1>Annahmen</h1>
 <p class="zweck">Die Zahlen, an denen die Extrapolation hängt — und was jede von ihnen bewegt.</p>
 
@@ -14,7 +15,7 @@
       <th>Wirkt auf</th><th style="width:170px"></th></tr>
   {% for d in dreh %}
   <tr>
-    <td>{{ d.label }}</td>
+    <td>{{ d.label }}{{ nz.zeile(d.notiz, d.notiz_vom) }}</td>
     <td><input id="a-{{ d.key }}" style="width:100%"
         value="{{ ('%.2f'|format(d.wert * 100))|replace('.', ',') if d.einheit == 'prozent'
                   else (d.wert if d.einheit in ('jahre', 'monat') else d.wert|betrag) }}"
@@ -32,7 +33,7 @@
 <details class="hilfe">
   <summary>Wann ein Satz gilt</summary>
   <p>Im Zeitraum gilt der Eintrag, davor und danach der langfristige Satz oben.</p>
-  <p>Ein Konto ohne Eintrag: Tagesgeld verdient den langfristigen Satz, Girokonto nichts.</p>
+  <p>Ein Konto ohne Eintrag: Tagesgeld verdient den langfristigen Satz, Giro nichts.</p>
   <p>Die Hochrechnung mischt die Sätze nach den Ständen von heute.</p>
 </details>
 <div class="wrap"><table>
@@ -133,7 +134,7 @@ function zinssatzLoeschen(konto, nr, knopf){
    dieselbe Frage wie die Seite, woraus die Extrapolation rechnet. Zu, weil die
    Tabelle lang ist; ein Link auf #prognosebasis klappt sie auf. #}
 <details class="klapp" id="prognosebasis">
-  <summary>Prognosebasis je Kategorie
+  <summary>Fortschreibung je Kategorie
     {%- if v.fenster %} <span class="zahl">— /konten <span class="{{ v.summe_konten|vz }}">{{ v.summe_konten|euro }}</span> · Jahresrechnung
       <span class="{{ v.summe_jahr|vz }}">{{ v.summe_jahr|euro }}</span> je Monat</span>{% endif %}</summary>
 {% if not v.fenster %}
@@ -239,9 +240,9 @@ window.addEventListener('load', () => {
   ('config/lebensplan.yaml', 'Geburtstag und Schwellenalter — die PKV-Frist rechnet daraus; auch was auf der Einrichtung dazu gesetzt wurde.'),
   ('config/renten.yaml', 'Rentenquellen unter „Belegt“; Betrag und Stand im Monatsabschluss.'),
   ('config/zinssaetze_custom.yaml', 'Die datierten Zinssätze je Konto.'),
-  ('config/prognosebasis_custom.yaml', 'Was unter Prognosebasis abgewählt ist — gilt für /konten und die Jahresrechnung.'),
+  ('config/prognosebasis_custom.yaml', 'Was unter Fortschreibung abgewählt ist — gilt für /konten und die Jahresrechnung.'),
   ('config/forecast.yaml', 'Kontenregeln und Ausschlüsse der Kontoprognose.'),
-  ('config/abos.yaml', 'Abos mit Termin ersetzen ihre Buchungen in der Messung auf /konten.'),
+  ('config/abos.yaml', 'Verträge mit Termin ersetzen ihre Buchungen in der Messung auf /konten.'),
   ('finctl/web/templates/annahmen.html', 'Die Texte dieser Seite.'),
 ], handbuch='annahmen') }}
 {% endblock %}

@@ -33,6 +33,21 @@
 <p class="zweck">Verträge mit festem Termin, damit die Prognose sie am richtigen Tag erwartet.</p>
 {{ rt.reiter(reiter, ansicht) }}
 
+<details class="hilfe">
+  <summary>Buchungen und neuer Vertrag</summary>
+  <p>Zugeordnete Buchungen ersetzen den Vertrag in der Prognose.</p>
+  <p>Die jüngste Buchung prüft den Betrag.</p>
+  <p>Einen neuen Vertrag füllt eine zugeordnete Abbuchung vor.</p>
+  <p>Ohne bisherige Buchung trägst du ihn direkt ein.</p>
+</details>
+<details class="hilfe">
+  <summary>Mitzahler</summary>
+  <p>Die Besetzung ist die Vorlage für neue Zeiträume.</p>
+  <p>Ein angelegter Zeitraum behält seine Mitzahler, auch wenn sich die Besetzung ändert.</p>
+  <p>Rückzahlungen mit dem Namen eines Mitzahlers erkennt die App von selbst.</p>
+  <p>Alles andere ordnest du mit „Zahlung zuordnen“ zu.</p>
+</details>
+
 {% if fehler %}<div class="note"><strong class="neg">Die Dateien dieser Seite lassen sich nicht lesen:</strong>
   {{ fehler }}</div>{% endif %}
 
@@ -215,7 +230,7 @@ function verdrahten(box, st, info, neu){
     if(!btn || !box.contains(btn)) return;
     const a = btn.dataset.a, i = btn.dataset.i;
     if(a === 'zp-neu' && !box.querySelector(`[data-zp-neu-name="${i}"]`).value.trim()){
-      msg.textContent = 'Name der Person fehlt.'; return;
+      msg.textContent = 'Name des Mitzahlers fehlt.'; return;
     }
     lesen(box, st);
     if(a === 'preis'){ st.betrag_cents = -Math.abs(info.preis.gebucht); delete st.betrag_text; info.preis = null; return neuZeichnen(); }
@@ -350,7 +365,7 @@ if(location.hash.startsWith('#abo-')) oeffne(location.hash.slice(5));
 {% else %}{% set datei = 'config/abos.yaml' %}{% endif %}
 {{ kf.fuss([
   (datei, 'Die Verträge mit Notiz, Betrag, Termin, zugeordneten Buchungen, Besetzung und Zeiträumen, hier angelegt und geändert.'),
-  ('finctl/abos.py', 'Wie Abos und Versicherungen ihre Buchungen in der Prognose ersetzen und wie Rückzahlungen zugeordnet werden.'),
+  ('finctl/abos.py', 'Wie Verträge ihre Buchungen in der Prognose ersetzen und wie Rückzahlungen zugeordnet werden.'),
   ('finctl/web/templates/abos.html', 'Die Texte dieser Seite.'),
 ], handbuch='vertraege') }}
 {% endblock %}

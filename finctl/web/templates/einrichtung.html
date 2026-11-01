@@ -12,7 +12,7 @@ es gibt, wer plant und was die App zeigen soll.</p>
   lokal auf deinem Rechner, ohne Cloud und ohne Bankzugang.</p>
   <p>Daraus entsteht jeden Monat ein Abschluss: wohin das Geld geht, was
   Fixkosten sind und was übrig bleibt.</p>
-  <p>Und der Blick nach vorn: Kredite, Immobilien, Anschlussfinanzierungen,
+  <p>Und der Blick nach vorn: Kredite, Objekte, Anschlussfinanzierungen,
   Lebensziele, große Anschaffungen und Urlaube, Rentenlücke – durchgerechnet
   bis zum Lebensende, sodass Entscheidungen auf Zahlen beruhen statt auf Gefühl.</p>
   <p>Wie alles zusammenhängt: <a href="/handbuch">Handbuch</a>.</p>
@@ -102,7 +102,7 @@ Prognose rechnet damit – geh sie einmal auf <a href="/annahmen">Annahmen</a> d
   {# Andersherum als ein Formular: erst die Datei, dann das Konto. Wer zum
      ersten Mal hier ist, kennt seine Bank, aber kein Parserprofil. #}
   <div class="card" id="erkennen">
-    <label for="ae-datei">Auszug oder CSV-Export aus dem Online-Banking</label>
+    <label for="ae-datei">Auszug (PDF oder CSV) aus dem Online-Banking</label>
     <div class="zeile" style="display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;margin-top:.3rem">
       <input type="file" id="ae-datei" accept=".csv,.pdf,.txt">
       <button type="button" onclick="auszugErkennen(this)">Erkennen</button>
@@ -124,7 +124,7 @@ Prognose rechnet damit – geh sie einmal auf <a href="/annahmen">Annahmen</a> d
       <summary>Was mit der Datei passiert</summary>
       <p>Zum Erkennen wird sie nur gelesen und nirgends abgelegt.</p>
       <p>Abgelegt wird sie erst im Auszugsordner des Kontos, das sie aufnimmt.</p>
-      <p>Ohne Saldo im Export prüft nur der Anschluss an den vorigen.</p>
+      <p>Ohne Stand im Auszug prüft nur der Anschluss an den vorigen.</p>
     </details>
   </div>
   {% if konten %}
@@ -146,7 +146,7 @@ Prognose rechnet damit – geh sie einmal auf <a href="/annahmen">Annahmen</a> d
       <td class="muted">{{ k.parser_profile or '—' }}</td>
       <td class="num muted">{{ k.dispo_threshold_cents|euro if k.dispo_threshold_cents else '—' }}</td>
       <td class="muted fein">{{ k.ordner }}
-        {%- if k.ohne_backup %} <span class="pill">nicht im Backup</span>{% endif %}</td>
+        {%- if k.ohne_backup %} <span class="pill">nicht in der Sicherung</span>{% endif %}</td>
     </tr>
     {% endfor %}
   </table>
@@ -319,7 +319,7 @@ async function moduleSpeichern(){
 /* ---------------------------------------------------- Auszug erkennen */
 const ROLLEN = [['datum', 'Datum *'], ['betrag', 'Betrag *'], ['wertstellung', 'Wertstellung'],
                 ['gegenpartei', 'Gegenpartei'], ['zweck', 'Verwendungszweck'], ['iban', 'IBAN'],
-                ['buchungstext', 'Buchungsart'], ['saldospalte', 'Saldo je Zeile']];
+                ['buchungstext', 'Buchungsart'], ['saldospalte', 'Stand je Zeile']];
 let analyse = null;
 
 function datei(){ return document.getElementById('ae-datei').files[0]; }
@@ -349,8 +349,8 @@ function zusammenfassung(e){
     : (e.abgestimmt ? '<span class="muted">' + e.warnungen.join(' ') + '</span>'
                     : '<span class="neg">geht nicht auf</span>');
   return '<p><strong>' + esc(e.bank) + '</strong>' + (e.konto ? ' · ' + esc(e.konto) : '')
-    + ' · ' + e.umsaetze + ' Umsätze vom ' + e.von + ' bis ' + e.bis
-    + (e.ohne_saldo ? '' : ' · Saldo ' + euroText(e.anfang_cents) + ' → ' + euroText(e.ende_cents))
+    + ' · ' + e.umsaetze + ' Buchungen vom ' + e.von + ' bis ' + e.bis
+    + (e.ohne_saldo ? '' : ' · Stand ' + euroText(e.anfang_cents) + ' → ' + euroText(e.ende_cents))
     + ' · ' + pruefung + '</p>';
 }
 function esc(s){ const d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
@@ -454,7 +454,7 @@ window.addEventListener('load', () => {
   ('config/accounts.yaml', 'Welche Konten es gibt — mit der Notiz; auch die hier angelegten.'),
   ('config/lebensplan.yaml', 'Geburtstag, Krankenversicherung und Rentenalter — auch von hier gesetzt.'),
   ('config/module_custom.yaml', 'Welche Module eingeschaltet sind.'),
-  ('config/csv_profile_custom.yaml', 'Selbst zugeordnete CSV-Exporte.'),
+  ('config/csv_profile_custom.yaml', 'Selbst zugeordnete CSV-Auszüge.'),
   ('finctl/web/templates/einrichtung.html', 'Die Texte dieser Seite.'),
 ], handbuch='einrichtung') }}
 {% endblock %}

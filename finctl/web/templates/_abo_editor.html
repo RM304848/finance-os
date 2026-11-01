@@ -3,12 +3,13 @@
    `konten` und `kategorien`. Der Browser hält `st` und `info` und schickt sie
    an /api/abos/editor, wenn sich etwas ändert; er baut nichts selbst zusammen. #}
 {% import "_abo_bausteine.html" as bs %}
+{% import "_notiz.html" as nz %}
 {% set wort = 'Versicherung' if art == 'versicherung' else 'Abo' %}
 {% set q = info.get('quelle') or {} %}
 {% set ab = abo_ableitung(st, info) %}
 <div class="abo-form">
-  {% if neu %}{% call bs.feld('Kennung') %}<input data-f="id" value="{{ st.id }}" placeholder="amazon-prime">{% endcall %}{% endif %}
-  {% call bs.feld('Name') %}<input data-f="name" value="{{ st.name }}" placeholder="Amazon Prime">{% endcall %}
+  {% if neu %}{% call bs.feld('Kennung') %}<input data-f="id" value="{{ st.id }}" placeholder="streaming-monatlich">{% endcall %}{% endif %}
+  {% call bs.feld('Name') %}<input data-f="name" value="{{ st.name }}" placeholder="Name des Vertrags">{% endcall %}
   {# Der Betrag ohne Vorzeichen, wie die Richtung auf /planung: ein Vertrag
      mit Termin ist immer Geld raus, und ein vergessenes Minus hat dort aus
      einer Rate eine Einnahme gemacht. #}
@@ -23,19 +24,17 @@
   {% call bs.feld('Nächster Termin', q.faellig) %}<input data-f="faellig" value="{{ st.faellig or '' }}" placeholder="2027-04-13" style="max-width:9rem">{% endcall %}
   {% if art != 'versicherung' %}{% call bs.feld('Vorrat bis', 'nur bei vorausbezahlten Codes') %}<input data-f="vorrat_bis" value="{{ st.vorrat_bis or '' }}" placeholder="2028-04-06" style="max-width:9rem">{% endcall %}{% endif %}
   {% call bs.feld('Gekündigt zum', 'danach rechnet die Prognose nicht mehr damit') %}<input data-f="gekuendigt_zum" value="{{ st.gekuendigt_zum or '' }}" placeholder="2027-12-31" style="max-width:9rem">{% endcall %}
-  {% call bs.feld('Zahlweg') %}<input data-f="weg" value="{{ st.weg or '' }}" placeholder="über Amazon">{% endcall %}
+  {% call bs.feld('Zahlweg') %}<input data-f="weg" value="{{ st.weg or '' }}" placeholder="über einen Händler">{% endcall %}
   {# Stand bisher in der Datei, wurde gespeichert und nie angezeigt. "Warum
      habe ich das" ist genau die Frage, die man sich beim naechsten Termin
      stellt -- und die kein Betrag beantwortet. #}
-  {% call bs.feld('Warum') %}<textarea data-f="warum" class="notizfeld" rows="3"
+  {% call bs.feld('Warum', ('Notiz ' ~ nz.stand(info.warum_vom)) if st.warum else '') %}<textarea data-f="warum" class="notizfeld" rows="3"
     placeholder="wofür es da ist, seit wann, worüber gekauft">{{ st.warum or '' }}</textarea>{% endcall %}
 </div>
 
 {# --------------------------------------------------------- Buchungen #}
 {% set belege = info.belege or [] %}
 <div class="abo-teil"><strong>Buchungen</strong>
-  <p class="muted klein" style="margin:.2rem 0 .4rem">Was hier zugeordnet ist, ersetzt {{ 'das Abo' if wort == 'Abo' else 'die Versicherung' }}
-    in der Prognose. Die jüngste Buchung prüft den Betrag.</p>
   {% if info.preis %}
   <p style="font-size:13px;margin:.2rem 0 .5rem"><span class="neg">Letzter Beleg {{ bs.eur(info.preis.gebucht) }}
     am {{ info.preis.datum }}, eingetragen sind {{ bs.eur(info.preis.erwartet) }}.</span>

@@ -565,8 +565,8 @@ async def api_bestand(request: Request):
         # Gesperrt ist der WERT, nicht die Notiz: was ein Konto wert ist, sagt der
         # Auszug; was von dem Geld jemand anderem gehoert, sagt nur der Besitzer.
         if key in geparst and not ohne_saldo and ("cents" in body or body.get("as_of")):
-            return JSONResponse({"error": f"Wert und Stichtag von {key} kommen aus dem "
-                                          "Kontoauszug"}, status_code=400)
+            return JSONResponse({"error": f"Stand und Stichtag von {key} kommen aus dem "
+                                          "Auszug"}, status_code=400)
         vorher = _best.zusammenfuehren(c, spec)
         alt = next((z for z in vorher["balances"] if _best.schluessel(z) == key), None)
         if not _bestand_aendern(eintrag, body):
