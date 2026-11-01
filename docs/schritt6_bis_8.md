@@ -259,6 +259,13 @@ Die Schwellen sind so gesetzt, dass der Hinweis eher anschlägt als schweigt: Ei
 
 **Fremde Fehlschläge.** Im ersten Gesamtlauf `test_leck` und sechs `test_umstellen*`-Tests: von mir (Kommentar mit Betrag, Notizschlüssel beim Zusammenlegen), behoben. Nicht von mir: `test_referenz` (siehe oben).
 
+**6c, 6d und 7a abgenommen am 01.11.2026 (Opus), Referenz neu geschrieben.** Nach den drei Commits waren zwei Stellen zwischen den Sitzungen zerbrochen. Die Regel `antwort-ist-vorschlag` stand mitten in `ein-zwecksatz-je-seite`, sodass die Datei kein gültiges YAML war. Im Browsertest stand der Kopf des Notiztests für den Monatsabschluss getrennt von seinem Rumpf. Beides ist in `8deb5f3` behoben. `pruefen` auf einem sauberen Arbeitsbaum von `8deb5f3` ergab 40 Unterschiede (Ausgabe in `notizen/6c_6d_7a_referenz_vor_neuschreiben.txt`). `hauptbuch/` und `ableitung/` sind gleich. Fast jede Textseite trägt den neuen Eintrag „Vorlagen“ in der Navigation, und `/vorlagen` ist neu. Auf der Zahlenebene ändern sich nur `annahmen` und `prognosebasis` (6d) und `konten`: Die Kontokarte bietet die Kredite an, und einer trägt eine Jahreszahl im Namen. Danach meldet `pruefen` Gleich. Beide Suiten sind grün, die Browsertests auch (65 bestanden). Zu den Abweichungen:
+1. **7a, Einordnen als Tabelle statt YAML; Vorschläge von `/regeln` auf `/vorlagen` umgezogen; nur Einordnen übernimmt:** angenommen. Planzeilen, Kredite und Notizen kommen mit 7b.
+2. **7a, Daten in den Vorlagen:** Namen von Konten und Kategorien und Beträge stehen darin. Der Haushalt ist informiert; ein Schalter zum Runden kommt, wenn er ihn will.
+3. **6d, erstes volles Jahr; Block ohne Posten im ersten Monat mit 0,00; nicht in der Navigation:** angenommen. Die nicht mehr gezeigten Felder `grund`, `delta` und `dauerhaft` in `prognosebasis.vergleich` fallen in 8c samt Referenz.
+4. **6d, „Block“ und „Quelle“ im Glossar:** in 8c, zusammen mit der Liste aus 6b.
+5. **6c:** wie berichtet angenommen.
+
 ### 5b-H
 
 **Im echten Ordner erledigt am 01.11.2026 (Opus).** Die App in `/Applications` ist aus `7349ddb` neu gebaut (0.5.0; Rauchtest grün); die alte liegt im Papierkorb. Danach im echten Ordner, mit Sicherung der drei Dateien unter `notizen/vor_5b-H_2026-11-01`:
