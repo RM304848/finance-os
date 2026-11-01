@@ -423,6 +423,20 @@ def _fluss_prognose(r, namen: dict, fenster=None) -> dict:
                          link=zu_den_buchungen if fenster else None)
 
 
+def fortschreibung_seite(c):
+    """Die Bloecke der Fortschreibung, je Rechnung die Summe und die Quelle (`quellen.bauen`)."""
+    from finctl import ops
+    from finctl.forecast import jahre as _jm
+    from finctl.forecast import quellen as _qn
+
+    e = eingaben_der_hochrechnung()
+    # Das erste Jahr, das die Jahresrechnung ganz projiziert: das Basisjahr nur, wenn von
+    # ihm nichts im Bestand steckt.
+    jahr = e.monat.base_year + (1 if e.monat.vergangen else 0)
+    lauf = _jm.rechnen(e, end_year=jahr)
+    return _qn.bauen(c, ops.household_accounts(c, months=12), lauf, jahr)
+
+
 @router.get("/prognosebasis", response_class=HTMLResponse)
 def prognosebasis(request: Request):
     """Woraus Monatsmodell und Jahresrechnung fortschreiben: je Block eine Zeile.
@@ -431,19 +445,12 @@ def prognosebasis(request: Request):
     /hochrechnung selbst zeigen (`quellen.bauen`); die Abwahl je Kategorie darunter ist
     die Handentscheidung, die beide Rechnungen lesen.
     """
-    from finctl import ops
-    from finctl.forecast import jahre as _jm
     from finctl.forecast import prognosebasis as _pb
     from finctl.forecast import quellen as _qn
 
-    e = eingaben_der_hochrechnung()
-    # Das erste Jahr, das die Jahresrechnung ganz projiziert: das Basisjahr nur, wenn von
-    # ihm nichts im Bestand steckt.
-    jahr = e.monat.base_year + (1 if e.monat.vergangen else 0)
-    lauf = _jm.rechnen(e, end_year=jahr)
     c = conn()
     try:
-        seite = _qn.bauen(c, ops.household_accounts(c, months=12), lauf, jahr)
+        seite = fortschreibung_seite(c)
         v = _pb.vergleich(c)
     finally:
         c.close()

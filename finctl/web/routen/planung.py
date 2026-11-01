@@ -418,6 +418,25 @@ def _planzeile(body: dict, label: str, freq: str, klammer: str = ""):
 _SONDERZEILEN = {"verkauf": _verkaufszeile, "teilzeit": _teilzeitzeile}
 
 
+def neue_planzeile(body: dict, klammer: str = "") -> dict:
+    """Die gewoehnliche Zeile (Betrag, Wegfall, erwartete Einnahme) von `/api/szenario-zeile`.
+
+    Dieselbe Pruefung wie die Route; `ValueError` traegt ihre Meldung. Verkauf und
+    Teilzeit sind Sonderzeilen mit eigenen Feldern und gehoeren nicht dazu.
+    """
+    import json
+
+    label = (body.get("label") or "").strip()
+    if not label:
+        raise ValueError("Bezeichnung fehlt")
+    if (body.get("art") or "") in _SONDERZEILEN:
+        raise ValueError(f"Die Art {body['art']} legt die Seite Planung an, nicht ein Vorschlag")
+    entry = _planzeile(body, label, body.get("frequenz") or "monatlich", klammer)
+    if isinstance(entry, JSONResponse):
+        raise ValueError(json.loads(entry.body)["error"])
+    return entry
+
+
 @router.post("/api/szenario-zeile")
 async def api_szenario_zeile(request: Request):
     """Add or remove one cost line inside a scenario."""
@@ -454,7 +473,6 @@ async def api_szenario_zeile(request: Request):
         lines.pop(idx)
     else:
         label = (body.get("label") or "").strip()
-        freq = body.get("frequenz") or "monatlich"
         if not label:
             return JSONResponse({"error": "Bezeichnung fehlt"}, status_code=400)
         if (body.get("art") or "") in _SONDERZEILEN:
@@ -471,7 +489,8 @@ async def api_szenario_zeile(request: Request):
             target["zeilen"] = lines
             _write_szenarien(spec)
             return {"ok": True, "count": len(lines)}
-        entry = _planzeile(body, label, freq, str(target.get("id") or ""))
+        entry = _planzeile(body, label, body.get("frequenz") or "monatlich",
+                           str(target.get("id") or ""))
         if isinstance(entry, JSONResponse):
             return entry
         art = entry["art"]

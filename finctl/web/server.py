@@ -58,6 +58,7 @@ from finctl.web.routen import (
     start,
     system,
     vorlagen,
+    vorschlaege,
     ziele,
 )
 from finctl.web.routen.annahmen import _setting_pruefen  # noqa: F401
@@ -175,5 +176,5 @@ async def login(request: Request):
 # teilen sich einen Pfad, also entscheidet sie nichts.
 for _teil in (start, buchungen, konten, abos, auswertung, immobilien, kredite,
               planung, ziele, renten, annahmen, regeln, reihen, kategorien, energie, geteilt,
-              system, einrichtung, einlesen, vorlagen):
+              system, einrichtung, einlesen, vorlagen, vorschlaege):
     app.include_router(_teil.router)

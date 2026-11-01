@@ -266,6 +266,46 @@ Die Schwellen sind so gesetzt, dass der Hinweis eher anschlägt als schweigt: Ei
 4. **6d, „Block“ und „Quelle“ im Glossar:** in 8c, zusammen mit der Liste aus 6b.
 5. **6c:** wie berichtet angenommen.
 
+### 7b
+
+**Umgesetzt am 01.11.2026 (Sonnet).** Alles an der Entwicklungskopie (`FINCTL_DATEN`). `CLAUDE.md` unverändert, wie vorgegeben.
+
+**Aufbau.**
+- `finctl mcp` (und im Paket das Programm mit dem Argument `mcp`, `starter.main`) spricht MCP über stdio: `finctl/mcp/protokoll.py` (JSON-RPC, `initialize`, `ping`, `tools/list`, `tools/call`, `resources/list`, `resources/read`), `finctl/mcp/werkzeuge.py`. Kein Port, keine neue Abhängigkeit (ein Test liest die Importe und prüft, dass das Paket nur die Standardbibliothek und `finctl` benutzt; `collect_submodules("finctl")` nimmt es in den Bau mit). Während eines Aufrufs geht `stdout` nach `stderr`, damit nichts den Strom bricht.
+- Lesen, 12 Werkzeuge, alle über Funktionen der Seiten: `konten`, `jahresrechnung`, `annahmen` (die Lage-Bausteine aus 7a), `fortschreibung` (`quellen.bauen`), `buchungen_suchen` (die Suche der Seite, höchstens 200 Zeilen, bereinigter Text, **ohne** den Hash der Buchung), `kategorien`, `vertraege`, `klammern`, `kredite`, `objekte` (ohne Anschrift), `ziele` (die Karten der Seite), `offene_punkte`. Das Glossar ist die Ressource `finctl://glossar`. Jede Antwort geht durch `_ohne_nummern`.
+- `vorschlagen` (`art`, `felder`, optional `warum`): `finctl/web/vorschlaege.py` prüft und legt `data/vorschlaege/<Zeitstempel>-<Zufall>.json` ab (neuer Pfad `VORSCHLAEGE_DIR` in `pfade.py`; die Tests kopieren den Ordner nicht mit). Arten: `regel`, `planzeile`, `kredit`, `notiz`. Unbekannte Felder werden abgelehnt.
+- Die Prüfung ist die der Routen. Dafür habe ich vier Stücke aus Routen herausgelöst, ohne ihr Verhalten zu ändern: `regel_pruefen` (Regeln, von Vorschau und Speichern mitbenutzt), `kredite.neuer_kredit` (von `anlegen` mitbenutzt), `ziele_kontext` und `fortschreibung_seite` (Seiten, aus denen die Werkzeuge lesen) und `neue_planzeile` (Hülle um `_planzeile`; die Route ruft `_planzeile` weiter selbst auf). Dazu `vorlagen.offene_posten` aus `_monat`.
+- Seite `/vorschlaege` (Gruppe Stammdaten, `APP_SEITEN`): je Vorschlag das „warum“, Feld/Wert dessen, was sich ändern würde, und Hinweise (Regel: wie viele Buchungen sie träfe und wie viele die Kategorie wechseln; Planzeile: neue oder ausgeschaltete Klammer). „Übernehmen“ schickt **Route und Körper, die der Server aus seiner Prüfung ableitet** (nicht aus der Datei), an die bestehende Route und löscht den Vorschlag erst, wenn sie angenommen hat. Ein Vorschlag, den die Prüfung heute nicht mehr annimmt, nennt die Meldung und hat keinen Knopf. Die Navigation zeigt die Zahl offener Vorschläge.
+- Handbuch (beide Kopien, `### /vorschlaege`, unter 200 Wörter, ohne Produktnamen, lokales Modell als Standard), `CHANGELOG.md`, `docs/design_conventions.yaml` (`vorschlag-wird-in-der-app-bestaetigt`, mit Prüfung), Glossar.
+
+**Abweichungen.**
+1. → Opus: **Neuer Begriff „Vorschlag“ in `CONTEXT.md`** (beide Kopien). Er stand im Plan nicht, aber Seite, Navigation und ADR benutzen das Wort, und `begriffe-des-glossars` verlangt, dass das Glossar es führt. Bitte lesen und ändern, wenn „Auftrag“ in _Avoid_ nicht passt.
+2. → Opus: **Notiz nur an einem Ziel oder einem Konto.** Das sind die beiden Einträge, deren Route eine Notiz allein nimmt (`/api/ziel` mit `id` und `notiz`, `/api/konto/{id}` mit `note`). Die Routen für Kredit, Objekt, Vertrag, Rentenquelle, Regel und Kategorie nehmen die Notiz nur mit dem ganzen Eintrag. Der Vorschlag `notiz` hat deshalb eine Hülle: `ort` (`ziel` oder `konto`), `id`, `notiz`. Eine Notiz, die schon so dasteht, ist kein Vorschlag.
+3. → Opus: **Feld `warum` am Vorschlag.** Nicht im Plan. Ohne es sieht der Haushalt nur Felder und weiß nicht, warum das Modell sie vorschlägt. Höchstens 500 Zeichen, steht nie in `config/`.
+4. → Opus, **Entscheidung des Haushalts: Notizen.** Keine Antwort enthält eine Notiz (ein Test hält das), weil sie „alles Persönliche“ tragen. Ein Modell kann also nicht lesen, warum ein Eintrag so ist. Soll es, ist das eine Wahl mehr (nur bei lokalem Modell?). Ebenso: Beträge und Namen von Konten, Verträgen und Kategorien stehen in den Antworten (wie in 7a); Anschriften und Nummern nicht.
+5. → Opus: **Eine Planzeile in einer Klammer, die es nicht gibt, legt die Klammer an**, wie die Route es tut (als „Plan“, nie als Verpflichtung). Die Seite sagt es als Hinweis. Verkauf und Teilzeit sind keine Vorschlagsart; sie haben eigene Felder.
+6. **`Finance OS mcp` im Paket nicht gebaut.** Ich habe den PyInstaller-Bau nicht gelaufen; getestet ist `starter.main()` mit dem Argument `mcp` über eine echte Pipe. Ob die Mac-App ohne Fenster (`console=False`) stdin/stdout an einen startenden Prozess gibt, ist beim nächsten Bau mit `werkzeuge/paket/rauchtest.py` zu prüfen.
+7. **Nicht gebaut:** ein Werkzeug, das offene Vorschläge listet. Das Modell sieht, was es abgelegt hat, nur in der Antwort des Aufrufs.
+
+**Lücken (ADR 0002, „vollständig genug“): Handentscheidungen, die die Schnittstelle noch nicht ausdrückt.**
+- *Zuordnen:* eine bestehende Regel ändern oder entfernen, die Grundschicht ein- und ausschalten, die Kategorie einer Buchung festlegen oder sie in Teile zerlegen (`overrides.yaml`), eine Buchung einer einmaligen Planzeile zuordnen, Kategorien anlegen oder umbenennen.
+- *Planung:* eine Zeile ersetzen oder löschen, eine Klammer ein- und ausschalten oder zur Verpflichtung machen, Verkauf und Teilzeit.
+- *Verträge und Dinge:* Verträge anlegen, ändern, kündigen, Mitzahler; Objekte anlegen und ihre Angaben und Objektprognose; Ziele anlegen oder ändern; Rentenquellen; Zähler und Vorräte; Themenkassen und ihre Zuordnung; Fristen.
+- *Kredit:* nur der Ratenkredit mit einem Segment. Immobiliendarlehen, Anschlussfinanzierung (`/api/kredit-anschluss`) und Vorlage fehlen.
+- *Stände und Annahmen:* getippte Stände (Monatsabschluss), Annahmen, Kontenregeln (Untergrenze, Deckel, Rolle), Zinssätze, Reihen (Takt, einmalig, Schreibweisen zusammenführen), Module.
+- *Notizen:* an allen Einträgen außer Ziel und Konto.
+- *Lesen, das fehlt:* Notizen (Abweichung 4), Reihen und ihr Takt, Rentenquellen, Energie, Themenkassen, Steuer, Stände und Verlauf, der Rechenweg einer Zahl, die Wirkung auf die Ziele.
+
+**Tests.** `tests/test_mcp.py` (45): Protokoll über eine echte Pipe (Handshake, Liste, Aufruf, Fehler, Benachrichtigung, kaputte Zeile, Glossar, Paketstart mit `mcp`); jedes lesende Werkzeug ohne IBAN, ohne Ziffernfolge ab neun Stellen und ohne Nummer aus `config/` (zur Laufzeit gelesen), Suche höchstens 200 und ohne Hash oder Nummer aus einem Auszug, keine Notiz in einer Antwort; `vorschlagen` lässt `config/` byteweise gleich und legt genau eine Datei ab; ein ungültiger Vorschlag kommt mit **derselben Meldung wie die Route** zurück und legt nichts ab; Übernehmen (wie die Seite es schickt) ergibt **byteweise dieselben Dateien** wie derselbe Eintrag über die Route, je Art; Verwerfen lässt nichts zurück; Route und Körper stammen nicht aus der Datei; die Kennung kommt nicht aus dem Ordner heraus; die Navigation zeigt die Zahl. `test_browser.py`: Übernehmen und Verwerfen auf `/vorschlaege` im echten Browser. `test_paket.py`: Rad und Bau tragen `finctl/mcp`, keine neue Bibliothek.
+
+**Prüfen.** 
+- Suite (Entwicklungskopie): 2742 grün, 1 rot: `test_referenz` (nur die Zeile „Vorschläge“ in der Navigation von zehn Seiten und die neue Seite `vorschlaege.txt`; erwartet, die Referenz schreibt Opus neu).
+- Musterhaushalt (`FINCTL_TESTDATEN=muster`): 2725 grün, 75 übersprungen, keine rote.
+- Browsertests (`-m browser -n 0`): 66 grün, 5 übersprungen, davon der Vorschlags-Test grün; nach der letzten Änderung der Vorlage erneut der Vorschlags- und Vorlagenteil: 5 grün.
+- `ruff`: null Funde.
+- `tests/referenz.py pruefen --nur-zahlen`: **Zahlen gleich**; neu ist nur `seiten/vorschlaege.txt` („ist neu“). Die Referenz habe ich nicht neu geschrieben.
+
+
 ### 5b-H
 
 **Im echten Ordner erledigt am 01.11.2026 (Opus).** Die App in `/Applications` ist aus `7349ddb` neu gebaut (0.5.0; Rauchtest grün); die alte liegt im Papierkorb. Danach im echten Ordner, mit Sicherung der drei Dateien unter `notizen/vor_5b-H_2026-11-01`:

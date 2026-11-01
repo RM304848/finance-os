@@ -6,6 +6,15 @@ macht daraus beim Veröffentlichen die neue Version.
 
 ## Unveröffentlicht
 
+- **Vorschläge von einem Modell:** Ein Modell deiner Wahl kann sich über den Befehl `finctl mcp`
+  (in der App: das Programm mit dem Argument `mcp`) mit Finance OS verbinden. Es liest Konten und
+  Kontoprognose, die Jahresrechnung, die Fortschreibung, Buchungen, Verträge, Klammern, Kredite,
+  Objekte, Ziele und die offenen Punkte des Monatsabschlusses, so wie die Seiten sie zeigen, ohne
+  Notizen und ohne Nummern. Es kann Regeln, Planzeilen, Kredite und Notizen **vorschlagen**,
+  schreibt aber nie selbst. Die neue Seite **Vorschläge** (Gruppe Stammdaten) zeigt jeden
+  Vorschlag und was sich ändern würde; **Übernehmen** macht es wie das Formular, **Verwerfen**
+  löscht ihn. Die Navigation zeigt, wie viele Vorschläge offen sind. Ein lokales Modell ist der
+  Standard; der Befehl öffnet keinen Port und braucht kein Netz.
 - **Entfernen sagt, dass die Notiz mitgeht:** Wer einen Kredit, ein Objekt, eine Rentenquelle,
   ein Ziel, eine Regel, eine Themenkasse oder einen Vertrag entfernt, liest in der Rückfrage
   den Anfang der Notiz, die mit dem Eintrag aus der Datei geht. Ohne Notiz fragt sie wie bisher.

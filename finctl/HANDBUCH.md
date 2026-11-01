@@ -985,6 +985,22 @@ ins Modell und fügst die Antwort wieder ein.
 - Namen von Konten und Kategorien und Beträge stehen in diesen beiden Texten; sie verlassen den
   Rechner, sobald du sie in ein Modell außerhalb einfügst.
 
+### /vorschlaege
+
+Was ein Modell vorschlägt und was sich dadurch ändern würde. Ein Modell deiner Wahl liest über den
+Befehl `finctl mcp` deine Zahlen und kann Regeln, Planzeilen in einer Klammer, Kredite und Notizen
+vorschlagen. Ein lokales Modell ist der Standard: Dann verlässt nichts deinen Rechner.
+
+- **Einbinden:** Trage im Programm deines Modells einen MCP-Server über stdio ein, mit dem Befehl
+  `finctl mcp`. In der App ist es ihr Programm mit dem Argument `mcp`. Liegt dein Datenordner nicht
+  an der Vorgabe, setzt du `FINCTL_DATEN`. Der Befehl öffnet keinen Port.
+- Das Modell **liest** über dieselben Rechnungen wie die Seiten. Notizen, Anschriften und lange
+  Nummern gibt der Zugang nicht heraus.
+- Es **schreibt nie** in `config/`. Ein Vorschlag liegt in `data/vorschlaege/`, geprüft wie die
+  Seite ihn prüft.
+- **Übernehmen** schickt ihn an dieselbe Route wie das Formular, **Verwerfen** löscht ihn. Die
+  Navigation zeigt, wie viele offen sind.
+
 ### /reihen
 
 Wie oft jede Reihe zahlt. Eine **Reihe** ist dieselbe Gegenpartei in derselben

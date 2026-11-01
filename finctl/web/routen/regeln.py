@@ -47,6 +47,23 @@ def _regel_verweise_pruefen(c: sqlite3.Connection, e: dict) -> str | None:
     return None
 
 
+def regel_pruefen(c: sqlite3.Connection, body: dict) -> tuple[dict, list[dict]]:
+    """Die Regel aus dem Formular und das ganze Regelwerk danach, geprueft.
+
+    `ValueError` sagt, was nicht stimmt. Dieselbe Pruefung gilt fuer Vorschau,
+    Speichern und einen Vorschlag (`web/vorschlaege.py`).
+    """
+    from finctl.rules import engine
+    from finctl.rules import regelwerk as rw
+
+    e, alle = rw.entwurf(body)
+    engine.regeln_aus(alle)
+    fehler = _regel_verweise_pruefen(c, e)
+    if fehler:
+        raise ValueError(fehler)
+    return e, alle
+
+
 @router.get("/regeln", response_class=HTMLResponse)
 def regeln_seite(request: Request, q: str = "", kategorie: str = "", aus: int | None = None):
     """Die Regeln als Tabelle, bearbeitbar ohne rules.yaml anzufassen."""
@@ -136,17 +153,13 @@ async def api_regeln_vorschau(request: Request):
     """Was die Regel im Formular fangen wuerde. Schreibt nichts."""
     from finctl.rules import categorize as cz
     from finctl.rules import engine
-    from finctl.rules import regelwerk as rw
 
     body = await request.json()
     c = conn()
     try:
         try:
-            e, alle = rw.entwurf(body)
+            e, alle = regel_pruefen(c, body)
             rules = engine.regeln_aus(alle)
-            fehler = _regel_verweise_pruefen(c, e)
-            if fehler:
-                raise ValueError(fehler)
         except ValueError as fehler:
             return JSONResponse({"error": str(fehler)}, status_code=400)
         out = cz.vorschau(c, rules, e["id"])
@@ -166,7 +179,6 @@ async def api_regeln(request: Request):
     genauso aussieht wie ein Knopf, der nichts tut -- so wurde es beim
     Umhaengen einer Regel schon einmal gemeldet.
     """
-    from finctl.rules import engine
     from finctl.rules import regelwerk as rw
     from finctl.rules.categorize import categorize
 
@@ -174,11 +186,7 @@ async def api_regeln(request: Request):
     c = conn()
     try:
         try:
-            e, alle = rw.entwurf(body)
-            engine.regeln_aus(alle)
-            fehler = _regel_verweise_pruefen(c, e)
-            if fehler:
-                raise ValueError(fehler)
+            e, _alle = regel_pruefen(c, body)
             rw.speichern(e)
         except ValueError as fehler:
             return JSONResponse({"error": str(fehler)}, status_code=400)

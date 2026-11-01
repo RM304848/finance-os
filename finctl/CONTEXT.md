@@ -123,6 +123,10 @@ Die mitgelieferten Regeln für allgemeine Händler und Buchungsarten, mit denen 
 Was der Haushalt selbst festlegt und keine Regel überschreibt: die Kategorie einer Buchung oder den Takt einer Reihe.
 _Avoid_: Override, manuelle Korrektur
 
+**Vorschlag**:
+Eine Handentscheidung, die ein Modell dem Haushalt vorlegt und die noch nichts ändert; erst wenn der Haushalt in der App übernimmt, ist sie eine Handentscheidung wie jede andere.
+_Avoid_: Änderung (vor der Zusage), Auftrag
+
 **Reihe**:
 Alle Buchungen derselben Gegenpartei in derselben Kategorie über die Zeit; gemeint ist sie, wenn eine Handentscheidung auf eine einzelne Buchung zeigt. Eine Reihe hat einen Takt. Steht dieselbe Zahlung unter mehreren Schreibweisen der Gegenpartei, führt der Haushalt sie für die Vorschauen zu einer Reihe zusammen, die nach der einen heißt.
 

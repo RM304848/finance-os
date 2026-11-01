@@ -784,6 +784,26 @@ regeln:
       datei: finctl/web/templates/vorlagen.html
       muss: ['Die App sendet nichts', "'/api/vorlagen/pruefen'", 'vlUebernehmen']
 
+  - id: vorschlag-wird-in-der-app-bestaetigt
+    regel: >
+      Ein Vorschlag eines Modells (MCP, `finctl mcp`) liegt in `data/vorschlaege/`
+      und steht auf `/vorschlaege` mit dem, was sich aendern wuerde (Feld und Wert,
+      darunter Hinweise wie "Klammer ausgeschaltet"). "Uebernehmen" schickt Route und
+      Koerper, die der SERVER aus seiner Pruefung ableitet (nicht aus der Datei), an
+      die Route, die auch das Formular benutzt, und loescht den Vorschlag erst danach.
+      "Verwerfen" loescht ihn und laesst nichts zurueck. Ein Vorschlag, den die
+      Pruefung heute nicht mehr annimmt, nennt ihre Meldung und hat keinen
+      Uebernehmen-Knopf. Die Navigation zeigt die Zahl offener Vorschlaege.
+    warum: >
+      Ein Modell darf nie selbst schreiben (ADR 0002). Eine zweite Schreibstelle neben
+      den Routen hiesse zwei Wahrheiten ueber das, was gueltig ist; und eine Route
+      aus der Datei waere eine Tuer, durch die eine veraenderte Datei beliebig
+      schreibt.
+    pruefung:
+      art: datei_enthaelt
+      datei: finctl/web/templates/vorschlaege.html
+      muss: ['vsUebernehmen', 'vsVerwerfen', 'VS_SENDEN', '/api/vorschlaege/']
+
   - id: kein-cdn
     regel: Keine Bibliothek aus dem Netz. Diagramme sind SVG aus finctl/web/diagramm.py.
     warum: Das Werkzeug muss ohne Netz laufen; ein CDN ist genau die Abhaengigkeit, die das bricht.

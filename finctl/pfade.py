@@ -130,6 +130,9 @@ DATA_DIR = DATEN / "data"
 STATEMENTS_DIR = DATA_DIR / "statements"
 DB_PATH = DATA_DIR / "finance.db"
 
+#: Vorschlaege einer KI (ADR 0002): eine Datei je Vorschlag, noch keine Entscheidung.
+VORSCHLAEGE_DIR = DATA_DIR / "vorschlaege"
+
 
 def aus_umgebung(programm: str) -> str:
     """Wie ein Programm der virtuellen Umgebung aufgerufen wird.

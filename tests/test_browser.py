@@ -1338,3 +1338,55 @@ def test_vorlage_einordnen_antwort_wird_nicht_ohne_haken_uebernommen(seite, conf
     seite.get_by_role("button", name="Prüfen").click()
     expect(seite.locator("#vl-ergebnis")).to_contain_text("zzzz erfundener suchtext")
     assert _dateien() == config
+
+
+# ------------------------------------------------------------- /vorschlaege
+
+def _vorschlaege_ablegen() -> tuple[str, str]:
+    """Zwei gueltige Vorschlaege aus dem Haushalt: eine Notiz am Konto, eine Planzeile."""
+    from finctl.ledger.db import connect
+    from finctl.web import vorschlaege as vs
+
+    c = connect()
+    try:
+        konto = c.execute("SELECT id FROM accounts WHERE active = 1 ORDER BY id").fetchone()[0]
+        kategorie = c.execute("SELECT id FROM mgmt_categories WHERE active = 1 "
+                              "AND parent_id IS NOT NULL ORDER BY id").fetchone()[0]
+        notiz = vs.ablegen("notiz", {"ort": "konto", "id": konto,
+                                     "notiz": "Probe: warum das Konto so ist."}, "Weil Probe.", c)
+        zeile = vs.ablegen("planzeile", {"szenario": "Probe-Klammer", "label": "Probe-Zeile",
+                                         "start": "2031-01-01", "kategorie": kategorie,
+                                         "amount_cents": -12300}, "", c)
+    finally:
+        c.close()
+    return notiz.id, zeile.id
+
+
+def test_vorschlag_uebernehmen_schreibt_wie_das_formular_und_verwerfen_laesst_nichts(
+        seite, config, adresse):
+    from finctl.pfade import VORSCHLAEGE_DIR
+    from finctl.web import vorschlaege as vs
+
+    for v in vs.alle():
+        vs.verwerfen(v.id)
+    notiz, zeile = _vorschlaege_ablegen()
+    try:
+        seite.goto(adresse + "/vorschlaege")
+        expect(seite.locator("header a[href='/vorschlaege'] .zahl")).to_have_text("2")
+        expect(seite.locator(f"#vs-{notiz}")).to_contain_text("Probe: warum das Konto so ist.")
+        assert _dateien() == config                   # ansehen schreibt nichts
+
+        seite.locator(f"#vs-{notiz}").get_by_role("button", name="Übernehmen").click()
+        expect(seite.locator(f"#vs-{notiz}")).to_have_count(0)      # Seite neu geladen
+        nach_notiz = _dateien()
+        assert nach_notiz != config
+        assert b"Probe: warum das Konto so ist." in nach_notiz["forecast.yaml"]
+        assert not (VORSCHLAEGE_DIR / f"{notiz}.json").exists()
+
+        seite.locator(f"#vs-{zeile}").get_by_role("button", name="Verwerfen").click()
+        expect(seite.locator("main .note", has_text="Kein offener Vorschlag")).to_be_visible()
+        assert _dateien() == nach_notiz               # Verwerfen aendert nichts
+        assert not list(VORSCHLAEGE_DIR.glob("*.json"))
+    finally:
+        for v in vs.alle():
+            vs.verwerfen(v.id)

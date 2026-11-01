@@ -25,6 +25,7 @@ from finctl import notizen as _notizen
 from finctl import pfade as _p
 from finctl.forecast.herkunft import prozent
 from finctl.ledger import db as ledger
+from finctl.web import vorschlaege as _vorschlaege
 
 # Weitergereicht, nicht selbst gebildet: `server.py` haelt die alten Namen
 # erreichbar, damit die Aufteilung in Router keine Aufruferaenderung erzwingt.
@@ -114,6 +115,8 @@ TEMPLATES.env.globals["version"] = _finctl.__version__
 # `aktive_module` einmal je Seite, `seite_an` je Link mit dieser Menge.
 TEMPLATES.env.globals["aktive_module"] = _module.aktive
 TEMPLATES.env.globals["seite_an"] = _module.seite_an
+# Die Zahl offener Vorschlaege einer KI steht in der Navigation (ADR 0002).
+TEMPLATES.env.globals["offene_vorschlaege"] = _vorschlaege.anzahl
 TEMPLATES.env.filters["euro"] = euro
 TEMPLATES.env.filters["betrag"] = betrag
 TEMPLATES.env.filters["prozent"] = prozent

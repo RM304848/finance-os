@@ -186,11 +186,22 @@ def _einordnen(c: sqlite3.Connection, texte: list[str] | None):
 
 # --------------------------------------------------------------------- Monat
 
-def _monat(c: sqlite3.Connection, heute: date, monat: str):
+def offene_posten(c: sqlite3.Connection, heute: date) -> list:
+    """Was der Monatsabschluss noch offen sieht, aus denselben Funktionen wie die Seite."""
     from finctl import bestaende as best
     from finctl import monatsabschluss as ma
     from finctl.dateien import yaml_lesen
     from finctl.pfade import CONFIG_DIR
+
+    balances = best.zusammenfuehren(c, yaml_lesen(CONFIG_DIR / "balances.yaml") or {})["balances"]
+    geparst = {r[0] for r in c.execute("SELECT id FROM accounts WHERE ingest_mode = 'parsed'")}
+    periode = f"{heute:%Y-%m}"
+    posten = (ma.konten(c, heute, periode, balances)
+              + ma.bestaende(balances, heute, periode, f"{heute:%Y}", geparst))
+    return [p for p in posten if not p.erledigt]
+
+
+def _monat(c: sqlite3.Connection, heute: date, monat: str):
     from finctl.web.routen.auswertung import _je_monat
 
     jahr, mm = monat.split("-")
@@ -224,13 +235,7 @@ def _monat(c: sqlite3.Connection, heute: date, monat: str):
     lage.append(f"Buchungen ohne Kategorie: "
                 f"{c.execute('SELECT COUNT(*) FROM v_review_queue').fetchone()[0]}")
 
-    # Was der Monatsabschluss noch offen sieht, aus denselben Funktionen wie die Seite.
-    balances = best.zusammenfuehren(c, yaml_lesen(CONFIG_DIR / "balances.yaml") or {})["balances"]
-    geparst = {r[0] for r in c.execute("SELECT id FROM accounts WHERE ingest_mode = 'parsed'")}
-    periode = f"{heute:%Y-%m}"
-    posten = (ma.konten(c, heute, periode, balances)
-              + ma.bestaende(balances, heute, periode, f"{heute:%Y}", geparst))
-    offen = [p for p in posten if not p.erledigt]
+    offen = offene_posten(c, heute)
     lage.append("Im Monatsabschluss offen:" if offen else "Im Monatsabschluss ist nichts offen.")
     lage += [f"- {_sauber(p.name)}: {p.hinweis or 'Stand erneuern'}" for p in offen]
     return lage, {n for n, _m, _s in zeilen} | {_sauber(p.name) for p in offen}

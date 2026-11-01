@@ -1767,6 +1767,14 @@ def app_starten() -> None:
 
 
 @app.command()
+def mcp() -> None:
+    """MCP ueber stdin/stdout: ein Modell liest und schlaegt vor. Oeffnet keinen Port."""
+    from finctl.mcp import laufen
+
+    laufen()
+
+
+@app.command()
 def serve(
     port: int = typer.Option(None, "--port", help="Sonst aus config/server.yaml."),
     host: str = typer.Option(None, "--host", help="Sonst aus config/server.yaml."),
