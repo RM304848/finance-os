@@ -450,21 +450,24 @@ def termine(abo: dict, *, ab: date, bis: date) -> list[date]:
     """Die Termine eines Vertrags im Fenster, wie er sie zahlt.
 
     Vom erklaerten Termin aus in beide Richtungen: `faellig` ist der NAECHSTE
-    Termin, nicht der erste. Nach einer Kuendigung kommt nichts mehr, und vor
-    dem Ende eines Vorrats auch nicht -- der ist bezahlt.
+    Termin, nicht der erste. Jeder Termin ist `faellig` plus ein ganzes
+    Vielfaches des Takts, direkt von `faellig` aus gerechnet -- nicht der Vorgaenger
+    plus ein Takt: Ein Termin am 31. kappt im Februar auf den 28. und kommt im
+    Maerz wieder am 31. Nach einer Kuendigung kommt nichts mehr, und vor dem Ende
+    eines Vorrats auch nicht -- der ist bezahlt.
     """
+    faellig, takt = abo["faellig"], abo["takt"]
     out = []
-    termin = abo["faellig"]
-    while termin > bis:
-        termin = plus_monate(termin, -abo["takt"])
-    while termin < ab:
-        termin = plus_monate(termin, abo["takt"])
-    while termin <= bis:
+    # Der erste Schritt liegt im Monat von `ab` oder davor; was davor liegt, faellt unten raus.
+    k = ((ab.year * 12 + ab.month) - (faellig.year * 12 + faellig.month)) // takt
+    while (termin := plus_monate(faellig, k * takt)) <= bis:
+        k += 1
+        if termin < ab:
+            continue
         gekuendigt = abo["gekuendigt_zum"] and termin > abo["gekuendigt_zum"]
         vorrat = abo["vorrat_bis"] and termin < abo["vorrat_bis"]
         if not gekuendigt and not vorrat:
             out.append(termin)
-        termin = plus_monate(termin, abo["takt"])
     return out
 
 

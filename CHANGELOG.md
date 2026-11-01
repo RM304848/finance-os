@@ -6,6 +6,11 @@ macht daraus beim Veröffentlichen die neue Version.
 
 ## Unveröffentlicht
 
+- **Verträge: Termine am Monatsende bleiben am Monatsende:** Ein Vertrag, der am 29., 30. oder 31.
+  fällig ist, rutschte nach einem kurzen Monat dauerhaft auf den 28. und kam in der Prognose
+  Monat für Monat zu früh. Jetzt kommt er nach dem Februar wieder am 31. beziehungsweise am
+  Monatsletzten. Auch bei Quartals- und Jahresverträgen rechnet jeder Termin vom
+  eingetragenen aus. In den bisherigen Zahlen ändert sich dadurch nichts.
 - **Planung: Treffer der Buchungssuche gefärbt:** Beim Zuordnen einer Buchung zu einer Planzeile
   zeigt die Trefferliste Beträge wie die übrigen Listen, rot für Ausgaben und grün für Eingänge.
   Verträge sehen aus und verhalten sich wie vorher.

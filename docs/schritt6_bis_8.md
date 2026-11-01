@@ -71,6 +71,27 @@ der Nutzer.
 4. **Tippen während des Neuzeichnens:** in 6c messen und, wenn nötig, absichern (das Neuzeichnen wartet, bis kein Feld mehr den Fokus hat, oder übernimmt den Fokus).
 5. **`neueKlammer` doppelt in `planung.html`:** in 6c entfernen.
 
+### 8a
+
+**Umgesetzt am 01.11.2026 (Sonnet).** Alles an der Entwicklungskopie (`FINCTL_DATEN`); der echte Datenordner ist nicht berührt, die Referenz nicht neu geschrieben. Browsertests nicht gelaufen: keine Vorlage, Route oder Skript geändert.
+
+**1. Tests zuerst** (`tests/test_abos.py`, erfundene Verträge). Fünf schlugen vor dem Umbau fehl: Termin am 31. nach dem Februar (auch im Schaltjahr), derselbe Termin rückwärts vom erklärten aus, Fenster mehrere Takte vor `faellig` (monatlich, vierteljährlich, jährlich), Quartals- und Jahrestakt mit Tag 30 und 29. Februar, Kündigung und Vorrat in einem langen Fenster. Dazu ein Test, der die Fenstergrenzen (beide eingeschlossen, leeres Fenster) festhält und schon vorher grün war.
+
+**2. `abos.termine`.** Jeder Termin ist `plus_monate(faellig, k * takt)` mit ganzzahligem k, auch negativ, immer direkt aus `faellig`. k beginnt beim Monat von `ab` (abgerundet), was vor `ab` liegt, fällt weg. Kündigung und Vorrat wirken wie bisher. `kalender.plus_monate` kappt den Tag am Monatsende richtig (31. → 28./29./30., aus dem Original gerechnet) und blieb unverändert.
+
+**3. Weitere Stellen.** Gesucht über `plus_monate`, `takt` und alle Aufrufer von `termine`:
+- `finctl/forecast/vertraege.py` (`termine`), `konten.py` (`_anteilsposten`), `jahre.py` (`_vertragsposten`), `prognosebasis.py` und `abos.posten` rufen alle `abos.termine`. Sie bekommen die Korrektur ohne eigene Änderung.
+- `finctl/forecast/treffer.py` (`_zeitraumanteil`) hatte eine Umgehung, die den Fehler kannte („Monat für Monat: `abos.termine` zählt in einem langen Fenster nur vom letzten Termin an“). Jetzt ein Aufruf über das ganze Fenster des Zeitraums. Das Ergebnis ist gleich, außer wo ein Termin am 29. bis 31. verrutscht wäre.
+- `finctl/energie/zaehler.py` (`zahlungstermine`) rechnet schon `plus_monate(beginn, n)` aus dem Beginn: keine Änderung nötig.
+- `finctl/fristen.py`, `abos.py` (`erwartete_anteile`, Mitzahler: `monate // takt`) zählen nur, summieren keine Termine.
+Keine weitere Stelle zählt Vertragstermine auf.
+
+**4. Wirkung.** `tests/referenz.py pruefen --nur-zahlen`: **Gleich**, kein einziger Unterschied (Ausgabe und Vergleich in `notizen/8a_pruefen_unterschiede.txt` der Kopie). Erklärung: Kein Vertrag der Kopie ist heute fällig am 29. bis 31. und noch zahlend (der einzige am 30. ist gekündigt), und keiner der Aufrufer fragt ein Fenster, das vor `faellig` beginnt und `faellig` einschließt. Zusätzlich alt gegen neu für alle 19 Verträge im Fenster der Prognose (Nov 2026 bis Okt 2027): gleich. In einem weiten Fenster (2024 bis 2030) liefert der Umbau erwartungsgemäß mehr Termine; das ruft heute niemand.
+
+**Abweichungen.**
+- Der Test `test_nothing_is_due_after_the_cancellation` fragte ein Fenster ab 2026-09-01 bei `faellig` 2026-10-01 und erwartete nur Oktober bis Dezember. Das war das alte Verhalten (ein Fenster, das `faellig` einschließt, begann bei `faellig`). Jetzt kommt auch der 1. September, wie die Aufgabe es verlangt; ich habe das Fenster des Tests auf 2026-10-01 gesetzt statt seine Erwartung zu ändern. → Opus: Falls ein Vertrag „vor `faellig`“ nie Termine haben soll, sagen; der Wortlaut in `Neufassung_plan.md` („`faellig` ist der NÄCHSTE Termin“) spricht für die jetzige Lösung.
+- → Opus: Weil die Messung keinen Unterschied zeigt, ist die Referenz nicht zu ändern; sie braucht keinen eigenen Schritt. Ein Test mit einem echten Fall am 31. fehlt in der Referenz; die erfundenen Tests decken ihn ab.
+
 ### 5b-H
 
 **Im echten Ordner erledigt am 01.11.2026 (Opus).** Die App in `/Applications` ist aus `7349ddb` neu gebaut (0.5.0; Rauchtest grün); die alte liegt im Papierkorb. Danach im echten Ordner, mit Sicherung der drei Dateien unter `notizen/vor_5b-H_2026-11-01`:
