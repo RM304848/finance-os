@@ -747,10 +747,10 @@ _MONATE = ("", "Januar", "Februar", "März", "April", "Mai", "Juni", "Juli",
 
 
 def _fortschritt_zeile(c: sqlite3.Connection) -> dict | None:
-    """Barista FIRE heute und hochgerechnet, als eine Zeile.
+    """Das Ziel mit dem Merkmal `im_monatsabschluss` heute und hochgerechnet, als eine Zeile.
 
-    Keine Zeile, wo es das Ziel nicht gibt: Wer Ziele nicht eingeschaltet hat oder keines mit
-    dieser Kennung fuehrt, soll nicht lesen, was ihm fehlt.
+    Keine Zeile, wo es das Ziel nicht gibt: Wer Ziele nicht eingeschaltet hat oder keines
+    gewaehlt hat, soll nicht lesen, was ihm fehlt.
 
     Beide Zahlen, weil eine allein nichts sagt: der Bestand beantwortet nicht,
     ob man ankommt, und die Hochrechnung allein laesst ein kaum begonnenes
@@ -775,7 +775,8 @@ def _fortschritt_zeile(c: sqlite3.Connection) -> dict | None:
     merged = _best.zusammenfuehren(c, read("balances.yaml"))
 
     ziel = next((p for p in _ziele.progress(goals, merged, today=_d.today())
-                 if p.goal_id == "barista-fire"), None)
+                 if gewaehlt and p.goal_id == gewaehlt["id"]), None)
+    gewaehlt = _ziele.monatsabschluss_ziel(goals)
     if ziel is None:
         return None
     jahr = int(ziel.due.year) if ziel.due else 2045
@@ -789,7 +790,7 @@ def _fortschritt_zeile(c: sqlite3.Connection) -> dict | None:
     from finctl.forecast import ziel_monat as _zm
 
     h, modell = _zm.messen(ziel, lauf, merged, _ziele.puffer_cents(goals), _zm.Lauf(c))
-    text = f"Barista FIRE heute {ziel.pct:.1f} %"
+    text = f"{ziel.name} heute {ziel.pct:.1f} %"
     if h is not None:
         text += f", hochgerechnet {ziel.due.year} {h.pct:.0f} %"
         if modell == _zm.MONATSMODELL:

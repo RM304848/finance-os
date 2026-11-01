@@ -2049,10 +2049,31 @@ def test_konten_shows_the_cashflow_without_the_object():
     der Vorlage -- ein verkauftes Objekt stuende sonst noch Jahre dort."""
     from finctl.forecast import abgleich as _ag
 
+    from finctl import kontenregeln as _kr
     html = client.get("/konten").text
     assert 'id="ohne-objekt"' in html
     assert f"Cashflow ohne {_ag.objekt_name()}" in html
-    assert "Gemeinschaftskonto" in html
+    daneben = ((_kr.wirksam().get("cashflow_ohne_objekt") or {}).get("daneben") or {})
+    if daneben.get("kategorie"):
+        assert f'<div class="k">{daneben.get("label") or daneben["kategorie"]}' in html
+
+
+def test_konten_has_no_card_for_a_daneben_nobody_named(monkeypatch):
+    """Die Karte neben dem Cashflow hängt an `daneben` in forecast.yaml: ohne den Eintrag
+    keine Karte und keine Linie, welche Kategorien die Buchungen auch tragen."""
+    from finctl import kontenregeln as _kr
+
+    cfg = _kr.wirksam()
+    if not (cfg.get("cashflow_ohne_objekt") or {}).get("daneben"):
+        pytest.skip("diese Konfiguration nennt kein Daneben")
+    label = cfg["cashflow_ohne_objekt"]["daneben"].get("label") or \
+        cfg["cashflow_ohne_objekt"]["daneben"]["kategorie"]
+    ohne = {**cfg, "cashflow_ohne_objekt": {
+        k: v for k, v in cfg["cashflow_ohne_objekt"].items() if k != "daneben"}}
+    monkeypatch.setattr(_kr, "wirksam", lambda *a, **k: ohne)
+    html = client.get("/konten").text
+    assert 'id="ohne-objekt"' in html
+    assert f'<div class="k">{label}' not in html
 
 
 def test_konten_says_so_when_a_forecast_of_an_object_finds_no_account(monkeypatch):

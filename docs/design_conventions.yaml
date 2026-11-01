@@ -922,13 +922,7 @@ regeln:
       art: einzelfaelle
       # Treffer je Datei, die heute noch einen Einzelfall nennen. Die Zahl
       # darf sinken, bis die Datei aus der Liste faellt, und nie steigen.
-      ausnahmen:
-        routen/auswertung.py: 2
-    offen: >
-      Die Fortschrittszeile des Monatsabschlusses sucht ein einzelnes Ziel
-      nach seiner Kennung und nennt es im Text beim Namen. Sie braucht ein
-      Merkmal am Ziel in `goals.yaml` (welches Ziel der Abschluss zeigt),
-      statt der Kennung im Code.
+      ausnahmen: {}
 
   - id: app-zweck
     regel: >

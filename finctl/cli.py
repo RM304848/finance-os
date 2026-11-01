@@ -509,7 +509,7 @@ def jahre(
         None, "--szenario", help="Weitere Annahmedatei, mehrfach moeglich."),
     json: bool = typer.Option(False, "--json"),
 ) -> None:
-    """Wie viel Prozent von Barista FIRE stehen am Stichtag?
+    """Wie viel Prozent des Ziels mit `im_monatsabschluss` in goals.yaml stehen am Stichtag?
 
     Ein Szenario ist eine Annahmedatei, kein Feature:
 
@@ -537,14 +537,12 @@ def jahre(
     finally:
         _c.close()
     opening = zm.liquid_cents(balances)
-    target = next((int(g.get("cents") or 0) for g in (goals.get("ziele") or [])
-                   if g.get("id") == "barista-fire"), 0)
+    ziel = zm.monatsabschluss_ziel(goals) or {}
+    target = int(ziel.get("cents") or 0)
 
     # Unter welcher Inflation das Ziel gesetzt wurde. Ein Szenario mit anderer
     # Inflation muss es mitskalieren, sonst gewinnt das pessimistische.
-    declared_inflation = next(
-        (float(g.get("inflation_pa", 0.02)) for g in (goals.get("ziele") or [])
-         if g.get("id") == "barista-fire"), 0.02)
+    declared_inflation = float(ziel.get("inflation_pa", 0.02))
 
     laeufe = [("Basis", ann.PATH)] + [(Path(s).stem, s) for s in (szenario or [])]
     conn = _require_db()

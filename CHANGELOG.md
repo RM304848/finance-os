@@ -63,6 +63,14 @@ macht daraus beim Veröffentlichen die neue Version.
   Verträge sehen aus und verhalten sich wie vorher.
 - **Umstieg: Probe schreibt nur, wenn es etwas zu sehen gibt:** `finctl umstellen --probe` legt die
   Kopie von `config/` und den Bericht nur noch an, wenn es etwas umzustellen gibt und jede
+- **Konten: Karte neben dem Cashflow nach deiner Wahl:** Die Karte neben „Cashflow ohne …“ und die
+  graue Linie im Diagramm gehören nicht mehr fest dem Gemeinschaftskonto. Sie zeigen die Kategorie,
+  die in `forecast.yaml` unter `cashflow_ohne_objekt` → `daneben` steht (`kategorie`, `label` und
+  `soll_cents`). Wer dort nichts einträgt, sieht weder Karte noch Linie.
+- **Monatsabschluss: du wählst das Ziel der Fortschrittszeile:** Die Zeile „… heute … %,
+  hochgerechnet …“ zeigt das Ziel, das in `goals.yaml` das Merkmal `im_monatsabschluss: true`
+  trägt, mit seinem Namen. Ohne Merkmal gibt es keine Zeile; der Befehl `finctl jahre` rechnet
+  mit demselben Ziel.
   Prüfung besteht. Sonst steht im Terminal, warum keine Kopie entstanden ist (nichts umzustellen,
   oder welche Prüfung scheiterte).
 - **Umstieg: Altlast `settings` weg:** Die alte Tabelle `settings` in der Datenbank, in der ältere
