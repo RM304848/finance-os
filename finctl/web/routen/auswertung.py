@@ -776,9 +776,9 @@ def _fortschritt_zeile(c: sqlite3.Connection) -> dict | None:
 
     merged = _best.zusammenfuehren(c, read("balances.yaml"))
 
+    gewaehlt = _ziele.monatsabschluss_ziel(goals)
     ziel = next((p for p in _ziele.progress(goals, merged, today=_d.today())
                  if gewaehlt and p.goal_id == gewaehlt["id"]), None)
-    gewaehlt = _ziele.monatsabschluss_ziel(goals)
     if ziel is None:
         return None
     jahr = int(ziel.due.year) if ziel.due else 2045

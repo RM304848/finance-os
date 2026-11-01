@@ -2049,9 +2049,9 @@ def test_the_overview_is_gone_and_its_tiles_live_in_the_monthly_close():
 def test_konten_shows_the_cashflow_without_the_object():
     """Die Ueberschrift traegt den Namen aus der Konfiguration, nicht aus
     der Vorlage -- ein verkauftes Objekt stuende sonst noch Jahre dort."""
+    from finctl import kontenregeln as _kr
     from finctl.forecast import abgleich as _ag
 
-    from finctl import kontenregeln as _kr
     html = client.get("/konten").text
     assert 'id="ohne-objekt"' in html
     assert f"Cashflow ohne {_ag.objekt_name()}" in html
