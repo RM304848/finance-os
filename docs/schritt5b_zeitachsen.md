@@ -1092,6 +1092,8 @@ Umgesetzt (Sonnet 5.5, 27.10.2026). Die Zahlen und der Text der Vergleiche stehe
 
 **Läufe:** Suite auf der Entwicklungskopie 2485 grün, 1 rot (`test_referenz`, wie erwartet); Musterhaushalt 2481 grün, 60 übersprungen; Browsertests 54 grün, 4 übersprungen; `ruff` und `ZU_VERZWEIGT` über `test_lint` grün.
 
+**E.8b abgenommen am 01.11.2026 (Opus), Referenz neu geschrieben.** `pruefen` zeigte elf Unterschiede: `ableitung/prognosebasis.json`, `/annahmen` und `/prognosebasis` (beide Spalten zählen die Posten, die Summen sind bis auf Rundung gleich), dazu die Kachel „Gehalt“ auf `/start`, `/monatsabschluss` und `/bestaende`. Die Ausgabe liegt in `notizen/E.8b_referenz_vor_neuschreiben.txt`. Abweichung 1 ist behoben (`201e7e7`), 2 bis 4 sind angenommen. Damit ist 5b im Code abgeschlossen. Offen sind nur noch die Schritte mit dem Haushalt (oben).
+
 **Fertig wenn** (je Teilschritt E.2 bis E.7):
 - Der Paritätstest ist grün, und seine Liste ist um den Block des
   Teilschritts kürzer.
