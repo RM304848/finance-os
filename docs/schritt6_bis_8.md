@@ -1,0 +1,60 @@
+# Schritt 6 bis 8: Arbeitsplan
+
+Stand 01.11.2026 (Opus). Der Haushalt will die Neufassung zeitnah abschließen.
+Grundlage ist `docs/Neufassung_plan.md`, Schritt 6 bis 8. Die Auslieferung
+an einen ersten fremden Nutzer (0.5.0, Windows, Sparkasse) hat Teile von
+Schritt 8 schon vorweggenommen: das Paket, den ersten Start mit leerem
+Ordner und die Einrichtung im Frontend.
+
+Opus vergibt jeden Teilschritt an eine eigene Sitzung, nimmt ihn ab und
+schreibt die Referenz neu. Parallel laufen nur Teilschritte, deren Dateien
+sich nicht berühren und von denen höchstens einer die Zahlen der Referenz
+ändert.
+
+## Reihenfolge
+
+| Teil | Inhalt | Modell | Zahlen | Läuft neben |
+|---|---|---|---|---|
+| 5b-H | Schritte mit dem Haushalt: App neu bauen, erwartete Einnahmen (die Schenkung jährlich im Januar), drei Korrekturzeilen löschen, tote Schlüssel, Median; die Schenkung auch in der Kopie | Opus | ja, nur in der Kopie | allem |
+| 6a | Der Server baut das HTML: Tabellenzeilen von `abos.html` und `planung.html` kommen als Stücke aus Jinja-Vorlagen, die Skripte setzen keine Zeilen mehr zusammen; die Browserprobe prüft „Text hin, Antwort zeigen“ | Sonnet | gleich | 8b |
+| 8b | Die Tabelle `settings` samt Abgleich aufräumen, `--probe` schreibt nur bei Erfolg, eine Notiz lässt sich ohne SQL löschen | Sonnet | gleich | 6a |
+| 6b | Begriffe nach `CONTEXT.md` in allen Vorlagen außer abos/planung, Notizen sichtbar und datiert, Regel „fester Text nennt keine Einzelfälle“ in `design_conventions.yaml` mit Test | Sonnet | gleich, Text neu | 8a |
+| 8a | `abos.termine` rechnet Termine als `faellig` plus ein Vielfaches des Takts | Sonnet | ja | 6b |
+| 6c | Kleine Punkte: Entfernen nennt die Notiz; die Kontokarte bietet Kredite an; Umwandler mit Umlauten; Feld „Warum“ an Verträgen; „Budgettopf“ im Handbuch; Hinweis auf eine Buchung, die zu einer einmaligen Planzeile passt, ihr aber nicht zugeordnet ist | Sonnet | gleich | 7a |
+| 6d | Prognosebasis neu: eine Seite, die zeigt, woraus beide Rechnungen ihre Basis nehmen, ohne zu erklären, warum sie auseinanderlaufen | Sonnet | gleich, Text neu | 7a |
+| 7a | Kopiervorlage: Die App erzeugt eine Vorlage für ein Modell nach Wahl, mit Begriffen, Lage und Frage; nichts verlässt den Rechner | Sonnet | gleich | 6c, 6d |
+| 7b | MCP-Zugang über dieselben geprüften Wege wie die Oberfläche. Lesen ist frei; Schreiben ist ein Vorschlag, den der Haushalt in der App bestätigt. Standard ist ein lokales Modell. `CLAUDE.md`, Regel zu den Daten, nach ADR 0002 | Opus plant, Sonnet baut | gleich | – |
+| 7c | Externe API nur auf ausdrückliche Wahl, mit Anzeige, was den Rechner verlässt | Sonnet | gleich | – |
+| 8c | Prüfen, was noch einen Texteditor braucht, und die Lücken schließen. Abschluss: Umbenennungsprobe und Musterhaushalt zeigen, dass der Code keinen Einzelfall kennt | Sonnet | gleich | – |
+
+**Fertig wenn** (je Teil): beide Suiten und die Browsertests grün;
+`tests/referenz.py pruefen --nur-zahlen` gleich, außer bei 8a und 5b-H, wo
+der Bericht die Unterschiede erklärt; ein Abschnitt mit Bericht und
+Abweichungen in dieser Datei; `CHANGELOG.md` „Unveröffentlicht“ in Worten
+der Nutzer.
+
+## Berichte
+
+(Hier trägt jede Sitzung ihren Abschnitt ein; Opus seine Abnahme.)
+
+### 8b
+
+**Umgesetzt am 01.11.2026 (Sonnet).** Alles an der Entwicklungskopie (`FINCTL_DATEN`) und an erfundenen Ordnern in Tests; der echte Datenordner und die Entwicklungskopie sind nicht umgestellt und nicht verändert worden. Beide Suiten sind grün bis auf drei Tests in `test_design.py` (`_abo_neu.html`, `_abo_teilen.html`, `_abo_editor.html`: neue Teilvorlagen von 6a, nicht von mir). Browsertests nicht gelaufen: keine Vorlage, Route oder Skript geändert. Die Referenz ist nicht neu geschrieben.
+
+**1. Tabelle `settings`.** Befund: Sie hat seit N.3f weder Leser noch Schreiber. Der einzige Leser war der Abgleich in `umstellen`; `/api/setting` schreibt in `assumptions.yaml`, die Untergrenzen gehen über `/api/floor` nach `forecast.yaml`. Es gibt also nichts Abgeleitetes darin, das bleiben müsste. Vorschlag, umgesetzt (ändert keine Zahl):
+- `schema.sql` legt die Tabelle nicht mehr an. Neue Datenbanken haben sie nicht.
+- Der Abgleich ist nach `finctl/umstellen_tabelle.py` gezogen. Er hält weiter an bei einer Zeile nur in der Tabelle, bei einem abweichenden Wert und bei einer Notiz, die in keiner Notiz der Datei steht. Neu: Ist die Datei neuer als die Zeile (`mtime` gegen `updated_at`), gilt die Datei; das geht als Hinweis in den Bericht, nicht als Fehler. Eine Notiz der Tabelle zählt nicht mehr, wenn ihr Text (Leerraum ignoriert) in einer Notiz der Datei steht. Eine Zeile nur in der Tabelle hält auch bei neuerer Datei an: Aus der Zeitangabe lässt sich nicht lesen, ob sie absichtlich fehlt.
+- Ein Lauf, der den Abgleich bestanden hat, entfernt die Tabelle (`DROP TABLE`) aus der Datenbank. Ohne Seitendatei kein Abgleich, also auch kein Entfernen. `--probe` entfernt nie, der Bericht sagt „würde entfernt“.
+- Neu `--tabelle-verwerfen`: Funde des Abgleichs halten nicht an, sondern stehen im Bericht („Verworfen (auf Wunsch)“, mit dem Text der Notiz) und gehen mit der Tabelle. Das ist der Ausweg für eine Zeile, die der Haushalt nicht übernehmen will, und ersetzt das `DELETE FROM` im Handbuch.
+- `tests/referenz.py`: Eine leere `hauptbuch/*.json` (`[]`) in der Referenz, zu der es nichts Neues gibt, zählt als gleich. Sonst meldete `pruefen` „hauptbuch/settings.json fehlt jetzt“, obwohl dort nie eine Zeile stand.
+- Offen: Die Tabelle steht in der echten `finance.db` (drei Zeilen, gleich der Datei) und in der der Entwicklungskopie noch, ungelesen. Hier wird nichts angefasst; das Umstellen läuft nicht mehr, weil `settings_custom.yaml` fehlt. → Opus: Sie bleibt als totes Stück stehen. Soll sie weg (eine Zeile `DROP TABLE settings` nach der Kopie), entscheidet der Haushalt; nichts liest sie.
+
+**2. `--probe`.** `probieren` schreibt nur, wenn `plan.zu_tun` und kein Fehler vorliegt; sonst kein Ordner, keine Kopie, kein Bericht. Das Terminal sagt „Nichts umzustellen … Es wurde keine Kopie geschrieben.“ bzw. nennt die gescheiterten Prüfungen und sagt, dass keine Kopie entstand.
+
+**3. Notiz löschen.** Gedeutet als die Notiz in der Tabelle `settings` (so steht es bei N.4d: „in diesem Haushalt gibt es keine“). Einen Weg, auf dem sie dort „entsteht“, gibt es nicht mehr. Löschen geht jetzt ohne SQL auf zwei Wegen: Übernimmt der Haushalt sie in die Datei, ist sie dort eine gewöhnliche Notiz (löschbar in der App) und die Tabelle geht beim Umstellen; will er sie nicht, verwirft sie `--tabelle-verwerfen` samt Eintrag im Bericht. → Opus: Falls 3 etwas anderes meinte (eine Notiz auf einer Seite), bitte sagen; ich habe sonst keine solche Stelle gefunden.
+
+**Tests.** `test_umstellen_paare.py` (Abschnitt „settings“): Datei neuer, Zeile nur in der Tabelle bei neuer Datei, Notiz in der Datei, Tabelle nach dem Lauf weg, gestoppter Lauf und Probe lassen sie stehen, Verwerfen samt Bericht, ohne Seitendatei kein Entfernen, frisches Hauptbuch ohne Tabelle, Befehl mit Hinweis und Option. `test_umstellen.py`: Probe ohne Anlass und mit gescheiterter Prüfung schreibt keine Kopie (Funktion und Befehl). Die alten Tests legen die Tabelle selbst an, weil das Schema es nicht mehr tut; `test_web.py` ebenso.
+
+**Prüfen.** `tests/referenz.py pruefen --nur-zahlen` meldet **nicht** Gleich, aber nichts aus 8b: `hauptbuch/` und `ableitung/` sind gleich, auf `seiten/` stehen die Versionsnummer (0.4.1 → 0.5.0 auf annahmen, bestaende, einrichtung und weiteren Seiten, von Commit „Version 0.5.0“) und die Zeilen aus 6a (`abos`, `api__abos__neu`, `vertraege` …). → Opus: Die Referenz ist vor 0.5.0 geschrieben; sie muss vor der Abnahme von 6a neu, sonst lässt sich 6a und 8b nicht trennen. Fremde Fehlschläge: die drei `test_design`-Tests (6a); `test_referenz` aus demselben Grund.
+
+**Zu 8b im selben Commit:** `CHANGELOG.md` trägt in „Unveröffentlicht“ auch den Eintrag von 6a (Treffer der Buchungssuche), weil beide in einer Datei stehen.

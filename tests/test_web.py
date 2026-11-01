@@ -2567,7 +2567,7 @@ def test_what_the_dashboard_writes_survives_a_rebuilt_database():
     Geprueft wird nicht, dass die Datei geschrieben wird, sondern dass eine
     LEERE Datenbank daraus wieder denselben Stand bekommt. Das ist die
     Eigenschaft, um die es geht. Seit N.3f steht die Untergrenze nur noch in
-    `forecast.yaml` und die Tabelle `settings` bleibt leer: Es gibt nichts, was
+    `forecast.yaml`, und die Tabelle `settings` gibt es nicht mehr: Es gibt nichts, was
     mit der Datenbank verloren ginge.
     """
     from finctl import kontenregeln
@@ -2605,7 +2605,10 @@ def test_what_the_dashboard_writes_survives_a_rebuilt_database():
         assert wieder["sale_price_cents"] == 15_000_000
         assert wieder["purchase_price_cents"] == 13_500_000
         # Die Untergrenze braucht die Datenbank nicht: Eine Zeile, die dort aus alter Zeit
-        # steht, gilt nicht (`_floor_for` liest nur die Datei).
+        # steht, gilt nicht (`_floor_for` liest nur die Datei). Das Schema legt die Tabelle
+        # nicht mehr an; eine Datenbank aelteren Standes hat sie.
+        c.execute("CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, "
+                  "value TEXT NOT NULL, note TEXT, updated_at TEXT NOT NULL)")
         c.execute("INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?,?,?)",
                   (f"floor_cents:{konto}", "1", "2026-01-01"))
         c.commit()
@@ -2613,7 +2616,7 @@ def test_what_the_dashboard_writes_survives_a_rebuilt_database():
     finally:
         Path("config/properties.yaml").write_text(props_vorher, encoding="utf-8")
         Path("config/forecast.yaml").write_bytes(forecast_vorher)
-        c.execute("DELETE FROM settings WHERE key = ?", (f"floor_cents:{konto}",))
+        c.execute("DROP TABLE IF EXISTS settings")
         c.execute("UPDATE properties SET sale_price_cents = ?, "
                   "purchase_price_cents = ? WHERE id = ?",
                   (alt["sale_price_cents"], alt["purchase_price_cents"], objekt))

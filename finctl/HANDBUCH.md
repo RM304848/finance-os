@@ -252,8 +252,8 @@ finctl umstellen --probe ~/umstieg-probe
 Der Ordner muss außerhalb des Datenordners liegen. Der Befehl ändert im Datenordner nichts:
 Er schreibt eine umgewandelte Kopie von `config/` nach `~/umstieg-probe/config` und einen
 Bericht nach `~/umstieg-probe/umstellung_<Datum>.md`. Im Terminal steht, wie viele Dateien
-umgewandelt und welche Paare zusammengelegt würden. Scheitert eine Prüfung, wandelt der Befehl
-nichts um und nennt die Gründe.
+umgewandelt und welche Paare zusammengelegt würden. Gibt es nichts umzustellen oder scheitert eine
+Prüfung, schreibt er keine Kopie, wandelt nichts um und sagt, warum.
 
 Im Bericht stehen zuerst die Paare, je eines unter „Zusammengelegt: …“, danach die
 Kommentarzeilen je Datei, was wegfällt und jeder Kommentar mit seinem neuen Ort. Bei den Paaren
@@ -312,18 +312,21 @@ Kommentare, die nur den Wert in Euro wiederholen. Alles andere steht als Notiz d
 
 Ältere Fassungen legten die Untergrenze je Konto (`floor_cents:<konto>`) und eine Notiz dazu
 zusätzlich in der Tabelle `settings` der Datenbank ab. Vor jedem Lauf, auch bei `--probe`,
-vergleicht `finctl umstellen` diese Tabelle mit der Datei der Einstellungen (`*_custom.yaml`).
-Steht in der Tabelle eine Zeile, die die Datei nicht hat, ein anderer Wert oder eine Notiz, die
-in keiner Datei steht, **wandelt der Befehl nichts um**, nennt jede Zeile („Tabelle settings,
-Zeile …“) und beendet sich mit einem Fehler. Die App hält aus demselben Grund an.
+vergleicht `finctl umstellen` sie mit der Datei der Einstellungen. Er
+**wandelt nichts um**, nennt jede Zeile („Tabelle settings, Zeile …“) und beendet sich mit einem
+Fehler, wenn
 
-Geh die genannten Zeilen durch. Was du behalten willst, trägst du in der Datei ein: den Wert
-unter `einstellungen:` mit seinem Schlüssel, eine Notiz unter `notizen:`. Danach löschst du die
-Zeile aus der Tabelle (`DELETE FROM settings WHERE key = '…'` in `data/finance.db`, nach der
-Kopie vom Tag des Umstiegs); mit einer Zeile, die du nicht willst, tust du dasselbe. Eine
-Notiz in der Tabelle hält den Abgleich immer an, auch wenn sie in der Datei steht. Danach
-läuft `--probe` noch einmal. Eine Zeile, die nur in der Datei steht, ist kein Fund, und nach
-dem Umstieg liest niemand die Tabelle.
+- die Tabelle eine Zeile hat, die die Datei nicht hat,
+- ihr Wert abweicht und die Zeile neuer ist als die Datei, oder
+- eine Notiz der Tabelle in keiner Notiz der Datei steht.
+
+Die App hält aus demselben Grund an. Ist die Datei neuer als die Zeile, gilt die Datei, und der
+Bericht nennt es.
+
+Was du behalten willst, trägst du in der Datei ein: den Wert unter `einstellungen:`, die Notiz
+unter `notizen:`. Danach läuft der Befehl durch. Was du nicht willst, verwirfst du mit
+`finctl umstellen --tabelle-verwerfen`; der Bericht hält fest, was dabei wegfällt. Nach dem
+Umstellen ist die Tabelle aus der Datenbank entfernt. SQL brauchst du dafür nicht.
 
 ### Am Tag selbst
 
@@ -568,7 +571,7 @@ finctl init && finctl ingest run && finctl categorize && finctl validate
 | `Kein config/ unter …` oder ein leeres Hauptbuch | Der falsche Datenordner | `finctl ort` zeigt, welcher es ist und warum. Stimmt er nicht: `finctl ort --setzen <ordner>`. |
 | Zahl ändert sich nach `init` | YAML überschreibt | So gewollt: YAML gewinnt, wo es etwas sagt. |
 | „… ist noch nicht umgestellt“ beim Start oder bei einem Befehl | Eine Datei trägt noch Kommentare, alte Feldnamen oder eine zweite Datei (`*_custom.yaml`) | `finctl umstellen --probe <ordner>` ansehen, dann `finctl umstellen`. Siehe Abschnitt 2b. |
-| `finctl umstellen` schreibt nichts und nennt „Tabelle settings, Zeile …“ | Die Tabelle kennt einen Wert oder eine Notiz, die in keiner Datei steht | Zeile in die Datei übernehmen und aus der Tabelle löschen. Siehe Abschnitt 2b. |
+| `finctl umstellen` schreibt nichts und nennt „Tabelle settings, Zeile …“ | Die Tabelle kennt einen Wert oder eine Notiz, die in keiner Datei steht | Zeile in die Datei übernehmen oder mit `finctl umstellen --tabelle-verwerfen` verwerfen. Siehe Abschnitt 2b. |
 
 Nichts wird automatisch umgeschrieben. Der Regelsatz ändert sich nur, wenn du ihn
 änderst — auch dann nicht, wenn du derselben Regel vierzigmal widersprochen hast. Sie

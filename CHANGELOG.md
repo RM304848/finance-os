@@ -6,6 +6,22 @@ macht daraus beim Veröffentlichen die neue Version.
 
 ## Unveröffentlicht
 
+- **Planung: Treffer der Buchungssuche gefärbt:** Beim Zuordnen einer Buchung zu einer Planzeile
+  zeigt die Trefferliste Beträge wie die übrigen Listen, rot für Ausgaben und grün für Eingänge.
+  Verträge sehen aus und verhalten sich wie vorher.
+- **Umstieg: Probe schreibt nur, wenn es etwas zu sehen gibt:** `finctl umstellen --probe` legt die
+  Kopie von `config/` und den Bericht nur noch an, wenn es etwas umzustellen gibt und jede
+  Prüfung besteht. Sonst steht im Terminal, warum keine Kopie entstanden ist (nichts umzustellen,
+  oder welche Prüfung scheiterte).
+- **Umstieg: Altlast `settings` weg:** Die alte Tabelle `settings` in der Datenbank, in der ältere
+  Fassungen Untergrenzen und Notizen ablegten, gibt es in neuen Datenbanken nicht mehr. Beim
+  Umstieg hält der Vergleich mit `settings_custom.yaml` nicht mehr an, wenn sich Wert und Datei
+  nur unterscheiden, weil die Datei neuer ist (die Datei gilt, der Bericht nennt es), und eine
+  Notiz, die schon in der Datei steht, zählt nicht mehr als Fund. Eine Zeile, die du nicht
+  übernehmen willst, verwirfst du mit `finctl umstellen --tabelle-verwerfen`; der Bericht hält
+  fest, was wegfällt. Danach ist die Tabelle aus der Datenbank entfernt, SQL brauchst du dafür
+  nicht. Wer schon umgestellt hat, merkt nichts davon.
+
 ## 0.5.0 – 2026-11-01
 
 **Auf einen Blick:** Diese Version ist die erste, die jemand ohne Vorkenntnisse unter Windows
