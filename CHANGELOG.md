@@ -72,6 +72,16 @@ macht daraus beim Veröffentlichen die neue Version.
   Einordnen kannst du Zeilen anhaken und als Regel übernehmen, bei den beiden anderen markiert die
   Seite Kennungen und Beträge, die nicht in der Lage stehen. Ohne dein Anhaken wird nichts
   geschrieben. Die Vorschläge auf der Seite **Regeln** sind dorthin umgezogen; ein Link bleibt.
+- **Fortschreibung: eine Seite zeigt, woraus Konten und Hochrechnung rechnen:** Auf den
+  Annahmen führt „Fortschreibung je Block“ auf eine eigene Seite (`/prognosebasis`). Dort steht
+  je Block eine Zeile, etwa Gehalt, Mieteinnahmen, Fixkosten, Verträge, Erwartete Einnahmen,
+  Objekt, Kreditraten, Zinsen und Steuer darauf und die Planzeilen der Klammern: woher der Betrag
+  kommt, was Konten im ersten Monat und die Hochrechnung im ersten vollen Jahr daraus machen,
+  und auf welcher Seite du die Quelle änderst. Nennen beide Rechnungen dieselbe Quelle, steht sie
+  einmal. Die Tabelle je Kategorie mit dem Häkchen „fortschreiben“ steht ebenfalls dort, unter
+  **Nicht fortschreiben**, ohne die Spalte Δ und ohne Erklärung je Zeile. Der Treffer-Check
+  bleibt auf den Annahmen, als eigener aufklappbarer Abschnitt. Alle Zahlen der Rechnungen sind
+  dieselben.
 
 ## 0.5.0 – 2026-11-01
 

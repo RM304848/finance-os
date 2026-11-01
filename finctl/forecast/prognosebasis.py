@@ -1,4 +1,8 @@
-"""Worauf die beiden Prognosen stehen -- je Kategorie, nebeneinander.
+"""Worauf die beiden Prognosen stehen -- je Kategorie, nebeneinander -- und die Abwahl.
+
+Die Seite /prognosebasis zeigt je Block die Quelle (`quellen.py`) und von diesem Modul die
+Abwahl je Kategorie. `grund`, `delta` und `dauerhaft` zeigt sie nicht mehr; sie bleiben, weil
+`ableitung/prognosebasis` der Referenz sie traegt, und gehen mit deren naechstem Neuschreiben.
 
 Zwei Rechnungen, eine Basis. /konten und die Jahresrechnung messen dieselben
 zwoelf Monate und nehmen die Zwoelfmonatssumme je Kategorie; /konten teilt sie
@@ -32,10 +36,10 @@ from finctl.pfade import CONFIG_DIR
 DATEI = "prognosebasis_custom.yaml"
 SCHLUESSEL = "nicht_fortschreiben"
 
-KOPF = """# Unter Prognosebasis (/annahmen) abgewaehlte Kategorien.
+KOPF = """# Unter Fortschreibung (/prognosebasis) abgewaehlte Kategorien.
 #
 # Eine Kategorie hier wird in KEINER Prognose fortgeschrieben -- weder auf
-# /konten noch in der Jahresrechnung (/annahmen, /ziele). Gemessen und im
+# /konten noch in der Jahresrechnung (/hochrechnung, /ziele). Gemessen und im
 # Abgleich gezeigt wird sie weiter.
 #
 # Gedacht fuer Unregelmaessiges, das zufaellig im Messfenster lag: eine

@@ -198,7 +198,7 @@ Keine weitere Stelle zählt Vertragstermine auf.
 
 **3. Test.** `tests/test_quellen.py` (12): Die Summe der Spalte „Monatsmodell“ ist die Summe aller Posten des ersten Monats ohne Umbuchungen, die Spalte „Jahresrechnung“ die Summe der Blöcke des Jahres plus die Zinsen des Tagesgelds. Dazu, nach Etikett und Block statt nach Herkunft, die Zeilen Kreditraten, Verträge, Zinsen, Objekt, Gehalt und die Blöcke des Jahres. Jede Quelle eines Postens muss zur Zeile passen, die Seite liest dasselbe erste Jahr wie die lange Rechnung bis 2045, das Fenster der Quelle ist das Messfenster der Rechnungen, und der HTML-Text nennt eine gleiche Quelle einmal. Gegenprobe: Mit vertauschter Zuordnung von Verträgen und Kreditraten schlagen drei Tests an.
 
-**Prüfen.** Kopie: 2613 bestanden, 56 übersprungen, rot nur `test_referenz` (siehe unten). Musterhaushalt: MUSTER. Browsertests: BROWSER. `ruff` null Funde, `ZU_VERZWEIGT` nicht länger. `tests/referenz.py pruefen` (Ausgabe in `notizen/6d_pruefen.txt`): 4 Unterschiede, **`hauptbuch/` und `ableitung/` gleich**. Es ändern sich nur `seiten/annahmen` und `seiten/prognosebasis`, jeweils Zahlen und Text:
+**Prüfen.** Kopie: 2613 bestanden, 56 übersprungen, rot nur `test_referenz` (siehe unten). Musterhaushalt: 2596 bestanden, 72 übersprungen, alles grün. Browsertests (`-m browser -n 0`): 60 bestanden, 4 übersprungen. `ruff` null Funde in den Dateien von 6d, `ZU_VERZWEIGT` nicht länger. `tests/referenz.py pruefen` (Ausgabe in `notizen/6d_pruefen.txt`): 4 Unterschiede, **`hauptbuch/` und `ableitung/` gleich**. Es ändern sich nur `seiten/annahmen` und `seiten/prognosebasis`, jeweils Zahlen und Text:
 - `/annahmen`: Die Tabelle je Kategorie samt Summen und Skript ist weg (Zahlen und Text), dafür steht der Verweis da; der Treffer-Check bleibt mit neuer Zwischenzeile.
 - `/prognosebasis`: war bisher dieselbe Seite wie `/annahmen` (Umleitung), ist jetzt die neue Seite. Die Kategorietabelle steht dort wieder, ohne Δ und Grund.
 
@@ -210,7 +210,7 @@ Keine weitere Stelle zählt Vertragstermine auf.
 5. **Nicht in der Navigation.** Die Seite hängt an `/annahmen`; ein Navigationseintrag änderte den Kopf aller Seiten in der Referenz.
 6. **`test_paritaet.py` behält seine eigene Zuordnung** (`_Zuordnung`) statt `quellen.Zuordnung`: Der Test soll die Seite unabhängig nachrechnen, nicht dieselbe Funktion zweimal aufrufen.
 7. **Kopfzeile von `prognosebasis_custom.yaml`** (`prognosebasis.KOPF`, `umstellen_form.py`) und vier Kommentare nennen jetzt „Fortschreibung (/prognosebasis)“ statt „Prognosebasis (/annahmen)“. Bestehende Dateien ändern sich nicht.
-8. **Im Checkout selbst (mit den offenen Änderungen von 6c und 7a) waren bei einem Zwischenlauf rot, nicht von 6d:** `test_design` für Handbuchabschnitte über 200 Wörter (`konten`, `ziele`, `kredite`) und `html-vom-server` für `regeln.html` (11 → 6). Im Arbeitsbaum ohne sie sind beide grün.
+8. **Fremd rot, nicht von 6d (Stand `70f74f3`, in einem Arbeitsbaum ohne meine Änderungen gemessen):** `docs/design_conventions.yaml` lässt sich nicht lesen (Zeile 820, ein Doppelpunkt im Text der Regel `ein-zwecksatz-je-seite`), dadurch bricht `test_design` ab und `test_namen` fällt; im Checkout steht eine geänderte Fassung, die liest. Dazu meldet `ruff` in `tests/test_browser.py` drei Funde (`treffer` unbenutzt und undefiniert, Zeilen um 1220 und 1262), aus dem Test zum Neuzeichnen von 6c. Mit der Fassung der Konventionen aus dem Checkout ist die Kopie bis auf diese drei Funde grün.
 
 ### 6c
 

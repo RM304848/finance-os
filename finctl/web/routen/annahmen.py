@@ -1,4 +1,4 @@
-"""Annahmen, ihr Abschnitt Prognosebasis und die Stellschrauben dahinter.
+"""Annahmen, die Fortschreibung und die Stellschrauben dahinter.
 
 Auch `/api/setting`: was hier gesetzt wird, sind Annahmen, keine Einstellungen
 der Oberflaeche.
@@ -19,7 +19,6 @@ from finctl.web.basis import (
     TEMPLATES,
     conn,
     lies_texte,
-    umleiten,
 )
 
 router = APIRouter()
@@ -145,7 +144,7 @@ def annahmen(request: Request):
         "zinssaetze": _zs.zeilen(), "zinskonten": _tagesgeldkonten(),
         "zinsen_ohne_wirkung": _zinszeilen_ohne_wirkung(),
         "median": median, "median_monate": monate,
-        **_prognosebasis(),
+        "treffer": _treffer(),
     })
 
 
@@ -352,7 +351,7 @@ def _fluss_verweis(p, block: str, fenster) -> str:
     if block == "objekt" and v:
         return f"/immobilie/{v}"      # dort steht die Prognose des Objekts
     if fenster is None:
-        return "/annahmen#prognosebasis"
+        return "/prognosebasis"
     return (f"/transactions?block={block}&start={fenster.von.isoformat()}"
             f"&end={fenster.bis.isoformat()}")
 
@@ -362,7 +361,7 @@ def _fluss_prognose(r, namen: dict, fenster=None) -> dict:
 
     Die Frage dahinter: aus welchen Gruenden verschwindet das Geld? Ein Plan
     oder ein Kredit steht deshalb mit Namen da und fuehrt zu der Stelle, an
-    der man ihn aendert; Gemessenes (Prognosebasis) und Angenommenes je
+    der man ihn aendert; Gemessenes (Fortschreibung) und Angenommenes je
     Block. Dieselben Posten wie im Rechenweg darueber, keine zweite Rechnung.
     """
     from finctl.web import sankey
@@ -424,39 +423,48 @@ def _fluss_prognose(r, namen: dict, fenster=None) -> dict:
                          link=zu_den_buchungen if fenster else None)
 
 
-def _prognosebasis() -> dict:
-    """Worauf /konten und die Jahresrechnung stehen, je Kategorie.
+@router.get("/prognosebasis", response_class=HTMLResponse)
+def prognosebasis(request: Request):
+    """Woraus Monatsmodell und Jahresrechnung fortschreiben: je Block eine Zeile.
 
-    Beide Rechnungen stehen hier nebeneinander, je Kategorie mit der Quelle
-    ihres Werts -- und wer eine Kategorie nicht fortgeschrieben haben
-    will, waehlt sie hier fuer beide ab. Ein Abschnitt auf /annahmen und keine
-    eigene Seite: es ist dieselbe Frage, woraus die Extrapolation rechnet.
+    Die Seite rechnet nichts. Sie liest die Posten aus den Rechnungen, die /konten und
+    /hochrechnung selbst zeigen (`quellen.bauen`); die Abwahl je Kategorie darunter ist
+    die Handentscheidung, die beide Rechnungen lesen.
     """
+    from finctl import ops
+    from finctl.forecast import jahre as _jm
     from finctl.forecast import prognosebasis as _pb
+    from finctl.forecast import quellen as _qn
 
+    e = eingaben_der_hochrechnung()
+    # Das erste Jahr, das die Jahresrechnung ganz projiziert: das Basisjahr nur, wenn von
+    # ihm nichts im Bestand steckt.
+    jahr = e.monat.base_year + (1 if e.monat.vergangen else 0)
+    lauf = _jm.rechnen(e, end_year=jahr)
     c = conn()
     try:
+        seite = _qn.bauen(c, ops.household_accounts(c, months=12), lauf, jahr)
         v = _pb.vergleich(c)
-        treffer = _treffer_fuer_seite(c)
     finally:
         c.close()
-    return {
-        "v": v, "treffer": treffer,
-        "fenster_text": (f"{_pb.monat_text(v['fenster'].von)}–{_pb.monat_text(v['fenster'].bis)}"
-                         if v["fenster"] else ""),
-    }
+    ohne_zuordnung = _qn.vertraege_ohne_zuordnung()
+    doppelt = [z["kategorie"] for z in v["zeilen"]
+               if z["kategorie"] in ohne_zuordnung and z["schnitt"]]
+    return TEMPLATES.TemplateResponse(request, "prognosebasis.html", {
+        "seite": seite, "v": v, "doppelt": doppelt,
+        "fenster_text": seite.fenster,
+    })
 
 
-@router.get("/prognosebasis")
-def prognosebasis(request: Request):
-    return umleiten(request, "/annahmen", anker="prognosebasis")
-
-
-def _treffer_fuer_seite(c):
+def _treffer():
     """Der Treffer-Check: Prognose vom Vormonat gegen das Ist."""
     from finctl.forecast import treffer as _tr
 
-    ergebnis = _tr.pruefen(c)
+    c = conn()
+    try:
+        ergebnis = _tr.pruefen(c)
+    finally:
+        c.close()
     return ergebnis if ergebnis["monate"] else None
 
 

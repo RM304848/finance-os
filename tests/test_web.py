@@ -119,7 +119,6 @@ def test_pages_render(path):
     ("/report?year=2025", "/rueckblick?year=2025&ansicht=vorjahr"),
     ("/monitor", "/rueckblick?ansicht=fixkosten"),
     ("/monitor?umfang=alle&konto=x", "/rueckblick?konto=x&ansicht=alle"),
-    ("/prognosebasis", "/annahmen#prognosebasis"),
     ("/bestaende", "/monatsabschluss#konten"),
     ("/kontenregister", "/einrichtung#konten"),
     ("/abos", "/vertraege?ansicht=abos"),
@@ -3593,16 +3592,18 @@ def test_every_projected_year_opens_to_its_derivation():
     assert "klapp:" in html
 
 
-def test_the_forecast_basis_is_a_section_of_the_assumptions():
-    """Dieselbe Frage wie die Seite -- woraus die Extrapolation rechnet --,
-    also ein Abschnitt dort und keine eigene Seite."""
+def test_the_forecast_basis_has_its_own_page_and_the_assumptions_point_to_it():
+    """Die Fortschreibung zeigt je Block Quelle und Betrag auf einer eigenen Seite; /annahmen
+    hat dazu keinen zweiten Stand, sondern einen Verweis."""
     r = client.get("/prognosebasis", follow_redirects=False)
-    assert r.status_code == 307 and r.headers["location"] == "/annahmen#prognosebasis"
-    html = client.get("/annahmen").text
-    assert '<details class="klapp" id="prognosebasis">' in html
-    assert "/konten" in html and "Jahresrechnung" in html
+    assert r.status_code == 200
+    html = r.text
+    assert "<h1>Fortschreibung</h1>" in html
     assert "config/prognosebasis_custom.yaml" in html
-    assert 'href="/prognosebasis"' not in html
+    assert "/handbuch#prognosebasis" in html
+    annahmen = client.get("/annahmen").text
+    assert 'id="prognosebasis"' in annahmen and 'href="/prognosebasis"' in annahmen
+    assert 'class="fort"' not in annahmen and "Nicht fortschreiben" not in annahmen
 
 
 def test_the_forecast_basis_api_refuses_an_unknown_category():

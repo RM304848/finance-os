@@ -188,8 +188,8 @@ und deren Kommentare die Form der Datei beschreiben: `server.yaml`, `taxonomy_mi
 Sechs Dateien tragen `_custom` im Namen, weil es zu ihnen keine Basisdatei gab, und
 behalten ihn: `reihen_custom.yaml` (Takt einer Reihe, einmalig gesetzte Buchungen,
 zusammengeführte Schreibweisen; /reihen), `geteilt_custom.yaml` (Themenkassen, Beteiligte, zugeordnete
-Buchungen), `zinssaetze_custom.yaml` (datierte Zinssätze je Konto) und
-`prognosebasis_custom.yaml` (was unter Prognosebasis abgewählt ist), beide auf /annahmen,
+Buchungen), `zinssaetze_custom.yaml` (datierte Zinssätze je Konto, auf /annahmen) und
+`prognosebasis_custom.yaml` (was unter Fortschreibung abgewählt ist, auf /prognosebasis),
 `module_custom.yaml` (welche Module an sind) und `csv_profile_custom.yaml` (selbst
 zugeordnete CSV-Exporte), beide in der Einrichtung. Eine Datei aus der Zeit davor, die noch
 `*_custom.yaml` heißt und zu einer der Dateien oben gehört, stellt
@@ -857,14 +857,22 @@ Rechnungen.
   langfristigen Satz, ein Girokonto nichts. /konten und die Hochrechnung rechnen damit Zinsen und
   Steuer selbst (ein Freibetrag für den Haushalt); eine Planzeile darauf zählt in keiner Prognose.
 - Was ein Objekt abwirft, steht am Objekt ([/immobilie](#immobilie), Prognose).
-- **Prognosebasis** (unten, aufklappbar) zeigt je Kategorie, was beide Rechnungen aus der
-  Messung fortschreiben. Gehalt: Untergrenze, jährlich gesteigert. Der Rest ist die Summe
-  der letzten zwölf Monate, in Konten durch zwölf geteilt. Ersetzen Vertrag, erwartete
-  Einnahme oder Objektprognose die Messung, zählen beide deren Posten; die Quelle steht darunter.
-  *unregelmäßig* heißt: in weniger als der Hälfte der Monate gebucht und trotzdem
-  fortgeschrieben. Abgewählt gilt für **beide** Rechnungen.
-- Verschieden bleibt nur, was die Hochrechnung allein kennt (**Kaskade**, **Rendite**,
-  Teilzeit, Verkauf, Ruhestand), und die Regeln der Konten.
+- Woraus Monatsmodell und Jahresrechnung fortschreiben, steht auf [/prognosebasis](#prognosebasis).
+
+### /prognosebasis
+
+Je Block eine Zeile: die Quelle, der Betrag im ersten Monat des Monatsmodells, der Betrag im ersten
+vollen Jahr der Jahresrechnung und die Seite, auf der der Haushalt die Quelle ändert. Die Seite
+rechnet nichts; sie ordnet die Posten, die beide Rechnungen selbst bilden.
+
+- **Fortschreibung** nennt das Messfenster und das Verfahren: die Zwölfmonatssumme, im
+  Monatsmodell durch zwölf geteilt. Reihen mit festem Takt zählen mit ihrem Betrag je Termin.
+- Ersetzt ein **Vertrag**, eine **erwartete Einnahme** oder eine **Objektprognose** die Messung, steht
+  sie als eigene Zeile, und die ersetzten Buchungen zählen in keiner Rechnung mehr.
+- Nennen beide Rechnungen dieselbe Quelle, steht sie einmal; sonst stehen beide.
+- **Nicht fortschreiben** (aufklappbar) wählt eine Kategorie für beide Rechnungen ab, etwa eine
+  Schenkung, die zufällig im Messfenster lag. *unregelmäßig* heißt: in weniger als der Hälfte der
+  Monate gebucht und trotzdem fortgeschrieben. Gespeichert wird in `config/prognosebasis_custom.yaml`.
 
 ### /hochrechnung
 
@@ -1014,8 +1022,8 @@ Messfensters; der Beitrag in eine Police bleibt fest.
 - **Ein Haken genügt.** Dazu zählt die Reihe: dieselbe Gegenpartei, dieselbe Kategorie,
   ein Betrag nahe dem Vertragsbetrag. Eine Beitragserhöhung bleibt drin, eine
   Erstattung und ein Einkauf bei derselben Gegenpartei nicht.
-- Was in der Kategorie **daneben** liegt, bleibt gemessen. Die Prognosebasis auf /annahmen sagt je
-  Kategorie, welcher Fall vorliegt.
+- Was in der Kategorie **daneben** liegt, bleibt gemessen. Ein Vertrag ohne
+  zugeordnete Buchung zählt doppelt.
 - **Gekündigt zum** genügt ebenso: beide Rechnungen hören am Stichtag auf. Eine
   Wegfall-Zeile brauchst du dafür nicht — die bleibt für Dinge ohne Vertrag. Hast du
   beides, zählt es einmal, und versprochen wird nie mehr als die Vertragsrate.

@@ -726,18 +726,34 @@ def test_kombifeld_uebernimmt_die_kennung_der_auswahl(seite, config, adresse):
 
 
 def test_klappzustand_ueberlebt_das_neuladen(seite, config, adresse):
-    seite.goto(adresse + "/annahmen")
-    kasten = seite.locator("details#prognosebasis")
+    seite.goto(adresse + "/prognosebasis")
+    kasten = seite.locator("details#nicht-fortschreiben")
     if not kasten.count():
-        pytest.skip("keine Prognosebasis")
+        pytest.skip("keine Fortschreibung")
     assert kasten.evaluate("d => d.open") is False
     kasten.locator("> summary").click()
     assert kasten.evaluate("d => d.open") is True
     seite.reload()
-    assert seite.locator("details#prognosebasis").evaluate("d => d.open") is True
-    seite.locator("details#prognosebasis > summary").click()
+    assert seite.locator("details#nicht-fortschreiben").evaluate("d => d.open") is True
+    seite.locator("details#nicht-fortschreiben > summary").click()
     seite.reload()
-    assert seite.locator("details#prognosebasis").evaluate("d => d.open") is False
+    assert seite.locator("details#nicht-fortschreiben").evaluate("d => d.open") is False
+
+
+def test_die_abwahl_zeigt_vorher_und_nachher_und_speichert_erst_mit_dem_knopf(
+        seite, config, adresse):
+    seite.goto(adresse + "/prognosebasis")
+    haken = seite.locator("input.fort")
+    if not haken.count():
+        pytest.skip("keine abwaehlbare Kategorie")
+    seite.locator("details#nicht-fortschreiben > summary").click()
+    assert seite.locator("#basis-speichern").is_disabled()
+    haken.first.click()
+    assert "→" in seite.locator("#summe-konten").inner_text()
+    assert "→" in seite.locator("#summe-jahr").inner_text()
+    assert seite.locator("#basis-speichern").is_enabled()
+    haken.first.click()
+    assert seite.locator("#basis-speichern").is_disabled()
 
 
 # ------------------------------------------------------------- /reihen
