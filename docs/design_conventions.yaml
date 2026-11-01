@@ -804,6 +804,26 @@ regeln:
       datei: finctl/web/templates/vorschlaege.html
       muss: ['vsUebernehmen', 'vsVerwerfen', 'VS_SENDEN', '/api/vorschlaege/']
 
+  - id: senden-nur-auf-knopf
+    regel: >
+      Die App sendet nur, wenn eine Anbindung eingetragen ist UND jemand bei diesem
+      Text auf den Knopf im Stueck `_hinaus.html` druckt. Davor zeigt die Seite den
+      vollstaendigen Text und den Rechnernamen des Ziels, mit dem Satz "Das verlaesst
+      den Rechner"; geht die Adresse an den eigenen Rechner (localhost, 127.0.0.1, ::1),
+      steht dort, dass der Text auf diesem Rechner bleibt. Jedes Senden braucht einen neuen
+      Blick, es gibt kein "immer erlauben". Ohne Anbindung gibt es keinen Knopf zum
+      Senden. Der Schluessel ist ein Passwortfeld, wird nie wieder angezeigt (nur
+      "eingetragen", mit "Schluessel entfernen") und steht nicht in `config/`.
+    warum: >
+      Daten verlassen den Rechner nur auf ausdrueckliche Wahl des Haushalts (ADR 0002).
+      Eine Wahl, die man vorher nicht sehen kann, ist keine: Wer nicht weiss, welcher
+      Text an welchen Rechner geht, kann nicht zustimmen.
+    pruefung:
+      art: datei_enthaelt
+      datei: finctl/web/templates/_hinaus.html
+      muss: ['Das verlässt den Rechner', 'Der Text bleibt auf diesem Rechner',
+             'vl-hinaus-text', 'vlAbsenden']
+
   - id: kein-cdn
     regel: Keine Bibliothek aus dem Netz. Diagramme sind SVG aus finctl/web/diagramm.py.
     warum: Das Werkzeug muss ohne Netz laufen; ein CDN ist genau die Abhaengigkeit, die das bricht.
@@ -1024,7 +1044,7 @@ regeln:
       handbuch_woerter_max: 200
       darf_fehlen: [prognosebasis_custom.yaml, strom.yaml, energie.yaml,
                     geteilt_custom.yaml, module_custom.yaml, csv_profile_custom.yaml,
-                    zinssaetze_custom.yaml, reihen_custom.yaml]
+                    zinssaetze_custom.yaml, reihen_custom.yaml, anbindung.yaml]
 
   - id: navigation
     regel: Jede Seite steht in genau einer Gruppe der Navigation.

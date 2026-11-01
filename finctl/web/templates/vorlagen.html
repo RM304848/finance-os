@@ -31,7 +31,14 @@
 {% if fehler %}<div class="note">{{ fehler }}</div>{% endif %}
 <textarea id="vl-text" rows="14" readonly style="width:100%">{{ vorlage.text if vorlage }}</textarea>
 <p class="zeilen-knoepfe"><button type="button" onclick="vlKopieren(this)">Kopieren</button>
-  <span class="klein muted">Die App sendet nichts. Du kopierst den Text selbst.</span></p>
+  {% if anbindung %}
+  <button type="button" class="ghost" id="vl-hinaus-knopf" onclick="vlHinaus(this)"
+    title="Zeigt zuerst, was hinausgeht">Senden …</button>
+  {% else %}
+  <span class="klein muted">Die App sendet nichts.</span>
+  {% endif %}</p>
+{% if not anbindung %}<p class="klein"><a class="plain" href="/vorlagen/anbindung">Anbindung einrichten</a></p>{% endif %}
+{% if anbindung %}<div id="vl-hinaus" hidden></div>{% endif %}
 
 <h2>2 — Antwort einfügen</h2>
 <textarea id="vl-antwort" rows="6" style="width:100%"
@@ -81,6 +88,30 @@ async function vlPruefen(knopf){
   ziel.innerHTML = j.html; ziel.hidden = false;
   meldenNeben(knopf, 'geprüft — als Vorschlag, nichts übernommen');
 }
+{% if anbindung %}
+async function vlHinaus(knopf){
+  const [ok, j] = await vlSenden('/api/vorlagen/hinaus', vlKontext());
+  const ziel = document.getElementById('vl-hinaus');
+  if (!ok){ ziel.hidden = true; meldenNeben(knopf, j.error, true); return; }
+  ziel.innerHTML = j.html; ziel.hidden = false;
+}
+function vlHinausZu(){
+  const ziel = document.getElementById('vl-hinaus');
+  ziel.hidden = true; ziel.innerHTML = '';
+}
+async function vlAbsenden(knopf){
+  // Das Stichwort gilt fuer dieses eine Senden: danach braucht es einen neuen Blick auf den Text.
+  const stichwort = knopf.dataset.stichwort;
+  const haupt = document.getElementById('vl-hinaus-knopf');
+  knopf.disabled = true;
+  vlHinausZu();
+  meldenNeben(haupt, 'gesendet — wartet auf die Antwort …');
+  const [ok, j] = await vlSenden('/api/vorlagen/senden', {stichwort});
+  if (!ok){ meldenNeben(haupt, j.error, true); return; }
+  document.getElementById('vl-antwort').value = j.antwort;
+  await vlPruefen(haupt);
+}
+{% endif %}
 async function vlUebernehmen(knopf){
   const zeilen = [...document.querySelectorAll('.vl-nehmen:checked')]
     .map(k => ({text: k.dataset.text, kategorie: k.dataset.kategorie}));
@@ -93,6 +124,7 @@ async function vlUebernehmen(knopf){
 
 {{ kf.fuss([
   ('config/rules.yaml', 'Die Regeln, die aus einem angehakten Vorschlag entstehen.'),
+  ('config/anbindung.yaml', 'Wohin Senden geht, wenn eine Anbindung eingetragen ist.'),
   ('finctl/web/templates/vorlagen.html', 'Die Texte dieser Seite.'),
 ], handbuch='vorlagen') }}
 {% endblock %}

@@ -31,6 +31,16 @@ macht daraus beim Veröffentlichen die neue Version.
   Stichtag und eine Notiz. Der Stand zählt sofort in Ziele und Hochrechnung. Neben jeder
   Position steht **entfernen**; die Rückfrage nennt den Anfang der Notiz, die mit der Position
   samt Verlauf geht. Das Konto bleibt. Bisher ging beides nur im Texteditor.
+- **Vorlage direkt an ein Modell senden (ausgeschaltet, bis du es einrichtest):** Auf der neuen
+  Seite **Anbindung** (erreichbar über **Vorlagen**) trägst du die Adresse einer Schnittstelle, das
+  Modell und, wenn sie einen verlangt, den Schlüssel ein. Ein Server auf diesem Rechner geht auch.
+  Danach hat **Vorlagen** den Knopf **Senden …**: Er zeigt zuerst den ganzen Text, der hinausgeht,
+  und den Rechnernamen („Das verlässt den Rechner“, oder bei einem Server auf diesem Rechner: der
+  Text bleibt hier). Gesendet wird erst auf einen weiteren Knopf, jedes Mal neu. Die Antwort steht
+  im Feld wie eine eingefügte und wird genauso geprüft; übernommen wird nur, was du bestätigst.
+  Der Schlüssel liegt in einer eigenen Datei im Datenordner, nur für dich lesbar, und wird nie
+  wieder angezeigt; **Schlüssel entfernen** und **Anbindung entfernen** machen alles rückgängig.
+  Ohne Eintrag verbindet sich die App mit nichts, und außer diesem Knopf sendet sie nichts.
 - **Vorschläge von einem Modell:** Ein Modell deiner Wahl kann sich über den Befehl `finctl mcp`
   (in der App: das Programm mit dem Argument `mcp`) mit Finance OS verbinden. Es liest Konten und
   Kontoprognose, die Jahresrechnung, die Fortschreibung, Buchungen, Verträge, Klammern, Kredite,

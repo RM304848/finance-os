@@ -333,7 +333,9 @@ def test_nothing_in_the_runtime_reaches_the_network_or_a_model():
     # Der Starter der App zum Doppelklicken fragt einen Port auf DIESEM
     # Rechner ab (frei? laeuft schon Finance OS?). Dafuer braucht er socket
     # und urllib -- und darf nirgendwo sonst hin.
-    nur_lokal = {"finctl/starter.py"}
+    # Die Anbindung (web/anbindung.py) ist die eine Datei, die ein Modell ansprechen darf,
+    # nur hinter dem Knopf nach dem Zeigen des Textes; tests/test_netz.py haelt das fest.
+    nur_lokal = {"finctl/starter.py", "finctl/web/anbindung.py"}
     offenders = []
     for path in pathlib.Path("finctl").rglob("*.py"):
         if path.as_posix() in nur_lokal:

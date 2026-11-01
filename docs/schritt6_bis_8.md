@@ -440,6 +440,37 @@ Die Schwellen sind so gesetzt, dass der Hinweis eher anschlägt als schweigt: Ei
 
 **Fremde Fehlschläge, nicht behoben.** `test_design` für `vorlagen.html` (7c). `test_leck::test_amounts_in_prose_are_round` meldet auf dem Musterhaushalt einen gerundeten Prozentsatz in `docs/schritt6_bis_8.md` im Bericht von 8c2 (Satz über den Steuersatz im Text der Annahmen). `test_referenz` (erwartet).
 
+### 7c
+
+**Umgesetzt am 01.11.2026 (Sonnet).** Alles an der Entwicklungskopie (`FINCTL_DATEN`). Der dritte Weg aus ADR 0002: Die App schickt eine Vorlage selbst an eine Schnittstelle, aber nur, wenn der Haushalt sie eingetragen hat, und nur nach dem Zeigen.
+
+**Aufbau.**
+- `finctl/web/anbindung.py` ist die **einzige** Datei, die ein Netz anspricht (`urllib.request`, Standardbibliothek, keine neue Abhängigkeit). Form „chat completions“; eine Adresse ohne `/chat/completions` am Ende bekommt es angehängt. Ohne https geht es nur an `localhost`, `127.0.0.1`, `::1`. Weiterleitungen werden nicht gefolgt (sonst bekäme ein anderer Rechner Text und Schlüssel), an den eigenen Rechner geht es nie über einen Vermittler. Zeitlimit 120 s, Antwort höchstens eine Million Zeichen.
+- **Ausgeschaltet ist der Standard:** ohne `config/anbindung.yaml` (`adresse`, `modell`, geschrieben über `dateien.yaml_schreiben`) zeigt `/vorlagen` keinen Knopf zum Senden, die Routen antworten 409, und es gibt keinen Verbindungsversuch. Es gibt bewusst **keine „Verbindung testen“-Taste**: Jeder Test wäre ein Senden.
+- **Schlüssel** in `pfade.SCHLUESSEL_PATH` (`<Datenordner>/anbindung.schluessel`), Rechte `0600`, atomar geschrieben, nicht in `config/`. Die Seite hat ein leeres Passwortfeld, zeigt nur „eingetragen“ und hat „Schlüssel entfernen“ und „Anbindung entfernen“ (beides mit `confirm()`).
+- **Seite `/vorlagen/anbindung`** (neu, in `APP_SEITEN`, Handbuch `### /vorlagen/anbindung`, 157 Wörter). Auf `/vorlagen` gibt es mit Anbindung den Knopf „Senden …“, ohne sie einen Link „Anbindung einrichten“.
+- **Zeigen, dann senden:** `POST /api/vorlagen/hinaus` baut die Vorlage und liefert das Stück `_hinaus.html`: der vollständige Text, der Rechnername, „Das verlässt den Rechner“ (bei `localhost`, `127.0.0.1`, `::1`: „Der Text bleibt auf diesem Rechner“). Dabei legt der Server eine **Freigabe** an (Text, Adresse und Modell an ein Stichwort, zehn Minuten, genau ein Senden). `POST /api/vorlagen/senden` nimmt nur das Stichwort und sendet den Text der Freigabe, **nie einen, den der Browser nachreicht**. Hat sich die Anbindung dazwischen geändert, geht nichts hinaus. „Immer erlauben“ gibt es nicht.
+- **Antwort:** Das Skript trägt sie in `#vl-antwort` ein und ruft `vlPruefen` auf, also dieselbe Prüfung wie bei einer eingefügten Antwort. Übernommen wird nichts.
+- Fehler sind Sätze mit dem Rechnernamen: Adresse falsch („Keine Verbindung zu …“), Zeitüberschreitung, 401/403 (Schlüssel abgelehnt), 404, 429, 5xx, Weiterleitung, falsche Form. **Der Körper einer Fehlerantwort wird nicht weitergegeben**, weil mancher Dienst darin den Anfang des Schlüssels wiederholt.
+
+**Abweichungen.**
+1. → Opus: **`finctl/starter.py` bleibt neben `anbindung.py` im Test erlaubt.** Der Auftrag sagt „nur in dieser einen Datei“. Der Starter nutzt `socket` und `urllib.request` schon, um auf `127.0.0.1` zu fragen, ob die App läuft, und um einen freien Port zu finden (`test_web.py` führte ihn schon als `nur_lokal`). `tests/test_netz.py` führt ihn als eigene Ausnahme mit Grund und prüft, dass jeder `urlopen` dort mit `http://{HOST}:` beginnt und `HOST = "127.0.0.1"` gilt. Die Liste darf nur kürzer werden. `test_web.py::test_nothing_in_the_runtime_reaches_the_network_or_a_model` kennt jetzt auch `anbindung.py`.
+2. → Opus: **Die Einrichtung liegt auf einer Unterseite `/vorlagen/anbindung`**, nicht in `/vorlagen` selbst (der Auftrag ließ beides zu). Sie trägt sonst `/vorlagen` und seinen Handbuchabschnitt, der schon fast an der Grenze war.
+3. → Opus: **Freigabe mit Stichwort** ist mehr als der Auftrag verlangte („gesendet wird erst auf einen Knopf, bei jedem Mal neu“). Ohne sie könnte ein Aufruf von `/api/vorlagen/senden` Text senden, den nie jemand sah. Die Freigaben liegen im Arbeitsspeicher; ein Neustart der App verwirft sie.
+4. → Opus: **Http nur an den eigenen Rechner.** Ein Server im Heimnetz (eine Adresse im Heimnetz) wird abgelehnt; der Schlüssel ginge sonst im Klartext. Soll das gehen, ist das eine Wahl mehr.
+5. **Die gesendete Vorlage trägt, was auch die Kopiervorlage trägt** (Namen von Konten und Kategorien, Beträge; Gegenparteien nur beim Einordnen), jeweils durch `_ohne_nummern`. Die Anzeige davor ist der Schutz.
+6. **Referenz, Text:** `seiten/vorlagen.txt` ändert sich (ein Satz, „Anbindung einrichten“, eine Datei mehr im Konfigurationsfuß, deshalb „2 Dateien → 3 Dateien“ in der Zahlenebene), `seiten/vorlagen__anbindung.txt` ist neu. Nur-Zahlen-Unterschiede an `annahmen`, `hochrechnung`, `kontenregister` und `einrichtung` (eine Zeile weniger, eine Zahl mehr in einer Zählung) stammen nicht von 7c.
+
+**Tests.** `tests/test_anbindung.py` (16 Tests): ohne Anbindung kein Knopf und kein Verbindungsversuch (Netz im Test gesperrt: `connect`, `create_connection`, `getaddrinfo`); Eintragen und Zeigen verbinden nicht; mit einem erfundenen Server auf `127.0.0.1` (`tests/modellattrappe.py`) geht **genau der gezeigte Text** hinaus (ein nachgereichter `text` im Körper wird ignoriert), und die Antwort wird ein Vorschlag, `config/` bleibt gleich; ein zweites Senden mit demselben Stichwort, ein abgelaufenes oder bei geänderter Anbindung geht nicht hinaus; „Das verlässt den Rechner“ bei entfernter, „bleibt auf diesem Rechner“ bei lokaler Adresse; Adressprüfung; **der Schlüssel steht nie in einer Antwort der Seiten (auch nicht sein Anfang), nicht in `config/`, nicht im Log und nicht in der Ausgabe**, liegt mit `0600` außerhalb von `config/` und lässt sich nicht mit Zeilenumbruch eintragen; Entfernen schaltet alles aus; falsche Adresse, Zeitüberschreitung, 401, 404, 500, falsche Form und Weiterleitung ergeben je eine verständliche Meldung (die Weiterleitung erreicht den zweiten Server nie). `tests/test_netz.py` (4 Tests): Netz nur in `anbindung.py`, nur `routen/vorlagen.py` importiert sie. `test_browser.py`: „Text hin, Antwort zeigen“ mit dem erfundenen Server, einschließlich Abbrechen und Entfernen. `design_conventions.yaml`: neue Regel `senden-nur-auf-knopf`.
+
+**Prüfen.**
+- Suite (Entwicklungskopie): beim letzten Gesamtlauf 2826 grün, 4 rot: `test_referenz` (erwartet), `test_leck::test_amounts_in_prose_are_round` (ein krummer Betrag in einem fremden Abschnitt dieser Datei), `test_umstellen_paare` (allein grün, wackelt im parallelen Lauf), und ein Test von mir (`test_vorlagen`, durch ein `monkeypatch.undo()` in meinem Test), danach behoben.
+- Musterhaushalt: 2811 grün, 1 rot (`test_leck`, derselbe Betrag).
+- Browsertests (`-m browser -n 0`): 68 grün, 4 übersprungen.
+- `ruff`: null Funde.
+- `tests/referenz.py pruefen --nur-zahlen`: die Zahlen von `hauptbuch/`, `ableitung/` und allen Seiten sind gleich bis auf die oben genannten; `vorlagen`: nur die Zahl der Dateien im Fuß. Die Referenz habe ich nicht neu geschrieben.
+
+
 ### 5b-H
 
 **Im echten Ordner erledigt am 01.11.2026 (Opus).** Die App in `/Applications` ist aus `7349ddb` neu gebaut (0.5.0; Rauchtest grün); die alte liegt im Papierkorb. Danach im echten Ordner, mit Sicherung der drei Dateien unter `notizen/vor_5b-H_2026-11-01`:

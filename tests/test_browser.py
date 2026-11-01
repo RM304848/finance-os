@@ -1340,6 +1340,65 @@ def test_vorlage_einordnen_antwort_wird_nicht_ohne_haken_uebernommen(seite, conf
     assert _dateien() == config
 
 
+def test_vorlage_senden_zeigt_erst_und_sendet_genau_den_text(seite, config, adresse,
+                                                              tmp_path, monkeypatch):
+    """Anbindung eintragen, den Text sehen, bestaetigen, die Antwort steht als Vorschlag da."""
+    from modellattrappe import ANTWORT, SCHLUESSEL, Server
+
+    from finctl.web import anbindung as an
+
+    monkeypatch.setattr(an, "PFAD", tmp_path / "anbindung.yaml")
+    monkeypatch.setattr(an, "SCHLUESSEL_PATH", tmp_path / "anbindung.schluessel")
+    server = Server()
+    try:
+        seite.goto(adresse + "/vorlagen?art=monat")
+        expect(seite.get_by_role("button", name="Senden …")).to_have_count(0)    # ausgeschaltet
+        seite.goto(adresse + "/vorlagen/anbindung")
+        seite.locator("#an-adresse").fill(server.adresse)
+        seite.locator("#an-modell").fill("test-modell")
+        seite.locator("#an-schluessel").fill(SCHLUESSEL)
+        seite.get_by_role("button", name="Speichern").click()
+        expect(seite.locator("#an-stand")).to_contain_text("test-modell")
+        expect(seite.locator("#an-schluessel")).to_have_value("")
+        expect(seite.locator("body")).not_to_contain_text(SCHLUESSEL)
+        assert server.anfragen == []                      # Eintragen verbindet nicht
+
+        seite.goto(adresse + "/vorlagen?art=monat")
+        # Zeigen und abbrechen: nichts geht hinaus.
+        seite.get_by_role("button", name="Senden …").click()
+        expect(seite.locator("#vl-hinaus-text")).to_be_visible()
+        seite.get_by_role("button", name="Abbrechen").click()
+        expect(seite.locator("#vl-hinaus-text")).to_have_count(0)
+        assert server.anfragen == []
+        # Zeigen und bestaetigen: genau der gezeigte Text geht hinaus.
+        seite.get_by_role("button", name="Senden …").click()
+        expect(seite.locator("#vl-hinaus-inhalt")).to_contain_text(
+            "Der Text bleibt auf diesem Rechner")
+        gezeigt = seite.locator("#vl-hinaus-text").input_value()
+        assert gezeigt == seite.locator("#vl-text").input_value()
+        assert server.anfragen == []
+        seite.get_by_role("button", name="An 127.0.0.1 senden").click()
+        expect(seite.locator("#vl-antwort")).to_have_value(ANTWORT)
+        expect(seite.locator("#vl-ergebnis")).to_contain_text("Nichts fällt auf.")
+        [anfrage] = server.anfragen
+        assert anfrage["koerper"]["messages"] == [{"role": "user", "content": gezeigt}]
+        expect(seite.locator("#vl-hinaus-text")).to_have_count(0)
+        # Beim naechsten Mal wieder zeigen, nicht senden.
+        seite.get_by_role("button", name="Senden …").click()
+        expect(seite.locator("#vl-hinaus-text")).to_be_visible()
+        assert len(server.anfragen) == 1
+
+        seite.goto(adresse + "/vorlagen/anbindung")
+        seite.get_by_role("button", name="Anbindung entfernen").click()
+        expect(seite.locator("#an-stand")).to_contain_text("ausgeschaltet")
+        seite.goto(adresse + "/vorlagen?art=monat")
+        expect(seite.get_by_role("button", name="Senden …")).to_have_count(0)
+        assert not an.SCHLUESSEL_PATH.exists()
+    finally:
+        server.schliessen()
+    assert _dateien() == config
+
+
 # ------------------------------------------------------------- /vorschlaege
 
 def _vorschlaege_ablegen() -> tuple[str, str]:

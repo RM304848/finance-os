@@ -981,8 +981,9 @@ Welche Regel welche Buchung zuordnet.
 
 ### /vorlagen
 
-Ein Text für ein KI-Modell deiner Wahl. Die App sendet nichts: Du kopierst die Vorlage selbst
-ins Modell und fügst die Antwort wieder ein.
+Ein Text für ein KI-Modell deiner Wahl. Die App sendet nichts, solange du keine
+[Anbindung](#vorlagen-anbindung) einträgst: Du kopierst die Vorlage selbst ins Modell und fügst die
+Antwort wieder ein.
 
 - Eine **Vorlage** hat drei Teile: die **Begriffe** aus `CONTEXT.md`, die **Lage** aus denselben
   Rechnungen wie die Seiten und die **Frage** mit der Form der Antwort. Auszugstexte und Nummern
@@ -998,6 +999,23 @@ ins Modell und fügst die Antwort wieder ein.
   Kennungen und Beträge, die nicht in der Lage stehen. Übernehmen lässt sich daraus nichts.
 - Namen von Konten und Kategorien und Beträge stehen in diesen beiden Texten; sie verlassen den
   Rechner, sobald du sie in ein Modell außerhalb einfügst.
+
+### /vorlagen/anbindung
+
+Ein Modell kann die Vorlage auch von der App bekommen. Das ist **ausgeschaltet**, bis du hier
+einträgst: Adresse einer Schnittstelle in der Form „chat completions“, das Modell und, wenn sie
+einen verlangt, den Schlüssel. Ein Server auf diesem Rechner geht auch.
+
+- Auf [/vorlagen](#vorlagen) erscheint dann der Knopf **Senden …**. Er zeigt den ganzen Text, der
+  hinausgeht, und den Rechnernamen des Ziels: „Das verlässt den Rechner“. Bei `localhost`,
+  `127.0.0.1` und `::1` steht dort, dass der Text auf diesem Rechner bleibt. Gefragt wird jedes
+  Mal; „immer erlauben“ gibt es nicht.
+- Die Antwort steht im Feld wie eine eingefügte und wird genauso geprüft. Übernommen wird nur, was
+  du bestätigst.
+- Adresse und Modell stehen in `config/anbindung.yaml`. Der **Schlüssel** nicht: Er liegt in
+  der Datei `anbindung.schluessel` im Datenordner, nur für dich lesbar, und wird nie wieder
+  angezeigt. Hier siehst du „eingetragen“ und kannst ihn entfernen.
+- Außer diesem Knopf sendet die App nichts, auch nicht im Hintergrund.
 
 ### /vorschlaege
 
