@@ -129,19 +129,24 @@ def eigener_pfad(konto: dict) -> bool:
 
 # ------------------------------------------------------------------ pruefen
 
+def _kennung_fehler(kennung: str, vergeben: set[str]) -> str | None:
+    if kennung in _notizen.RESERVIERT:
+        return f"Kennung „{kennung}“ ist für Notizen reserviert"
+    if not _ID.match(kennung):
+        return "Kennung: klein, Ziffern und Bindestriche, höchstens 41 Zeichen"
+    if kennung in _WINDOWS_GERAETE:
+        return f"Kennung „{kennung}“ ist unter Windows kein Ordnername"
+    if kennung in vergeben:
+        return f"Kennung „{kennung}“ ist schon vergeben"
+    return None
+
+
 def pruefen(konto: dict, vergeben: set[str]) -> list[str]:
     """Was an diesem Konto nicht stimmt, in Worten. Leer heisst: in Ordnung."""
     fehler = []
     kennung = str(konto.get("id") or "").strip()
-    if kennung in _notizen.RESERVIERT:
-        fehler.append(f"Kennung „{kennung}“ ist für Notizen reserviert")
-    elif not _ID.match(kennung):
-        fehler.append("Kennung: klein, Ziffern und Bindestriche, "
-                      "höchstens 41 Zeichen")
-    elif kennung in _WINDOWS_GERAETE:
-        fehler.append(f"Kennung „{kennung}“ ist unter Windows kein Ordnername")
-    elif kennung in vergeben:
-        fehler.append(f"Kennung „{kennung}“ ist schon vergeben")
+    if grund := _kennung_fehler(kennung, vergeben):
+        fehler.append(grund)
     if not str(konto.get("display_name") or "").strip():
         fehler.append("Anzeigename fehlt")
     if not str(konto.get("institution") or "").strip():
