@@ -63,3 +63,13 @@ der Nutzer.
 1. **Tabelle im echten Ordner und in der Kopie:** Sie bleibt stehen. Nichts liest sie, und ein `DROP TABLE` von Hand ist genau der Eingriff, den 8b abschafft.
 2. **Referenz:** Vor der Abnahme für die Versionsnummer 0.5.0 neu geschrieben (`8aec989`, alte Ausgabe in `notizen/Version_0.5.0_referenz_vor_neuschreiben.txt`): 72 Unterschiede, alle „0.4.1“ zu „0.5.0“ im Fuß. Danach Gleich. 6a misst gegen diese Referenz.
 3. **Leere `hauptbuch/*.json` gilt als gleich:** angenommen.
+
+### 5b-H
+
+**Im echten Ordner erledigt am 01.11.2026 (Opus).** Die App in `/Applications` ist aus `7349ddb` neu gebaut (0.5.0; Rauchtest grün); die alte liegt im Papierkorb. Danach im echten Ordner, mit Sicherung der drei Dateien unter `notizen/vor_5b-H_2026-11-01`:
+1. Die drei Korrekturzeilen in der Klammer „Korrektur Forecast“ gelöscht. Die übrigen Zeilen der Klammer bleiben.
+2. Neue Klammer „Erwartete Einnahmen“, wie in der Kopie: die Schenkung jährlich ab Januar 2027 mit der Jahressumme, die Nebentätigkeit jährlich ab Juni 2027, je mit ihren Buchungen.
+3. Die vier toten Schlüssel in `forecast.yaml` und der Median in `assumptions.yaml` samt Notizen entfernt.
+Geprüft auf einer Kopie des echten Ordners mit dem neuen Stand: `/planung`, `/konten`, `/hochrechnung`, `/monatsabschluss`, `/annahmen` und `/ziele` laden, die Klammer zeigt beide Zeilen.
+
+**Offen:** dieselbe Schenkung in der Entwicklungskopie (monatlich → jährlich im Januar), mit neuer Referenz. Das kommt nach der Abnahme von 6a, damit 6a gegen eine unveränderte Referenz misst.
