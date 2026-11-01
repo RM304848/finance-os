@@ -339,7 +339,7 @@ Die Schwellen sind so gesetzt, dass der Hinweis eher anschlägt als schweigt: Ei
 **Prüfen.**
 - Kopie: 2790 grün, 62 übersprungen, 10 rot (siehe unten). Musterhaushalt: 2804 grün, 78 übersprungen, 8 rot (unten). Browsertests (`-m browser -n 0`): 68 grün, 4 übersprungen. `ruff` in den Dateien von 8c2: null Funde.
 - `tests/referenz.py pruefen` (Ausgabe in `notizen/8c2_pruefen.txt`): **`hauptbuch/` gleich**, in `ableitung/` ändert sich nur `prognosebasis` (die drei Felder, siehe oben). `seiten/konten` ist gleich (Karte und Linie wie vorher). Von mir stammt nur eine Zeile: `/monatsabschluss` und `/start`, „Barista FIRE heute …“ → „Barista Fire heute …“, Zahlen gleich (Abweichung 2).
-- **Fremd rot oder verschoben (nicht von 8c2, nicht behoben):** (a) 7c, nicht abgeschlossen: `test_design` (`_hinaus.html`, `vorlagen.html` zu viel Text), `test_lint` (`ruff` in `anbindung.py` und `test_anbindung.py`), `test_plattform` (`anbindung.py:247` ohne `encoding=`), `test_web::test_nothing_in_the_runtime_reaches_the_network_or_a_model` (`import urllib` in `anbindung.py`), zwei Fälle in `test_vorlagen`; in der Referenz die Seiten `vorlagen` und `vorlagen__anbindung`. (b) 8c1, nicht abgeschlossen: `test_web::test_the_setup_asks_who_plans` und `test_wiederherstellen::test_the_setup_lists_the_backups` (`konten_maske` in `einrichtung.html` ist undefiniert), auf dem Musterhaushalt `test_lint` (`konten.py::aendern`, `kategorien.py::api_category` zu verzweigt); in der Referenz die „entfernen“-Zeilen auf `/monatsabschluss`, `/start`, `/bestaende`, `/kategorien`, `/kontenregister`, `/einrichtung`. (c) Steuersatz-Arbeit (`assumptions`/`annahmen.py`): in der Referenz 26,375 auf `/annahmen` und `/hochrechnung` (Zahlen und Text) weg; auf dem Musterhaushalt `test_leck::test_amounts_in_prose_are_round` (`26,00` in `annahmen.py` und `CHANGELOG.md`) und `test_umstellen_paare::test_settings_the_twelve_values…` (`basiszins_pa`, `steuersatz_kapital` fehlen in der Liste des Tests). `test_referenz` ist deshalb rot, aus diesen Gründen und wegen `prognosebasis`.
+- **Fremd rot oder verschoben (nicht von 8c2, nicht behoben):** (a) 7c, nicht abgeschlossen: `test_design` (`_hinaus.html`, `vorlagen.html` zu viel Text), `test_lint` (`ruff` in `anbindung.py` und `test_anbindung.py`), `test_plattform` (`anbindung.py:247` ohne `encoding=`), `test_web::test_nothing_in_the_runtime_reaches_the_network_or_a_model` (`import urllib` in `anbindung.py`), zwei Fälle in `test_vorlagen`; in der Referenz die Seiten `vorlagen` und `vorlagen__anbindung`. (b) 8c1, nicht abgeschlossen: `test_web::test_the_setup_asks_who_plans` und `test_wiederherstellen::test_the_setup_lists_the_backups` (`konten_maske` in `einrichtung.html` ist undefiniert), auf dem Musterhaushalt `test_lint` (`konten.py::aendern`, `kategorien.py::api_category` zu verzweigt); in der Referenz die „entfernen“-Zeilen auf `/monatsabschluss`, `/start`, `/bestaende`, `/kategorien`, `/kontenregister`, `/einrichtung`. (c) Steuersatz-Arbeit (`assumptions`/`annahmen.py`): in der Referenz 26,375 auf `/annahmen` und `/hochrechnung` (Zahlen und Text) weg; auf dem Musterhaushalt `test_leck::test_amounts_in_prose_are_round` (ein gerundeter Satz in `annahmen.py` und `CHANGELOG.md`) und `test_umstellen_paare::test_settings_the_twelve_values…` (`basiszins_pa`, `steuersatz_kapital` fehlen in der Liste des Tests). `test_referenz` ist deshalb rot, aus diesen Gründen und wegen `prognosebasis`.
 
 **Git.** Die Dateien `CHANGELOG.md`, `docs/design_conventions.yaml`, `finctl/web/routen/auswertung.py`, `finctl/web/routen/konten.py` und `tests/test_web.py` tragen im Arbeitsbaum auch Änderungen anderer Sitzungen. Ich habe nur meine Teile (Hunks) in den Commit genommen.
 
@@ -470,6 +470,29 @@ Die Schwellen sind so gesetzt, dass der Hinweis eher anschlägt als schweigt: Ei
 - `ruff`: null Funde.
 - `tests/referenz.py pruefen --nur-zahlen`: die Zahlen von `hauptbuch/`, `ableitung/` und allen Seiten sind gleich bis auf die oben genannten; `vorlagen`: nur die Zahl der Dateien im Fuß. Die Referenz habe ich nicht neu geschrieben.
 
+
+**8c1, 8c2 und 7c abgenommen am 01.11.2026 (Opus), Referenz neu geschrieben.** Nach den drei Commits war `main` an einer Stelle kaputt: `_fortschritt_zeile` benutzte `gewaehlt`, bevor es gesetzt war. Zwei Einträge in `CHANGELOG.md` standen mitten in einem anderen. Die Reparatur lag im Arbeitsbaum und ist in `bd754b3` eingecheckt. `pruefen` auf `bd754b3` ergab 16 Unterschiede, das Hauptbuch ist gleich (Ausgabe in `notizen/8c_7c_referenz_vor_neuschreiben.txt`):
+- In `ableitung/prognosebasis` fallen nur `grund`, `delta` und `dauerhaft` weg (8c2).
+- `annahmen` und `hochrechnung` verlieren den festen Satz zum Steuersatz und bekommen zwei Felder (8c1).
+- `einrichtung` und `kontenregister` zeigen die Daten zum Bearbeiten und „3 von 14“ (8c1).
+- `vorlagen` hat die Anbindung, `vorlagen__anbindung` ist neu (7c).
+
+Danach meldet `pruefen` Gleich. Beide Suiten sind grün bis auf eine gerundete Prozentzahl in diesem Bericht, die jetzt umschrieben ist. Bei den Browsertests war ein Notiztest rot, solange parallel die App gebaut wurde; allein ist er grün.
+
+**Im echten Ordner (Opus, 01.11.2026):**
+- `loans.yaml` trägt `opening_balance_cents` statt des Schlüssels mit Datum im Namen, und der Rückfall im Code ist weg (`3b32eb3`, auch in der Kopie).
+- Mit dem Neubau der App aus `bd754b3` kamen die beiden Merkmale aus 8c2 dazu: `daneben` in `forecast.yaml` und `im_monatsabschluss` am Ziel in `goals.yaml`.
+- Die alten Dateien liegen unter `notizen/vor_8c2_2026-11-01`.
+- Geprüft auf einer Kopie des echten Ordners: 13 Seiten laden, Karte und Fortschrittszeile stehen wie vorher.
+- `Finance OS mcp` antwortet aus der gebauten App, mit Handshake und Werkzeugliste.
+
+Zu den Abweichungen:
+1. **7c, Starter darf ans eigene Netz; Unterseite `/vorlagen/anbindung`; Freigabe je Text; unverschlüsselt nur an den eigenen Rechner:** angenommen.
+2. **8c1, große Lücken** (Immobiliendarlehen, Regel mit Teilung, Steuerzuordnung, Netzzugang): bleiben für nach der Neufassung, mit dem Immobiliendarlehen zuerst. Die toten Schlüssel aus der Tabelle räumt ein Schritt mit dem Haushalt auf.
+3. **8c2, Kategorien der mitgelieferten Taxonomie im Code:** Das ist ein Vertrag zwischen Produkt und Taxonomie, kein Einzelfall. Ein Test, dass jede dieser Kennungen in `vorgaben/taxonomy.yaml` steht, kommt mit dem nächsten Schritt.
+4. **8c2, keine Maske für `daneben` und `im_monatsabschluss`:** bleibt so, bis ein zweiter Haushalt es braucht.
+
+**Damit ist die Neufassung im Code abgeschlossen.**
 
 ### 5b-H
 
