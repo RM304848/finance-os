@@ -29,6 +29,7 @@ from datetime import date, timedelta
 from typing import TYPE_CHECKING
 
 from finctl.dateien import yaml_lesen
+from finctl.forecast.abgleich import reicht_bis
 from finctl.ledger import kontostand as _ks
 from finctl.pfade import CONFIG_DIR
 
@@ -86,22 +87,6 @@ def _monatsende(m: date) -> date:
             else date(m.year, m.month + 1, 1))
 
 
-def _reicht_bis(bis: date, monatsende: date) -> bool:
-    """Reicht ein Auszug bis `bis` an das Monatsende heran?
-
-    Auch ohne Buchung an den Tagen danach, wenn es nur Wochenende ist. Nennt
-    ein Export keinen Zeitraum (Sparkasse-CSV), endet der Auszug mit seiner
-    letzten Buchung, und die liegt am Freitag, wenn der Monat am Samstag
-    endet -- das ist kein fehlender Monat.
-    """
-    tag = bis + _EIN_TAG
-    while tag <= monatsende:
-        if tag.weekday() < 5:
-            return False
-        tag += _EIN_TAG
-    return True
-
-
 def konten(conn: sqlite3.Connection, heute: date, periode: str,
            balances: list[dict] | None = None) -> list[Posten]:
     """Geparste Konten: der Auszug ist der Beleg, kein Haken noetig.
@@ -117,17 +102,25 @@ def konten(conn: sqlite3.Connection, heute: date, periode: str,
     noetig = _monatsende(vor)              # exklusiv: Auszug muss bis dahin reichen
     out = []
     for row in conn.execute(
-            "SELECT a.id, a.display_name, MAX(s.period_end) AS bis "
+            "SELECT a.id, a.display_name, "
+            "MAX(CASE WHEN s.status = 'imported' THEN s.period_end END) AS bis, "
+            "MAX(CASE WHEN s.status = 'rejected' THEN s.period_end END) AS abgelehnt "
             "FROM accounts a LEFT JOIN statements s ON s.account_id = a.id "
             "WHERE a.ingest_mode = 'parsed' "
             "GROUP BY a.id, a.display_name ORDER BY a.display_name"):
         bis = date.fromisoformat(row["bis"]) if row["bis"] else None
-        deckt = bool(bis and _reicht_bis(bis, noetig - _EIN_TAG))
+        # Ein abgelehnter Auszug belegt nichts. Ist er neuer als der letzte angenommene,
+        # fehlt sein Zeitraum, und das muss auch nach dem Update hier stehen.
+        abgelehnt = row["abgelehnt"] if row["abgelehnt"] and (
+            not bis or date.fromisoformat(row["abgelehnt"]) > bis) else None
+        deckt = bool(bis and reicht_bis(bis, noetig - _EIN_TAG)) and not abgelehnt
         p = Posten(id=f"konto:{row['id']}", name=row["display_name"] or row["id"],
                    gruppe="konten", periode=periode, stand=bis,
                    automatisch=True, erledigt=deckt)
         if deckt:
             p.beleg = f"Auszug bis {bis.isoformat()}"
+        elif abgelehnt:
+            p.hinweis = f"Auszug bis {abgelehnt} abgelehnt: Stand und Buchungen gehen nicht auf"
         else:
             # Der Beleg bleibt stehen, auch wenn ein Monat fehlt: wie weit der
             # Auszug reicht, ist genau das, was man zum Nachholen wissen muss.

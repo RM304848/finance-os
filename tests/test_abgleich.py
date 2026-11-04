@@ -12,6 +12,7 @@ bisherigen Monate fiel, anderthalbfach, und was erst im Herbst kommt, fehlte.
 
 from __future__ import annotations
 
+import sqlite3
 from datetime import date
 from pathlib import Path
 
@@ -91,3 +92,23 @@ def test_transfers_are_outside_the_partition(conn):
         WHERE  t.booking_date BETWEEN ? AND ?
     """, (f.von.isoformat(), f.bis.isoformat())).fetchone()[0]
     assert total != with_transfers
+
+
+def _stichtag_bei(*enden: str):
+    conn = sqlite3.connect(":memory:")
+    conn.row_factory = sqlite3.Row
+    conn.execute("CREATE TABLE statements (account_id TEXT, period_end TEXT, status TEXT)")
+    for i, ende in enumerate(enden):
+        conn.execute("INSERT INTO statements VALUES (?, ?, 'imported')", (f"konto{i}", ende))
+    return ag.letzter_vollstaendiger_monat(conn)
+
+
+def test_a_statement_ending_on_the_friday_before_a_weekend_covers_the_month():
+    """Der 31.10.2026 ist ein Samstag. Der Monatsabschluss nennt das Konto aktuell,
+    und der Stichtag der Ziele muss derselben Regel folgen."""
+    assert _stichtag_bei("2026-10-30", "2026-10-31") == date(2026, 10, 31)
+
+
+def test_a_statement_ending_on_a_working_day_before_month_end_does_not():
+    assert _stichtag_bei("2026-10-29", "2026-10-31") == date(2026, 9, 30)
+

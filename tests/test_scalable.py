@@ -1,9 +1,13 @@
 """Scalable Tagesgeld: what the printed opening balance already contains.
 
-"Kontostand am 01.09." is the balance at the END of the 1st. Interest
+"Kontostand am 01.09." is usually the balance at the END of the 1st. Interest
 value-dated on the last day of the previous month is in it, and so is a
 transfer value-dated on the 1st itself. Counting that transfer again made
 every statement with a payment on the 1st fail by exactly its amount.
+
+A statement can also print the previous close there, before those entries. What
+counts is that a statement is consistent in itself: opening balance plus entries
+is the closing balance, under one of these two readings and to the cent.
 
 The statements here are invented; round numbers, no real account.
 """
@@ -37,6 +41,14 @@ SEPTEMBER = _KOPF.format(von="01.09.2026", bis="30.09.2026",
     "20.09.2026 20.09.2026 Abhebung vom Geldkonto -1.000,00 EUR\n"
 )
 
+# Opening = September close: the entries on the 1st are not in it yet.
+OKTOBER = _KOPF.format(von="01.10.2026", bis="31.10.2026",
+                       start="9.820,00", ende="9.040,00") + (
+    "01.10.2026 30.09.2026 Erhaltene Zinsen +20,00 EUR\n"
+    "01.10.2026 01.10.2026 Abhebung vom Geldkonto -1.000,00 EUR\n"
+    "10.10.2026 10.10.2026 Überweisung +200,00 EUR\n"
+)
+
 
 def _auszug(tmp_path, name: str, text: str):
     pfad = tmp_path / f"{name}.txt"
@@ -52,7 +64,16 @@ def test_a_transfer_on_the_first_is_already_in_the_opening_balance(tmp_path):
     assert reconcile(ergebnis).ok
 
 
-def test_such_statements_import_and_chain(tmp_path):
+def test_an_opening_balance_before_the_first_day_adds_up_with_every_entry(tmp_path):
+    pfad = _auszug(tmp_path, "oktober", OKTOBER)
+    ergebnis = PARSER.parse(extract_pages(pfad), pfad)
+
+    assert ergebnis.reconcile_basis == "booking"
+    assert len(ergebnis.transactions) == 3
+    assert reconcile(ergebnis).ok
+
+
+def _konto(tmp_path):
     db = tmp_path / "ledger.db"
     init_db(db)
     conn = connect(db)
@@ -61,8 +82,23 @@ def test_such_statements_import_and_chain(tmp_path):
         " ingest_mode, parser_profile) VALUES (?,?,?,?,?,?)",
         ("tagesgeld", "Tagesgeld", "Bank", "tagesgeld", "parsed", PARSER.profile_id),
     )
-    for name, text in (("august", AUGUST), ("september", SEPTEMBER)):
+    return conn
+
+
+def test_such_statements_import_and_chain(tmp_path):
+    conn = _konto(tmp_path)
+    for name, text in (("august", AUGUST), ("september", SEPTEMBER), ("oktober", OKTOBER)):
         ausgang = import_statement(conn, _auszug(tmp_path, name, text), "tagesgeld")
         assert ausgang.status == "imported", ausgang.message
 
     assert statement_chain_gaps(conn) == []
+
+
+def test_a_statement_that_adds_up_under_neither_reading_is_refused(tmp_path):
+    """Off by one cent: consistent is exact, or the statement stays out of the ledger."""
+    conn = _konto(tmp_path)
+    falsch = OKTOBER.replace("9.040,00", "9.040,01")
+    ausgang = import_statement(conn, _auszug(tmp_path, "falsch", falsch), "tagesgeld")
+
+    assert ausgang.status == "rejected"
+    assert conn.execute("SELECT COUNT(*) FROM transactions").fetchone()[0] == 0

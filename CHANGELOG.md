@@ -6,6 +6,18 @@ macht daraus beim Veröffentlichen die neue Version.
 
 ## Unveröffentlicht
 
+- **Scalable: Auszug nicht mehr zu Unrecht abgelehnt:** Ein Scalable-Auszug, dessen Anfangsstand
+  noch vor den Buchungen des ersten Tages liegt, wurde abgelehnt, obwohl er aufging. Jetzt zählt, ob
+  der Auszug in sich aufgeht: Anfangsstand plus Buchungen ergibt auf den Cent den Endstand. Drücke
+  einmal **Update**, dann wird ein so abgelehnter Auszug neu gelesen.
+- **Ziele und Konten: ein Auszug bis Freitag zählt für den ganzen Monat:** Endet ein Monat an einem
+  Wochenende und der Auszug am Freitag davor, galt der Monat für **Ziele**, **Konten** und
+  **Hochrechnung** als unvollständig, und alle Konten blieben einen Monat zurück. Der
+  **Monatsabschluss** zählte ihn schon als aktuell; jetzt gilt überall dieselbe Regel.
+- **Monatsabschluss: ein abgelehnter Auszug zählt nicht als erledigt:** Das Konto zeigte trotzdem
+  ✓ und „Auszug bis …“, obwohl seine Buchungen fehlten. Jetzt bleibt die Zeile offen und nennt den
+  abgelehnten Auszug, auch nach dem **Update**.
+
 ## 0.6.0 – 2026-11-04
 
 **Auf einen Blick:** Was bisher nur im Texteditor ging, geht jetzt auf den Seiten, und ein

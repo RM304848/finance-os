@@ -285,14 +285,29 @@ def folgetag(bis: date) -> date:
     return _month_end(bis) + timedelta(days=1)
 
 
+def reicht_bis(bis: date, monatsende: date) -> bool:
+    """Reicht ein Auszug bis `bis` an das Monatsende heran?
+
+    Auch ohne Buchung an den Tagen danach, wenn es nur Wochenende ist. Fuer einen
+    Auszug, der am Freitag endet, weil der Monat am Samstag endet, oder einen Export
+    ohne Zeitraum, der mit seiner letzten Buchung endet: das ist kein fehlender Monat.
+    """
+    tag = bis + timedelta(days=1)
+    while tag <= monatsende:
+        if tag.weekday() < 5:
+            return False
+        tag += timedelta(days=1)
+    return True
+
+
 def letzter_vollstaendiger_monat(conn: sqlite3.Connection,
                                  bis: date | None = None) -> date | None:
     """Der letzte Monat, den ALLE Konten vollstaendig abdecken.
 
     Fuer jedes Konto ist das der Monat seines letzten Auszugsendes, wenn das
-    auf den Monatsletzten faellt, sonst der Monat davor: ein Auszug bis zum
-    4. deckt von seinem Monat ein Fuenftel ab, und das Gehalt dafuer ist noch
-    nicht gezahlt. Ein Monat ist erst vollstaendig, wenn er es ueberall ist.
+    bis ans Monatsende reicht (`reicht_bis`), sonst der Monat davor: ein Auszug
+    bis zum 4. deckt von seinem Monat ein Fuenftel ab, und das Gehalt dafuer ist
+    noch nicht gezahlt. Ein Monat ist erst vollstaendig, wenn er es ueberall ist.
 
     Mit `bis` hoechstens dessen Monatsende: so, als waere heute der erste Tag
     danach. Was spaeter eingelesen wurde, ist dann nicht da. Ein Konto, dessen
@@ -307,9 +322,9 @@ def letzter_vollstaendiger_monat(conn: sqlite3.Connection,
     enden = []
     for row in rows:
         last = date.fromisoformat(row["last"])
-        if last != _month_end(last):
-            last = date.fromordinal(last.replace(day=1).toordinal() - 1)
-        enden.append(last)
+        monatsende = _month_end(last)
+        enden.append(monatsende if reicht_bis(last, monatsende)
+                     else date.fromordinal(last.replace(day=1).toordinal() - 1))
     if not enden:
         return None
     ende = min(enden)

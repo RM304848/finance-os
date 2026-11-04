@@ -42,6 +42,21 @@ _TXN = re.compile(
 _STOP = ("Scalable Capital Bank GmbH", "Geschäftsführer", "Aufsichtsrat")
 
 
+def _opening_basis(first_day: str, start_cents: int, end_cents: int, txns: list[RawTxn]) -> str:
+    """Read off the statement what its opening balance already contains.
+
+    Usually "Kontostand am 01." is the balance at the END of the 1st, so entries
+    value-dated up to that day are inside it ("value"). But a statement can also
+    print the previous month's close there, before those entries. It then adds
+    up only with every entry counted, and to the cent ("booking").
+
+    If neither reading adds up, this stays "value" and reconcile() refuses it.
+    """
+    on_first_day = any(t.value_date <= first_day for t in txns)
+    adds_up = sum(t.amount_cents for t in txns) == end_cents - start_cents
+    return "booking" if on_first_day and adds_up else "value"
+
+
 class ScalableTagesgeldParser:
     profile_id = PROFILE_ID
     version = VERSION
@@ -110,8 +125,7 @@ class ScalableTagesgeldParser:
             ),
             transactions=txns,
             warnings=[],
-            # Scalable's Kontostand lines follow Wertstellung, not Buchung.
-            reconcile_basis="value",
+            reconcile_basis=_opening_basis(period[0], balances[0][1], balances[-1][1], txns),
         )
 
 
