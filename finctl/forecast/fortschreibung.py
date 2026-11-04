@@ -260,7 +260,7 @@ def _rest(vorschau: Vorschau, teile: tuple[Teil, ...],
         reihe = takt.reihe_des_teils(vorschau.reihen, teil)
         if reihe is not None and reihe.fest:
             gesehen.add((reihe.gegenpartei, reihe.kategorie))
-            if reihe.einordnen(teil.tag) != takt.IM_REST:
+            if reihe.einordnen(teil.tag, teil.cents) != takt.IM_REST:
                 continue
         k = (konto_von(teil), teil.kategorie, teil.block, teil.monat)
         summen[k] = summen.get(k, 0) + teil.cents

@@ -233,6 +233,42 @@ def test_a_refund_shortly_before_the_next_term_is_an_outlier():
     assert beitrag.letzter_termin == date(2026, 9, 1)
 
 
+def test_a_refund_on_the_day_of_the_payment_is_a_term_of_its_own():
+    """Abschlag und Gebuehr am selben Tag sind ein Termin, Zahlung und Erstattung nicht:
+    Sonst stuende die Summe da, die niemand zahlt."""
+    buchungen = [(date(2026, 8, 1), -60_000), (date(2026, 9, 1), -60_000),
+                 (date(2026, 9, 1), 50_000)]
+    assert [t.cents for t in termine_bilden(buchungen, 1)] == [-60_000, -60_000, 50_000]
+
+
+def test_refunds_of_the_last_months_do_not_take_a_series_out_of_its_cadence():
+    """Eine Erstattung im vorletzten Monat, eine am Tag des letzten Beitrags: Der Beitrag
+    bleibt der Beitrag, die Reihe bleibt monatlich, die Erstattungen kommen zusaetzlich."""
+    buchungen = _bis_stichtag(24, -60_000, tag=1)
+    buchungen += [(date(2026, 8, 23), 80_000), (date(2026, 9, 1), 50_000)]
+    erkannt = erkennen(buchungen, fixkosten=False, stichtag=STICHTAG)
+    assert erkannt.takt == 1
+    beitrag = fortschreiben(erkannt.termine, 1, stichtag=STICHTAG)
+    assert beitrag.laeuft and beitrag.betrag_je_termin == -60_000
+    assert beitrag.jahreswert == -720_000 and beitrag.verlauf == ()
+    assert sorted(t.cents for t in beitrag.ausreisser) == [50_000, 80_000]
+
+
+def test_a_refund_does_not_shift_where_the_height_begins():
+    def termine(betraege):
+        return termine_bilden([(date(2026, 1 + i, 5), c) for i, c in enumerate(betraege)], 1)
+
+    assert tk.beginn_der_hoehe(termine([-10_000] * 4 + [8_000, -10_000, 5_000]), -10_000) == 0
+
+
+def test_a_series_of_refunds_keeps_its_own_direction():
+    """Eine Reihe, die meist einnimmt, schreibt die Einnahme fort, nicht die seltene Zahlung."""
+    buchungen = [*_bis_stichtag(12, 60_000, tag=3), (date(2026, 9, 3), -5_000)]
+    erkannt = erkennen(buchungen, fixkosten=False, stichtag=STICHTAG)
+    assert erkannt.takt == 1
+    assert fortschreiben(erkannt.termine, 1, stichtag=STICHTAG).betrag_je_termin == 60_000
+
+
 def test_a_raise_one_term_ago_is_not_yet_the_amount():
     buchungen = _bis_stichtag(10, -10_000, tag=2)[:-1] + _bis_stichtag(1, -14_000, tag=2)
     beitrag = fortschreiben(erkennen(buchungen, fixkosten=False).termine, 1,
@@ -608,9 +644,9 @@ def test_a_part_in_a_term_of_the_series_counts_in_the_series_not_in_the_rest(con
     for tag, cents in _bis_stichtag(12, -90_000, tag=3):
         _buche(conn, tag, "a", "wohnen/miete", cents, "hausverwaltung")
     reihe = _reihe_aus(conn)
-    assert {reihe.einordnen(t.tag) for t in reihe.teile} == {tk.IM_TAKT}
+    assert {reihe.einordnen(t.tag, t.cents) for t in reihe.teile} == {tk.IM_TAKT}
     # Ein Tag, an dem nichts gebucht ist, gehoert zu keinem Termin: Rest.
-    assert reihe.einordnen(date(2026, 9, 20)) == tk.IM_REST
+    assert reihe.einordnen(date(2026, 9, 20), -90_000) == tk.IM_REST
 
 
 def test_a_series_that_is_over_counts_nowhere_not_even_its_outlier(conn):
@@ -619,7 +655,7 @@ def test_a_series_that_is_over_counts_nowhere_not_even_its_outlier(conn):
     _buche(conn, date(2026, 2, 5), "a", "wohnen/miete", -400_000, "hausverwaltung")
     reihe = _reihe_aus(conn)
     assert reihe.beitrag.laeuft is False and reihe.beitrag.ausreisser
-    assert {reihe.einordnen(t.tag) for t in reihe.teile} == {tk.NIRGENDS}
+    assert {reihe.einordnen(t.tag, t.cents) for t in reihe.teile} == {tk.NIRGENDS}
 
 
 def test_the_outlier_of_a_running_series_counts_in_the_rest(conn):
@@ -629,9 +665,19 @@ def test_the_outlier_of_a_running_series_counts_in_the_rest(conn):
     _buche(conn, date(2026, 9, 9), "a", "wohnen/miete", -500_000, "hausverwaltung")
     reihe = _reihe_aus(conn)
     assert reihe.beitrag.laeuft and reihe.beitrag.betrag_je_termin == -100_000
-    wo = {t.tag: reihe.einordnen(t.tag) for t in reihe.teile}
+    wo = {t.tag: reihe.einordnen(t.tag, t.cents) for t in reihe.teile}
     assert wo[date(2026, 9, 2)] == tk.IM_TAKT
     assert wo[date(2026, 9, 9)] == tk.IM_REST
+
+
+def test_a_refund_on_the_day_of_the_payment_counts_in_the_rest_and_the_payment_in_the_series(conn):
+    for tag, cents in _bis_stichtag(12, -60_000, tag=1):
+        _buche(conn, tag, "a", "wohnen/miete", cents, "hausverwaltung")
+    _buche(conn, date(2026, 9, 1), "a", "wohnen/miete", 50_000, "hausverwaltung")
+    reihe = _reihe_aus(conn)
+    assert reihe.beitrag.jahreswert == -720_000
+    assert reihe.einordnen(date(2026, 9, 1), -60_000) == tk.IM_TAKT
+    assert reihe.einordnen(date(2026, 9, 1), 50_000) == tk.IM_REST
 
 
 def test_the_history_of_a_series_counts_nowhere(conn):
@@ -643,7 +689,7 @@ def test_the_history_of_a_series_counts_nowhere(conn):
         _buche(conn, tag, "a", "wohnen/miete", cents, "hausverwaltung")
     reihe = _reihe_aus(conn)
     assert reihe.beitrag.betrag_je_termin == -150_000 and reihe.beitrag.verlauf
-    wo = {t.tag: reihe.einordnen(t.tag) for t in reihe.teile}
+    wo = {t.tag: reihe.einordnen(t.tag, t.cents) for t in reihe.teile}
     assert wo[date(2025, 10, 2)] == tk.NIRGENDS
     assert wo[date(2026, 9, 2)] == tk.IM_TAKT
 
@@ -653,7 +699,7 @@ def test_a_series_without_a_fixed_cadence_counts_in_the_rest(conn):
     _buche(conn, date(2026, 3, 9), "a", "konsum/essen", -7_100, "markt")
     reihe = _reihe_aus(conn, "konsum/essen", "markt")
     assert reihe.takt == UNREGELMAESSIG and reihe.block is None
-    assert {reihe.einordnen(t.tag) for t in reihe.teile} == {tk.IM_REST}
+    assert {reihe.einordnen(t.tag, t.cents) for t in reihe.teile} == {tk.IM_REST}
 
 
 def test_a_series_stands_in_the_block_of_its_last_term(conn):
@@ -833,7 +879,7 @@ def test_a_part_finds_its_series_under_the_spelling_its_booking_carries(conn):
     assert r.nach_schluessel("verwaltung alt", "wohnen/miete") is r.reihen[0]
     teile = messung.teile(conn, von=r.von, bis=STICHTAG, je_block=True)
     assert {tk.reihe_des_teils(r, t) for t in teile} == {r.reihen[0]}
-    assert all(r.reihen[0].einordnen(t.tag) == tk.IM_TAKT for t in teile)
+    assert all(r.reihen[0].einordnen(t.tag, t.cents) == tk.IM_TAKT for t in teile)
 
 
 def test_the_series_a_merge_leaves_out_of_a_booking_is_recognised_anew_with_its_spellings(conn):

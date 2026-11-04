@@ -17,6 +17,10 @@ macht daraus beim Veröffentlichen die neue Version.
 - **Monatsabschluss: ein abgelehnter Auszug zählt nicht als erledigt:** Das Konto zeigte trotzdem
   ✓ und „Auszug bis …“, obwohl seine Buchungen fehlten. Jetzt bleibt die Zeile offen und nennt den
   abgelehnten Auszug, auch nach dem **Update**.
+- **Reihen: eine Erstattung wirft eine Zahlung nicht mehr aus dem Takt:** Kam zum Beispiel eine
+  Beitragsrückerstattung neben dem Monatsbeitrag, zählte die Reihe als unregelmäßig oder stand mit
+  einem Betrag da, den niemand zahlt. Jetzt bleibt der Monatsbeitrag der Betrag der Reihe, und die
+  Erstattung zählt zusätzlich, auch am selben Tag wie der Beitrag.
 
 ## 0.6.0 – 2026-11-04
 

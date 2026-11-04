@@ -164,15 +164,21 @@ def termine_bilden(buchungen: Iterable[tuple[date, int]], takt: int) -> tuple[Te
     Gebuehr beim selben Empfaenger. Ab Takt 2 gehoert eine Buchung zum Termin
     davor, wenn sie weniger als einen halben Takt nach dessen erster Buchung
     liegt: eine Jahrespraemie in zwei Raten im Januar und Februar ist ein
-    Termin.
+    Termin. Nur Buchungen derselben Richtung liegen zusammen: Eine Erstattung
+    am Tag des Beitrags ist ein eigener Termin, sonst stuende die Summe da, die
+    niemand zahlt.
     """
     grenze = takt * TAGE_JE_MONAT / 2 if takt > 1 else 1
     gruppen: list[list[tuple[date, int]]] = []
+    offen: dict[bool, list[tuple[date, int]]] = {}
     for buchung in sorted(buchungen):
-        if gruppen and (buchung[0] - gruppen[-1][0][0]).days < grenze:
-            gruppen[-1].append(buchung)
+        richtung = buchung[1] > 0
+        gruppe = offen.get(richtung)
+        if gruppe and (buchung[0] - gruppe[0][0]).days < grenze:
+            gruppe.append(buchung)
         else:
-            gruppen.append([buchung])
+            offen[richtung] = [buchung]
+            gruppen.append(offen[richtung])
     return tuple(Termin(g[0][0], sum(c for _, c in g), tuple(g)) for g in gruppen)
 
 
@@ -195,19 +201,23 @@ def _ohne_luecke(termine: tuple[Termin, ...], takt: int) -> bool:
 def _traegt(termine: tuple[Termin, ...], takt: int, stichtag: date | None,
             fixkosten: bool) -> bool:
     """Genug Termine, nicht zu viele Tage je Termin, regelmaessiger Abstand ohne
-    Luecke, und ab der geltenden Hoehe genug Termine."""
+    Luecke, und ab der geltenden Hoehe genug Termine. Gezaehlt werden die Termine in
+    der Richtung des Betrags: Eine Erstattung sagt nichts ueber den Takt der Beitraege."""
     mindest = MIN_TERMINE_JAEHRLICH if takt == 12 else MIN_TERMINE
-    if len(termine) < mindest or not _abstaende_regelmaessig(termine, takt):
-        return False
-    if not _ohne_luecke(termine, takt):
-        return False
-    if takt > 1 and any(t.tage > MAX_TAGE_JE_TERMIN for t in termine):
+    if len(termine) < mindest:
         return False
     betrag, _ = _betrag_je_termin(termine, takt, stichtag or termine[-1].tag)
-    beginn = beginn_der_hoehe(termine, betrag)
+    eigene = tuple(t for t in termine if t.cents * betrag > 0)
+    if len(eigene) < mindest or not _abstaende_regelmaessig(eigene, takt):
+        return False
+    if not _ohne_luecke(eigene, takt):
+        return False
+    if takt > 1 and any(t.tage > MAX_TAGE_JE_TERMIN for t in eigene):
+        return False
+    beginn = beginn_der_hoehe(eigene, betrag)
     hoehe = (MIN_TERMINE_HOEHE_JAEHRLICH_FIX if takt == 12 and fixkosten
              else MIN_TERMINE_HOEHE)
-    return beginn is not None and len(termine) - beginn >= hoehe
+    return beginn is not None and len(eigene) - beginn >= hoehe
 
 
 def erkennen(buchungen: list[tuple[date, int]], *, fixkosten: bool,
@@ -250,11 +260,22 @@ def _betragsfenster(termine: tuple[Termin, ...], stichtag: date) -> list[Termin]
     return [t for t in termine if t.tag >= von] or [termine[-1]]
 
 
+def _haeufigere_richtung(termine: list[Termin]) -> list[Termin]:
+    """Die Termine der Richtung, in die die Reihe meist zahlt; gleich viele: alle."""
+    raus = [t for t in termine if t.cents < 0]
+    rein = [t for t in termine if t.cents >= 0]
+    if len(raus) == len(rein):
+        return termine
+    return raus if len(raus) > len(rein) else rein
+
+
 def _betrag_je_termin(termine: tuple[Termin, ...], takt: int,
                       stichtag: date) -> tuple[int, list[Termin]]:
     """Der Betrag je Termin und die Termine, aus deren Median er folgt: die
-    letzten drei des Betragsfensters (jaehrlich: der letzte)."""
-    gewaehlt = _betragsfenster(termine, stichtag)[-(1 if takt == 12 else LETZTE_TERMINE):]
+    letzten drei des Betragsfensters (jaehrlich: der letzte), in seiner haeufigeren
+    Richtung: Eine Erstattung ist kein Beitrag, auch wenn sie unter den letzten steht."""
+    fenster = _haeufigere_richtung(_betragsfenster(termine, stichtag))
+    gewaehlt = fenster[-(1 if takt == 12 else LETZTE_TERMINE):]
     return _median([t.cents for t in gewaehlt]), gewaehlt
 
 
@@ -263,15 +284,19 @@ def beginn_der_hoehe(termine: tuple[Termin, ...], betrag: int) -> int | None:
 
     Das ist der fruehste Termin, der zum Betrag passt (gleiches Vorzeichen,
     hoechstens `TOLERANZ` entfernt) und ab dem mindestens drei Viertel der
-    Termine bis zum letzten passen. Was davor liegt, ist der Verlauf der Reihe:
-    Sie schreibt ihre neue Hoehe fort, die alte ist vorbei. Passt keine Stelle,
-    zahlt die Reihe keinen gleichen Betrag: `None`.
+    Termine bis zum letzten passen; Termine der Gegenrichtung (Erstattungen) zaehlen
+    nicht mit. Was davor liegt, ist der Verlauf der Reihe: Sie schreibt ihre neue
+    Hoehe fort, die alte ist vorbei. Passt keine Stelle, zahlt die Reihe keinen
+    gleichen Betrag: `None`.
     """
-    beginn, passend = None, 0
+    beginn, passend, gezaehlt = None, 0, 0
     for i in range(len(termine) - 1, -1, -1):
+        if termine[i].cents * betrag < 0:
+            continue
+        gezaehlt += 1
         nah = _nah(termine[i].cents, betrag)
         passend += nah
-        if nah and passend >= ANTEIL_REGELMAESSIG * (len(termine) - i):
+        if nah and passend >= ANTEIL_REGELMAESSIG * gezaehlt:
             beginn = i
     return beginn
 
@@ -367,7 +392,7 @@ class Reihe:
     teile: tuple[messung.Teil, ...]
     beitrag: Beitrag | None
     block: str | None = field(init=False, default=None, compare=False)
-    _einordnung: dict[date, str] = field(init=False, repr=False, compare=False)
+    _einordnung: dict[tuple[date, bool], str] = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "_einordnung", _einordnen(self.termine, self.beitrag))
@@ -396,15 +421,17 @@ class Reihe:
         return Reihe(self.gegenpartei, self.kategorie, self.takt, self.festgelegt, termine,
                      teile, fortschreiben(termine, self.takt, stichtag=stichtag))
 
-    def einordnen(self, tag: date) -> str:
+    def einordnen(self, tag: date, cents: int) -> str:
         """Wo ein Teil dieser Reihe am Buchungstag `tag` in der Hochrechnung zaehlt:
-        `IM_TAKT`, `IM_REST` oder `NIRGENDS`. Eine Reihe ohne festen Takt hat
-        keinen Termin: ihre Teile zaehlen im Rest."""
-        return self._einordnung.get(tag, IM_REST)
+        `IM_TAKT`, `IM_REST` oder `NIRGENDS`. Der Betrag trennt Zahlung und Erstattung
+        desselben Tages. Eine Reihe ohne festen Takt hat keinen Termin: ihre Teile
+        zaehlen im Rest."""
+        return self._einordnung.get((tag, cents > 0), IM_REST)
 
 
-def _einordnen(termine: tuple[Termin, ...], beitrag: Beitrag | None) -> dict[date, str]:
-    """Je Buchungstag, wo sein Teil zaehlt (siehe `Reihe.einordnen`).
+def _einordnen(termine: tuple[Termin, ...], beitrag: Beitrag | None,
+               ) -> dict[tuple[date, bool], str]:
+    """Je Buchungstag und Richtung, wo sein Teil zaehlt (siehe `Reihe.einordnen`).
 
     Termine im Verlauf zaehlen nirgends, ebenso alles an einer beendeten Reihe,
     auch ein Ausreisser: eine beendete Reihe wird nicht fortgeschrieben, auch nicht
@@ -413,16 +440,14 @@ def _einordnen(termine: tuple[Termin, ...], beitrag: Beitrag | None) -> dict[dat
     """
     if beitrag is None:
         return {}
-    verlauf = {t.tag for t in beitrag.verlauf}
-    ausreisser = {t.tag for t in beitrag.ausreisser}
-    aus: dict[date, str] = {}
+    aus: dict[tuple[date, bool], str] = {}
     for termin in termine:
-        if termin.tag in verlauf or not beitrag.laeuft:
+        if termin in beitrag.verlauf or not beitrag.laeuft:
             wo = NIRGENDS
         else:
-            wo = IM_REST if termin.tag in ausreisser else IM_TAKT
-        for tag, _ in termin.buchungen:
-            aus[tag] = wo
+            wo = IM_REST if termin in beitrag.ausreisser else IM_TAKT
+        for tag, cents in termin.buchungen:
+            aus[(tag, cents > 0)] = wo
     return aus
 
 
@@ -653,7 +678,7 @@ def beitrag_in_basis(teile: Iterable[tuple[str, str, date, int]], reihen: Reihen
     rest = 0
     for kennung, kategorie, tag, cents in teile:
         reihe = reihen.nach_teil(kennung, kategorie)
-        wo = IM_REST if reihe is None else reihe.einordnen(tag)
+        wo = IM_REST if reihe is None else reihe.einordnen(tag, cents)
         if wo == IM_REST and von <= tag <= bis:
             rest += cents
         elif reihe is not None and wo == IM_TAKT:
