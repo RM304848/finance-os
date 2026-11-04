@@ -49,9 +49,9 @@ from finctl.forecast.takt import EINMALIG, FESTE_TAKTE, UNREGELMAESSIG, Reihen, 
 from finctl.ledger import reihe as _reihe
 from finctl.pfade import CONFIG_DIR
 
-DATEI = "reihen_custom.yaml"
+DATEI = _reihe.DATEI
 SCHLUESSEL = "reihen"
-ZUSAMMEN = "zusammen"
+ZUSAMMEN = _reihe.ZUSAMMEN
 
 KOPF = """# Was im Dashboard ueber Reihen festgelegt wurde -- geschrieben von /reihen.
 #

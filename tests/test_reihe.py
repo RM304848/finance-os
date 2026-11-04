@@ -87,3 +87,46 @@ def test_a_booking_without_a_counterparty_stands_alone(conn):
 def test_without_a_connection_only_the_ticked_ones_count(conn):
     assert reihe.hashes(None, ["a", "b"]) == ["a", "b"]
     assert reihe.hashes(conn, []) == []
+
+
+# ----------------------------------------------------- zusammengefuehrte Schreibweisen
+
+
+@pytest.fixture
+def zusammen(tmp_path, monkeypatch):
+    """Schreibt `reihen_custom.yaml` in einen eigenen Ordner."""
+    monkeypatch.setattr(reihe, "CONFIG_DIR", tmp_path)
+
+    def schreiben(eintraege: dict[str, str]) -> None:
+        zeilen = "".join(f"  {k}: {v}\n" for k, v in eintraege.items())
+        (tmp_path / "reihen_custom.yaml").write_text(f"zusammen:\n{zeilen}", encoding="utf-8")
+    return schreiben
+
+
+def test_a_contract_follows_its_series_under_a_merged_spelling(conn, zusammen):
+    """Die Bank schreibt den Empfaenger neu, der Haushalt hat beide zusammengefuehrt: Ohne
+    das stuende die neue Schreibweise neben dem Vertrag, und der Beitrag zaehlte zweimal."""
+    _buchung(conn, "alt", "versicherungmitzweck", "versicherung/rente", -30000)
+    _buchung(conn, "neu", "versicherung", "versicherung/rente", -30000)
+    assert reihe.hashes(conn, ["alt"], -30000) == ["alt"]
+    zusammen({"versicherungmitzweck": "versicherung"})
+    assert reihe.hashes(conn, ["alt"], -30000) == ["alt", "neu"]
+    # Von welcher Schreibweise der Haken kommt, ist gleich.
+    assert reihe.hashes(conn, ["neu"], -30000) == ["alt", "neu"]
+
+
+def test_all_spellings_of_a_chain_count_for_the_series(conn, zusammen):
+    _buchung(conn, "a", "erste", "abo/mobilfunk", -4000)
+    _buchung(conn, "b", "zweite", "abo/mobilfunk", -4000)
+    _buchung(conn, "c", "dritte", "abo/mobilfunk", -4000)
+    zusammen({"erste": "zweite", "zweite": "dritte"})
+    assert reihe.hashes(conn, ["a"], -4000) == ["a", "b", "c"]
+
+
+def test_a_merged_spelling_stays_in_the_category_and_near_the_amount(conn, zusammen):
+    _buchung(conn, "alt", "alt", "abo/mobilfunk", -4000)
+    _buchung(conn, "neu", "neu", "abo/mobilfunk", -4000)
+    _buchung(conn, "geraet", "neu", "konsum/elektronik", -4000)
+    _buchung(conn, "teuer", "neu", "abo/mobilfunk", -40000)
+    zusammen({"alt": "neu"})
+    assert reihe.hashes(conn, ["alt"], -4000) == ["alt", "neu"]

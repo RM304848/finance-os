@@ -33,7 +33,7 @@ from finctl.forecast import abgleich, messung
 from finctl.forecast.herkunft import eur_genau
 from finctl.forecast.herkunft import monat as _mm
 from finctl.forecast.verfahren import add_months
-from finctl.ledger.reihe import TOLERANZ
+from finctl.ledger.reihe import TOLERANZ, zusammen_aufloesen
 
 EINMALIG = "einmalig"
 UNREGELMAESSIG = "unregelmaessig"
@@ -552,22 +552,6 @@ def _pruefe_festgelegt(festgelegt: Mapping[tuple[str, str], Takt]) -> None:
                 f"(einmalig gilt fuer Buchungen)")
 
 
-def zusammen_aufloesen(zusammen: Mapping[str, str]) -> dict[str, str]:
-    """Je Schreibweise die Gegenpartei, unter der ihre Reihe steht: Zeigt ein Ziel selbst
-    auf ein anderes, gilt das letzte der Kette. Ein Kreis (a auf b, b auf a) ist ein Fehler."""
-    aus: dict[str, str] = {}
-    for schreibweise in zusammen:
-        gesehen = [schreibweise]
-        ziel = zusammen[schreibweise]
-        while ziel in zusammen:
-            if ziel in gesehen:
-                raise ValueError("zusammen: " + " -> ".join([*gesehen, ziel]) + " ist ein Kreis")
-            gesehen.append(ziel)
-            ziel = zusammen[ziel]
-        aus[schreibweise] = ziel
-    return aus
-
-
 def _reihe(gegenpartei: str, kategorie: str, teile: list[messung.Teil], *,
            fixkosten: bool, festgelegt: Takt | None, stichtag: date) -> Reihe:
     buchungen = [(t.tag, t.cents) for t in teile]
@@ -611,7 +595,8 @@ def reihen(conn: sqlite3.Connection, *, bis: date,
     Gegenpartei zu einer Reihe zusammen (`{schreibweise: gegenpartei}`): Der
     Importer schreibt manchen Zahler mal so, mal so, und jede Schreibweise waere
     sonst eine Reihe fuer sich. Die Reihe heisst nach der Gegenpartei, auf die sie
-    zeigen; nur die Vorschauen sehen das, nicht Regeln oder Vertraege.
+    zeigen; Regeln und Handentscheidungen sehen das nicht, Vertraege und Planzeilen
+    ueber `ledger/reihe.hashes`.
     `ausschluss` nennt Buchungen, die die Messung der Vorschau nicht sieht
     (einmalige Planzeilen): Sie bilden auch keinen Termin.
     """

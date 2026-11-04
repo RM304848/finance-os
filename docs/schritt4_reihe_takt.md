@@ -982,6 +982,10 @@ wo der Plan offen ließ:
   Schreibweise. Reihen ohne Zusammenführung bleiben, wie sie waren.
 - **Regeln, Verträge und `ledger/reihe.py` bleiben bei `counterparty_norm`** (Plan), siehe
   „Gefundene Abweichungen“.
+  Geändert am 04.11.2026: Verträge und Planzeilen folgen der Zusammenführung über
+  `ledger/reihe.hashes`. Beim Wechsel einer Bank von PDF auf CSV stand die neue Schreibweise
+  sonst neben dem Vertrag, und sein Beitrag zählte doppelt. Regeln und Handentscheidungen
+  bleiben bei `counterparty_norm`.
 
 **Gemessen und verglichen (Entwicklungskopie).** Suite 1: 1779 bestanden, einer durchgefallen:
 `test_referenz`, das ist `pruefen`. Suite 2 (Musterhaushalt) 1722 bestanden, Browsertests 39

@@ -23,6 +23,12 @@ nahekommt.
 Eine Buchung ohne Gegenpartei zieht nichts nach sich. Sie steht fuer sich, und
 alles andere waere geraten.
 
+Schreibt die Bank denselben Empfaenger neu und hat der Haushalt beide
+Schreibweisen zusammengefuehrt (`zusammen` in `reihen_custom.yaml`), gehoeren
+beide zur Reihe: Sonst stuende die neue neben dem Vertrag, und sein Beitrag
+zaehlte wieder zweimal. Regeln und Handentscheidungen bleiben bei
+`counterparty_norm`.
+
 Liegt im Hauptbuch und nicht bei der Prognose, weil Vertraege (`abos.py`) und
 Prognose sie beide brauchen -- und keins der beiden Module das andere
 voraussetzen darf (`finctl/module.py`).
@@ -31,6 +37,15 @@ voraussetzen darf (`finctl/module.py`).
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Mapping
+
+from finctl import notizen as _notizen
+from finctl.dateien import yaml_lesen
+from finctl.pfade import CONFIG_DIR
+
+#: Die Datei und der Schluessel der zusammengefuehrten Schreibweisen.
+DATEI = "reihen_custom.yaml"
+ZUSAMMEN = "zusammen"
 
 #: Wie weit eine Buchung vom Vertragsbetrag abweichen darf und noch als
 #: derselbe Posten gilt. Ein Viertel ist grosszuegig fuer eine Beitrags-
@@ -54,6 +69,38 @@ _REIHE = """
 """
 
 
+def zusammen_aufloesen(zusammen: Mapping[str, str]) -> dict[str, str]:
+    """Je Schreibweise die Gegenpartei, unter der ihre Reihe steht: Zeigt ein Ziel selbst
+    auf ein anderes, gilt das letzte der Kette. Ein Kreis (a auf b, b auf a) ist ein Fehler."""
+    aus: dict[str, str] = {}
+    for schreibweise in zusammen:
+        gesehen = [schreibweise]
+        ziel = zusammen[schreibweise]
+        while ziel in zusammen:
+            if ziel in gesehen:
+                raise ValueError("zusammen: " + " -> ".join([*gesehen, ziel]) + " ist ein Kreis")
+            gesehen.append(ziel)
+            ziel = zusammen[ziel]
+        aus[schreibweise] = ziel
+    return aus
+
+
+def _ziele() -> dict[str, str]:
+    """Die aufgeloesten Schreibweisen aus der Datei; ohne Datei keine. Geprueft wird die
+    Datei beim Lesen fuer die Vorschau (`reihen.zusammen`)."""
+    pfad = CONFIG_DIR / DATEI
+    if not pfad.exists():
+        return {}
+    roh = (yaml_lesen(pfad) or {}).get(ZUSAMMEN) or {}
+    return zusammen_aufloesen(_notizen.ohne(roh))
+
+
+def _schreibweisen(gegenpartei: str, ziele: Mapping[str, str]) -> set[str]:
+    """Die Gegenpartei und alle Schreibweisen, die mit ihr zu einer Reihe gehoeren."""
+    kopf = ziele.get(gegenpartei, gegenpartei)
+    return {kopf, gegenpartei, *(s for s, z in ziele.items() if z == kopf)}
+
+
 def paare(conn: sqlite3.Connection,
           buchungen) -> list[tuple[str, str | None]]:
     """Die (Gegenpartei, Kategorie)-Paare der angehakten Buchungen."""
@@ -67,7 +114,8 @@ def paare(conn: sqlite3.Connection,
 
 def hashes(conn: sqlite3.Connection, buchungen,
            betrag_cents: int | None = None) -> list[str]:
-    """Die angehakten Buchungen UND die uebrigen derselben Reihe.
+    """Die angehakten Buchungen UND die uebrigen derselben Reihe, auch unter einer
+    zusammengefuehrten Schreibweise.
 
     Was hier herauskommt, ist die Menge, die eine Erklaerung aus der Messung
     nimmt: der Vertrag ersetzt seine ganze Spur im Ledger, nicht die Haelfte
@@ -76,8 +124,11 @@ def hashes(conn: sqlite3.Connection, buchungen,
     """
     alle = set(buchungen or [])
     grenze = abs(betrag_cents) * TOLERANZ if betrag_cents else None
-    for gegenpartei, kategorie in paare(conn, alle):
-        for dedup_hash, cents in conn.execute(_REIHE, (gegenpartei, kategorie)):
-            if grenze is None or abs(cents - betrag_cents) <= grenze:
-                alle.add(dedup_hash)
+    gefunden = paare(conn, alle)
+    ziele = _ziele() if gefunden else {}
+    for gegenpartei, kategorie in gefunden:
+        for name in _schreibweisen(gegenpartei, ziele):
+            for dedup_hash, cents in conn.execute(_REIHE, (name, kategorie)):
+                if grenze is None or abs(cents - betrag_cents) <= grenze:
+                    alle.add(dedup_hash)
     return sorted(alle)

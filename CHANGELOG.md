@@ -21,6 +21,10 @@ macht daraus beim Veröffentlichen die neue Version.
   Beitragsrückerstattung neben dem Monatsbeitrag, zählte die Reihe als unregelmäßig oder stand mit
   einem Betrag da, den niemand zahlt. Jetzt bleibt der Monatsbeitrag der Betrag der Reihe, und die
   Erstattung zählt zusätzlich, auch am selben Tag wie der Beitrag.
+- **Verträge: zusammengeführte Reihen zählen nicht mehr doppelt:** Schreibt die Bank einen Empfänger
+  neu, etwa nach dem Wechsel vom PDF zum CSV, und hast du beide Schreibweisen auf **Reihen**
+  zusammengeführt, gehören jetzt auch die neuen Buchungen zum Vertrag. Bisher zählten sie zusätzlich
+  zu seinem Beitrag.
 
 ## 0.6.0 – 2026-11-04
 
