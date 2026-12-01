@@ -33,7 +33,7 @@ Start: `.venv/bin/finctl serve`, dann http://127.0.0.1:8765.
 Seit dem 01.12.2026 gilt für Nutzer, Zugang zu Apps und Eigentum an Daten
 eine gemeinsame Regel für rezepte, Rezeptologie, Bindung und finctl:
 `../homeserver/docs/access.md` (Repository `homeserver`). Kurz: ein
-Anmeldedienst für alle Apps (OIDC), Gruppen `app-finctl-user`,
+Anmeldedienst für alle Apps (OIDC), Gruppen `app-finos-user`,
 `-superuser`, `-admin`, Rechte addieren sich, jeder Datensatz gehört einem
 Nutzer oder einer Gruppe (z. B. dem Haushalt), nichts ist sichtbar, was
 nicht freigegeben ist. Admin betreibt die App, liest aber keine fremden
