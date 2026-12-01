@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime
 
-from finctl import abos, fristen
+from finos import abos, fristen
 
 HEUTE = date(2030, 1, 15)
 

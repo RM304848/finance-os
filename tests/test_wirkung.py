@@ -15,14 +15,14 @@ from pathlib import Path
 import pytest
 import yaml
 
-from finctl import bestaende as best
-from finctl.forecast import abgleich as ag
-from finctl.forecast import jahre as jm
-from finctl.forecast import stichtag as st
-from finctl.forecast import wirkung as wk
-from finctl.forecast import ziel_monat as zm
-from finctl.forecast import ziele as zl
-from finctl.ledger.db import connect, init_db
+from finos import bestaende as best
+from finos.forecast import abgleich as ag
+from finos.forecast import jahre as jm
+from finos.forecast import stichtag as st
+from finos.forecast import wirkung as wk
+from finos.forecast import ziel_monat as zm
+from finos.forecast import ziele as zl
+from finos.ledger.db import connect, init_db
 
 # ----------------------------------------------------------------- Hauptbuch
 
@@ -337,7 +337,7 @@ def test_the_whole_way_over_the_page_adds_up_in_both_paces(seite):
 
 
 def test_the_value_of_today_is_the_one_the_goals_page_shows(seite):
-    from finctl.forecast import ziele as zl_
+    from finos.forecast import ziele as zl_
 
     c, annahmen, _ = seite
     bestand = best.zusammenfuehren(c, BASIS)

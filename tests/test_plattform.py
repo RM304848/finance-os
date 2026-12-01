@@ -1,7 +1,7 @@
 """Das Werkzeug soll auch auf Windows laufen.
 
-Gemessen am 23.09.2026: `finctl.cli` und `finctl.web.server` liessen sich
-ohne `fcntl` importieren, `finctl.rules.categorize` nicht -- und an dem Modul
+Gemessen am 23.09.2026: `finos.cli` und `finos.web.server` liessen sich
+ohne `fcntl` importieren, `finos.rules.categorize` nicht -- und an dem Modul
 haengt jeder Schreibweg. Auf Windows startete die App also, zeigte ihre Seiten
 und brach in dem Moment, in dem jemand eine Kategorie zuordnete.
 
@@ -32,11 +32,11 @@ NUR_UNIX = ("fcntl", "pwd", "grp", "termios", "resource", "posix", "pty")
 #: Die Einstiege, die ein Nutzer tatsaechlich anfasst, und das Modul hinter
 #: jedem Schreibweg. Laeuft der Import, laeuft auch der erste Klick.
 EINSTIEGE = (
-    "finctl.cli",
-    "finctl.web.server",
-    "finctl.rules.categorize",
-    "finctl.ingest.importer",
-    "finctl.ops",
+    "finos.cli",
+    "finos.web.server",
+    "finos.rules.categorize",
+    "finos.ingest.importer",
+    "finos.ops",
 )
 
 #: Ein Prozess, der die Unix-Module sperrt und dann importiert. In einem
@@ -51,7 +51,7 @@ echt = builtins.__import__
 GESPERRT = {gesperrt!r}
 def ohne(name, globals=None, *a, **k):
     wer = (globals or {{}}).get("__name__") or ""
-    if name.split(".")[0] in GESPERRT and wer.split(".")[0] == "finctl":
+    if name.split(".")[0] in GESPERRT and wer.split(".")[0] == "finos":
         raise ModuleNotFoundError(
             "No module named " + repr(name) + " (gesperrt fuer " + wer + ")")
     return echt(name, globals, *a, **k)
@@ -72,7 +72,7 @@ def test_the_entry_points_import_without_unix_only_modules(modul):
 
 
 def _quellen() -> list[Path]:
-    return [p for p in (WURZEL / "finctl").rglob("*.py")
+    return [p for p in (WURZEL / "finos").rglob("*.py")
             if "__pycache__" not in str(p)]
 
 
@@ -120,7 +120,7 @@ def test_every_text_file_is_read_and_written_as_utf8():
     namen = {"read_text", "write_text", "open", "NamedTemporaryFile", "TemporaryFile"}
     fremd = {"pdfplumber", "tarfile", "zipfile", "webbrowser", "os"}
     treffer = []
-    for pfad in sorted([*(WURZEL / "finctl").rglob("*.py"), *(WURZEL / "tests").rglob("*.py")]):
+    for pfad in sorted([*(WURZEL / "finos").rglob("*.py"), *(WURZEL / "tests").rglob("*.py")]):
         for knoten in ast.walk(ast.parse(pfad.read_text(encoding="utf-8"))):
             if not isinstance(knoten, ast.Call):
                 continue

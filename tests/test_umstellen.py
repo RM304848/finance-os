@@ -1,4 +1,4 @@
-"""Kommentare werden Notizen: `finctl umstellen` (Schritt 5, N.2).
+"""Kommentare werden Notizen: `finos umstellen` (Schritt 5, N.2).
 
 Alle Dateien hier sind erfunden. Gezaehlt wird, was Entscheidung 2 und 3 und N.0 (Nummern 8
 bis 10) sagen: In welcher Lage steht ein Kommentar, in welche Notiz geht er, was faellt weg.
@@ -16,9 +16,9 @@ import pytest
 import yaml
 from typer.testing import CliRunner
 
-from finctl import umstellen
-from finctl.umstellen_form import KOEPFE
-from finctl.umstellen_lagen import lesen
+from finos import umstellen
+from finos.umstellen_form import KOEPFE
+from finos.umstellen_lagen import lesen
 
 
 def _gelesen(u) -> dict:
@@ -698,7 +698,7 @@ def test_the_probe_folder_must_lie_outside_the_data_folder(tmp_path, wo):
 
 def test_the_command_reports_and_the_probe_flag_writes_nothing_in_the_data_folder(
         tmp_path, monkeypatch):
-    from finctl import cli
+    from finos import cli
 
     wurzel = _datenordner(tmp_path)
     monkeypatch.setattr(cli, "CONFIG_DIR", wurzel / "config")
@@ -719,7 +719,7 @@ def test_the_command_reports_and_the_probe_flag_writes_nothing_in_the_data_folde
 
 
 def test_the_probe_writes_no_copy_when_there_is_nothing_to_convert(tmp_path, monkeypatch):
-    from finctl import cli
+    from finos import cli
 
     wurzel = _datenordner(tmp_path)
     umstellen.ausfuehren(wurzel, heute=date(2026, 10, 8))
@@ -735,7 +735,7 @@ def test_the_probe_writes_no_copy_when_there_is_nothing_to_convert(tmp_path, mon
 
 
 def test_the_probe_writes_no_copy_when_a_check_fails(tmp_path, monkeypatch):
-    from finctl import cli
+    from finos import cli
 
     wurzel = _datenordner(tmp_path)
     echt = umstellen.anwenden
@@ -758,7 +758,7 @@ def test_the_probe_writes_no_copy_when_a_check_fails(tmp_path, monkeypatch):
 
 
 def test_the_command_refuses_a_probe_folder_inside_the_data_folder(tmp_path, monkeypatch):
-    from finctl import cli
+    from finos import cli
 
     wurzel = _datenordner(tmp_path)
     monkeypatch.setattr(cli, "CONFIG_DIR", wurzel / "config")
@@ -769,11 +769,11 @@ def test_the_command_refuses_a_probe_folder_inside_the_data_folder(tmp_path, mon
 
 # ------------------------------------------------- alte Form: die App haelt an
 #
-# Unter Windows nennt der Hinweis `finctl.exe`, mit dem Pfad davor.
-BEFEHL = r"finctl(\.exe)? umstellen"
+# Unter Windows nennt der Hinweis `finos.exe`, mit dem Pfad davor.
+BEFEHL = r"finos(\.exe)? umstellen"
 
 
-# Eine Erkennung: Was `finctl umstellen` finden wuerde, haelt die App an, und nur das.
+# Eine Erkennung: Was `finos umstellen` finden wuerde, haelt die App an, und nur das.
 
 #: Die Form, in der die App nichts mehr zu melden hat.
 _ABO = ("  - id: a\n    name: A\n    kategorie: abo/x\n    konto: k\n    betrag_cents: -100\n"
@@ -808,7 +808,7 @@ ALTE_FORM = {
 
 def _halteordner(tmp_path: Path, zustand: str | None) -> Path:
     """Ein Datenordner mit Hauptbuch; `zustand` ist einer aus `ALTE_FORM` oder `None`."""
-    from finctl.ledger.db import init_db
+    from finos.ledger.db import init_db
 
     wurzel = tmp_path / "Halten"
     (wurzel / "config").mkdir(parents=True)
@@ -823,8 +823,8 @@ def _halteordner(tmp_path: Path, zustand: str | None) -> Path:
 
 
 def _einrichten(monkeypatch, wurzel: Path) -> None:
-    from finctl import cli, pfade
-    from finctl import nachfuehren as nf
+    from finos import cli, pfade
+    from finos import nachfuehren as nf
 
     config = wurzel / "config"
     monkeypatch.setattr(cli, "CONFIG_DIR", config)
@@ -840,7 +840,7 @@ def _stand(wurzel: Path) -> dict[str, bytes]:
 
 @pytest.mark.parametrize("zustand", ALTE_FORM)
 def test_the_app_start_stops_when_umstellen_would_find_something(tmp_path, monkeypatch, zustand):
-    from finctl import nachfuehren as nf
+    from finos import nachfuehren as nf
 
     wurzel = _halteordner(tmp_path, zustand)
     _einrichten(monkeypatch, wurzel)
@@ -854,7 +854,7 @@ def test_the_app_start_stops_when_umstellen_would_find_something(tmp_path, monke
 @pytest.mark.parametrize("zustand", ALTE_FORM)
 @pytest.mark.parametrize("befehl", [["init"], ["status"]])
 def test_init_and_the_commands_with_the_ledger_stop_too(tmp_path, monkeypatch, zustand, befehl):
-    from finctl import cli
+    from finos import cli
 
     wurzel = _halteordner(tmp_path, zustand)
     _einrichten(monkeypatch, wurzel)
@@ -866,7 +866,7 @@ def test_init_and_the_commands_with_the_ledger_stop_too(tmp_path, monkeypatch, z
 
 
 def test_the_starter_stops_before_it_sets_anything_up(tmp_path, monkeypatch):
-    from finctl import starter
+    from finos import starter
 
     wurzel = _halteordner(tmp_path, "forecast_custom.yaml")
     _einrichten(monkeypatch, wurzel)
@@ -876,8 +876,8 @@ def test_the_starter_stops_before_it_sets_anything_up(tmp_path, monkeypatch):
 
 
 def test_a_converted_household_does_not_stop(tmp_path, monkeypatch):
-    from finctl import cli
-    from finctl import nachfuehren as nf
+    from finos import cli
+    from finos import nachfuehren as nf
 
     wurzel = _halteordner(tmp_path, None)
     _einrichten(monkeypatch, wurzel)
@@ -920,18 +920,18 @@ def test_files_without_a_page_and_the_head_of_the_app_are_no_reason_to_stop(tmp_
 
 
 def _konstanten() -> dict[str, list[str]]:
-    from finctl import (
+    from finos import (
         geteilt,
         module,
         reihen,
         strom,
         zinssaetze,
     )
-    from finctl.energie import speicher
-    from finctl.forecast import prognosebasis
-    from finctl.ingest import zuordnung
-    from finctl.rules import categorize
-    from finctl.web.routen import planung
+    from finos.energie import speicher
+    from finos.forecast import prognosebasis
+    from finos.ingest import zuordnung
+    from finos.rules import categorize
+    from finos.web.routen import planung
 
     return {
         "reihen_custom.yaml": [reihen.KOPF],

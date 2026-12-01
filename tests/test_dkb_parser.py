@@ -12,8 +12,8 @@ from pathlib import Path
 
 import pytest
 
-from finctl.ingest.importer import extract_pages, reconcile
-from finctl.ingest.profiles.dkb_giro import _BALANCE, _TXN, PARSER, _iso
+from finos.ingest.importer import extract_pages, reconcile
+from finos.ingest.profiles.dkb_giro import _BALANCE, _TXN, PARSER, _iso
 
 STATEMENTS = Path("data/statements/dkb-giro")
 

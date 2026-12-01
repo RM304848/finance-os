@@ -3,7 +3,7 @@
 import sqlite3
 from datetime import date
 
-from finctl.monatsabschluss import konten
+from finos.monatsabschluss import konten
 
 
 def _db():

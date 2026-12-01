@@ -12,8 +12,8 @@ from pathlib import Path
 
 import pytest
 
-from finctl.ledger import db as ledger
-from finctl.rules import categorize as cat
+from finos.ledger import db as ledger
+from finos.rules import categorize as cat
 
 DB = Path("data/finance.db")
 

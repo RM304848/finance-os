@@ -7,7 +7,7 @@ Stelle. Alles hier ist erfunden und rund.
 
 from types import SimpleNamespace
 
-from finctl.forecast import konten as ops
+from finos.forecast import konten as ops
 
 
 def test_a_part_without_category_is_named_ohne_kategorie():

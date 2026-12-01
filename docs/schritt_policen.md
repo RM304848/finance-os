@@ -21,7 +21,7 @@ dient als Prüfwert.
   Monatsbeitrag läuft als Ausgabe aus der Sparrate heraus und kommt nie in
   der Police an. Auf der Entwicklungskopie zahlt die Hochrechnung deshalb
   rund ein Drittel dessen aus, was die Mitteilungen erwarten lassen.
-- `Quelle.kosten_pa` (`finctl/renten.py`) wird gelesen und auf `/renten`
+- `Quelle.kosten_pa` (`finos/renten.py`) wird gelesen und auf `/renten`
   angezeigt, aber nirgends gerechnet.
 - Nach der Auszahlung bleibt der Beitrag in der Basis stehen: Die Messung
   sieht keine Kündigung (`_vertragsenden` reagiert nur auf `gekuendigt_zum`).
@@ -114,10 +114,10 @@ Regeln, Befehle und Bericht wie in `docs/schritt4_reihe_takt.md`, Abschnitte
 jedem Befehl gilt:
 
 ```bash
-export FINCTL_DATEN="$HOME/Library/Application Support/Finance OS Entwicklung"
+export FINOS_DATEN="$HOME/Library/Application Support/Finance OS Entwicklung"
 ```
 
-Beide Läufe der Suite (echte Daten und `FINCTL_TESTDATEN=muster`) sind nach
+Beide Läufe der Suite (echte Daten und `FINOS_TESTDATEN=muster`) sind nach
 jedem Teilschritt grün. Der Musterhaushalt hat schon zwei Policen
 (`police-a`, `police-b`). Er bekommt Beitrag, `kosten_pa`, Prüfwert und
 Rückkaufswert mit erfundenen, runden Werten, damit jeder Fall in beiden
@@ -198,7 +198,7 @@ aus ihnen folgt), `/annahmen` (Rentenlücke, Prognosebasis), die
 Auswertung, die aus der Hochrechnung liest, und `ableitung/` der
 Hochrechnung. Keine im Hauptbuch, auf `/konten` oder in der Kontoprognose.
 
-**Umgesetzt am 06.10.2026.** Neu: `finctl/forecast/policen.py` (rein: `Police`,
+**Umgesetzt am 06.10.2026.** Neu: `finos/forecast/policen.py` (rein: `Police`,
 `Beitrag`, `fortschreiben`, `vergleichen`); `jahre._policen_lesen` baut je Rentenquelle
 mit `konto` eine Police (`Eingaben.policen`), samt Beitrag vom Vertrag und den Pausen aus
 eingeschalteten Wegfall-Zeilen, die Buchungen mit dem Vertrag teilen. `kaskade` nimmt
@@ -268,7 +268,7 @@ schon setzt.
   Reihen wachsen weiter mit der Inflation. Ob Reihen mit Takt allgemein nominal
   bleiben, gehört nicht zu diesem Schritt.
 - **Die Barista-Zeile rechnet wie `/ziele`.** `_fortschritt_zeile` in
-  `finctl/web/routen/auswertung.py` nimmt `ziele.hochgerechnet` und damit die Basis
+  `finos/web/routen/auswertung.py` nimmt `ziele.hochgerechnet` und damit die Basis
   und den Stichtag des Ziels. Auf der Entwicklungskopie zeigt die Zeile danach
   denselben Prozentwert wie das Ziel auf `/ziele`. Such nach weiteren Stellen, die
   ein Ziel mit `frei_cents` messen, und nenn sie im Bericht.
@@ -324,7 +324,7 @@ legt die zehn größten je Seite mit Grund bei.
   Pfad neu, und `assumptions` hält gelesene Dateien im Zwischenspeicher: Die Läufe mit
   anderem Depotsatz im selben Test lasen die erste Datei. `_annahmen` setzt ihn zurück.
 - Weitere Stellen, die ein Ziel mit `frei_cents` messen: `Projection.pct_of_target`, das
-  der Befehl `finctl jahre` zeigt (letztes Jahr, ohne Basis und Stichtag). Keine Seite.
+  der Befehl `finos jahre` zeigt (letztes Jahr, ohne Basis und Stichtag). Keine Seite.
   `wirkung.py` und `/ziele` nehmen schon `ziele.hochgerechnet`.
 
 **Abgenommen am 07.10.2026 (Opus).** `pruefen` nachgerechnet: Unterschiede nur auf den
@@ -348,7 +348,7 @@ Entscheidungen 6 und 7. Vorher `docs/design_conventions.yaml` lesen.
 
 - Der Monatsabschluss fragt im Abschnitt „Rentenversicherungen“ neben dem
   Policenwert den Rückkaufswert und die eingezahlten Beiträge ab, mit eigenem
-  Stand. Gespeichert wird über `finctl/dateien.py`, Beträge gehen als Text an
+  Stand. Gespeichert wird über `finos/dateien.py`, Beträge gehen als Text an
   den Server.
 - `/konten` zeigt bei jeder Position der Bestandsart Rentenversicherung den
   Notfallwert als Zusatz, etwa „im Notfall 20.000“, mit Herleitung
@@ -480,7 +480,7 @@ Damit ist Schritt 4b erledigt.
   stehen nur in `renten_custom.yaml` der Entwicklungskopie und gehören beim Umstieg in den
   echten Datenordner. `cents` und `herleitung` in `renten.yaml` sind überholt; die Seiten
   zeigen sie weiter als „laut Schreiben“.
-- **P.2b, `Projection.pct_of_target` misst ohne Stichtag und Basis:** Der Befehl `finctl jahre`
+- **P.2b, `Projection.pct_of_target` misst ohne Stichtag und Basis:** Der Befehl `finos jahre`
   zeigt das Ziel gegen `frei_cents` des letzten Jahres der Rechnung, mit dem skalierten
   Betrag je Szenario (`target_under`). Das ist ein Vergleich von Szenarien, keine Seite;
   dass er ein Ziel anders misst als `/ziele`, ist beabsichtigt oder nicht, entscheidet der

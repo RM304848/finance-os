@@ -1,13 +1,15 @@
 # finance
 
-Lokales Finanzwerkzeug: Python 3.12, SQLite, Typer-CLI `finctl`, FastAPI-Dashboard.
-Start: `.venv/bin/finctl serve`, dann http://127.0.0.1:8765.
+Lokales Finanzwerkzeug: Python 3.12, SQLite, Typer-CLI `finos`, FastAPI-Dashboard.
+Bis 0.6 hieß das Werkzeug `finctl`; `finctl …` und die Einstellungen `FINCTL_…`
+gelten noch eine Weile, mit Hinweis (`finos/umgebung.py`, `alter_name` in `finos/cli.py`).
+Start: `.venv/bin/finos serve`, dann http://127.0.0.1:8765.
 
 ## Feste Rahmen
 
 - Alles bleibt lokal. Daten verlassen den Rechner nur auf ausdrückliche Wahl
   des Haushalts (ADR 0002): Er fügt eine Vorlage selbst in ein Modell ein oder
-  bindet `finctl mcp` an ein Modell seiner Wahl. Die App selbst sendet nichts.
+  bindet `finos mcp` an ein Modell seiner Wahl. Die App selbst sendet nichts.
   Was ein Modell schreiben will, ist ein Vorschlag, den der Haushalt in der App
   übernimmt.
 - Parser und Betrieb laufen ohne KI. KI schreibt nur Regeln und Code.
@@ -18,12 +20,12 @@ Start: `.venv/bin/finctl serve`, dann http://127.0.0.1:8765.
   oder Beträge in Code, Tests, Kommentaren und Vorlagen. Testdaten sind erfunden.
   Grund: Das Werkzeug soll später anderen dienen, und alles, was jetzt im Code
   landet, muss dann einzeln wieder heraus.
-- Module bauen Pfade nicht selbst, sondern nehmen sie aus `finctl/pfade.py`:
+- Module bauen Pfade nicht selbst, sondern nehmen sie aus `finos/pfade.py`:
   `CONFIG_DIR`, `DATA_DIR`, `STATEMENTS_DIR`, `DB_PATH`. Dort hängt alles an
-  einer Wurzel, dem Datenordner (`finctl ort` sagt, welcher und warum).
+  einer Wurzel, dem Datenordner (`finos ort` sagt, welcher und warum).
   Seit dem 27.09.2026 liegen `config/` und `data/` nicht mehr im Repository,
   sondern unter `~/Library/Application Support/Finance OS` -- der Vorgabe des
-  Systems, wie bei jedem anderen Nutzer. `FINCTL_DATEN` stellt ihn um.
+  Systems, wie bei jedem anderen Nutzer. `FINOS_DATEN` stellt ihn um.
   `tests/test_pfade.py` hält die Zahl der eigenen Pfade auf null.
 - Beide Regeln gehören zum Plan, das Werkzeug später weiterzugeben:
   `docs/Generalization_plan.md`.
@@ -31,7 +33,7 @@ Start: `.venv/bin/finctl serve`, dann http://127.0.0.1:8765.
 ## Nutzer, Zugang und Eigentum (Regel für alle Apps)
 
 Seit dem 01.12.2026 gilt für Nutzer, Zugang zu Apps und Eigentum an Daten
-eine gemeinsame Regel für rezepte, Rezeptologie, Bindung und finctl:
+eine gemeinsame Regel für rezepte, Rezeptologie, Bindung und finos:
 `../homeserver/docs/access.md` (Repository `homeserver`). Kurz: ein
 Anmeldedienst für alle Apps (OIDC), Gruppen `app-finos-user`,
 `-superuser`, `-admin`, Rechte addieren sich, jeder Datensatz gehört einem
@@ -39,7 +41,7 @@ Nutzer oder einer Gruppe (z. B. dem Haushalt), nichts ist sichtbar, was
 nicht freigegeben ist. Admin betreibt die App, liest aber keine fremden
 Finanzdaten.
 
-Für finctl heißt das, später und in eigenen Schritten:
+Für finos heißt das, später und in eigenen Schritten:
 - Das eine Haushalts-Passwort wird durch den Anmeldedienst ersetzt.
 - Heute gehört alles einem Haushalt. Das bleibt der Normalfall: die Daten
   gehören der Gruppe des Haushalts. Mehrere Haushalte oder private Konten
@@ -51,28 +53,29 @@ Bis der Anmeldedienst läuft, ändert sich am Code nichts.
 ## Neufassung: zwei Datenordner
 
 Seit dem 25.10.2026 läuft der Alltag auf `main`: Der echte Datenordner ist mit
-`finctl umstellen` umgestellt (Schritt 5), und `/Applications/Finance OS.app` ist
+`finos umstellen` umgestellt (Schritt 5), und `/Applications/Finance OS.app` ist
 aus `main` gebaut. Zum Nachsehen im alten Stand gibt es den Arbeitsbaum
 `~/Projects/finctl-basis` (Tag `basis`, eigenes `.venv`) mit
-`FINCTL_DATEN="$HOME/Library/Application Support/Finance OS vor Umstieg 2026-10-25"`.
-Er versteht den umgestellten Ordner nicht. Entwickelt wird weiter auf einer Kopie: `export FINCTL_DATEN="$HOME/Library/Application
-Support/Finance OS Entwicklung"` vor jedem `finctl`, `pytest` und
-`tests/referenz.py`. `finctl ort` zeigt, welcher Ordner gilt. Ohne die Variable
+`FINCTL_DATEN="$HOME/Library/Application Support/Finance OS vor Umstieg 2026-10-25"`
+-- dort noch unter dem alten Namen, Befehl `finctl`.
+Er versteht den umgestellten Ordner nicht. Entwickelt wird weiter auf einer Kopie: `export FINOS_DATEN="$HOME/Library/Application
+Support/Finance OS Entwicklung"` vor jedem `finos`, `pytest` und
+`tests/referenz.py`. `finos ort` zeigt, welcher Ordner gilt. Ohne die Variable
 liest und schreibt dieser Checkout die echten Daten (`ort.txt`), und was der
 Nutzer im Alltag eintippt, verschiebt die Referenz. Die Kopie hat ihre eigene
 `data/referenz/`; sie wird nur in einem eigenen Schritt neu geschrieben.
 
 ## Oberfläche
 
-**Vor jeder Änderung an `finctl/web/templates/` `docs/design_conventions.yaml` lesen.**
+**Vor jeder Änderung an `finos/web/templates/` `docs/design_conventions.yaml` lesen.**
 Dort steht, wie Datumsfelder, Beträge, Farben, Konten, Überschriften, Hinweise,
 Suchfelder, Speichern und Texte in dieser App aussehen — mit Begründung.
 Eine neue Konvention wird dort eingetragen, nicht nur im Code.
 `tests/test_design.py` prüft, was sich maschinell prüfen lässt.
 
-Die Seiten liegen in `finctl/web/routen/`, je Seitengruppe ein Modul mit
-eigenem `APIRouter`. `finctl/web/server.py` hält nur noch App, Anmeldung und
-das Zusammenhängen; geteilte Bausteine stehen in `finctl/web/basis.py`.
+Die Seiten liegen in `finos/web/routen/`, je Seitengruppe ein Modul mit
+eigenem `APIRouter`. `finos/web/server.py` hält nur noch App, Anmeldung und
+das Zusammenhängen; geteilte Bausteine stehen in `finos/web/basis.py`.
 
 ## Tests
 
@@ -84,7 +87,7 @@ Die Browsertests (`tests/test_browser.py`) laufen nicht mit, sondern allein:
 `.venv/bin/python -m pytest -m browser -n 0`, vor jedem Commit, der Vorlagen,
 Routen oder Skripte ändert. Im parallelen Lauf hingen sie.
 
-`FINCTL_TESTDATEN=muster` laesst dieselbe Suite auf dem erfundenen Haushalt in
+`FINOS_TESTDATEN=muster` laesst dieselbe Suite auf dem erfundenen Haushalt in
 `tests/musterhaushalt/` laufen; ohne `config/` im Projekt geschieht das von
 selbst. Beide Laeufe muessen gruen sein. Ein Test nennt deshalb kein Konto,
 keinen Kredit und keinen Betrag, sondern liest sie aus `config/` -- Muster:
@@ -103,7 +106,7 @@ alte Referenz gemessen, bevor die Textebene neu geschrieben wird.
 
 `tests/test_umbenennung.py` benennt in einer Kopie jedes Konto, Objekt und jeden
 Kredit um und baut neu: alle Zahlen müssen gleich bleiben. Dazu ein Test, dass
-keine Kennung aus `config/` als Text in `finctl/` steht (ohne `ingest/`, dessen
+keine Kennung aus `config/` als Text in `finos/` steht (ohne `ingest/`, dessen
 Leser nach Banken heißen); `BEKANNT` dort darf nur kürzer werden.
 
 `tests/test_browser.py` führt die Skripte der Vorlagen in einem echten Browser
@@ -112,7 +115,7 @@ aus (Playwright, das Chrome des Systems; ohne `pytest-playwright` wird die Datei
 Skripte rechnen nichts: `tests/test_rechnen_im_browser.py` verbietet `parseFloat`,
 `toFixed` und `* 100`; Beträge gehen als Text (`<feld>_text`) an den Server, der
 sie mit `parse_eingabe_betrag` liest. Dateien in `config/` schreibt eine Seite nur
-über `finctl/dateien.py`, damit Speichern ohne Änderung nichts verändert.
+über `finos/dateien.py`, damit Speichern ohne Änderung nichts verändert.
 
 Darin läuft `ruff` mit (`tests/test_lint.py`): null Funde, nicht „wenige".
 Was geduldet wird, gehört mit Begründung in `[tool.ruff.lint]` in

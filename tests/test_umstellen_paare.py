@@ -17,11 +17,11 @@ from pathlib import Path
 import pytest
 import yaml
 
-from finctl import kontenregeln, umstellen
-from finctl import umstellen_paare as paare
-from finctl.dateien import yaml_text
-from finctl.ledger.db import connect, init_db
-from finctl.tax import taxonomy as tx
+from finos import kontenregeln, umstellen
+from finos import umstellen_paare as paare
+from finos.dateien import yaml_text
+from finos.ledger.db import connect, init_db
+from finos.tax import taxonomy as tx
 
 HEUTE = date(2026, 10, 8)
 
@@ -168,7 +168,7 @@ def test_an_account_the_page_listed_without_fields_still_counts_as_an_account_ru
 
 def test_the_floor_comes_from_the_account_rule_and_then_from_the_threshold_of_the_account():
     """Seit N.3f gibt es keine zweite Quelle: Die Untergrenze steht in `forecast.yaml`."""
-    from finctl.forecast import konten as fk
+    from finos.forecast import konten as fk
 
     neu, _ = _legen(FORECAST_PAAR, FORECAST,
                     {"account_roles": {"giro": {"floor_cents": 120_000}}})
@@ -789,8 +789,8 @@ def test_a_loan_the_page_has_and_the_base_lacks_may_carry_its_own_follow_up_and_
 
 def test_a_follow_up_the_page_entered_changes_no_number_the_forecast_reads(tmp_path, monkeypatch):
     """Das `anschluss` der Datei geht in die Prognose, `anschluss_eingegeben` nie."""
-    from finctl.forecast import jahre
-    from finctl.realestate.loan import lade_kredite, segments_from
+    from finos.forecast import jahre
+    from finos.realestate.loan import lade_kredite, segments_from
 
     monkeypatch.setattr(jahre, "CONFIG_DIR", tmp_path)
 
@@ -826,11 +826,11 @@ def copy_ohne(spec: dict, feld: str) -> dict:
 
 def test_the_deadline_list_sees_a_follow_up_entered_on_the_page(tmp_path, monkeypatch):
     """`fristen` fragte `anschluss.<id>` der Seitendatei; jetzt fragt es den Kredit."""
-    from finctl import fristen, module
-    from finctl import kredite as kr
+    from finos import fristen, module
+    from finos import kredite as kr
 
     monkeypatch.setattr(module, "seite_an", lambda pfad: pfad == "/kredite")
-    monkeypatch.setattr("finctl.pfade.CONFIG_DIR", tmp_path)
+    monkeypatch.setattr("finos.pfade.CONFIG_DIR", tmp_path)
     spiel = {"loans": [{"id": "k1", "name": "K1", "status": "active",
                         "zinsbindung_end": date(2027, 6, 30),
                         "segments": [_segment(date(2024, 1, 1), date(2027, 6, 30), 2.0, 500)]},
@@ -924,8 +924,8 @@ def test_a_hidden_property_is_gone_and_its_note_stays_with_the_area():
 
 def test_the_property_numbers_reach_the_table_as_before(tmp_path):
     """`init` spiegelt die Zahlen der Datei; vorher kamen sie aus dem Overlay."""
-    from finctl import objekte
-    from finctl.ledger.db import connect, init_db
+    from finos import objekte
+    from finos.ledger.db import connect, init_db
 
     neu, _ = _legen(OBJEKTE_PAAR, OBJEKTE, OBJEKTE_SEITE)
     neu["properties"][0]["sold_on"] = date(2031, 1, 1)
@@ -1025,8 +1025,8 @@ def test_comments_of_a_loan_pair_become_notes_before_the_two_are_merged(tmp_path
 
 
 def test_the_loan_and_property_readers_and_writers_know_only_the_one_file(tmp_path):
-    from finctl import kredite, objekte
-    from finctl.realestate.loan import lade_kredite
+    from finos import kredite, objekte
+    from finos.realestate.loan import lade_kredite
 
     (tmp_path / "loans.yaml").write_text(yaml_text(KREDITE), encoding="utf-8")
     (tmp_path / "loans_custom.yaml").write_text(yaml_text(KREDITE_SEITE), encoding="utf-8")
@@ -1118,7 +1118,7 @@ def test_a_goal_value_the_page_replaced_stays_in_the_note_and_the_notes_meet_bas
 
 
 def test_the_order_dragged_on_the_page_becomes_a_key_and_holds_for_goals_it_does_not_name():
-    from finctl.forecast import ziele as zl
+    from finos.forecast import ziele as zl
 
     neu, _ = _legen(ZIELE_PAAR, ZIELE, ZIELE_SEITE)
     assert neu["reihenfolge"] == ["neu-a", "puffer"]
@@ -1154,8 +1154,8 @@ def test_a_hidden_goal_is_gone_and_its_note_stays_with_the_area():
 
 def test_an_emergency_fund_without_an_amount_keeps_its_default_a_reading_and_not_a_value(
         monkeypatch):
-    from finctl import assumptions as ann
-    from finctl.forecast import ziele as zl
+    from finos import assumptions as ann
+    from finos.forecast import ziele as zl
 
     monkeypatch.setattr(ann, "salary_floor_cents", lambda *a, **k: 250_000)
     basis = {"ziele": [{"id": zl.PUFFER_ZIEL, "name": "Notgroschen"}]}
@@ -1176,7 +1176,7 @@ def test_a_page_key_no_reader_knew_is_reported():
 
 
 def test_a_missing_goals_file_is_the_template_the_app_would_have_copied(tmp_path):
-    from finctl.forecast import ziele as zl
+    from finos.forecast import ziele as zl
 
     config = _config(tmp_path, **{"ziele_custom.yaml": {"ziele": {"neu": {"name": "N",
                                                                          "cents": 1}}}})
@@ -1267,8 +1267,8 @@ def test_a_value_the_page_carried_for_an_account_with_a_statement_stays_in_the_n
 
 def test_the_number_of_an_account_with_a_statement_stays_the_statement_whatever_the_page_carried(
         tmp_path):
-    from finctl import bestaende as best
-    from finctl.ledger.db import connect, init_db
+    from finos import bestaende as best
+    from finos.ledger.db import connect, init_db
 
     c = connect(init_db(tmp_path / "t.db"))
     try:
@@ -1351,7 +1351,7 @@ def test_the_verlauf_the_page_wrote_becomes_a_key_of_the_file_and_a_base_one_is_
     assert neu["verlauf"] == {"depot-a": {"2026-09": {"cents": 1_000_000,
                                                       "as_of": "2026-09-11"}}}
     assert list(neu)[-2:] == ["verlauf", "notizen"]
-    from finctl import bestaende as best
+    from finos import bestaende as best
 
     assert best.verlauf(neu) == neu["verlauf"]
     mit_basis, bericht = _legen_b({**BESTAENDE, "verlauf": {"x": {}}}, {})
@@ -1371,8 +1371,8 @@ def test_the_two_notes_of_the_area_meet_base_first_and_the_page_key_nobody_read_
 def test_the_init_mirror_takes_every_stand_under_its_own_date(tmp_path):
     """Jede Position mit Betrag steht unter ihrem eigenen Datum, sonst unter dem der Datei
     (Schritt 5b, E.7). Was aus der Datei verschwand, verschwindet auch aus der Tabelle."""
-    from finctl import cli
-    from finctl.ledger.db import connect, init_db
+    from finos import cli
+    from finos.ledger.db import connect, init_db
 
     neu, _ = _legen_b(BESTAENDE, BESTAENDE_SEITE, tmp_path, "giro-a")
     neu["balances"][2]["cents"] = 200_000
@@ -1476,7 +1476,7 @@ def test_comments_of_a_goals_pair_become_notes_before_the_two_are_merged(tmp_pat
 def test_the_odd_head_of_the_goals_page_file_goes_into_the_note_of_the_area(tmp_path):
     """`ziele_custom.yaml` trug eine aeltere Fassung des Kopfs der App: Sie weicht in einer
     Zahl ab, faellt deshalb nicht weg, und steht danach in der Notiz des Bereichs."""
-    from finctl.umstellen_form import KOEPFE
+    from finos.umstellen_form import KOEPFE
 
     kopf = KOEPFE["ziele_custom.yaml"][0].replace("1.100.000", "1.092.608")
     config = _config(tmp_path, **{
@@ -1490,11 +1490,11 @@ def test_the_odd_head_of_the_goals_page_file_goes_into_the_note_of_the_area(tmp_
 def test_the_goals_and_balances_readers_and_writers_know_only_the_one_file(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
 
-    from finctl import bestaende
-    from finctl.forecast import ziele as zl
-    from finctl.web.routen import konten as konten_seite
-    from finctl.web.routen import ziele as ziele_seite
-    from finctl.web.server import app
+    from finos import bestaende
+    from finos.forecast import ziele as zl
+    from finos.web.routen import konten as konten_seite
+    from finos.web.routen import ziele as ziele_seite
+    from finos.web.server import app
 
     for modul in (bestaende, konten_seite, ziele_seite):
         monkeypatch.setattr(modul, "CONFIG_DIR", tmp_path)
@@ -1524,9 +1524,9 @@ def test_saving_a_migrated_goal_without_a_name_and_a_migrated_position_changes_n
         tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
 
-    from finctl.web.routen import konten as konten_seite
-    from finctl.web.routen import ziele as ziele_seite
-    from finctl.web.server import app
+    from finos.web.routen import konten as konten_seite
+    from finos.web.routen import ziele as ziele_seite
+    from finos.web.server import app
 
     for modul in (konten_seite, ziele_seite):
         monkeypatch.setattr(modul, "CONFIG_DIR", tmp_path)
@@ -1649,7 +1649,7 @@ def test_rules_a_hidden_rule_is_gone_and_its_note_stays_with_the_area():
 
 
 def test_rules_a_general_rule_the_page_changed_stands_whole_and_holds_instead_of_the_shipped_one():
-    from finctl.rules import engine
+    from finos.rules import engine
 
     neu, gelegt = _legen(REGELN_PAAR, REGELN, REGELN_SEITE)
     [regel] = [r for r in neu["rules"] if r["id"] == "allg-supermarkt"]
@@ -1666,7 +1666,7 @@ def test_rules_a_general_rule_the_page_changed_stands_whole_and_holds_instead_of
 
 
 def test_rules_a_general_rule_the_page_hid_stays_hidden_even_behind_an_own_rule_with_its_id():
-    from finctl.rules import engine
+    from finos.rules import engine
 
     neu, _ = _legen(REGELN_PAAR, REGELN, REGELN_SEITE)
     assert neu["allgemeine_regeln_aus"] == ["allg-finanzamt", "allg-gehalt"]
@@ -1678,7 +1678,7 @@ def test_rules_a_general_rule_the_page_hid_stays_hidden_even_behind_an_own_rule_
 
 
 def test_rules_a_hidden_general_rule_stays_hidden_when_the_layer_is_switched_on_later():
-    from finctl.rules import engine
+    from finos.rules import engine
 
     basis = {**REGELN, "allgemeine_regeln": False}
     neu, _ = _legen(REGELN_PAAR, basis, REGELN_SEITE)
@@ -1709,7 +1709,7 @@ def test_rules_a_missing_base_is_the_template_the_app_would_have_copied(tmp_path
 
 
 def test_rules_the_two_writers_that_change_the_file_as_text_before_write_only_rules_yaml(tmp_path):
-    from finctl.rules import engine
+    from finos.rules import engine
 
     config = _config(tmp_path, **{"rules.yaml": REGELN, "rules_custom.yaml": REGELN_SEITE})
     umstellen.ausfuehren(config.parent, heute=HEUTE)
@@ -1758,7 +1758,7 @@ def test_accounts_the_page_replaces_field_by_field_and_an_account_only_it_had_st
     assert je_id["giro-a"]["ingest_mode"] == "summary"
     assert je_id["giro-a"]["parser_profile"] == "profil-a"        # was die Seite nicht nannte
     # Die Felder eines Kontos der Seite stehen in der Reihenfolge, in der die App sie schreibt.
-    from finctl import konten
+    from finos import konten
 
     assert [k for k in je_id["neu-a"] if k != "notiz"] == [
         f for f in konten.FELDER if f in je_id["neu-a"]]
@@ -1834,12 +1834,12 @@ def test_accounts_the_account_modes_the_balances_merge_asks_for_survive_the_merg
 
 
 def test_accounts_what_the_page_creates_goes_into_the_one_file_and_reads_back(tmp_path):
-    from finctl import konten
+    from finos import konten
 
     config = _config(tmp_path, **{"accounts.yaml": KONTEN, "accounts_custom.yaml": KONTEN_SEITE})
     umstellen.ausfuehren(config.parent, heute=HEUTE)
     db = sqlite3.connect(":memory:")
-    db.executescript(Path("finctl/ledger/schema.sql").read_text(encoding="utf-8"))
+    db.executescript(Path("finos/ledger/schema.sql").read_text(encoding="utf-8"))
     konten.anlegen(db, {"id": "extra", "display_name": "Extra", "institution": "Bank D",
                         "account_type": "giro", "ingest_mode": "summary"}, config,
                    tmp_path / "statements")
@@ -1887,7 +1887,7 @@ def test_lebensplan_every_reader_of_person_angaben_reads_what_it_read_before():
     for seite in (LEBEN_SEITE, {}, {"person": {"rente_ab_alter": 60}}, leer):
         neu, _ = _legen(LEBEN_PAAR, LEBEN, seite)
         assert LEBEN_PAAR.alt(LEBEN, seite) == LEBEN_PAAR.neu(neu), seite
-    from finctl import person
+    from finos import person
 
     neu, _ = _legen(LEBEN_PAAR, LEBEN, LEBEN_SEITE)
     assert person.aus_spec(neu) == {"geburtsdatum": date(1981, 8, 16),
@@ -1944,7 +1944,7 @@ def test_lebensplan_without_a_base_file_the_template_is_the_base(tmp_path):
 
 
 def test_lebensplan_the_page_writes_the_file_whole_after_the_merge(tmp_path):
-    from finctl import person
+    from finos import person
 
     config = _config(tmp_path, **{"lebensplan.yaml": LEBEN, "lebensplan_custom.yaml": LEBEN_SEITE})
     umstellen.ausfuehren(config.parent, heute=HEUTE)
@@ -1996,7 +1996,7 @@ def test_backup_the_page_file_alone_becomes_the_file_and_the_base_alone_has_noth
 
 
 def test_backup_the_reader_and_the_writer_know_only_the_one_file(tmp_path, monkeypatch):
-    from finctl import ops
+    from finos import ops
 
     config = _config(tmp_path, **{"backup.yaml": SICHERUNG, "backup_custom.yaml": SICHERUNG_SEITE})
     monkeypatch.setattr(ops, "CONFIG_DIR", config)
@@ -2139,9 +2139,9 @@ def test_a_merge_of_the_four_that_loses_something_is_a_failed_check_and_writes_n
 def test_the_readers_and_writers_of_rules_accounts_and_lebensplan_know_only_the_one_file(
         tmp_path):
     """Eine Seitendatei, die nach der Umstellung stehen bliebe, gilt nicht mehr."""
-    from finctl import konten, person
-    from finctl.rules import engine
-    from finctl.rules import regelwerk as rw
+    from finos import konten, person
+    from finos.rules import engine
+    from finos.rules import regelwerk as rw
 
     config = _config(tmp_path, **{
         "rules.yaml": REGELN, "rules_custom.yaml": REGELN_SEITE,
@@ -2162,7 +2162,7 @@ def test_the_readers_and_writers_of_rules_accounts_and_lebensplan_know_only_the_
     rw.speichern(e, config / "rules.yaml")
     person.setzen({"rente_ab_alter": "64"}, config)
     db = sqlite3.connect(":memory:")
-    db.executescript(Path("finctl/ledger/schema.sql").read_text(encoding="utf-8"))
+    db.executescript(Path("finos/ledger/schema.sql").read_text(encoding="utf-8"))
     konten.anlegen(db, {"id": "extra", "display_name": "Extra", "institution": "Bank D",
                         "account_type": "giro", "ingest_mode": "summary"}, config,
                    tmp_path / "statements")
@@ -2209,7 +2209,7 @@ def _ansicht(paar: paare.Paar, seite: dict) -> dict:
 
 
 def test_settings_the_twelve_values_go_to_the_path_the_loader_gave_them():
-    from finctl import assumptions as ann
+    from finos import assumptions as ann
 
     werte = {"inflation_pa": 0.03, "rendite_nominal_pa": 0.02, "rendite_depot_pa": 0.05,
              "sparerpauschbetrag_cents": 200_000, "kostenschwelle_pa": 0.01,
@@ -2313,7 +2313,7 @@ def test_settings_the_merged_floors_read_like_the_file_and_the_page_did():
 
 
 def test_settings_a_floor_set_next_to_floor_from_loan_stays_behind_the_rate(monkeypatch):
-    from finctl.forecast import konten as fk
+    from finos.forecast import konten as fk
 
     basis = {"account_roles": {"rate": {"role": "servicing", "floor_from_loan": "k1"}}}
     neu, _ = _legen(UNTERGRENZEN_PAAR, basis, {"einstellungen": {"floor_cents:rate": 3_000}})
@@ -2502,7 +2502,7 @@ def test_settings_a_merge_that_loses_a_value_a_floor_or_a_note_writes_nothing(
 
 def test_settings_a_scenario_file_reads_the_same_values_after_the_run_as_before(tmp_path):
     """Eine Szenariodatei bekam nie ein Overlay und erbt nichts aus `assumptions.yaml`."""
-    from finctl import assumptions as ann
+    from finos import assumptions as ann
 
     pessimistisch = {**ANNAHMEN, "inflation_pa": 0.04}
     config = _config(tmp_path, **{"assumptions.pessimistisch.yaml": pessimistisch,
@@ -2533,7 +2533,7 @@ def test_settings_a_scenario_file_reads_the_same_values_after_the_run_as_before(
 
 
 def test_settings_the_readers_and_writers_know_only_the_two_files(tmp_path, monkeypatch):
-    from finctl import assumptions as ann
+    from finos import assumptions as ann
 
     config = _settings_ordner(tmp_path) / "config"
     umstellen.ausfuehren(config.parent, heute=HEUTE)
@@ -2578,7 +2578,7 @@ def test_settings_init_writes_nothing_into_the_settings_table(tmp_path, monkeypa
     """Nach dem Zusammenlegen liest niemand die Tabelle mehr, und `init` fuellt sie nicht."""
     from typer.testing import CliRunner
 
-    from finctl import cli, module, nachfuehren
+    from finos import cli, module, nachfuehren
 
     wurzel = _settings_ordner(tmp_path / "w")
     config = wurzel / "config"
@@ -2598,7 +2598,7 @@ def test_settings_init_writes_nothing_into_the_settings_table(tmp_path, monkeypa
 
 
 def test_settings_the_app_stops_for_every_page_file_of_every_pair_in_a_migrated_folder(tmp_path):
-    """Nacheinander jede Seitendatei, die `finctl umstellen` zusammenlegen wuerde."""
+    """Nacheinander jede Seitendatei, die `finos umstellen` zusammenlegen wuerde."""
     import importlib.util
 
     muster = Path(__file__).parent / "musterhaushalt"
@@ -2837,7 +2837,7 @@ def test_settings_a_fresh_ledger_has_no_settings_table(tmp_path):
 def test_settings_the_command_names_the_way_out_and_discards_on_request(tmp_path, monkeypatch):
     from typer.testing import CliRunner
 
-    from finctl import cli
+    from finos import cli
 
     wurzel = _settings_ordner(tmp_path)
     db = _tabelle(wurzel, *GLEICH, ("floor_cents:alt", "1234"))

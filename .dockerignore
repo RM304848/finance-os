@@ -3,6 +3,6 @@
 !pyproject.toml
 !requirements.lock
 !LICENSE.md
-!finctl/
+!finos/
 **/__pycache__
 **/*.pyc

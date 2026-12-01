@@ -23,7 +23,7 @@ ist, bleibt fest.
     python tests/musterhaushalt/bauen.py ZIEL        # Datenordner in ZIEL bauen
 
 `tests/conftest.py` ruft das auf, wenn die Tests auf dem Musterhaushalt
-laufen sollen (FINCTL_TESTDATEN=muster oder kein `config/` im Projekt).
+laufen sollen (FINOS_TESTDATEN=muster oder kein `config/` im Projekt).
 """
 
 from __future__ import annotations
@@ -318,17 +318,17 @@ def _erwartet_zuordnen(conn, ziel: Path) -> None:
 
 def bauen(ziel: Path, heute: date | None = None) -> dict:
     """Datenordner samt Hauptbuch. Im eigenen Prozess: die Pfade werden beim
-    ersten `import finctl` gelesen, und FINCTL_DATEN muss dann schon stehen."""
+    ersten `import finos` gelesen, und FINOS_DATEN muss dann schon stehen."""
     heute = heute or date.today()
-    if os.environ.get("FINCTL_DATEN") != str(ziel):
-        raise SystemExit("FINCTL_DATEN muss auf das Ziel zeigen")
+    if os.environ.get("FINOS_DATEN") != str(ziel):
+        raise SystemExit("FINOS_DATEN muss auf das Ziel zeigen")
     dateien(ziel, heute)
     from typer.testing import CliRunner
 
-    from finctl import ops
-    from finctl.cli import app
-    from finctl.ledger import db as ledger
-    from finctl.pfade import DB_PATH
+    from finos import ops
+    from finos.cli import app
+    from finos.ledger import db as ledger
+    from finos.pfade import DB_PATH
 
     ergebnis = CliRunner().invoke(app, ["init", "--json"])
     if ergebnis.exit_code:
@@ -350,7 +350,7 @@ def main() -> None:
     if ziel.exists() and any(ziel.iterdir()):
         shutil.rmtree(ziel)
     ziel.mkdir(parents=True, exist_ok=True)
-    os.environ["FINCTL_DATEN"] = str(ziel)
+    os.environ["FINOS_DATEN"] = str(ziel)
     sys.path.insert(0, str(HIER.parent.parent))
     bericht = bauen(ziel)
     if not bericht["ok"]:

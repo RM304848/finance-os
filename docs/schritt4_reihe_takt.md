@@ -31,7 +31,7 @@ Diese Punkte sind festgelegt. Eine Sitzung, die einen davon für falsch hält,
 hört auf und berichtet, statt ihn anders umzusetzen.
 
 1. **Eine Reihe ist Gegenpartei und Kategorie, über alle Konten.** Dieselbe
-   Definition wie `finctl/ledger/reihe.py` (`counterparty_norm` und
+   Definition wie `finos/ledger/reihe.py` (`counterparty_norm` und
    `mgmt_category_id` des Teils), ohne die Betragstoleranz der Verträge. Teile
    ohne Gegenpartei gehören zu keiner Reihe und zählen im Rest ihrer Kategorie
    (Entscheidung 6). Eine Gegenpartei, die in derselben Kategorie Abo und
@@ -196,7 +196,7 @@ hört auf und berichtet, statt ihn anders umzusetzen.
    Der Haushalt sagt, wie oft, nicht, dass es weitergeht; dafür gibt es
    Planzeilen. Wie Annahmen und Planzeilen in Schritt 3 gelten
    Handentscheidungen für beide Stichtage der Wirkung so, wie sie heute
-   stehen. Geschrieben wird die Datei über `finctl/dateien.py`.
+   stehen. Geschrieben wird die Datei über `finos/dateien.py`.
 
 9. **Einmalig ersetzt den Block `sondereffekt`.** Heute ist er genau die
    Kategorie `immobilie/kaufnebenkosten`, fest im Code. Künftig heißt der
@@ -254,7 +254,7 @@ hört auf und berichtet, statt ihn anders umzusetzen.
     je Konto mehr als heute, und `/konten` und `/monatsabschluss` lesen ihre
     Dateien schon jetzt je Konto neu (3.7: 278 und 363 Lesevorgänge, rund
     90 % der Seitenzeit). Behoben wird es mit einem Zwischenspeicher je Datei
-    in `finctl/dateien.py`, nicht mit Werten durch jede Schicht: 78 Stellen
+    in `finos/dateien.py`, nicht mit Werten durch jede Schicht: 78 Stellen
     lesen YAML, und das Muster steckt in allen. Der Schlüssel ist der Pfad mit
     `st_mtime_ns` und `st_size`; zurück kommt eine Kopie, damit kein Aufrufer
     den Speicher verändert.
@@ -265,9 +265,9 @@ Die Teilschritte 4.1, 4.2 und 4.6 sind **gleich**: Keine Zahl und kein Text
 auf einer Seite ändert sich. Fertig heißt:
 
 ```bash
-export FINCTL_DATEN="$HOME/Library/Application Support/Finance OS Entwicklung"
+export FINOS_DATEN="$HOME/Library/Application Support/Finance OS Entwicklung"
 .venv/bin/python -m pytest -q
-FINCTL_TESTDATEN=muster .venv/bin/python -m pytest -q
+FINOS_TESTDATEN=muster .venv/bin/python -m pytest -q
 .venv/bin/python tests/referenz.py pruefen
 ```
 
@@ -326,7 +326,7 @@ gilt:
 
 Entscheidung 14.
 
-- `finctl/dateien.py` bekommt `yaml_lesen(pfad) -> Any`: liest die Datei
+- `finos/dateien.py` bekommt `yaml_lesen(pfad) -> Any`: liest die Datei
   einmal und gibt bei unverändertem `(st_mtime_ns, st_size)` eine tiefe Kopie
   des Gelesenen zurück. Fehlt die Datei, wie die Aufrufer es heute behandeln
   (die Funktion wirft nicht anders als `read_text`).
@@ -382,7 +382,7 @@ Entscheidungen 1 bis 5. Noch rechnet keine Vorschau damit.
   Gegenpartei (`counterparty_norm`, leer als `""`), `dedup_hash`. Ein Test
   hält fest, dass `summiere` über die Teile je Monat genau `monatssummen`
   ergibt, für jede Umbuchungsregel.
-- **`finctl/forecast/takt.py`**, rein, ohne Datenbank und Dateien:
+- **`finos/forecast/takt.py`**, rein, ohne Datenbank und Dateien:
   - `Takt = int | Literal["einmalig", "unregelmaessig"]`, die festen Werte
     als Konstante.
   - `erkennen(buchungen: list[tuple[date, int]], *, fixkosten: bool) -> Erkannt`
@@ -398,7 +398,7 @@ Entscheidungen 1 bis 5. Noch rechnet keine Vorschau damit.
   24 Monate bis `bis` und erkennt je Reihe den Takt; `festgelegt` sind die
   Handentscheidungen (in 4.2 leer). Liegt in `forecast/`, nicht in
   `ledger/`, weil nur die Vorschauen sie brauchen.
-- **`finctl reihen`** (CLI, nur lesen): die Reihen mit festem Takt, je Zeile
+- **`finos reihen`** (CLI, nur lesen): die Reihen mit festem Takt, je Zeile
   Gegenpartei, Kategorie, Takt, Betrag je Termin, letzter Termin, läuft oder
   beendet; `--alle` zeigt auch die unregelmäßigen. Für das Review auf der
   Entwicklungskopie.
@@ -421,18 +421,18 @@ Entscheidungen 1 bis 5. Noch rechnet keine Vorschau damit.
   öffnen, nach dem Muster von
   `test_the_calculation_touches_neither_the_ledger_nor_config`.
 
-**Fertig wenn:** gleich. Der Bericht legt die Ausgabe von `finctl reihen` auf
+**Fertig wenn:** gleich. Der Bericht legt die Ausgabe von `finos reihen` auf
 der Entwicklungskopie bei (im Chat, nicht im Repository) und nennt, welche
 Reihen ihm falsch erkannt vorkommen.
 
 **Umgesetzt am 05.10.2026.** `messung.teile` mit der Bedingungsfunktion
 `_bedingungen`, die `monatssummen` und `teile` gemeinsam benutzen (Test: je
 Umbuchungsregel, `hashes`, `ohne_kategorie` und Kontenwahl ergibt `summiere`
-über die Teile genau `monatssummen`). `finctl/forecast/takt.py` mit
+über die Teile genau `monatssummen`). `finos/forecast/takt.py` mit
 `erkennen`, `termine_bilden`, `fortschreiben` (rein; ein Test sperrt Dateien und
 `sqlite3.connect`) und `reihen` (liest die 24 Monate bis `bis`; `festgelegt` ist
 ein Mapping `(Gegenpartei, Kategorie) -> Takt`, in 4.3 füllt es die Datei).
-`finctl reihen [--alle] [--json]`. `tests/test_takt.py`: je Fall der Liste oben
+`finos reihen [--alle] [--json]`. `tests/test_takt.py`: je Fall der Liste oben
 eine erfundene Reihe, dazu Lesen, Entscheidung und der Befehl. Auslegungen, wo
 der Plan offen ließ:
 
@@ -488,7 +488,7 @@ keine Vorschau mit dem Takt, also bleibt `pruefen` gleich.
     unregelmäßig (vorher jährlich);
   - Jahresprämie in drei Raten: weiter jährlich;
   - die Nachzahlung zwischen gleichen Abschlägen: weiter Ausreißer.
-- `finctl reihen` auf der Entwicklungskopie vorher und nachher: Der Bericht
+- `finos reihen` auf der Entwicklungskopie vorher und nachher: Der Bericht
   nennt die Reihen, deren Takt oder Betrag je Termin sich ändert, mit Grund.
 
 **Fertig wenn:** gleich.
@@ -499,7 +499,7 @@ geltenden Höhe ist `beginn_der_hoehe(termine, betrag)`; `erkennen` und
 `fortschreiben` benutzen ihn, `Beitrag.verlauf` nennt die Termine davor (für 4.4
 und `/reihen`: der Weg der Reihe, nicht zu verwechseln mit dem Verlauf der Stände
 im Glossar). `Reihen.nach_schluessel` sucht über ein Wörterbuch. Ein Test je Fall
-der Liste, dazu die Erhöhung vor zwei Terminen angepasst (siehe unten). `finctl
+der Liste, dazu die Erhöhung vor zwei Terminen angepasst (siehe unten). `finos
 reihen` zeigt „(n im Verlauf)“. Auslegungen, wo der Plan offen ließ:
 
 - **Keine geltende Höhe heißt: kein gleicher Betrag.** `beginn_der_hoehe` gibt
@@ -558,7 +558,7 @@ keine Vorschau mit dem Takt, also bleibt `pruefen` gleich.
     Takts, die Reihe läuft bis 1,5 Takte danach (hält den Preis fest);
   - drei Raten in Folgemonaten, zwei Jahre: jährlich, Betrag die Summe;
   - monatlich Januar bis März und September bis November: unregelmäßig.
-- `finctl reihen` vorher und nachher wie in 4.2b, mit Grund je Änderung.
+- `finos reihen` vorher und nachher wie in 4.2b, mit Grund je Änderung.
 
 **Fertig wenn:** gleich.
 
@@ -582,7 +582,7 @@ Auslegungen, wo der Plan offen ließ:
   t = 12 zwei); neu ist nur, dass davon zwei (bei t = 12 einer) zur geltenden
   Höhe gehören dürfen.
 
-`finctl reihen --alle` auf der Entwicklungskopie, vorher und nachher: 21 von 271
+`finos reihen --alle` auf der Entwicklungskopie, vorher und nachher: 21 von 271
 Reihen ändern sich, keine kommt dazu oder fällt weg. Gründe: Die Lücke macht zwei
 Reihen unregelmäßig (Kraftstoff, „alle 2 Monate“ über 13 Monate verteilt;
 Kreditzinsen mit elf Monaten Pause, deren Rest eine zweite, zerfallene
@@ -611,13 +611,13 @@ der Haushalt auf `/reihen` fest.
 
 Entscheidungen 8 und 9.
 
-- **`config/reihen_custom.yaml`** lesen und schreiben (`finctl/reihen.py`,
-  Schreiben über `finctl/dateien.py`, Lesen über `yaml_lesen`). `takt.reihen`
+- **`config/reihen_custom.yaml`** lesen und schreiben (`finos/reihen.py`,
+  Schreiben über `finos/dateien.py`, Lesen über `yaml_lesen`). `takt.reihen`
   nimmt die Einträge als `festgelegt`.
 - **Merkmal `einmalig`** in der Taxonomie (Schlüssel `einmalig: true` wie
   `fix: true`), Spalte `mgmt_categories.einmalig` (`ledger/db.py`, wie
   `fixkosten`). Kaufnebenkosten bekommen es in
-  `finctl/vorgaben/taxonomy.yaml` und im Musterhaushalt.
+  `finos/vorgaben/taxonomy.yaml` und im Musterhaushalt.
 - **Block `einmalig`** statt `sondereffekt`, als erster Arm in
   `abgleich.bloecke`: `COALESCE(m.einmalig, 0) = 1` oder die Buchung ist
   einmalig gesetzt (`t.dedup_hash IN (...)`, die Kennungen aus der Datei; wie
@@ -626,7 +626,7 @@ Entscheidungen 8 und 9.
   `cashflow`, `ohne_objekt`, `prognosebasis`, `treffer` nennen `einmalig`.
   `treffer._ist_zaehlt`, `ohne_objekt` und die Abfrage in
   `routen/planung.py` fragen den Block oder das Merkmal statt der Kategorie.
-- **Die Seite `/reihen`** (eigenes Modul in `finctl/web/routen/`, vorher
+- **Die Seite `/reihen`** (eigenes Modul in `finos/web/routen/`, vorher
   `docs/design_conventions.yaml` lesen): je Reihe Gegenpartei, Kategorie,
   Takt (erkannt oder festgelegt, sichtbar unterschieden), Betrag je Termin,
   letzter Termin, läuft oder beendet, Jahreswert. Vorgabe: die Reihen mit
@@ -643,10 +643,10 @@ Entscheidungen 8 und 9.
 ein Test zeigt, dass eine einmalig gesetzte Buchung im Block `einmalig`
 landet und aus der Basis der Hochrechnung fällt.
 
-**Umgesetzt am 05.10.2026.** `finctl/reihen.py` liest und schreibt
+**Umgesetzt am 05.10.2026.** `finos/reihen.py` liest und schreibt
 `reihen_custom.yaml` (`lesen`, `festgelegt`, `festlegen`, `einmalig_setzen`,
 `laden` = `takt.reihen` mit den Einträgen); die Seite ist
-`finctl/web/routen/reihen.py` mit `reihen.html`, im Modul Prognose, in der
+`finos/web/routen/reihen.py` mit `reihen.html`, im Modul Prognose, in der
 Navigation unter Stammdaten, mit Handbuchabschnitt. Merkmal `einmalig`:
 Spalte `mgmt_categories.einmalig`, im Lader wie `fix` (am Ast für alle Kinder
 oder am Kind). Block `einmalig` (`abgleich.EINMALIG`), bei der Zuordnung zuerst
@@ -951,7 +951,7 @@ Kreis oder ein Eintrag auf sich selbst ist ein Fehler, der die Datei nennt),
 `takt.reihen(zusammen=...)` gruppiert nach der aufgelösten Gegenpartei, `Reihe.schreibweisen`
 nennt, was zusammengeführt ist. `forecast/zusammenfuehren.py` schlägt Paare vor; `/reihen`
 zeigt sie unter „Vorschläge“, bietet an jeder Reihe „Gehört zu“ und „Trennen“
-(`POST /api/reihen/zusammen`), und `finctl reihen` zählt „(+n zusammengeführt)“. Auslegungen,
+(`POST /api/reihen/zusammen`), und `finos reihen` zählt „(+n zusammengeführt)“. Auslegungen,
 wo der Plan offen ließ:
 
 - **Die Zusammenführung gilt je Gegenpartei, nicht je Reihe,** also in jeder Kategorie, in der
@@ -1025,7 +1025,7 @@ Schreibweisen zusammengehören, entscheidet der Haushalt auf `/reihen`, im Allta
   trägt, bekommt das Merkmal an Kaufnebenkosten, bevor der echte Datenordner diesen Code
   sieht (Fund aus 4.3, bestehende Datenordner kennen `einmalig` nicht). Dazu die
   Spalte `mgmt_categories.einmalig` in einer Datenbank, die sie nicht hat: Ein Lauf
-  dieses Checkouts ohne `FINCTL_DATEN` scheiterte zweimal an „no such column“.
+  dieses Checkouts ohne `FINOS_DATEN` scheiterte zweimal an „no such column“.
   Bewiesen wird es an einer Kopie der Entwicklungskopie im Scratchpad, der Merkmal
   und Spalte genommen sind: Nach dem Nachführen ist `pruefen` gegen diese Kopie
   gleich. Der echte Datenordner wird dafür weder gelesen noch geschrieben.
@@ -1044,7 +1044,7 @@ Schreibweisen zusammengehören, entscheidet der Haushalt auf `/reihen`, im Allta
 **Fertig wenn:** gleich.
 
 **Umgesetzt am 06.10.2026.** Der Punkt zu `docs/Neufassung_plan.md` ist nicht Teil dieser
-Sitzung (Opus). Das Nachführen steht in `finctl/nachfuehren.py`, drei Teile:
+Sitzung (Opus). Das Nachführen steht in `finos/nachfuehren.py`, drei Teile:
 
 - **Die Spalte** legt `ledger.db.connect` an, die einzige Tür zum Hauptbuch (vier Aufrufer):
   Es ruft `_add_missing_columns`, bisher nur `init`. Ein zweiter Prozess, der die Spalte
@@ -1064,7 +1064,7 @@ Sitzung (Opus). Das Nachführen steht in `finctl/nachfuehren.py`, drei Teile:
   Ziele und Treffer-Check zählten die Kaufnebenkosten wieder mit.
 
 Aufgerufen wird es dort, wo ein Datenordner zum ersten Mal mit neuem Code zusammentrifft:
-`finctl init` (`taxonomie`, im Bericht und in der JSON-Ausgabe als `nachgefuehrt`), jeder
+`finos init` (`taxonomie`, im Bericht und in der JSON-Ausgabe als `nachgefuehrt`), jeder
 Befehl, der das Hauptbuch braucht (`_require_db`, auf stderr), und der Start der App
 (`lifespan` in `web/server.py`, nicht beim Import: ein Import schreibt keine Datei). Das
 Modul steht in `module.APP` (`tests/test_module.py` verlangt einen Platz für jede Datei).
@@ -1131,7 +1131,7 @@ demselben Arbeitsprozess rot machte.
 
 ## Wo ein stärkeres Modell sich lohnt
 
-- **Nach 4.2:** die Ausgabe von `finctl reihen` gegen die Entwicklungskopie
+- **Nach 4.2:** die Ausgabe von `finos reihen` gegen die Entwicklungskopie
   lesen. Falsch erkannte Reihen ändern die Konstanten aus Entscheidung 3,
   bevor 4.4 sie in Zahlen gießt.
 - **Nach 4.4 und 4.5:** Review des Diffs von `pruefen`, dann schreibt Opus die
@@ -1141,7 +1141,7 @@ demselben Arbeitsprozess rot machte.
 
 > Setze Teilschritt 4.N aus `docs/schritt4_reihe_takt.md` um. Lies vorher
 > `CLAUDE.md`, `CONTEXT.md` und den ganzen Plan, besonders die
-> Entscheidungen. Arbeite mit `FINCTL_DATEN` auf der Entwicklungskopie.
+> Entscheidungen. Arbeite mit `FINOS_DATEN` auf der Entwicklungskopie.
 > Fertig ist der Teilschritt, wie er es dort sagt. Starte `pruefen` erst,
 > wenn du keine Datei mehr änderst. Schreib die Referenz nicht neu. Für einen
 > Vorher-Stand nutze nur `pruefen` oder `neu_bauen`. Bleibt ein Gleich-Schritt
@@ -1163,7 +1163,7 @@ Schritt es anfassen muss.
   jung ist (der Server liest sie bis dahin je Aufruf wie vorher). **Warum:**
   Ein Test, der eine Datei zweimal in schneller Folge schreibt, hätte sonst
   gelegentlich den alten Inhalt gesehen. **Schritt:** keiner; wer die Frist
-  verkürzen will, ändert eine Konstante in `finctl/dateien.py`.
+  verkürzen will, ändert eine Konstante in `finos/dateien.py`.
 - **4.1, der Speicher gilt je Prozess:** Das laufende Dashboard behält gelesene
   Dateien über Aufrufe hinweg und sieht eine Änderung von Hand am nächsten
   Aufruf (die Dateizeit ändert sich). Eine Datei, die ein Programm ändert und
@@ -1326,7 +1326,7 @@ Schritt es anfassen muss.
   vor dem ersten Alltagsstart mit diesem Code: den echten Datenordner nachziehen, oder
   eine Migration, die einer `taxonomy.yaml` ohne ein einziges `einmalig` das Merkmal an
   Kaufnebenkosten gibt (Schritt 5 fasst den Datenordner ohnehin an).
-  **Erledigt in 4.6** (`finctl/nachfuehren.py`, siehe dort). Der Umstieg des echten
+  **Erledigt in 4.6** (`finos/nachfuehren.py`, siehe dort). Der Umstieg des echten
   Datenordners (Neufassung, „Umstieg“) braucht dafür keinen eigenen Schritt: Das Nachführen
   läuft beim ersten Befehl und beim Start der App von selbst.
 - **4.3, Umbenennen auf /kategorien verliert die Merkmale einer Kategorie:**

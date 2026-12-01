@@ -17,8 +17,8 @@ from pathlib import Path
 WURZEL = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(WURZEL))
 
-import finctl  # noqa: E402
-from finctl.web import handbuch  # noqa: E402
+import finos  # noqa: E402
+from finos.web import handbuch  # noqa: E402
 
 QUELLE = WURZEL / "docs" / "installation.md"
 
@@ -46,7 +46,7 @@ def seite(nummer: str) -> str:
 
 def main() -> None:
     ziel = Path(sys.argv[1] if len(sys.argv) > 1 else "Anleitung.html")
-    ziel.write_text(seite(finctl.__version__), encoding="utf-8")
+    ziel.write_text(seite(finos.__version__), encoding="utf-8")
     print(ziel)
 
 

@@ -5,8 +5,8 @@ from __future__ import annotations
 
 from datetime import date
 
-from finctl.forecast import jahre as jm
-from finctl.renten import Quelle
+from finos.forecast import jahre as jm
+from finos.renten import Quelle
 
 
 def _rente(**kw) -> Quelle:
@@ -102,7 +102,7 @@ def _bav(**kw) -> Quelle:
 
 
 def _teilzeitzeilen(anteil: float, start: date, ende: date | None = None) -> tuple:
-    from finctl.forecast import szenarien as sz
+    from finos.forecast import szenarien as sz
 
     klammer = sz.Scenario(id="teilzeit", name="Teilzeit", active=True, lines=[
         sz.Line(label="Teilzeit", amount_cents=0, kind="teilzeit", anteil=anteil,
@@ -115,7 +115,7 @@ def _prozent(satz: float) -> str:
 
 
 def _satz_text(q) -> str:
-    from finctl import renten
+    from finos import renten
 
     return _prozent(renten.satz(q, q.ab))
 
@@ -134,7 +134,7 @@ def test_without_part_time_the_model_pays_the_amount_of_the_letter():
 
 
 def test_part_time_lowers_the_payout_by_the_contribution_it_cuts():
-    from finctl import renten
+    from finos import renten
 
     q = _bav()
     zeilen = _teilzeitzeilen(0.5, date(2041, 1, 1))
@@ -187,7 +187,7 @@ def _zeile(q=None, teilzeit=(0.5, date(2041, 1, 1)), rente_ab=date(2056, 1, 1)) 
 
 
 def test_the_line_names_stand_contribution_rate_and_the_payout_with_and_without_part_time():
-    from finctl import renten
+    from finos import renten
 
     q = _bav()
     mit = renten.auszahlung_cents(q, q.ab, renten.teilzeit_ab(0.5, date(2041, 1, 1)),
@@ -207,8 +207,8 @@ def test_without_part_time_in_the_assumptions_only_the_payout_without_it_stands(
 
 
 def test_a_check_value_without_a_rate_gets_the_rate_that_leads_to_it():
-    from finctl import renten
-    from finctl.renten import Pruefwert
+    from finos import renten
+    from finos.renten import Pruefwert
 
     q = _bav(pruefwert=Pruefwert(satz=None, cents=40_000_000, zum=date(2056, 1, 1)))
     s = renten.satz_zu(q, date(2056, 1, 1), 40_000_000)
@@ -219,7 +219,7 @@ def test_a_check_value_without_a_rate_gets_the_rate_that_leads_to_it():
 
 
 def test_a_check_value_with_a_rate_keeps_it_and_still_names_the_rate_that_leads_to_it():
-    from finctl.renten import Pruefwert
+    from finos.renten import Pruefwert
 
     q = _bav(pruefwert=Pruefwert(satz=0.06, cents=40_000_000, zum=date(2056, 1, 1)))
     zeile = _zeile(q)
@@ -227,7 +227,7 @@ def test_a_check_value_with_a_rate_keeps_it_and_still_names_the_rate_that_leads_
 
 
 def test_a_check_value_no_rate_can_reach_is_said_not_guessed():
-    from finctl.renten import Pruefwert
+    from finos.renten import Pruefwert
 
     q = _bav(pruefwert=Pruefwert(satz=None, cents=10 ** 15, zum=date(2056, 1, 1)))
     assert "kein Satz von Stand und Beitrag führt zu ihm" in _zeile(q)

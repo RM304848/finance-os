@@ -27,7 +27,7 @@ jobs:
         os: [windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     env:
-      FINCTL_TESTDATEN: muster
+      FINOS_TESTDATEN: muster
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6

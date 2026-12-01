@@ -14,7 +14,7 @@ from datetime import date
 import pytest
 import yaml
 
-from finctl import objekte
+from finos import objekte
 
 BASIS = """properties:
   - id: altbau

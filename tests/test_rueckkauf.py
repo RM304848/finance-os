@@ -10,8 +10,8 @@ from datetime import date
 
 import pytest
 
-from finctl import bestaende as best
-from finctl.ledger.db import connect, init_db
+from finos import bestaende as best
+from finos.ledger.db import connect, init_db
 
 FELDER = {"rueckkauf_cents": 20_000_00, "rueckkauf_as_of": "2026-04-01",
           "eingezahlt_cents": 18_000_00}

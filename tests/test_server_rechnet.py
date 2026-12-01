@@ -17,14 +17,14 @@ import yaml
 pytest.importorskip("httpx")
 from fastapi.testclient import TestClient
 
-from finctl.ledger import db as ledger
-from finctl.ledger.db import (
+from finos.ledger import db as ledger
+from finos.ledger.db import (
     EingabeError,
     parse_eingabe_betrag,
     parse_eingabe_zahl,
     prozent_als_anteil,
 )
-from finctl.web.server import app
+from finos.web.server import app
 
 client = TestClient(app)
 DB = Path("data/finance.db")
@@ -136,7 +136,7 @@ def test_speichern_lehnt_eine_mehrdeutige_summe_ab_und_schreibt_nichts(buchung):
 # --------------------------------------------------------- Einstellungen
 
 def test_einstellung_als_text_je_nach_einheit(monkeypatch):
-    from finctl import assumptions
+    from finos import assumptions
 
     gesetzt = {}
     monkeypatch.setattr(assumptions, "setzen", lambda k, v, path=None: gesetzt.update({k: v}))
@@ -151,7 +151,7 @@ def test_einstellung_als_text_je_nach_einheit(monkeypatch):
 
 
 def test_einstellung_mit_mehrdeutigem_text_wird_abgelehnt(monkeypatch):
-    from finctl import assumptions
+    from finos import assumptions
 
     monkeypatch.setattr(assumptions, "setzen", lambda *a, **k: pytest.fail("geschrieben"))
     antwort = client.post("/api/setting", json={"key": "salary_floor_cents", "text": "1,234.56"})
@@ -163,7 +163,7 @@ def test_einstellung_mit_mehrdeutigem_text_wird_abgelehnt(monkeypatch):
 # ------------------------------------------------------------------ Renten
 
 def test_rente_nimmt_betrag_und_kosten_als_text(monkeypatch):
-    from finctl import renten
+    from finos import renten
 
     erhalten = {}
     monkeypatch.setattr(renten, "setzen", lambda key, felder: erhalten.update(felder))
@@ -180,7 +180,7 @@ def test_rente_nimmt_betrag_und_kosten_als_text(monkeypatch):
 # ----------------------------------------------------------------- Kredite
 
 def test_kredit_anschluss_liest_prozent_als_text(tmp_path, monkeypatch):
-    from finctl import kredite
+    from finos import kredite
 
     monkeypatch.setattr(kredite, "CONFIG_DIR", tmp_path)
     (tmp_path / "loans.yaml").write_text(
@@ -198,7 +198,7 @@ def test_kredit_anschluss_liest_prozent_als_text(tmp_path, monkeypatch):
 # ------------------------------------------------------------- Immobilien
 
 def test_objekt_nimmt_betraege_und_prozent_als_text(monkeypatch):
-    from finctl import objekte
+    from finos import objekte
 
     erhalten = {}
     monkeypatch.setattr(objekte, "felder_setzen",
@@ -214,7 +214,7 @@ def test_objekt_nimmt_betraege_und_prozent_als_text(monkeypatch):
 
 
 def test_objekt_prognose_nimmt_betraege_als_text(monkeypatch):
-    from finctl import objekte
+    from finos import objekte
 
     erhalten = {}
     monkeypatch.setattr(objekte, "prognose_setzen", lambda pid, felder: erhalten.update(felder))
@@ -226,7 +226,7 @@ def test_objekt_prognose_nimmt_betraege_als_text(monkeypatch):
 # -------------------------------------------------------------------- Abos
 
 def test_abo_hilfen_rechnen_termine_und_kennungen():
-    from finctl import abos
+    from finos import abos
 
     assert abos.kennung_aus("Süßer Streaming-Dienst (Plus)!") == "susser-streaming-dienst-plus"
     assert abos.monat_plus("2026-11", 3) == "2027-02"
@@ -238,7 +238,7 @@ def test_abo_hilfen_rechnen_termine_und_kennungen():
 
 
 def test_abo_betrag_und_anteil_kommen_als_text():
-    from finctl import abos
+    from finos import abos
 
     abo = abos.texte_lesen({"betrag_text": "39,90", "geteilt": {
         "besetzung": [{"name": "A", "anteil_text": "10,00"}],
@@ -254,7 +254,7 @@ def test_abo_betrag_und_anteil_kommen_als_text():
 # ----------------------------------------------------------------- Planung
 
 def test_teilzeit_anteil_kommt_als_prozent_text(monkeypatch):
-    from finctl.web.routen import planung
+    from finos.web.routen import planung
 
     spec = {"szenarien": [{"id": "t", "name": "T", "aktiv": True, "zeilen": []}]}
     geschrieben = []

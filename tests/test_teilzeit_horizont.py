@@ -7,12 +7,12 @@ schlaegt dieser Test an. Er liest die Teilzeit aus `config/` und nennt kein Jahr
 
 from __future__ import annotations
 
-from finctl import assumptions as ann
-from finctl.forecast import jahre as jm
-from finctl.forecast import konten as ops
-from finctl.forecast.engine import add_months
-from finctl.forecast.stichtag import stichtag
-from finctl.ledger.db import connect
+from finos import assumptions as ann
+from finos.forecast import jahre as jm
+from finos.forecast import konten as ops
+from finos.forecast.engine import add_months
+from finos.forecast.stichtag import stichtag
+from finos.ledger.db import connect
 
 
 def test_no_teilzeit_begins_inside_the_horizon_of_konten():

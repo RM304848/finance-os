@@ -16,11 +16,11 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from finctl.forecast import abgleich as ag
-from finctl.forecast import engine as fc
-from finctl.forecast import szenarien as sz
-from finctl.forecast.konten import reihen_vor
-from finctl.web.server import app
+from finos.forecast import abgleich as ag
+from finos.forecast import engine as fc
+from finos.forecast import szenarien as sz
+from finos.forecast.konten import reihen_vor
+from finos.web.server import app
 
 client = TestClient(app)
 HORIZONT = date(2030, 12, 1)
@@ -98,7 +98,7 @@ def test_the_page_shows_a_month_for_a_yearly_line():
 def db():
     c = sqlite3.connect(":memory:")
     c.row_factory = sqlite3.Row
-    c.executescript(open("finctl/ledger/schema.sql", encoding="utf-8").read())
+    c.executescript(open("finos/ledger/schema.sql", encoding="utf-8").read())
     c.execute("INSERT INTO accounts (id, display_name, institution, account_type, "
               "ingest_mode, parser_profile) VALUES ('giro', 'giro', 'X', 'giro', 'parsed', 'p')")
     c.execute("INSERT INTO statements (account_id, source_path, source_name, file_sha256, "
@@ -242,7 +242,7 @@ def test_an_expected_income_is_positive(cents):
 
 def test_the_salary_card_counts_exactly_the_salary_category(db):
     """Die Nebentaetigkeit ist eine erwartete Einnahme und gehoert nicht ins Gehalt."""
-    from finctl.web.routen.start import _kacheln
+    from finos.web.routen.start import _kacheln
 
     karte = _kacheln(db, "2026")
     assert karte["gehalt"] == 400000

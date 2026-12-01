@@ -7,9 +7,9 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from finctl.cli import app
-from finctl.ingest import anonym
-from finctl.ingest.importer import detect, extract_pages, load_parser, reconcile
+from finos.cli import app
+from finos.ingest import anonym
+from finos.ingest.importer import detect, extract_pages, load_parser, reconcile
 
 BEISPIELE = Path("tests/beispiele/banken")
 
@@ -60,7 +60,7 @@ def test_the_customer_name_in_the_preamble_goes_even_without_being_named(tmp_pat
 
 
 def test_a_pdf_becomes_page_text_that_the_import_reads(tmp_path, monkeypatch):
-    from finctl.ingest import importer
+    from finos.ingest import importer
 
     seite1 = ("Kontoauszug Erika Beispiel\nIBAN DE89 3704 0044 0532 0130 00\n"
               "Kundennummer 12345678 Betrag 1.234,56")

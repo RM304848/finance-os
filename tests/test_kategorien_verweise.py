@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from finctl.pfade import CONFIG_DIR
+from finos.pfade import CONFIG_DIR
 
 MIGRATIONEN = CONFIG_DIR / "taxonomy_migrations.yaml"
 
@@ -70,8 +70,8 @@ def test_keine_datei_in_config_nennt_eine_stillgelegte_kategorie():
 
 
 def _aktive_kategorien(tmp_path: Path) -> tuple[set[str], set[str]]:
-    from finctl.ledger import db as ledger
-    from finctl.tax import taxonomy as tx
+    from finos.ledger import db as ledger
+    from finos.tax import taxonomy as tx
 
     ledger.init_db(tmp_path / "leer.db")
     conn = ledger.connect(tmp_path / "leer.db")
@@ -86,7 +86,7 @@ def _aktive_kategorien(tmp_path: Path) -> tuple[set[str], set[str]]:
 
 def test_jede_regel_nennt_eine_kategorie_die_es_gibt(tmp_path):
     """Gegen eine FRISCHE Datenbank -- die laufende kennt noch Stillgelegtes."""
-    from finctl.rules import engine
+    from finos.rules import engine
 
     mgmt, steuer = _aktive_kategorien(tmp_path)
     funde = []

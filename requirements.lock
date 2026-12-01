@@ -1,4 +1,4 @@
-# Genaue Versionen von allem, was finctl zum Laufen braucht (ohne Tests und Mac-App).
+# Genaue Versionen von allem, was finos zum Laufen braucht (ohne Tests und Mac-App).
 # Aus der getesteten .venv uebernommen; reine macOS-Pakete (pyobjc) fehlen mit Absicht.
 # Das Dockerfile installiert genau diese Liste; `pip check` laesst den Bau scheitern,
 # wenn etwas fehlt. Aktualisieren: pyproject.toml aendern, testen, neu erzeugen.

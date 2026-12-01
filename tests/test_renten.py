@@ -9,7 +9,7 @@ from datetime import date
 import pytest
 import yaml
 
-from finctl import renten
+from finos import renten
 
 BASIS = """renten:
   - id: drv
@@ -69,7 +69,7 @@ def test_the_monthly_close_writes_the_whole_entry_into_the_one_file(tmp_path):
 
 
 def test_without_its_own_date_a_pension_starts_with_retirement(tmp_path, monkeypatch):
-    from finctl import person
+    from finos import person
 
     monkeypatch.setattr(person, "rentenbeginn", lambda: date(2061, 3, 1))
     q = renten.Quelle(id="x", name="x", art="rente", cents=1)
@@ -79,7 +79,7 @@ def test_without_its_own_date_a_pension_starts_with_retirement(tmp_path, monkeyp
 def test_a_start_that_is_handed_in_is_not_read_again(monkeypatch):
     """Wer viele Quellen fragt, liest den Rentenbeginn einmal -- auch wenn er
     fehlt: `None` ist eine Antwort, kein Grund, noch einmal zu lesen."""
-    from finctl import person
+    from finos import person
 
     def verboten():
         raise AssertionError("der Rentenbeginn wurde noch einmal gelesen")
@@ -164,8 +164,8 @@ def test_costs_are_set_and_cleared_on_an_existing_source(tmp_path):
 
 
 def test_costs_above_the_threshold_are_flagged_on_the_monthly_close(monkeypatch):
-    from finctl import assumptions as ann
-    from finctl.web.routen import auswertung
+    from finos import assumptions as ann
+    from finos.web.routen import auswertung
 
     teuer = renten.Quelle(id="p", name="Police", art="kapital", cents=1, kosten_pa=0.02)
     guenstig = renten.Quelle(id="q", name="Fonds", art="kapital", cents=1, kosten_pa=0.01)
@@ -189,8 +189,8 @@ def test_the_pension_page_is_the_one_place_to_maintain_them(monkeypatch):
     fuehrt hierher -- zwei Felder fuer einen Betrag laufen auseinander."""
     from fastapi.testclient import TestClient
 
-    from finctl import module
-    from finctl.web.server import app
+    from finos import module
+    from finos.web.server import app
 
     if not module.seite_an("/renten"):
         pytest.skip("Prognose ist ausgeschaltet")
@@ -221,8 +221,8 @@ def _bav_quelle(**kw) -> renten.Quelle:
 def _seite_mit(monkeypatch, quellen: list) -> str:
     from fastapi.testclient import TestClient
 
-    from finctl import module
-    from finctl.web.server import app
+    from finos import module
+    from finos.web.server import app
 
     if not module.seite_an("/renten"):
         pytest.skip("Prognose ist ausgeschaltet")
@@ -253,8 +253,8 @@ def test_an_amount_the_model_cannot_carry_does_not_break_the_page(monkeypatch):
 def test_without_any_pension_the_page_opens_the_form(monkeypatch):
     from fastapi.testclient import TestClient
 
-    from finctl import module
-    from finctl.web.server import app
+    from finos import module
+    from finos.web.server import app
 
     if not module.seite_an("/renten"):
         pytest.skip("Prognose ist ausgeschaltet")
@@ -507,17 +507,17 @@ def test_part_time_from_a_month_leaves_the_months_before_whole():
 
 # ------------------------------------------------ der Musterhaushalt hat beides
 
-@pytest.mark.skipif(os.environ.get("FINCTL_TESTDATEN") != "muster",
+@pytest.mark.skipif(os.environ.get("FINOS_TESTDATEN") != "muster",
                     reason="gilt nur fuer den erfundenen Haushalt")
 def test_the_sample_household_has_an_employer_pension_and_a_teilzeit_line_without_a_start():
     """Die Browsertests laufen im Musterlauf auf beidem: /renten zeigt die Modellzeile,
     /planung die Zeile ohne eigenes Datum."""
     from fastapi.testclient import TestClient
 
-    from finctl import module
-    from finctl.forecast import szenarien as sz
-    from finctl.pfade import CONFIG_DIR
-    from finctl.web.server import app
+    from finos import module
+    from finos.forecast import szenarien as sz
+    from finos.pfade import CONFIG_DIR
+    from finos.web.server import app
 
     [bav] = [q for q in renten.quellen() if q.hat_modell]
     assert bav.pruefwert is not None and bav.pruefwert.satz is None

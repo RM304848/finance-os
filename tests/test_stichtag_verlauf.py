@@ -16,11 +16,11 @@ from pathlib import Path
 import pytest
 import yaml
 
-from finctl import bestaende as best
-from finctl.forecast import abgleich as ag
-from finctl.forecast import jahre as jm
-from finctl.forecast import ziele as zl
-from finctl.ledger.db import connect, init_db
+from finos import bestaende as best
+from finos.forecast import abgleich as ag
+from finos.forecast import jahre as jm
+from finos.forecast import ziele as zl
+from finos.ledger.db import connect, init_db
 
 _BESTAND = {"toepfe": {"tagesgeld": 20_000_00, "depot": 100_000_00, "policen": 50_000_00}}
 
@@ -238,7 +238,7 @@ def test_the_count_of_a_cancelled_contracts_bookings_stops_at_the_end_of_the_win
         umschwung, monkeypatch):
     """Die Zahl im Rechenweg ("N Buchungen der Reihe") nennt nur, was am Stichtag
     gebucht war."""
-    from finctl import abos
+    from finos import abos
 
     # Die Reihe erkennt sich an der Gegenpartei.
     umschwung.execute("UPDATE transactions SET counterparty_norm = 'vermieter' "
@@ -450,7 +450,7 @@ def seite(tmp_path):
     """Der Server auf der Kopie der Daten; `balances.yaml` wird danach zurueckgelegt."""
     from fastapi.testclient import TestClient
 
-    from finctl.web.server import app
+    from finos.web.server import app
 
     pfad = Path("config/balances.yaml")
     vorher = pfad.read_bytes()

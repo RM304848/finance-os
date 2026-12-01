@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import sqlite3
 
-from finctl import ops
-from finctl.ledger import db as ledger
+from finos import ops
+from finos.ledger import db as ledger
 
 
 def test_update_loads_the_taxonomy_before_categorizing(monkeypatch):
@@ -26,8 +26,8 @@ def test_update_loads_the_taxonomy_before_categorizing(monkeypatch):
     The order is asserted rather than just the fact of loading, because loading
     afterwards would look identical in a coverage report and fix nothing.
     """
-    import finctl.rules.categorize as cz
-    import finctl.tax.taxonomy as tx
+    import finos.rules.categorize as cz
+    import finos.tax.taxonomy as tx
 
     order: list[str] = []
 
@@ -43,14 +43,14 @@ def test_update_loads_the_taxonomy_before_categorizing(monkeypatch):
         order.append("vorgaenge")
         return {}
 
-    import finctl.ledger.gruppen as gr
+    import finos.ledger.gruppen as gr
 
     monkeypatch.setattr(tx, "load_into_db", spy_load)
     monkeypatch.setattr(cz, "categorize", spy_categorize)
     monkeypatch.setattr(gr, "apply", spy_vorgaenge)
     monkeypatch.setattr(ops, "ingest_all", lambda conn: [])
 
-    from finctl.ledger.db import SCHEMA_PATH
+    from finos.ledger.db import SCHEMA_PATH
 
     conn = sqlite3.connect(":memory:")
     conn.row_factory = sqlite3.Row

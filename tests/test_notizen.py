@@ -1,6 +1,6 @@
 """Die Notiz: Form, Lesen, Datumsregel (Schritt 5, N.1).
 
-`finctl/notizen.py` ist die einzige Stelle, die die Form einer Notiz kennt. Hier
+`finos/notizen.py` ist die einzige Stelle, die die Form einer Notiz kennt. Hier
 steht, was es verspricht; dass die Leser und Schreiber der Dateien es einhalten,
 pruefen `tests/test_notizen_eintraege.py` und `tests/test_notizen_zuordnungen.py`.
 
@@ -15,8 +15,8 @@ from pathlib import Path
 import pytest
 import yaml
 
-from finctl import notizen
-from finctl.notizen import Notiz
+from finos import notizen
+from finos.notizen import Notiz
 
 HEUTE = date(2026, 10, 7)
 

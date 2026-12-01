@@ -55,24 +55,24 @@ in `data/statements/`, je Konto ein Ordner.
 Welcher Ordner das ist, sagt:
 
 ```bash
-.venv/bin/finctl ort
+.venv/bin/finos ort
 ```
 
 Der Befehl nennt den Ordner **und warum er es ist** — das ist die Auskunft, die man
 braucht, wenn plötzlich ein leeres Hauptbuch aufgeht. Es gibt vier Regeln, in dieser
-Reihenfolge: die Variable `FINCTL_DATEN`, der eingetragene Ort
-(`finctl ort --setzen <ordner>`), ein `config/` im aktuellen Verzeichnis, und sonst
+Reihenfolge: die Variable `FINOS_DATEN`, der eingetragene Ort
+(`finos ort --setzen <ordner>`), ein `config/` im aktuellen Verzeichnis, und sonst
 die Vorgabe des Systems (macOS: `~/Library/Application Support/Finance OS`, Windows:
 `%APPDATA%\Finance OS`).
 
-Ohne eigene Angabe greift die letzte: der Systemordner. Dann arbeitet `finctl`
+Ohne eigene Angabe greift die letzte: der Systemordner. Dann arbeitet `finos`
 von jedem Verzeichnis aus mit denselben Daten, und die Beispiele unten laufen
-überall. Wer aus einem Quellcode-Ordner arbeitet, schreibt `.venv/bin/finctl`
-statt `finctl`.
+überall. Wer aus einem Quellcode-Ordner arbeitet, schreibt `.venv/bin/finos`
+statt `finos`.
 
 ### Der schnelle Weg: zwei Knöpfe
 
-Läuft das Dashboard (`finctl serve`), reicht die **Monatsabschluss**-Seite:
+Läuft das Dashboard (`finos serve`), reicht die **Monatsabschluss**-Seite:
 
 | Knopf | was er tut |
 |---|---|
@@ -88,7 +88,7 @@ identifiziert wird über den SHA-256 des Inhalts, dieselbe Datei zweimal ablegen
 schadet also nicht.
 
 ```bash
-finctl ort        # der Datenordner; die Auszuege liegen darin unter data/statements/
+finos ort        # der Datenordner; die Auszuege liegen darin unter data/statements/
 ```
 
 | Konto | Ordner |
@@ -99,7 +99,7 @@ finctl ort        # der Datenordner; die Auszuege liegen darin unter data/statem
 **2. Einlesen.**
 
 ```bash
-finctl ingest run
+finos ingest run
 ```
 
 Ein Auszug wird nur übernommen, wenn `Anfangsstand + Σ Buchungen = Endstand`.
@@ -109,7 +109,7 @@ Ziel.
 **3. Kategorisieren.**
 
 ```bash
-finctl categorize
+finos categorize
 ```
 
 Wendet den Regelsatz an. Handentscheidungen werden nie überschrieben.
@@ -117,7 +117,7 @@ Wendet den Regelsatz an. Handentscheidungen werden nie überschrieben.
 **4. Prüfen.**
 
 ```bash
-finctl validate
+finos validate
 ```
 
 Muss `All invariants hold.` sagen. Meldet es eine Lücke in der Auszugskette, fehlt
@@ -127,12 +127,12 @@ nächsten ist.
 **5. Nacharbeiten im Dashboard.**
 
 ```bash
-finctl serve
+finos serve
 ```
 
 → <http://127.0.0.1:8765>, Seite **Buchungen**, Reiter **Offen**. Dort steht, was keine Regel erkannt hat.
 
-Aus dem Paket (`.dmg`, `.exe`) oder mit `finctl app` startet dasselbe Dashboard
+Aus dem Paket (`.dmg`, `.exe`) oder mit `finos app` startet dasselbe Dashboard
 auf <http://127.0.0.1:8777>, richtet beim ersten Mal ein und öffnet den Browser.
 Beendet wird es dann über **Beenden** oben rechts.
 
@@ -141,7 +141,7 @@ Beendet wird es dann über **Beenden** oben rechts.
 ## 2. Wo was geändert wird
 
 Alles Dauerhafte steht in `config/` als YAML. Bearbeitbar mit jedem Texteditor; nach
-jeder Änderung `finctl categorize` (bzw. `finctl init` bei Stammdaten).
+jeder Änderung `finos categorize` (bzw. `finos init` bei Stammdaten).
 
 Es gibt **eine Datei je Sache**. Was die Oberfläche einträgt, steht in derselben Datei,
 in der du von Hand arbeitest; eine zweite Datei daneben gibt es nicht mehr.
@@ -155,8 +155,8 @@ letzten Änderung; fehlt es, steht dort „ohne Datum“. Ein Speichern ohne Än
 
 **Wer eine Datei von Hand ändert, schreibt das Warum in `notiz` und nicht als `#`-Kommentar.**
 Ein neuer Kommentar in einer Datei, die eine Seite hat, gilt als alte Form: Die App hält
-beim Start, bei `finctl init` und bei jedem Befehl mit Hauptbuch an und nennt
-`finctl umstellen`, das ihn zur Notiz macht. Der Kopf, den die App selbst über eine Datei
+beim Start, bei `finos init` und bei jedem Befehl mit Hauptbuch an und nennt
+`finos umstellen`, das ihn zur Notiz macht. Der Kopf, den die App selbst über eine Datei
 schreibt, zählt nicht. Ausgenommen sind vier Dateien, die niemand in der Oberfläche bearbeitet
 und deren Kommentare die Form der Datei beschreiben: `server.yaml`, `taxonomy_migrations.yaml`,
 `accounts.example.yaml` und `verbotene_namen.yaml`.
@@ -176,14 +176,14 @@ und deren Kommentare die Form der Datei beschreiben: `server.yaml`, `taxonomy_mi
 | `loans.yaml` | Kredite und Zinsbindungssegmente; auch was auf /kredite angelegt oder eingetragen wurde | teilweise |
 | `szenarien.yaml` | Klammern: Verpflichtungen und Pläne | ja (Reiter Planung) |
 | **`assumptions.yaml`** | **Alle Annahmen: Inflation, Rendite, Gehaltsfloor** | teilweise |
-| `assumptions.optimistisch.yaml`, `assumptions.pessimistisch.yaml` | Alternative Annahmen für `finctl jahre --szenario` | nein |
+| `assumptions.optimistisch.yaml`, `assumptions.pessimistisch.yaml` | Alternative Annahmen für `finos jahre --szenario` | nein |
 | `forecast.yaml` | Was fortgeschrieben werden darf; Rolle, Budget und Untergrenze je Konto | Konten: ja (/konten) |
 | `lebensplan.yaml` | Geburtsdatum, Krankenversicherung, Rentenalter | ja (/einrichtung) |
 | `backup.yaml` | Sicherungsziel und Zahl der Sicherungen | ja (/einrichtung) |
 | `strom.yaml`, `energie.yaml` | Zähler, Ablesungen und Vorräte | ja (/energie) |
 | `groups.yaml` | Vorgänge | nein |
 | `adjustments.yaml` | Korrektur eines falsch gedruckten Stands | nein |
-| `server.yaml` | Adresse und Anmeldung (`finctl passwort`) | nein |
+| `server.yaml` | Adresse und Anmeldung (`finos passwort`) | nein |
 
 Sechs Dateien tragen `_custom` im Namen, weil es zu ihnen keine Basisdatei gab, und
 behalten ihn: `reihen_custom.yaml` (Takt einer Reihe, einmalig gesetzte Buchungen,
@@ -203,7 +203,7 @@ der Notiz, die sagt, woher er kommt. Die Trennung ist der Zweck: ein Vertrag ist
 eine Annahme schon.
 
 Ein **Szenario ist eine Kopie dieser Datei** mit anderen Werten, zum Beispiel
-`config/assumptions.pessimistisch.yaml`; `finctl jahre --szenario <datei>` rechnet damit
+`config/assumptions.pessimistisch.yaml`; `finos jahre --szenario <datei>` rechnet damit
 neben der Basis. Kein Knopf, keine Tabelle, keine Oberfläche — eine Datei.
 
 **`overrides.yaml` ist deine Versicherung.** Jede Handkorrektur wird dort über den
@@ -213,7 +213,7 @@ zurück. (Genau das ist einmal schiefgegangen, bevor es diese Datei gab.)
 
 ### Die Form der Startdateien
 
-Was `finctl init` anlegt, ist bewusst knapp. Die Regeln dahinter:
+Was `finos init` anlegt, ist bewusst knapp. Die Regeln dahinter:
 
 - **Beträge in Cent**, negativ ist Geld raus. Eine Annahme steht nur in `assumptions.yaml`.
 - **Kategorien** (`taxonomy.yaml`): `kind` ist `income`, `expense`, `transfer` oder
@@ -238,7 +238,7 @@ Dateien, eine von Hand und eine (`*_custom.yaml`), die die Oberfläche schrieb. 
 Haushalt braucht diesen Abschnitt nicht.
 
 Bis es geschehen ist, hält die App an: Sie liest diese Form nicht mehr und liest auch nicht
-still nur die halben Werte. Beim Start, bei `finctl init` und bei jedem Befehl mit Hauptbuch
+still nur die halben Werte. Beim Start, bei `finos init` und bei jedem Befehl mit Hauptbuch
 nennt sie, welche Dateien noch umzustellen sind, und die Befehle dafür. `config/` bleibt dabei
 unberührt. Der Umstieg ändert keinen Betrag, kein Datum und keine Buchung; verschoben werden
 nur die Begründungen und die Dateien.
@@ -248,7 +248,7 @@ Am besten direkt nach einem Monatsabschluss.
 ### Ein paar Tage vorher: ansehen
 
 ```bash
-finctl umstellen --probe ~/umstieg-probe
+finos umstellen --probe ~/umstieg-probe
 ```
 
 Der Ordner muss außerhalb des Datenordners liegen. Der Befehl ändert im Datenordner nichts:
@@ -278,7 +278,7 @@ lohnen vier Stellen:
   Umwandlung nicht für dich.
 
 Unter „Was die Seite brachte“ stehen Einträge, die es nur auf der Seite gab; sie stehen danach
-in der Hauptdatei. Ein Objekt, das so ohne Namen angelegt war, lädt `finctl init` nicht: Es
+in der Hauptdatei. Ein Objekt, das so ohne Namen angelegt war, lädt `finos init` nicht: Es
 bekommt vorher einen Namen in `properties.yaml` oder wird gelöscht.
 
 Unter „Weggefallen“ stehen die Köpfe, die die App selbst über ihre Dateien schrieb, und
@@ -315,7 +315,7 @@ Kommentare, die nur den Wert in Euro wiederholen. Alles andere steht als Notiz d
 
 Ältere Fassungen legten die Untergrenze je Konto (`floor_cents:<konto>`) und eine Notiz dazu
 zusätzlich in der Tabelle `settings` der Datenbank ab. Vor jedem Lauf, auch bei `--probe`,
-vergleicht `finctl umstellen` sie mit der Datei der Einstellungen. Er
+vergleicht `finos umstellen` sie mit der Datei der Einstellungen. Er
 **wandelt nichts um**, nennt jede Zeile („Tabelle settings, Zeile …“) und beendet sich mit einem
 Fehler, wenn
 
@@ -328,20 +328,20 @@ Bericht nennt es.
 
 Was du behalten willst, trägst du in der Datei ein: den Wert unter `einstellungen:`, die Notiz
 unter `notizen:`. Danach läuft der Befehl durch. Was du nicht willst, verwirfst du mit
-`finctl umstellen --tabelle-verwerfen`; der Bericht hält fest, was dabei wegfällt. Nach dem
+`finos umstellen --tabelle-verwerfen`; der Bericht hält fest, was dabei wegfällt. Nach dem
 Umstellen ist die Tabelle aus der Datenbank entfernt. SQL brauchst du dafür nicht.
 
 ### Am Tag selbst
 
-**1. Kopieren.** Die App beenden und den **ganzen Datenordner kopieren** (`finctl ort` zeigt,
+**1. Kopieren.** Die App beenden und den **ganzen Datenordner kopieren** (`finos ort` zeigt,
 welcher es ist), mit `config/`, `data/` und den Auszügen darin. Die Kopie ist die Sicherung und
 der Stand, den die ältere Fassung der App weiter lesen kann: Sie versteht den umgestellten
-Ordner nicht mehr, und zum Nachsehen zeigt `FINCTL_DATEN` dort auf die Kopie.
+Ordner nicht mehr, und zum Nachsehen zeigt `FINOS_DATEN` dort auf die Kopie.
 
 **2. Umstellen.**
 
 ```bash
-finctl umstellen
+finos umstellen
 ```
 
 Der Befehl sichert `config/` noch einmal nach `archiv/vor_umstellung_<Datum>/`, wandelt die
@@ -352,10 +352,10 @@ umzustellen“.
 **3. Danach, in dieser Reihenfolge.**
 
 ```bash
-finctl init
-finctl ingest run
-finctl categorize
-finctl validate
+finos init
+finos ingest run
+finos categorize
+finos validate
 ```
 
 Einen Befehl `update` gibt es nicht. `init` gleicht die Datenbank an die Dateien an, wo sie
@@ -439,7 +439,7 @@ längsten unkategorisiert bleiben.
 PayPal-Export ziehen (Aktivitäten → Berichte → Kontoauszüge, CSV), dann:
 
 ```bash
-finctl paypal ~/Downloads/<export>.CSV --year 2025
+finos paypal ~/Downloads/<export>.CSV --year 2025
 ```
 
 Das nennt zu jeder offenen Buchung die Gegenpartei und schlägt eine Kategorie vor —
@@ -447,7 +447,7 @@ aus **deinen eigenen früheren Entscheidungen** zur selben Gegenpartei, nicht ge
 
 **Es schreibt nichts.** Wofür eine Buchung an einen Freund war, steht in keiner der
 beiden Dateien — dieselbe Gegenpartei ist einen Monat Gastronomie und den nächsten
-Geschenke. Zuordnen im Dashboard oder mit `finctl split`.
+Geschenke. Zuordnen im Dashboard oder mit `finos split`.
 
 ---
 
@@ -505,7 +505,7 @@ Was der Broker daraus macht, steht hier nicht.
 ## 6. Sicherung
 
 ```bash
-finctl backup
+finos backup
 ```
 
 Oder der Knopf **Sichern** auf der Monatsabschluss-Seite.
@@ -539,14 +539,14 @@ schaltet ab dem nächsten Öffnen um. Der alte Ordner bleibt unverändert.
 Im Terminal sieht die Wiederherstellung so aus — App installieren, Archiv einlesen:
 
 ```bash
-.venv/bin/finctl restore <archiv>.tar.gz --to ~/finance-wieder
+.venv/bin/finos restore <archiv>.tar.gz --to ~/finance-wieder
 ```
 
 Das packt aus, baut `data/finance.db` aus dem Dump und sagt, was drin war. Danach
 bekommt das Programm den Ordner genannt, und dann wird geprüft:
 
 ```bash
-.venv/bin/finctl ort --setzen ~/finance-wieder && .venv/bin/finctl validate
+.venv/bin/finos ort --setzen ~/finance-wieder && .venv/bin/finos validate
 ```
 
 `restore` schreibt nie in eine bestehende Installation: das Ziel muss leer sein.
@@ -556,7 +556,7 @@ gute Stand verloren geht.
 Oder ohne den Dump, allein aus Auszügen und Konfiguration:
 
 ```bash
-finctl init && finctl ingest run && finctl categorize && finctl validate
+finos init && finos ingest run && finos categorize && finos validate
 ```
 
 ---
@@ -570,11 +570,11 @@ finctl init && finctl ingest run && finctl categorize && finctl validate
 | Viele Buchungen unter Offen | Neue Gegenpartei | Regel schreiben oder im Dashboard einzeln zuordnen. |
 | „Regeln, denen du widersprichst" | Dieselbe Regel oft korrigiert | Die Regel ist falsch. Knopf **Regel ändern** oder `rules.yaml` bearbeiten. |
 | Kategorie verschwunden | Umbenannt ohne Migration | Eintrag in `taxonomy_migrations.yaml` unter `remap:`. |
-| `command not found: finctl` | Nicht installiert oder nicht im Pfad | `uv tool install` bzw. `pipx install` erneut, oder aus dem Quellcode-Ordner `.venv/bin/finctl`. |
-| `Kein config/ unter …` oder ein leeres Hauptbuch | Der falsche Datenordner | `finctl ort` zeigt, welcher es ist und warum. Stimmt er nicht: `finctl ort --setzen <ordner>`. |
+| `command not found: finos` | Nicht installiert oder nicht im Pfad | `uv tool install` bzw. `pipx install` erneut, oder aus dem Quellcode-Ordner `.venv/bin/finos`. |
+| `Kein config/ unter …` oder ein leeres Hauptbuch | Der falsche Datenordner | `finos ort` zeigt, welcher es ist und warum. Stimmt er nicht: `finos ort --setzen <ordner>`. |
 | Zahl ändert sich nach `init` | YAML überschreibt | So gewollt: YAML gewinnt, wo es etwas sagt. |
-| „… ist noch nicht umgestellt“ beim Start oder bei einem Befehl | Eine Datei trägt noch Kommentare, alte Feldnamen oder eine zweite Datei (`*_custom.yaml`) | `finctl umstellen --probe <ordner>` ansehen, dann `finctl umstellen`. Siehe Abschnitt 2b. |
-| `finctl umstellen` schreibt nichts und nennt „Tabelle settings, Zeile …“ | Die Tabelle kennt einen Wert oder eine Notiz, die in keiner Datei steht | Zeile in die Datei übernehmen oder mit `finctl umstellen --tabelle-verwerfen` verwerfen. Siehe Abschnitt 2b. |
+| „… ist noch nicht umgestellt“ beim Start oder bei einem Befehl | Eine Datei trägt noch Kommentare, alte Feldnamen oder eine zweite Datei (`*_custom.yaml`) | `finos umstellen --probe <ordner>` ansehen, dann `finos umstellen`. Siehe Abschnitt 2b. |
+| `finos umstellen` schreibt nichts und nennt „Tabelle settings, Zeile …“ | Die Tabelle kennt einen Wert oder eine Notiz, die in keiner Datei steht | Zeile in die Datei übernehmen oder mit `finos umstellen --tabelle-verwerfen` verwerfen. Siehe Abschnitt 2b. |
 
 Nichts wird automatisch umgeschrieben. Der Regelsatz ändert sich nur, wenn du ihn
 änderst — auch dann nicht, wenn du derselben Regel vierzigmal widersprochen hast. Sie
@@ -730,7 +730,7 @@ ohne Umleitung.
   Datenordner, ein eingetragenes Sicherungsziel, mindestens ein Konto, ein Geburtsdatum.
 - **1 Wo die Daten liegen.** Zuerst, weil alles andere dorthin geschrieben wird. Der
   Eintrag **verschiebt nichts** und gilt ab dem nächsten Start; welcher Ordner gilt,
-  sagt auch `finctl ort`.
+  sagt auch `finos ort`.
 - **2 Wohin gesichert wird.** Vor den Konten, weil ab dem ersten Import etwas da ist,
   das verloren gehen kann. Geprüft wird durch Schreiben.
 - **3 Welche Konten es gibt.** Ohne Konto kein Import, ohne Import kein Hauptbuch.
@@ -782,7 +782,7 @@ ein Auszug gelesen wird und wo er liegt.
 - **Spalten zuordnen:** kennt die App einen Auszug als CSV nicht, schlägt sie vor, welche
   Spalte Datum, Betrag, Gegenpartei und Stand ist. Nach der Vorschau wird daraus ein
   eigenes Profil in `config/csv_profile_custom.yaml`; ab dann wird die Bank erkannt.
-- **Beispiel für eine fehlende Bank:** `finctl anonymisieren DATEI --name "Vorname Nachname"`
+- **Beispiel für eine fehlende Bank:** `finos anonymisieren DATEI --name "Vorname Nachname"`
   schreibt eine Kopie ohne Namen, IBANs und Nummern; Datum und Beträge bleiben,
   `--faktor 3` verfremdet auch sie. Ein PDF wird zu Seitentext. Vor dem Weitergeben
   ansehen.
@@ -1020,12 +1020,12 @@ einen verlangt, den Schlüssel. Ein Server auf diesem Rechner geht auch.
 ### /vorschlaege
 
 Was ein Modell vorschlägt und was sich dadurch ändern würde. Ein Modell deiner Wahl liest über den
-Befehl `finctl mcp` deine Zahlen und kann Regeln, Planzeilen in einer Klammer, Kredite und Notizen
+Befehl `finos mcp` deine Zahlen und kann Regeln, Planzeilen in einer Klammer, Kredite und Notizen
 vorschlagen. Ein lokales Modell ist der Standard: Dann verlässt nichts deinen Rechner.
 
 - **Einbinden:** Trage im Programm deines Modells einen MCP-Server über stdio ein, mit dem Befehl
-  `finctl mcp`. In der App ist es ihr Programm mit dem Argument `mcp`. Liegt dein Datenordner nicht
-  an der Vorgabe, setzt du `FINCTL_DATEN`. Der Befehl öffnet keinen Port.
+  `finos mcp`. In der App ist es ihr Programm mit dem Argument `mcp`. Liegt dein Datenordner nicht
+  an der Vorgabe, setzt du `FINOS_DATEN`. Der Befehl öffnet keinen Port.
 - Das Modell **liest** über dieselben Rechnungen wie die Seiten. Notizen, Anschriften und lange
   Nummern gibt der Zugang nicht heraus.
 - Es **schreibt nie** in `config/`. Ein Vorschlag liegt in `data/vorschlaege/`, geprüft wie die

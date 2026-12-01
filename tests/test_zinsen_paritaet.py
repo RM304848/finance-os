@@ -25,15 +25,15 @@ from datetime import date
 
 import pytest
 
-from finctl import assumptions as ann
-from finctl import bestaende, ops
-from finctl import zinssaetze as zs
-from finctl.forecast import engine
-from finctl.forecast import jahre as jm
-from finctl.forecast import zinsen as zn
-from finctl.forecast.verfahren import add_months
-from finctl.ledger import db as ledger
-from finctl.pfade import DB_PATH
+from finos import assumptions as ann
+from finos import bestaende, ops
+from finos import zinssaetze as zs
+from finos.forecast import engine
+from finos.forecast import jahre as jm
+from finos.forecast import zinsen as zn
+from finos.forecast.verfahren import add_months
+from finos.ledger import db as ledger
+from finos.pfade import DB_PATH
 
 #: Bis auf Rundung: Jeder Monat rundet seinen Zins auf den Cent, zwoelf Monate also hoechstens
 #: sechs Cent gegen die eine Rundung der Jahresrechnung; die Steuer darauf hoechstens zwei.

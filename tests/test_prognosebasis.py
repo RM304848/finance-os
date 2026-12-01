@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from finctl.forecast import prognosebasis as pb
+from finos.forecast import prognosebasis as pb
 
 DB = Path("data/finance.db")
 
@@ -38,10 +38,10 @@ def test_an_excluded_category_is_gone_from_both_engines(monkeypatch):
 
     import yaml as _y
 
-    from finctl import kontenregeln as kr
-    from finctl import ops
-    from finctl.forecast import jahre as jm
-    from finctl.ledger.db import connect
+    from finos import kontenregeln as kr
+    from finos import ops
+    from finos.forecast import jahre as jm
+    from finos.ledger.db import connect
 
     kategorie = "versicherung/pkv"
     fcfg = _y.safe_load(Path("config/forecast.yaml").read_text(encoding="utf-8"))
@@ -71,8 +71,8 @@ def test_the_two_columns_differ_only_by_rounding_or_by_a_kontenregel():
     denn, nur das Monatsmodell kennt die Regel (`exclude_from_recurring` in forecast.yaml).
     Was ein Vertrag, eine erwartete Einnahme oder die Objektprognose ersetzt, steht in beiden
     Spalten als Posten, nicht als Messung der ersetzten Buchungen."""
-    from finctl.forecast import konten as ops
-    from finctl.ledger.db import connect
+    from finos.forecast import konten as ops
+    from finos.ledger.db import connect
 
     c = connect()
     try:

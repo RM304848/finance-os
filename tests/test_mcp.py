@@ -1,6 +1,6 @@
 """Der MCP-Zugang: ein Modell liest wie die Seiten und schreibt nie selbst (ADR 0002).
 
-Das Protokoll laeuft hier ueber eine echte Pipe zu `finctl mcp`, so wie ein Modell es
+Das Protokoll laeuft hier ueber eine echte Pipe zu `finos mcp`, so wie ein Modell es
 einbindet. Gesichert wird, was ein Modell nie bekommen und nie tun darf: eine IBAN oder
 lange Nummer in einer Antwort, ein Schreibzugriff auf `config/`, ein Rest nach dem
 Verwerfen.
@@ -21,10 +21,10 @@ import pytest
 pytest.importorskip("httpx")
 from fastapi.testclient import TestClient
 
-from finctl.mcp import werkzeuge
-from finctl.pfade import CONFIG_DIR, VORSCHLAEGE_DIR
-from finctl.web import vorschlaege as vs
-from finctl.web.server import app
+from finos.mcp import werkzeuge
+from finos.pfade import CONFIG_DIR, VORSCHLAEGE_DIR
+from finos.web import vorschlaege as vs
+from finos.web.server import app
 
 DB = Path("data/finance.db")
 pytestmark = pytest.mark.skipif(not DB.exists(), reason="kein Hauptbuch")
@@ -58,9 +58,9 @@ def _sql(abfrage: str, *args):
 
 
 class Pipe:
-    """Ein laufender `finctl mcp`, an dem man Zeile fuer Zeile spricht."""
+    """Ein laufender `finos mcp`, an dem man Zeile fuer Zeile spricht."""
 
-    def __init__(self, start: str = "from finctl.cli import app; app()"):
+    def __init__(self, start: str = "from finos.cli import app; app()"):
         self.p = subprocess.Popen(
             [sys.executable, "-c", start, "mcp"],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -100,7 +100,7 @@ def pipe():
 def test_handshake_list_and_call_over_a_real_pipe(pipe):
     antwort = pipe.senden("initialize", {"protocolVersion": "2025-06-18"})["result"]
     assert antwort["protocolVersion"] == "2025-06-18"
-    assert antwort["serverInfo"]["name"] == "finctl"
+    assert antwort["serverInfo"]["name"] == "finos"
     assert "tools" in antwort["capabilities"] and "resources" in antwort["capabilities"]
     # Eine Benachrichtigung bekommt keine Antwort: die naechste Zeile gehoert dem naechsten Aufruf.
     pipe.p.stdin.write(json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}) + "\n")
@@ -115,9 +115,9 @@ def test_handshake_list_and_call_over_a_real_pipe(pipe):
 
 def test_the_packaged_app_speaks_the_same_protocol_with_the_argument_mcp():
     """Im Paket gibt es nur den Starter: derselbe Zugang, kein Server, kein Browser."""
-    p = Pipe("from finctl.starter import main; main()")
+    p = Pipe("from finos.starter import main; main()")
     try:
-        assert p.senden("initialize", {})["result"]["serverInfo"]["name"] == "finctl"
+        assert p.senden("initialize", {})["result"]["serverInfo"]["name"] == "finos"
         assert p.werkzeug("kategorien")["isError"] is False
     finally:
         p.schliessen()
@@ -139,21 +139,21 @@ def test_errors_are_answers_not_crashes(pipe):
 
 def test_the_glossary_is_a_resource(pipe):
     uris = [r["uri"] for r in pipe.senden("resources/list")["result"]["resources"]]
-    assert "finctl://glossar" in uris
-    text = pipe.senden("resources/read", {"uri": "finctl://glossar"})["result"][
+    assert "finos://glossar" in uris
+    text = pipe.senden("resources/read", {"uri": "finos://glossar"})["result"][
         "contents"][0]["text"]
     assert "**Klammer**" in text and "**Handentscheidung**" in text
-    assert "error" in pipe.senden("resources/read", {"uri": "finctl://nein"})
+    assert "error" in pipe.senden("resources/read", {"uri": "finos://nein"})
 
 
 def test_the_stream_is_utf8_where_the_console_is_not():
     """Unter Windows kodiert die Konsole cp1252. Das Protokoll bleibt UTF-8, und eine
     Zeile endet mit LF."""
-    p = subprocess.Popen([sys.executable, "-c", "from finctl.cli import app; app()", "mcp"],
+    p = subprocess.Popen([sys.executable, "-c", "from finos.cli import app; app()", "mcp"],
                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                          env={**os.environ, "PYTHONIOENCODING": "cp1252"})
     frage = {"jsonrpc": "2.0", "id": 1, "method": "resources/read",
-             "params": {"uri": "finctl://glossar"}}
+             "params": {"uri": "finos://glossar"}}
     aus, fehler = p.communicate(json.dumps(frage).encode("utf-8") + b"\n", timeout=30)
     assert aus.endswith(b"\n") and not aus.endswith(b"\r\n"), fehler
     text = json.loads(aus.decode("utf-8"))["result"]["contents"][0]["text"]
@@ -211,7 +211,7 @@ def test_a_search_without_anything_to_search_for_is_refused(pipe):
 def test_a_search_does_not_give_out_the_internal_hash_or_a_number_of_the_statement():
     import sqlite3
 
-    from finctl.rules import vorschlaege as vsr
+    from finos.rules import vorschlaege as vsr
 
     c = sqlite3.connect(DB)
     roh = [r[0] for r in c.execute("SELECT raw_text FROM transactions WHERE raw_text IS NOT NULL")]
@@ -351,7 +351,7 @@ def test_the_reason_is_cut_and_the_proposal_id_cannot_leave_the_folder():
 
 
 def _verbindung():
-    from finctl.ledger.db import connect
+    from finos.ledger.db import connect
 
     return connect()
 

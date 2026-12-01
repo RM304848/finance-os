@@ -10,7 +10,7 @@ Was er tut, in dieser Reihenfolge, und er haelt beim ersten Problem an:
    Version ohne Beschreibung kann niemand einschaetzen.
 3. Laesst alle Tests laufen, auf deinen Daten und auf dem Musterhaushalt.
    `--ohne-tests` ueberspringt das, fuer den Fall, dass sie gerade liefen.
-4. Schreibt die Nummer nach finctl/__init__.py, macht aus "Unveroeffentlicht"
+4. Schreibt die Nummer nach finos/__init__.py, macht aus "Unveroeffentlicht"
    die neue Version mit Datum, committet und setzt das Tag `v0.2.0`.
 5. Fragt, ob hochgeladen werden soll. Mit dem Tag baut GitHub die Pakete
    (.dmg, .exe) und legt einen Release-Entwurf an; veroeffentlicht wird er
@@ -30,7 +30,7 @@ from datetime import date
 from pathlib import Path
 
 WURZEL = Path(__file__).resolve().parent.parent
-VERSION_DATEI = WURZEL / "finctl" / "__init__.py"
+VERSION_DATEI = WURZEL / "finos" / "__init__.py"
 CHANGELOG = WURZEL / "CHANGELOG.md"
 OFFEN = "## Unveröffentlicht"
 
@@ -86,7 +86,7 @@ def _vorpruefen(nummer: str) -> str:
 
 def _testen() -> None:
     python = sys.executable
-    for name, umgebung in (("deine Daten", {}), ("Musterhaushalt", {"FINCTL_TESTDATEN": "muster"})):
+    for name, umgebung in (("deine Daten", {}), ("Musterhaushalt", {"FINOS_TESTDATEN": "muster"})):
         print(f"Tests auf {name} ...")
         lauf = subprocess.run([python, "-m", "pytest", "-q"], cwd=WURZEL,
                               env={**os.environ, **umgebung}, check=False)
@@ -118,7 +118,7 @@ def main() -> None:
     if input("Jetzt hochladen? GitHub baut dann die Pakete. [j/N] ").strip().lower() == "j":
         _git("push", "origin", "main", f"v{args.nummer}")
         print("Hochgeladen. Der Release-Entwurf erscheint in etwa 15 Minuten unter\n"
-              "  https://github.com/RM304848/finctl/releases")
+              "  https://github.com/RM304848/finos/releases")
     else:
         print(f"Nicht hochgeladen. Spaeter:  git push origin main v{args.nummer}")
 

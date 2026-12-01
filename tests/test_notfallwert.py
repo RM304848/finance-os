@@ -14,10 +14,10 @@ from pathlib import Path
 import pytest
 import yaml
 
-from finctl import assumptions as ann
-from finctl import bestaende as best
-from finctl.forecast import ziele as zl
-from finctl.ledger.db import connect
+from finos import assumptions as ann
+from finos import bestaende as best
+from finos.forecast import ziele as zl
+from finos.ledger.db import connect
 
 SATZ = 0.25
 
@@ -151,7 +151,7 @@ def test_a_policenwert_that_was_already_newer_than_the_mitteilung_keeps_nothing(
 def seite():
     from fastapi.testclient import TestClient
 
-    from finctl.web.server import app
+    from finos.web.server import app
 
     pfad = Path("config/balances.yaml")
     vorher = pfad.read_bytes()
@@ -283,7 +283,7 @@ def test_konten_shows_the_emergency_value_with_its_derivation_and_a_missing_one(
     steuer = round(max(rueckkauf - eingezahlt, 0) * _satz())
     erwartet = best.notfallwert(_zeile(key), _satz())
     assert erwartet.cents == rueckkauf - steuer
-    from finctl.ledger.db import format_eur
+    from finos.ledger.db import format_eur
     assert format_eur(erwartet.cents) in zeile and format_eur(steuer) in zeile
     assert "Steuer auf den Ertrag" in html
 
@@ -323,7 +323,7 @@ def test_the_emergency_value_changes_neither_the_emergency_fund_nor_the_liquid_w
 def test_konten_shows_the_cases_the_data_may_not_have(seite, monkeypatch):
     """Ohne Rueckkaufswert, ohne `eingezahlt` (Untergrenze) und mit fehlendem Verhaeltnis:
     jede Zeile sagt, was an ihr anders ist, statt eine runde Zahl zu behaupten."""
-    from finctl.web.routen import konten as route
+    from finos.web.routen import konten as route
 
     client, _ = seite
     z = {"cents": 24_000_00, "as_of": "2026-10-01", **{
@@ -351,7 +351,7 @@ def test_konten_shows_the_cases_the_data_may_not_have(seite, monkeypatch):
 
 def test_the_derivation_names_every_step():
     z = _police(cents=24_000_00, as_of="2026-10-01", rueckkauf_policenwert_cents=20_000_00)
-    from finctl.web.routen import konten as route
+    from finos.web.routen import konten as route
 
     text = route.notfall_herleitung(best.notfallwert(z, 0.26375), z, 0.26375)
     for teil in ("Rückkaufswert der Mitteilung 18.000,00 € (Stand 2026-04-01)",
@@ -366,10 +366,10 @@ def test_renten_shows_the_check_value_exactly_as_the_hochrechnung_derives_it(sei
     Herleitung der Auszahlung auf /hochrechnung nennen denselben Satz."""
     import html
 
-    from finctl import renten
-    from finctl.forecast import jahre as jm
-    from finctl.ledger.db import format_eur
-    from finctl.web.routen.annahmen import eingaben_der_hochrechnung
+    from finos import renten
+    from finos.forecast import jahre as jm
+    from finos.ledger.db import format_eur
+    from finos.web.routen.annahmen import eingaben_der_hochrechnung
 
     client, _ = seite
     mit = [q for q in renten.quellen() if q.pruefwert and q.konto]

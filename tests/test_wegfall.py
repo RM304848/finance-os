@@ -16,9 +16,9 @@ from datetime import date
 
 import pytest
 
-from finctl.forecast import engine as fc
-from finctl.forecast import szenarien as sz
-from finctl.forecast.konten import reihen_vor, wegfall_posten
+from finos.forecast import engine as fc
+from finos.forecast import szenarien as sz
+from finos.forecast.konten import reihen_vor, wegfall_posten
 
 START = date(2026, 10, 1)
 
@@ -27,7 +27,7 @@ START = date(2026, 10, 1)
 def db():
     c = sqlite3.connect(":memory:")
     c.row_factory = sqlite3.Row
-    c.executescript(open("finctl/ledger/schema.sql", encoding="utf-8").read())
+    c.executescript(open("finos/ledger/schema.sql", encoding="utf-8").read())
     for konto in ("karte", "giro"):
         c.execute("INSERT INTO accounts (id, display_name, institution, account_type, "
                   "ingest_mode, parser_profile) VALUES (?, ?, 'X', 'giro', 'parsed', 'p')",
@@ -146,7 +146,7 @@ def test_a_wegfall_on_a_category_the_projection_calculates_still_applies_here(db
     """Die Jahresrechnung rechnet Zinsen aus dem Zinssatz und wertet eine Zeile
     auf ihnen nicht aus. Die Kontoprognose bucht Termine auf Konten; dort gilt
     der Wegfall wie bisher, wie auch immer die Zeile heisst."""
-    from finctl.forecast import jahre as jm
+    from finos.forecast import jahre as jm
 
     klammern = _klammer(_wegfall(["k1"], kategorie=jm.ZINSEN, account_id="karte"),
                         _wegfall(["w1"], kategorie=jm.KAPITALERTRAGSTEUER,
@@ -172,7 +172,7 @@ def test_nur_kontoprognose_does_not_touch_the_yearly_plan():
 def test_a_series_that_moves_is_measured_only_on_its_account(db):
     """Die Seite zeigt, welche Buchungen zur Zeile gehoeren. Zieht die Reihe nur
     von der Karte weg, gehoert das Tanken auf dem Giro nicht dazu."""
-    from finctl.forecast.abgleich import Fenster
+    from finos.forecast.abgleich import Fenster
 
     f = Fenster(von=date(2025, 10, 1), bis=date(2026, 9, 30), monate=12)
     zieht_um = _wegfall(["k1"], account_id="karte", nur_kontoprognose=True)
@@ -199,8 +199,8 @@ def test_the_page_needs_the_account_a_series_leaves():
     import yaml
     from fastapi.testclient import TestClient
 
-    from finctl.pfade import CONFIG_DIR
-    from finctl.web.server import app
+    from finos.pfade import CONFIG_DIR
+    from finos.web.server import app
 
     client = TestClient(app)
     db = sqlite3.connect("data/finance.db")

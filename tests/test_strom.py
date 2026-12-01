@@ -9,8 +9,8 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
-from finctl import strom as st
-from finctl.web.server import app
+from finos import strom as st
+from finos.web.server import app
 
 client = TestClient(app)
 
@@ -242,7 +242,7 @@ def test_a_tariff_or_prepayment_that_started_before_the_period_applies_from_its_
 
 
 def test_the_page_asks_for_the_base_price_per_month():
-    seite = (Path("finctl/web/templates/energie.html")).read_text(encoding="utf-8")
+    seite = (Path("finos/web/templates/energie.html")).read_text(encoding="utf-8")
     assert "Grundpreis €/Monat" in seite
     # Mal zwoelf rechnet der Server (`_grundpreise_lesen`), nicht die Seite.
     assert "grundpreis_monat_text: tr.querySelector('.t-grund').value" in seite
@@ -254,8 +254,8 @@ def test_the_page_asks_for_the_base_price_per_month():
 def test_a_heating_meter_read_in_autumn_expects_the_winter_still_to_come():
     """Linear haette den Oktober aufs Jahr hochgerechnet und den Winter
     verschluckt. Mit Gradtagen zaehlt ein Sommerhalbjahr wenig."""
-    from finctl.energie import profil
-    from finctl.energie.zaehler import Messung
+    from finos.energie import profil
+    from finos.energie.zaehler import Messung
 
     heizung = Messung(einheit="kWh", profil="heizung")
     z = _zeitraum()
@@ -268,7 +268,7 @@ def test_a_heating_meter_read_in_autumn_expects_the_winter_still_to_come():
 
 
 def test_the_weights_of_a_year_add_up_to_one_whatever_the_base_load():
-    from finctl.energie import profil
+    from finos.energie import profil
 
     for grundlast in (0.0, 0.2, 1.0):
         assert profil.gewicht(date(2026, 1, 1), 365, "heizung", grundlast) == pytest.approx(1.0)
@@ -278,7 +278,7 @@ def test_the_weights_of_a_year_add_up_to_one_whatever_the_base_load():
 
 def test_gas_is_billed_in_kwh_from_cubic_metres():
     """1.000 m³ bei Brennwert 11 und Zustandszahl 0,95 sind 10.450 kWh."""
-    from finctl.energie.zaehler import Messung
+    from finos.energie.zaehler import Messung
 
     gas = Messung(einheit="m³", abrechnung="kWh", faktor=11 * 0.95)
     z = _zeitraum()

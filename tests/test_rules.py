@@ -10,7 +10,7 @@ from __future__ import annotations
 import pytest
 import yaml
 
-from finctl.rules.engine import RULES_PATH, RuleError, TxContext, load_rules, matches, squash
+from finos.rules.engine import RULES_PATH, RuleError, TxContext, load_rules, matches, squash
 
 
 def ctx(**kw) -> TxContext:
@@ -117,7 +117,7 @@ def test_rule_conflicts_needs_a_prior_rule(tmp_path):
     """
     import yaml
 
-    from finctl.rules.categorize import rule_conflicts
+    from finos.rules.categorize import rule_conflicts
 
     path = tmp_path / "overrides.yaml"
     path.write_text(yaml.safe_dump({"overrides": [
@@ -129,7 +129,7 @@ def test_rule_conflicts_needs_a_prior_rule(tmp_path):
 def test_rule_conflicts_counts_repeated_disagreement(tmp_path):
     import yaml
 
-    from finctl.rules.categorize import rule_conflicts
+    from finos.rules.categorize import rule_conflicts
 
     path = tmp_path / "overrides.yaml"
     path.write_text(yaml.safe_dump({"overrides": [
@@ -151,7 +151,7 @@ def test_a_split_is_not_a_disagreement(tmp_path):
     """Breaking one payment into parts says nothing about the rule's category."""
     import yaml
 
-    from finctl.rules.categorize import rule_conflicts
+    from finos.rules.categorize import rule_conflicts
 
     path = tmp_path / "overrides.yaml"
     path.write_text(yaml.safe_dump({"overrides": [
@@ -165,7 +165,7 @@ def test_a_split_is_not_a_disagreement(tmp_path):
 def test_correcting_to_the_same_category_is_not_a_conflict(tmp_path):
     import yaml
 
-    from finctl.rules.categorize import rule_conflicts
+    from finos.rules.categorize import rule_conflicts
 
     path = tmp_path / "overrides.yaml"
     path.write_text(yaml.safe_dump({"overrides": [
@@ -186,8 +186,8 @@ def test_redeclaring_a_category_revives_it(tmp_path):
     happened when two Nebenkosten categories were merged into one.
     """
 
-    from finctl.ledger import db as ledger
-    from finctl.tax import taxonomy as tx
+    from finos.ledger import db as ledger
+    from finos.tax import taxonomy as tx
 
     db_path = tmp_path / "t.db"
     ledger.init_db(db_path)
@@ -216,7 +216,7 @@ def test_orphaned_splits_are_detected(tmp_path):
     that joins on the category, so nothing looks wrong while the totals stop
     adding up.
     """
-    from finctl.ledger import db as ledger
+    from finos.ledger import db as ledger
 
     db_path = tmp_path / "t.db"
     ledger.init_db(db_path)
@@ -248,7 +248,7 @@ def test_repoint_rule_keeps_the_notes(tmp_path):
     Text, um sie zu schonen. Jetzt wird die Datei gelesen und ganz geschrieben, und
     die Notizen sind Daten: Sie ueberstehen es, mit Datum und alles.
     """
-    from finctl.rules.engine import repoint_rule
+    from finos.rules.engine import repoint_rule
 
     path = tmp_path / "rules.yaml"
     path.write_text(
@@ -283,8 +283,8 @@ def test_repoint_rule_keeps_the_notes(tmp_path):
 def test_repoint_rule_changes_the_right_rule_in_a_converted_file(tmp_path):
     """Die Textschreiber suchten `- id:` in einer Einrueckung, die eine umgewandelte
     Datei nicht mehr hat. Die Regel ohne das Feld darf nicht die naechste aendern."""
-    from finctl import umstellen
-    from finctl.rules.engine import repoint_rule
+    from finos import umstellen
+    from finos.rules.engine import repoint_rule
 
     alt = (
         "# Warum diese Regeln\n"
@@ -320,7 +320,7 @@ def test_repoint_rule_changes_the_right_rule_in_a_converted_file(tmp_path):
 
 
 def test_repoint_rule_reports_a_miss(tmp_path):
-    from finctl.rules.engine import repoint_rule
+    from finos.rules.engine import repoint_rule
 
     path = tmp_path / "rules.yaml"
     path.write_text("rules:\n  - id: alpha\n    set: {tax: privat/x}\n", encoding="utf-8")
@@ -336,8 +336,8 @@ def test_a_category_can_imply_its_tax_position(tmp_path):
     category distinguishes them. Making the tax treatment follow that choice
     is what stops a deduction being lost to a forgotten second field.
     """
-    from finctl.ledger import db as ledger
-    from finctl.tax import taxonomy as tx
+    from finos.ledger import db as ledger
+    from finos.tax import taxonomy as tx
 
     db_path = tmp_path / "t.db"
     ledger.init_db(db_path)
@@ -371,7 +371,7 @@ def test_an_insurers_share_is_not_an_insurance_premium():
     depot can live anywhere, but "Handel", "trade" and an ISIN never appear on
     a premium notice.
     """
-    from finctl.rules.engine import TxContext, matches
+    from finos.rules.engine import TxContext, matches
 
     rule = _eigene_regel("allianz")
 
@@ -392,7 +392,7 @@ def test_trade_republic_crypto_isins_are_taxed_under_paragraph_23():
     land under Wertpapier and are marked privat/nicht-abzugsfähig -- five figures of
     proceeds booked so that nobody would ever check the holding period.
     """
-    from finctl.rules.engine import TxContext, matches
+    from finos.rules.engine import TxContext, matches
 
     rule = _eigene_regel("krypto-traderepublic")
     assert rule.actions["mgmt"] == "investment/krypto"
@@ -408,7 +408,7 @@ def test_trade_republic_crypto_isins_are_taxed_under_paragraph_23():
 def test_a_rule_that_still_sets_tags_is_refused():
     """Tags gibt es nicht mehr. Eine alte Regel mit `tags` soll laut scheitern,
     statt still ohne Wirkung weiterzulaufen."""
-    from finctl.rules.engine import RuleError, regeln_aus
+    from finos.rules.engine import RuleError, regeln_aus
 
     with pytest.raises(RuleError, match="Tags gibt es nicht mehr"):
         regeln_aus([{"id": "alt", "match": {"text": ["x"]},
@@ -416,7 +416,7 @@ def test_a_rule_that_still_sets_tags_is_refused():
 
 
 def test_no_rule_in_the_rulebook_sets_tags():
-    from finctl.rules.engine import load_rules
+    from finos.rules.engine import load_rules
 
     assert not [r.id for r in load_rules() if "tags" in r.actions]
 
@@ -427,7 +427,7 @@ def test_a_three_letter_vendor_rule_does_not_swallow_unrelated_rows():
     A rule that collects half the crypto history is worse than none, so the
     match is on "RTL interactive" rather than on three letters.
     """
-    from finctl.rules.engine import TxContext, matches
+    from finos.rules.engine import TxContext, matches
 
     rule = _eigene_regel("video-rtl")
 
@@ -445,7 +445,7 @@ def test_concurrent_overrides_do_not_lose_each_other(tmp_path):
     """Recording an override rewrites the whole file, so writers must serialise.
 
     The real configuration has two writers by construction: the dashboard runs
-    as a long-lived server while finctl is used from the shell. Without a lock
+    as a long-lived server while finos is used from the shell. Without a lock
     the second writer's read predates the first writer's write and one decision
     vanishes -- which is not a thought experiment, it happened to the 8.000
     Studiengebühren transfer and was only caught because `validate` compares
@@ -458,8 +458,8 @@ def test_concurrent_overrides_do_not_lose_each_other(tmp_path):
 
     import yaml
 
-    from finctl.ledger import db as ledger
-    from finctl.rules.categorize import record_override
+    from finos.ledger import db as ledger
+    from finos.rules.categorize import record_override
 
     db_path = tmp_path / "t.db"
     ledger.init_db(db_path)
@@ -522,7 +522,7 @@ def _eigene_regel(kennung: str):
     In einem anderen Regelsatz, etwa dem Musterhaushalt, gibt es sie nicht,
     und dann gibt es auch nichts zu pruefen.
     """
-    from finctl.rules.engine import load_rules
+    from finos.rules.engine import load_rules
 
     regel = next((r for r in load_rules() if r.id == kennung), None)
     if regel is None:
@@ -538,7 +538,7 @@ def _geteilte_regeln():
     die Kennung einer bestimmten Regel und der Name der Person, von der die
     Zahlung kommt. Beides steht jetzt nur noch in `config/rules.yaml`.
     """
-    from finctl.rules import engine
+    from finos.rules import engine
 
     return [r for r in engine.load_rules()
             if len(r.splits or []) >= 3
@@ -627,7 +627,7 @@ def test_both_spellings_of_one_counterparty_match():
     import sqlite3
     from pathlib import Path
 
-    from finctl.rules import engine
+    from finos.rules import engine
 
     def squash(wert: str) -> str:
         return re.sub(r"[^a-z0-9]", "", wert.lower())
@@ -667,7 +667,7 @@ def test_a_rule_can_require_that_another_account_covers_the_date():
     Export von Hand nachgezogen werden mussten -- bei keinem anderen Konto
     musste man das.
     """
-    from finctl.rules import engine
+    from finos.rules import engine
 
     def tx(datum):
         return engine.TxContext(id=1, account_id="c24", booking_date=datum,
@@ -686,8 +686,8 @@ def test_a_category_id_with_capitals_is_refused_before_anything_loads(tmp_path):
     """Kennungen sind klein: `startswith` in Python unterscheidet Gross und
     Klein, das `LIKE` in SQL nicht, und nur eine kleine Kennung macht beide
     gleich. Nichts wird halb geladen."""
-    from finctl.ledger import db as ledger
-    from finctl.tax import taxonomy as tx
+    from finos.ledger import db as ledger
+    from finos.tax import taxonomy as tx
 
     ledger.init_db(tmp_path / "t.db")
     conn = ledger.connect(tmp_path / "t.db")
@@ -703,6 +703,6 @@ def test_a_category_id_with_capitals_is_refused_before_anything_loads(tmp_path):
 
 
 def test_the_shipped_taxonomy_has_only_small_ids():
-    from finctl.tax import taxonomy as tx
+    from finos.tax import taxonomy as tx
 
     tx.kennungen_pruefen(tx.load_spec())

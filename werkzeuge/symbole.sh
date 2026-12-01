@@ -5,7 +5,7 @@
 #   symbol-maskable.svg -> symbol-maskable-512.png, symbol-180.png (Android "maskable", iPhone)
 # Nach einer Aenderung an einem SVG neu laufen lassen und die PNGs mit einchecken.
 set -eu
-cd "$(dirname "$0")/../finctl/web/statisch"
+cd "$(dirname "$0")/../finos/web/statisch"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 for svg in symbol symbol-maskable; do

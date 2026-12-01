@@ -29,10 +29,10 @@ WURZEL = Path(__file__).resolve().parent.parent
 
 #: Was zur Laufzeit gebraucht wird, und wo es im Quellbaum liegt.
 MITZULIEFERN = {
-    "Vorlagen": ("finctl/web/templates", "*.html"),
-    "Startdateien": ("finctl/vorgaben", "*.yaml"),
-    "Schema": ("finctl/ledger", "*.sql"),
-    "Telefon-App": ("finctl/web/statisch", "*"),
+    "Vorlagen": ("finos/web/templates", "*.html"),
+    "Startdateien": ("finos/vorgaben", "*.yaml"),
+    "Schema": ("finos/ledger", "*.sql"),
+    "Telefon-App": ("finos/web/statisch", "*"),
 }
 
 
@@ -51,14 +51,14 @@ def rad(tmp_path_factory) -> list[str]:
 
     ziel = tmp_path_factory.mktemp("rad")
     # Gebaut wird in einer Kopie, nicht im Projekt: setuptools legt `build/` und
-    # `finctl.egg-info` dort an, wo es baut. Im Projekt fand ruff danach eine
+    # `finos.egg-info` dort an, wo es baut. Im Projekt fand ruff danach eine
     # zweite Kopie jeder Datei, und neben einer Installation mit `pip install -e`
     # (GitHub Actions) stiess der Bau auf deren `egg-info` und brach ab.
     quelle = tmp_path_factory.mktemp("quelle")
     for name in ("pyproject.toml", "README.md", "LICENSE.md", "HANDBUCH.md"):
         if (WURZEL / name).exists():
             shutil.copy2(WURZEL / name, quelle / name)
-    shutil.copytree(WURZEL / "finctl", quelle / "finctl",
+    shutil.copytree(WURZEL / "finos", quelle / "finos",
                     ignore=shutil.ignore_patterns("__pycache__", "*.egg-info"))
     fertig = subprocess.run(
         [sys.executable, "-m", "build", "--wheel", "--outdir", str(ziel)],
@@ -93,7 +93,7 @@ def test_the_wheel_carries_every_file_the_app_reads_at_runtime(rad):
 
 def test_the_wheel_carries_the_handbook(rad):
     """Ohne Handbuch zeigt jede Fusszeile der App ins Leere."""
-    assert "finctl/HANDBUCH.md" in rad
+    assert "finos/HANDBUCH.md" in rad
 
 
 def test_the_shipped_handbook_is_the_one_that_is_maintained():
@@ -101,50 +101,50 @@ def test_the_shipped_handbook_is_the_one_that_is_maintained():
 
     Im Repository liegt das Handbuch an der Wurzel, wo man es bearbeitet; ein
     Rad nimmt aber nur mit, was INNERHALB eines Pakets liegt. Die Kopie unter
-    `finctl/` ist deshalb noetig -- und ohne diesen Test waere sie nach der
+    `finos/` ist deshalb noetig -- und ohne diesen Test waere sie nach der
     ersten Aenderung eine zweite, falsche Wahrheit.
     """
     wurzel = (WURZEL / "HANDBUCH.md").read_bytes()
-    paket = (WURZEL / "finctl" / "HANDBUCH.md").read_bytes()
+    paket = (WURZEL / "finos" / "HANDBUCH.md").read_bytes()
     assert wurzel == paket, (
         "Die Kopie im Paket ist nicht mehr die gepflegte Fassung.\n"
-        "  cp HANDBUCH.md finctl/HANDBUCH.md")
+        "  cp HANDBUCH.md finos/HANDBUCH.md")
 
 
 def test_the_wheel_carries_the_glossary(rad):
     """Ohne Glossar hat keine Vorlage Begriffe, und die Seite /vorlagen stuerzt ab."""
-    assert "finctl/CONTEXT.md" in rad
+    assert "finos/CONTEXT.md" in rad
 
 
 def test_the_shipped_glossary_is_the_one_that_is_maintained():
     """Zwei Orte, eine Datei -- wie das Handbuch."""
     wurzel = (WURZEL / "CONTEXT.md").read_bytes()
-    paket = (WURZEL / "finctl" / "CONTEXT.md").read_bytes()
+    paket = (WURZEL / "finos" / "CONTEXT.md").read_bytes()
     assert wurzel == paket, (
         "Die Kopie im Paket ist nicht mehr die gepflegte Fassung.\n"
-        "  cp CONTEXT.md finctl/CONTEXT.md")
+        "  cp CONTEXT.md finos/CONTEXT.md")
 
 
 def test_the_entry_point_is_declared(rad):
-    """Ohne Eintragspunkt gibt es nach der Installation kein `finctl`."""
+    """Ohne Eintragspunkt gibt es nach der Installation kein `finos`."""
     [eintraege] = [n for n in rad if n.endswith(".dist-info/entry_points.txt")]
     assert eintraege
 
 
 def test_the_wheel_carries_the_mcp_command(rad):
-    """`finctl mcp` laeuft im Rad wie im Paket: eigene Module, keine zusaetzliche Bibliothek."""
+    """`finos mcp` laeuft im Rad wie im Paket: eigene Module, keine zusaetzliche Bibliothek."""
     for name in ("__init__", "protokoll", "werkzeuge"):
-        assert f"finctl/mcp/{name}.py" in rad
+        assert f"finos/mcp/{name}.py" in rad
 
 
 def test_the_mcp_command_brings_no_dependency_and_the_bundle_collects_it():
-    """Das Protokoll ist JSON ueber stdio. Der Bau nimmt `finctl.mcp` ueber `collect_submodules`."""
+    """Das Protokoll ist JSON ueber stdio. Der Bau nimmt `finos.mcp` ueber `collect_submodules`."""
     import ast
     import sys
 
-    erlaubt = set(sys.stdlib_module_names) | {"finctl", "__future__"}
+    erlaubt = set(sys.stdlib_module_names) | {"finos", "__future__"}
     fremd = []
-    for datei in sorted((WURZEL / "finctl" / "mcp").glob("*.py")):
+    for datei in sorted((WURZEL / "finos" / "mcp").glob("*.py")):
         for knoten in ast.walk(ast.parse(datei.read_text(encoding="utf-8"))):
             module = ([a.name for a in knoten.names] if isinstance(knoten, ast.Import)
                       else [knoten.module or ""] if isinstance(knoten, ast.ImportFrom)
@@ -152,4 +152,4 @@ def test_the_mcp_command_brings_no_dependency_and_the_bundle_collects_it():
             fremd += [f"{datei.name}: {m}" for m in module if m.split(".")[0] not in erlaubt]
     assert not fremd, fremd
     spec = (WURZEL / "werkzeuge" / "paket" / "finance_os.spec").read_text(encoding="utf-8")
-    assert 'collect_submodules("finctl")' in spec
+    assert 'collect_submodules("finos")' in spec

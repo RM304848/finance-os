@@ -17,9 +17,9 @@ import pytest
 pytest.importorskip("httpx")
 from fastapi.testclient import TestClient
 
-from finctl.pfade import CONFIG_DIR
-from finctl.web import vorlagen as vl
-from finctl.web.server import app
+from finos.pfade import CONFIG_DIR
+from finos.web import vorlagen as vl
+from finos.web.server import app
 
 DB = Path("data/finance.db")
 pytestmark = pytest.mark.skipif(not DB.exists(), reason="kein Hauptbuch")
@@ -30,7 +30,7 @@ IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){3,7}(?: ?[A-Z0-9]{1,4})?\b"
 
 @pytest.fixture
 def conn():
-    from finctl.ledger.db import connect
+    from finos.ledger.db import connect
 
     c = connect()
     yield c
@@ -202,8 +202,8 @@ def test_the_reader_flags_only_what_the_situation_does_not_hold(conn):
 
 def test_a_valid_answer_for_rules_is_a_proposal_until_somebody_confirms(conn):
     """Prüfen schreibt nichts; erst „übernehmen“ legt eine gewöhnliche Regel an."""
-    from finctl.rules import vorschlaege as vs
-    from finctl.web.basis import categories
+    from finos.rules import vorschlaege as vs
+    from finos.web.basis import categories
 
     kategorie = categories(conn)[0]["id"]
     suchtext = "zzzz erfundener suchtext"
@@ -225,7 +225,7 @@ def test_a_valid_answer_for_rules_is_a_proposal_until_somebody_confirms(conn):
             regeln.unlink(missing_ok=True)
         else:
             regeln.write_bytes(davor)
-        from finctl.rules.categorize import categorize
+        from finos.rules.categorize import categorize
 
         categorize(conn, recompute=True)
     assert _config() == vorher

@@ -10,7 +10,7 @@ from datetime import date
 import pytest
 import yaml
 
-from finctl import person
+from finos import person
 
 BASIS = """person:
   birth_date: 1980-07-15

@@ -19,8 +19,8 @@ from pathlib import Path
 import pytest
 import yaml
 
-from finctl.forecast import jahre as jm
-from finctl.realestate.loan import lade_kredite
+from finos.forecast import jahre as jm
+from finos.realestate.loan import lade_kredite
 
 DB = Path("data/finance.db")
 pytestmark = pytest.mark.skipif(not DB.exists(), reason="no ledger present")
@@ -53,7 +53,7 @@ KLAMMER = "Objekt verkaufen"
 @pytest.fixture
 def conn():
     """Eine Kopie im Speicher: der Vorrang-Test aendert Objektdaten."""
-    from finctl.ledger.db import connect
+    from finos.ledger.db import connect
 
     echt = connect()
     kopie = sqlite3.connect(":memory:")
@@ -120,7 +120,7 @@ def test_the_plan_line_beats_the_property_data(conn, tmp_path, ohne_plaene):
 
 
 def test_a_sale_line_does_not_reach_the_accounts(tmp_path, ohne_plaene):
-    from finctl.forecast import szenarien as sz
+    from finos.forecast import szenarien as sz
 
     spec = yaml.safe_load(_plan(tmp_path, ohne_plaene).read_text(encoding="utf-8"))
     geladen = sz.load(spec)

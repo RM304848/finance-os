@@ -14,7 +14,7 @@ import pytest
 pytest.importorskip("httpx")
 from fastapi.testclient import TestClient
 
-from finctl.web.server import app
+from finos.web.server import app
 
 DB = Path("data/finance.db")
 pytestmark = pytest.mark.skipif(not DB.exists(), reason="no ledger present")
@@ -45,7 +45,7 @@ def _ein_objekt(bedingung: str = "1=1") -> str:
 
 def _rolle(rolle: str) -> str:
     """Das Konto mit dieser Rolle aus forecast.yaml -- wie `_ein_objekt`."""
-    from finctl import kontenregeln as kr
+    from finos import kontenregeln as kr
 
     rollen = kr.wirksam().get("account_roles") or {}
     konto = next((k for k, v in rollen.items() if (v or {}).get("role") == rolle), None)
@@ -56,14 +56,14 @@ def _rolle(rolle: str) -> str:
 
 def _geparste_konten() -> list[str]:
     """Die Konten, die aus Auszuegen gelesen werden, in Registerreihenfolge."""
-    from finctl import konten
+    from finos import konten
 
     return [str(k["id"]) for k in konten.laden()
             if k.get("ingest_mode") == "parsed" and k.get("active", True)]
 
 
 def _kredite() -> list[dict]:
-    from finctl.realestate.loan import lade_kredite
+    from finos.realestate.loan import lade_kredite
 
     return lade_kredite()
 
@@ -306,7 +306,7 @@ def test_a_manual_split_is_always_recorded_outside_the_database():
     """
     import sqlite3
 
-    from finctl.rules.categorize import unrecorded_manual_splits
+    from finos.rules.categorize import unrecorded_manual_splits
 
     db = sqlite3.connect(DB)
     db.row_factory = sqlite3.Row
@@ -335,9 +335,9 @@ def test_nothing_in_the_runtime_reaches_the_network_or_a_model():
     # und urllib -- und darf nirgendwo sonst hin.
     # Die Anbindung (web/anbindung.py) ist die eine Datei, die ein Modell ansprechen darf,
     # nur hinter dem Knopf nach dem Zeigen des Textes; tests/test_netz.py haelt das fest.
-    nur_lokal = {"finctl/starter.py", "finctl/web/anbindung.py"}
+    nur_lokal = {"finos/starter.py", "finos/web/anbindung.py"}
     offenders = []
-    for path in pathlib.Path("finctl").rglob("*.py"):
+    for path in pathlib.Path("finos").rglob("*.py"):
         if path.as_posix() in nur_lokal:
             continue
         hit = banned.search(path.read_text(encoding="utf-8"))
@@ -345,9 +345,9 @@ def test_nothing_in_the_runtime_reaches_the_network_or_a_model():
             offenders.append(f"{path}: {hit.group(0).strip()}")
     assert not offenders, offenders
 
-    from finctl import starter
+    from finos import starter
 
-    quelle = pathlib.Path("finctl/starter.py").read_text(encoding="utf-8")
+    quelle = pathlib.Path("finos/starter.py").read_text(encoding="utf-8")
     assert starter.HOST == "127.0.0.1"
     assert not re.search(r"https?://(?!\{HOST\})", quelle), "der Starter nennt eine fremde Adresse"
 
@@ -360,7 +360,7 @@ def test_the_dashboard_binds_to_localhost_by_default():
     Geprueft wird deshalb die WIRKUNG und nicht die Signatur: was bindet der
     Server, wenn niemand etwas angibt.
     """
-    from finctl.web import auth
+    from finos.web import auth
 
     # Die echte config/server.yaml ist privat und darf im Netz stehen; die
     # Vorgabe ist, was ohne Datei gilt (conftest legt keine an).
@@ -381,7 +381,7 @@ def test_update_and_backup_share_the_cli_code_path():
     """
     import inspect
 
-    from finctl import cli
+    from finos import cli
 
     assert "ops.ingest_all" in inspect.getsource(cli.ingest_run)
     assert "ops.write_backup" in inspect.getsource(cli.backup)
@@ -389,7 +389,7 @@ def test_update_and_backup_share_the_cli_code_path():
 
 def test_the_backup_target_comes_from_config_not_code():
 
-    from finctl import ops
+    from finos import ops
 
     target, keep = ops.backup_settings()
     assert target.is_absolute(), target      # ~ expanded, not left literal
@@ -399,7 +399,7 @@ def test_the_backup_target_comes_from_config_not_code():
 def test_a_backup_contains_the_data_folder_and_nothing_else(tmp_path):
     """Gesichert wird, was nur hier existiert -- nicht der Quelltext.
 
-    Bis zum 23.09.2026 packte jedes Archiv `finctl/` und `tests/` mit: bei
+    Bis zum 23.09.2026 packte jedes Archiv `finos/` und `tests/` mit: bei
     jedem Lauf dieselben Dateien, die ohnehin in der Versionsverwaltung
     liegen. Das verwechselt zwei Dinge, die getrennt gehoeren -- was der
     Nutzer entschieden hat, und womit er es aufgeschrieben hat.
@@ -409,7 +409,7 @@ def test_a_backup_contains_the_data_folder_and_nothing_else(tmp_path):
     """
     import tarfile
 
-    from finctl import ops
+    from finos import ops
 
     out = ops.write_backup(tmp_path, keep=12)
     with tarfile.open(out["archive"]) as tar:
@@ -420,7 +420,7 @@ def test_a_backup_contains_the_data_folder_and_nothing_else(tmp_path):
 
     oberste = {n.split("/")[0] for n in names}
     assert oberste == set(ops.ARCHIVTEILE), sorted(oberste)
-    for code in ("finctl", "tests", "pyproject.toml", "HANDBUCH.md"):
+    for code in ("finos", "tests", "pyproject.toml", "HANDBUCH.md"):
         assert code not in oberste
 
     # Und das Blatt sagt, was fehlt und wie man zurueckkommt.
@@ -432,7 +432,7 @@ def test_a_backup_contains_the_data_folder_and_nothing_else(tmp_path):
 
 def test_old_snapshots_are_pruned(tmp_path):
     """A folder with two hundred archives is a folder nobody looks in."""
-    from finctl import ops
+    from finos import ops
 
     for i in range(4):
         (tmp_path / f"finance-os_2020010{i}-000000.tar.gz").write_bytes(b"x")
@@ -462,11 +462,11 @@ def test_a_manual_decision_moves_from_the_bank_leg_to_the_payment(tmp_path):
 
     import yaml
 
-    from finctl.ingest import paypal
+    from finos.ingest import paypal
 
     db = sqlite3.connect(":memory:")
     db.row_factory = sqlite3.Row
-    db.executescript(open("finctl/ledger/schema.sql", encoding="utf-8").read())
+    db.executescript(open("finos/ledger/schema.sql", encoding="utf-8").read())
     for konto in ("paypal", "c24"):
         db.execute("INSERT INTO accounts (id, display_name, institution, "
                    "account_type, ingest_mode, parser_profile) "
@@ -534,11 +534,11 @@ def test_a_payout_that_clears_the_balance_finds_the_payment_it_covers(tmp_path):
 
     import yaml
 
-    from finctl.ingest import paypal
+    from finos.ingest import paypal
 
     db = sqlite3.connect(":memory:")
     db.row_factory = sqlite3.Row
-    db.executescript(open("finctl/ledger/schema.sql", encoding="utf-8").read())
+    db.executescript(open("finos/ledger/schema.sql", encoding="utf-8").read())
     for konto in ("paypal", "c24"):
         db.execute("INSERT INTO accounts (id, display_name, institution, "
                    "account_type, ingest_mode, parser_profile) "
@@ -603,7 +603,7 @@ def test_the_transactions_table_has_one_category_column():
 def test_saving_an_untouched_row_writes_nothing():
     """Re-posting what a rule decided would freeze it as a manual override,
     immune to every later correction of the rulebook."""
-    src = Path("finctl/web/templates/transactions.html").read_text(encoding="utf-8")
+    src = Path("finos/web/templates/transactions.html").read_text(encoding="utf-8")
     assert "sel.dataset.id !== (sel.dataset.cur || '')" in src
     assert "if(catChanged) body.append('mgmt'" in src
 
@@ -619,7 +619,7 @@ def test_a_transaction_row_saves_on_choice_without_a_button():
     zeilen = body[body.index('<table class="tx">'):]
     assert ">Speichern</button>" not in zeilen[:zeilen.index("</table>")]
     assert 'onchange="save(' in body
-    src = Path("finctl/web/templates/transactions.html").read_text(encoding="utf-8")
+    src = Path("finos/web/templates/transactions.html").read_text(encoding="utf-8")
     # Nur ein GEAENDERTES Objekt wird geschrieben, wie die Kategorie.
     assert "if(propChanged) body.append('property'" in src
 
@@ -687,7 +687,7 @@ def _ziele_wie_konfiguriert() -> list[dict]:
     """Die geltenden Ziele: das, was `goals.yaml` sagt."""
     import yaml
 
-    from finctl.forecast import ziele as _z
+    from finos.forecast import ziele as _z
 
     pfad = Path("config/goals.yaml")
     spec = (yaml.safe_load(pfad.read_text(encoding="utf-8")) or {}) if pfad.exists() else {}
@@ -731,7 +731,7 @@ def test_a_remaining_liability_is_named_until_it_is_struck():
     zuruecknehmen."""
     import yaml
 
-    from finctl import bestaende as best
+    from finos import bestaende as best
 
     vorher = Path("config/balances.yaml").read_bytes()
     try:
@@ -1077,7 +1077,7 @@ def test_a_removal_line_on_a_calculated_category_says_it_once():
     in keiner Prognose". Beides sagt dasselbe; es genuegt der Satz."""
     import sqlite3
 
-    from finctl.forecast import jahre as jm
+    from finos.forecast import jahre as jm
 
     nur = " · nur Kontoprognose"
     db = sqlite3.connect(DB)
@@ -1673,7 +1673,7 @@ def test_the_average_uses_the_accounts_own_months():
     import re
     from datetime import date
 
-    import finctl.web.basis as basis
+    import finos.web.basis as basis
 
     # Dieselbe Grenze wie die Seite: der laufende Monat zählt auf keiner
     # Seite der Division mit.
@@ -1747,8 +1747,8 @@ def test_an_account_rule_set_on_the_page_moves_the_forecast():
 
     import yaml
 
-    from finctl import kontenregeln as _kr
-    from finctl import ops
+    from finos import kontenregeln as _kr
+    from finos import ops
 
     if not Path("data/finance.db").exists():
         pytest.skip("no ledger present")
@@ -1819,7 +1819,7 @@ def test_the_long_horizon_says_where_measurement_ends():
     """
     import sqlite3
 
-    from finctl.forecast.stichtag import stichtag as _stichtag
+    from finos.forecast.stichtag import stichtag as _stichtag
 
     kurz = client.get("/konten").text
     lang = client.get("/konten?months=60").text
@@ -1934,7 +1934,7 @@ def _pflichtklammer() -> str:
     """
     import yaml as _y
 
-    from finctl.web.basis import CONFIG_DIR
+    from finos.web.basis import CONFIG_DIR
 
     pfad = CONFIG_DIR / "szenarien.yaml"
     if not pfad.exists():
@@ -2049,8 +2049,8 @@ def test_the_overview_is_gone_and_its_tiles_live_in_the_monthly_close():
 def test_konten_shows_the_cashflow_without_the_object():
     """Die Ueberschrift traegt den Namen aus der Konfiguration, nicht aus
     der Vorlage -- ein verkauftes Objekt stuende sonst noch Jahre dort."""
-    from finctl import kontenregeln as _kr
-    from finctl.forecast import abgleich as _ag
+    from finos import kontenregeln as _kr
+    from finos.forecast import abgleich as _ag
 
     html = client.get("/konten").text
     assert 'id="ohne-objekt"' in html
@@ -2063,7 +2063,7 @@ def test_konten_shows_the_cashflow_without_the_object():
 def test_konten_has_no_card_for_a_daneben_nobody_named(monkeypatch):
     """Die Karte neben dem Cashflow hängt an `daneben` in forecast.yaml: ohne den Eintrag
     keine Karte und keine Linie, welche Kategorien die Buchungen auch tragen."""
-    from finctl import kontenregeln as _kr
+    from finos import kontenregeln as _kr
 
     cfg = _kr.wirksam()
     if not (cfg.get("cashflow_ohne_objekt") or {}).get("daneben"):
@@ -2080,8 +2080,8 @@ def test_konten_has_no_card_for_a_daneben_nobody_named(monkeypatch):
 
 def test_konten_says_so_when_a_forecast_of_an_object_finds_no_account(monkeypatch):
     """Ohne Konto fehlen Miete und Kosten auf der Seite -- das steht dort, nicht nur im Code."""
-    from finctl import objekte as _objekte
-    from finctl.forecast import konten as _fk
+    from finos import objekte as _objekte
+    from finos.forecast import konten as _fk
 
     ohne = _objekte.Prognose(id="haus", name="Testhaus", miete_cents=100_000, kosten_cents=0)
     monkeypatch.setattr(_fk, "objekte_ohne_konto", lambda _c, _f=None: [ohne])
@@ -2146,7 +2146,7 @@ def _tips(html):
 
 def test_the_sum_counts_only_money_available_today_but_every_floor():
     """Ein Depot ist kein verfuegbares Geld -- seine Untergrenze muss trotzdem gedeckt sein."""
-    from finctl.web.routen import konten as _k
+    from finos.web.routen import konten as _k
 
     views = [_konto_ansicht("a", "giro", 100_000, 10_000),
              _konto_ansicht("b", "tagesgeld", 200_000, 20_000),
@@ -2162,7 +2162,7 @@ def test_the_chart_legend_draws_what_the_chart_draws():
     """Die Legende zeigte "nach Gehalt" als vollen Strich, gezeichnet war er
     gestrichelt -- und nannte einen Deckel, den das Konto nicht hatte. Die
     gestrichelte Linie las sich dann als Deckel."""
-    from finctl.web.routen import konten as _k
+    from finos.web.routen import konten as _k
 
     ohne = str(_k._diagramm_konto(_konto_ansicht("a", "giro", 100_000, 10_000)))
     assert "Deckel" not in ohne and "unter Grenze" not in ohne
@@ -2176,7 +2176,7 @@ def test_the_chart_legend_draws_what_the_chart_draws():
 
 def test_the_chart_opens_on_the_account_with_the_lowest_point():
     """Die Seite soll mit dem Problem aufmachen, nicht mit dem alphabetisch ersten Konto."""
-    from finctl.web.routen import konten as _k
+    from finos.web.routen import konten as _k
 
     views = [_konto_ansicht("a", "giro", 100_000, 0), _konto_ansicht("b", "giro", -5_000, 0)]
     assert _k._verlauf(views, "")[0] == "b"
@@ -2293,7 +2293,7 @@ def test_an_obligation_can_be_renamed_but_still_not_switched_off():
 
 
 def test_the_amount_filter_writes_german():
-    from finctl.web.server import betrag
+    from finos.web.server import betrag
 
     assert betrag(7200) == "72,00"
     assert betrag(123456) == "1.234,56"
@@ -2315,8 +2315,8 @@ def test_a_planned_sale_needs_a_price_before_it_changes_anything():
 
     WELCHES Objekt, entscheidet die Datenbank -- das erste mit Termin.
     """
-    from finctl.forecast import jahre as _jm
-    from finctl.web.server import conn
+    from finos.forecast import jahre as _jm
+    from finos.web.server import conn
 
     c = conn()
     try:
@@ -2381,7 +2381,7 @@ def test_only_a_template_loan_can_have_its_terms_overwritten():
         assert res.status_code == 200
         assert res.json()["annuitaet_cents"] == 191_660
 
-        from finctl.realestate.loan import (
+        from finos.realestate.loan import (
             amortise,
             lade_kredite,
             opening_balance_cents,
@@ -2423,7 +2423,7 @@ def test_a_sortable_column_sorts_by_its_field_and_not_by_the_badge_beside_it():
     Geprueft wird hier die Regel im Sortierer, nicht das Ergebnis im
     Browser: ein Feld ist der Inhalt seiner Zelle, Abzeichen sind Beiwerk.
     """
-    js = (Path("finctl/web/templates/_resize.html")
+    js = (Path("finos/web/templates/_resize.html")
           .read_text(encoding="utf-8"))
     kopf = js[js.index("function cellText(cell)"):js.index("function sortValue")]
     # Das Feld wird VOR dem Zellentext gefragt.
@@ -2511,7 +2511,7 @@ def test_an_unchanged_holding_is_filed_rather_than_ticked():
     """
     from datetime import date
 
-    from finctl import monatsabschluss as ma
+    from finos import monatsabschluss as ma
 
     heute = date.today()
     periode, jahr = f"{heute:%Y-%m}", f"{heute:%Y}"
@@ -2545,8 +2545,8 @@ def test_a_parsed_account_is_judged_by_the_last_complete_month():
     """
     from datetime import date
 
-    from finctl import monatsabschluss as ma
-    from finctl.web.server import conn
+    from finos import monatsabschluss as ma
+    from finos.web.server import conn
 
     c = conn()
     try:
@@ -2592,9 +2592,9 @@ def test_what_the_dashboard_writes_survives_a_rebuilt_database():
     `forecast.yaml`, und die Tabelle `settings` gibt es nicht mehr: Es gibt nichts, was
     mit der Datenbank verloren ginge.
     """
-    from finctl import kontenregeln
-    from finctl import objekte as obj
-    from finctl.web.server import conn
+    from finos import kontenregeln
+    from finos import objekte as obj
+    from finos.web.server import conn
 
     props_vorher = (Path("config/properties.yaml")).read_text(encoding="utf-8")
     forecast_vorher = Path("config/forecast.yaml").read_bytes()
@@ -2674,7 +2674,7 @@ def test_the_open_header_lays_its_groups_out_side_by_side():
     Aufgeklappt stehen sie deshalb im Fluss und damit nebeneinander; nur beim
     Hovern schwebt eines.
     """
-    css = Path("finctl/web/templates/base.html").read_text(encoding="utf-8")
+    css = Path("finos/web/templates/base.html").read_text(encoding="utf-8")
     block = css[css.index("header.alleoffen .navlinks{"):]
     block = block[:block.index("}") + 1]
     assert "position:static" in block
@@ -2697,7 +2697,7 @@ def test_saving_a_row_says_what_it_became():
     darf die Entscheidungen des Eigentuemers nicht umwerfen, um sein eigenes
     Verhalten zu pruefen.
     """
-    from finctl.web.server import conn
+    from finos.web.server import conn
 
     c = conn()
     try:
@@ -2738,7 +2738,7 @@ def test_saving_a_row_says_what_it_became():
     assert f'id="src-{tid}"' in html
     marke = html[html.index(f'id="src-{tid}"') - 200:html.index(f'id="src-{tid}"')]
     assert "eigen" in marke
-    assert ".pill.eigen" in Path("finctl/web/templates/base.html").read_text(encoding="utf-8")
+    assert ".pill.eigen" in Path("finos/web/templates/base.html").read_text(encoding="utf-8")
 
     # Und zurueck, Datei wie Zeile. Der Aufruf ergaenzt die Steuerposition aus
     # der Kategorie -- eine sinnvolle Ergaenzung, aber keine, die ein Testlauf
@@ -2766,7 +2766,7 @@ def test_saving_always_says_something_even_when_it_writes_nothing():
     der nicht funktionierte. Und wenn nichts geschrieben wurde, gab es keine
     Rueckmeldung, also auch keinen Hinweis darauf, dass etwas fehlte.
     """
-    quelle = Path("finctl/web/templates/transactions.html").read_text(encoding="utf-8")
+    quelle = Path("finos/web/templates/transactions.html").read_text(encoding="utf-8")
 
     # Eine Statuszeile je Zeile, neben dem Knopf statt am Rand der Zelle.
     html = client.get("/transactions").text
@@ -2789,7 +2789,7 @@ def test_saving_a_holding_reports_next_to_its_own_button():
     """
     html = client.get("/monatsabschluss").text
     assert re.search(r'<tr id="pos-[^"]+"[^>]*>.*?<span class="meldung fein"></span>', html, re.S)
-    quelle = Path("finctl/web/templates/monatsabschluss.html").read_text(encoding="utf-8")
+    quelle = Path("finos/web/templates/monatsabschluss.html").read_text(encoding="utf-8")
     for satz in ("'gespeichert'", "'keine Zahl'", "classList.add('gespeichert')"):
         assert satz in quelle, satz
 
@@ -2806,7 +2806,7 @@ def test_a_goal_can_measure_against_one_pot_and_says_so():
     """
     import yaml
 
-    from finctl.forecast import ziele as z
+    from finos.forecast import ziele as z
 
     bal = yaml.safe_load(Path("config/balances.yaml").read_text(encoding="utf-8"))
     alles = z.liquid_cents(bal)
@@ -2877,7 +2877,7 @@ def test_a_narrowed_goal_names_what_it_could_not_count():
     """
     import yaml
 
-    from finctl.forecast import ziele as z
+    from finos.forecast import ziele as z
 
     bal = yaml.safe_load(Path("config/balances.yaml").read_text(encoding="utf-8"))
     ziel = {"ziele": [{"id": "t", "name": "t", "cents": 3_000_000,
@@ -2910,8 +2910,8 @@ def test_a_goal_basis_can_name_single_accounts_not_just_kinds():
 
     import yaml
 
-    from finctl import bestaende as best
-    from finctl.forecast import ziele as z
+    from finos import bestaende as best
+    from finos.forecast import ziele as z
 
     if not Path("data/finance.db").exists():
         pytest.skip("no ledger present")
@@ -2996,9 +2996,9 @@ def test_an_assumption_turned_on_the_page_reaches_the_projection():
     Datei; seit N.3f schreibt die Seite in die Datei selbst. Alle Leser sehen
     denselben Wert.
     """
-    from finctl import assumptions as ann
-    from finctl.forecast import jahre as jm
-    from finctl.web.server import conn
+    from finos import assumptions as ann
+    from finos.forecast import jahre as jm
+    from finos.web.server import conn
 
     pfad = Path("config/assumptions.yaml")
     vorher = pfad.read_bytes()
@@ -3030,9 +3030,9 @@ def test_an_assumption_turned_on_the_page_reaches_the_projection():
 def test_the_allowance_set_on_the_page_reaches_the_projection():
     """Der Sparerpauschbetrag ist eine Stellschraube wie die Rendite: ueber die
     Seite gesetzt, sehen ihn alle Leser; der Wert im Code erzeugt keinen Eintrag."""
-    from finctl import assumptions as ann
-    from finctl.forecast import jahre as jm
-    from finctl.web.server import conn
+    from finos import assumptions as ann
+    from finos.forecast import jahre as jm
+    from finos.web.server import conn
 
     pfad = Path("config/assumptions.yaml")
     vorher = pfad.read_bytes()
@@ -3064,8 +3064,8 @@ def test_the_allowance_set_on_the_page_reaches_the_projection():
 def test_an_interest_rate_entered_on_the_page_is_stored_and_shown_and_can_go():
     from datetime import date
 
-    from finctl import zinssaetze
-    from finctl.web.routen.annahmen import _tagesgeldkonten
+    from finos import zinssaetze
+    from finos.web.routen.annahmen import _tagesgeldkonten
 
     konten = _tagesgeldkonten()
     if not konten:
@@ -3104,7 +3104,7 @@ def test_the_assumptions_page_separates_dials_from_facts():
     assert "Stellschrauben" in html and "Gemessen" in html and "Belegt" in html
 
     # Eingabefelder nur für die sechs Stellschrauben.
-    from finctl import assumptions as ann
+    from finos import assumptions as ann
 
     for key in ann.UEBERSCHREIBBAR:
         assert f'id="a-{key}"' in html, key
@@ -3123,8 +3123,8 @@ def test_the_policies_are_named_by_the_config_not_by_the_code():
     Geprueft wird beides: dass der Name auf der Seite steht, UND dass der
     Betrag daneben erscheint. Nur der Name koennte auch eine leere Zeile sein.
     """
-    from finctl import renten as _renten
-    from finctl.web.basis import euro as _euro
+    from finos import renten as _renten
+    from finos.web.basis import euro as _euro
 
     quellen = _renten.quellen()
     if not quellen:
@@ -3150,8 +3150,8 @@ def test_the_salary_median_is_measured_not_maintained():
     Endkapital 2046 betrug 126.576. Eine Zahl, die von Hand nachgeführt
     werden muss, wird nicht nachgeführt.
     """
-    from finctl.forecast import jahre as jm
-    from finctl.web.server import conn
+    from finos.forecast import jahre as jm
+    from finos.web.server import conn
 
     c = conn()
     try:
@@ -3178,7 +3178,7 @@ def test_the_pkv_deadline_is_computed_and_shown_a_year_early():
     eingetippt: ein Datum, das an zwei Stellen steht, stimmt irgendwann an
     einer nicht mehr.
     """
-    from finctl import person as _person
+    from finos import person as _person
 
     if _person.pkv_stichtag() is None:
         pytest.skip("nicht privat versichert")
@@ -3205,8 +3205,8 @@ def test_the_projection_shows_its_own_inputs_year_by_year():
     """
     import re
 
-    from finctl.forecast import jahre as jm
-    from finctl.web.server import conn
+    from finos.forecast import jahre as jm
+    from finos.web.server import conn
 
     # Seit dem 27.09.2026 auf einer eigenen Seite der Vorausschau; auf
     # /annahmen wird gedreht, hier steht die Wirkung.
@@ -3233,8 +3233,8 @@ def test_the_projection_shows_its_own_inputs_year_by_year():
         # Stichtag der Ziele oder zur Lebenserwartung, was spaeter liegt.
         import yaml as _yh
 
-        from finctl.forecast import ziele as _zh
-        from finctl.web.routen.annahmen import _lebensende
+        from finos.forecast import ziele as _zh
+        from finos.web.routen.annahmen import _lebensende
         _ziele = _zh.aus_spec(
             _yh.safe_load(Path("config/goals.yaml").read_text(encoding="utf-8")) or {})
         horizont = max([2045, *_lebensende(), *(int(str(g["stichtag"])[:4])
@@ -3251,7 +3251,7 @@ def test_the_projection_shows_its_own_inputs_year_by_year():
     # ohne den Notgroschen, den die Tabelle im Tagesgeld zeigt.
     import yaml
 
-    from finctl.forecast import ziele as zm
+    from finos.forecast import ziele as zm
 
     def euro(text):
         return int(text.replace("€", "").replace(".", "").replace(",", "").strip())
@@ -3280,8 +3280,8 @@ def test_the_projection_shows_its_own_inputs_year_by_year():
     # Gemessen am Pachtende aus den Annahmen, nicht am letzten Jahr der
     # Tabelle: deren Horizont haengt an den Zielen, und die legt man auf der
     # Seite an -- er kann jederzeit vor dem Pachtende enden.
-    from finctl import objekte as _objekte
-    from finctl.forecast import abgleich as _ag
+    from finos import objekte as _objekte
+    from finos.forecast import abgleich as _ag
 
     enden = [p.bis for p in _objekte.prognosen()]
     if not enden or None in enden:
@@ -3306,8 +3306,8 @@ def test_a_backup_can_be_restored_into_an_empty_directory():
     import sqlite3
     import tempfile
 
-    from finctl import ops
-    from finctl.web.server import conn
+    from finos import ops
+    from finos.web.server import conn
 
     c = conn()
     try:
@@ -3362,7 +3362,7 @@ def test_the_mobile_menu_closes_after_picking_a_page():
     schmalen Schirmen nichts in den Speicher, sonst klappte der Kopf am
     Rechner zu, nur weil man unterwegs einmal getippt hat.
     """
-    js = Path("finctl/web/templates/base.html").read_text(encoding="utf-8")
+    js = Path("finos/web/templates/base.html").read_text(encoding="utf-8")
     assert "function navSchmal()" in js
 
     # Beim Laden gilt der gemerkte Zustand nur ab 700 Pixeln.
@@ -3385,7 +3385,7 @@ def test_the_header_collapses_on_a_phone():
     Schalter; der Schalter öffnet dann eine Liste untereinander statt fünf
     schwebender Menüs nebeneinander, für die kein Platz ist.
     """
-    css = Path("finctl/web/templates/base.html").read_text(encoding="utf-8")
+    css = Path("finos/web/templates/base.html").read_text(encoding="utf-8")
     i = css.index("@media (max-width: 700px)")
     block = css[i:css.index("\n  }", i)]
 
@@ -3397,7 +3397,7 @@ def test_the_header_collapses_on_a_phone():
 
     # Und die Spaltenbreiten vom Rechner gelten dort nicht: eine Tabelle mit
     # 800 Pixeln Desktop-Layout ist auf einem Telefon unlesbar.
-    resize = Path("finctl/web/templates/_resize.html").read_text(encoding="utf-8")
+    resize = Path("finos/web/templates/_resize.html").read_text(encoding="utf-8")
     assert "window.innerWidth < 700" in resize
     assert "makeSortable(t);" in resize      # Sortieren bleibt
 
@@ -3411,7 +3411,7 @@ def test_the_app_refuses_to_listen_on_the_network_without_a_password():
     """
     from typer.testing import CliRunner
 
-    from finctl.cli import app as cli
+    from finos.cli import app as cli
 
     ergebnis = CliRunner().invoke(cli, ["serve", "--host", "0.0.0.0"])
     assert ergebnis.exit_code == 1
@@ -3430,8 +3430,8 @@ def test_a_password_gates_the_whole_app_and_a_cookie_keeps_it_open():
 
     from fastapi.testclient import TestClient
 
-    import finctl.web.server as srv
-    from finctl.web import auth
+    import finos.web.server as srv
+    from finos.web import auth
 
     # NICHT in config/server.yaml: ein Test, der die echte Konfiguration
     # anfasst, laesst irgendwann ein Passwort darin stehen, und dann geht die
@@ -3479,7 +3479,7 @@ def test_a_post_from_a_foreign_page_is_refused():
 
     # Ohne Origin-Kopf wird durchgelassen: Kommandozeile und Tests haben
     # keinen, und der Angriff kommt aus einem Browser, der ihn immer setzt.
-    from finctl.web import auth
+    from finos.web import auth
 
     assert auth.herkunft_passt(None, "127.0.0.1:8765")
     assert auth.herkunft_passt("http://127.0.0.1:8765", "127.0.0.1:8765")
@@ -3493,8 +3493,8 @@ def test_the_header_says_where_the_server_listens():
 
     import tempfile
 
-    from finctl.web import auth
-    from finctl.web.server import _bindung_text
+    from finos.web import auth
+    from finos.web.server import _bindung_text
 
     assert _bindung_text() == "localhost only"
 
@@ -3558,7 +3558,7 @@ def test_each_holding_is_one_row_with_check_value_and_note():
         assert 'data-feld="wert"' not in zeile(key), key
 
     # Die angesprungene Zeile hebt sich ab: /ziele verlinkt auf eine Gruppe.
-    css = Path("finctl/web/templates/base.html").read_text(encoding="utf-8")
+    css = Path("finos/web/templates/base.html").read_text(encoding="utf-8")
     assert "tr:target" in css
 
 
@@ -3660,24 +3660,24 @@ def test_a_sale_line_is_checked_before_it_is_written():
 
 
 def test_the_preview_server_skips_the_login_only_from_this_machine(tmp_path, monkeypatch):
-    """`finctl serve --ohne-passwort`: keine Anmeldung, aber nur ueber Loopback."""
+    """`finos serve --ohne-passwort`: keine Anmeldung, aber nur ueber Loopback."""
     from types import SimpleNamespace
 
-    from finctl.web import server
+    from finos.web import server
 
-    monkeypatch.setenv("FINCTL_OHNE_PASSWORT", "1")
+    monkeypatch.setenv("FINOS_OHNE_PASSWORT", "1")
     lokal = SimpleNamespace(client=SimpleNamespace(host="127.0.0.1"))
     fremd = SimpleNamespace(client=SimpleNamespace(host="192.168.1.20"))
     assert server._ohne_anmeldung(lokal)
     assert not server._ohne_anmeldung(fremd)
-    monkeypatch.delenv("FINCTL_OHNE_PASSWORT")
+    monkeypatch.delenv("FINOS_OHNE_PASSWORT")
     assert not server._ohne_anmeldung(lokal)
 
 
 def test_the_no_password_switch_refuses_a_network_host():
     from typer.testing import CliRunner
 
-    from finctl.cli import app as cli
+    from finos.cli import app as cli
 
     r = CliRunner().invoke(cli, ["serve", "--host", "0.0.0.0", "--ohne-passwort",
                                  "--no-reload"])
@@ -3698,8 +3698,8 @@ def test_accounts_with_statements_come_only_from_statements():
 
     import yaml
 
-    from finctl import bestaende as best
-    from finctl.forecast.stichtag import stichtag as _stichtag
+    from finos import bestaende as best
+    from finos.forecast.stichtag import stichtag as _stichtag
 
     if not Path("data/finance.db").exists():
         pytest.skip("no ledger present")
@@ -3787,7 +3787,7 @@ def test_both_writers_of_balances_yaml_keep_what_the_other_wrote():
     schrieb, und die Datei bekommt keinen Kopf der App mehr."""
     import yaml
 
-    from finctl.web.routen.konten import bestaende_daten
+    from finos.web.routen.konten import bestaende_daten
 
     pfad = Path("config/balances.yaml")
     vorher = pfad.read_bytes()
@@ -3909,7 +3909,7 @@ def test_an_objects_forecast_lives_on_the_object_page():
     Dort standen sie fuer genau ein Objekt; wer zwei hat oder keines, konnte
     damit nichts anfangen.
     """
-    from finctl import objekte as _objekte
+    from finos import objekte as _objekte
 
     annahmen = client.get("/annahmen").text
     assert "Mieteinnahme (Floor)" not in annahmen
@@ -3928,7 +3928,7 @@ def test_teilzeit_is_planned_on_the_planning_page():
     """Teilzeit ist ein Plan: angelegt auf /planung, nicht auf /annahmen."""
     import yaml as _y
 
-    from finctl.pfade import CONFIG_DIR
+    from finos.pfade import CONFIG_DIR
 
     assert "Teilzeitanteil" not in client.get("/annahmen").text
     pfad = CONFIG_DIR / "szenarien.yaml"
@@ -3959,8 +3959,8 @@ def _klammer_teilzeit_ohne_start(monkeypatch):
 
     import yaml as _y
 
-    from finctl import assumptions as _ann
-    from finctl.pfade import CONFIG_DIR
+    from finos import assumptions as _ann
+    from finos.pfade import CONFIG_DIR
 
     monkeypatch.setattr(_ann, "teilzeit_ab", lambda *a, **k: date(2047, 6, 1))
     pfad = CONFIG_DIR / "szenarien.yaml"
@@ -3989,7 +3989,7 @@ def test_a_line_of_the_teilzeit_bracket_without_a_date_shows_the_teilzeit_start(
 
 
 def test_without_a_teilzeit_start_such_a_line_says_the_start_is_missing(monkeypatch):
-    from finctl import assumptions as _ann
+    from finos import assumptions as _ann
 
     pfad, vorher = _klammer_teilzeit_ohne_start(monkeypatch)
     monkeypatch.setattr(_ann, "teilzeit_ab", lambda *a, **k: None)
@@ -4026,7 +4026,7 @@ def test_the_setup_asks_who_plans():
     """Geburtsdatum und Krankenversicherung stehen in der Einrichtung; die
     PKV-Frist auf /annahmen rechnet daraus und fehlt bei gesetzlich
     Versicherten."""
-    from finctl import person as _person
+    from finos import person as _person
 
     seite = client.get("/einrichtung").text
     assert 'id="person"' in seite and 'id="p-geburt"' in seite and 'id="p-kv"' in seite
@@ -4039,7 +4039,7 @@ def test_the_setup_asks_who_plans():
 def test_pension_letters_are_kept_current_in_the_monthly_close():
     """Betrag und Stand einer Rente kommen jedes Jahr neu -- gepflegt im
     Monatsabschluss, gelesen in der Hochrechnung."""
-    from finctl import renten as _renten
+    from finos import renten as _renten
 
     quellen = _renten.quellen()
     if not quellen:
@@ -4056,7 +4056,7 @@ def test_pension_letters_are_kept_current_in_the_monthly_close():
 def test_the_retirement_gap_is_a_fixed_goal():
     """Gerechnet aus Hochrechnung, Renten und Annahmen -- mit Rechenweg statt
     Formular, und nicht ueber /api/ziel zu aendern."""
-    from finctl import person as _person
+    from finos import person as _person
 
     html = client.get("/ziele").text
     if _person.rentenbeginn() is None:
@@ -4090,7 +4090,7 @@ def test_the_transactions_filter_takes_several_blocks():
 
 def test_the_depot_gain_is_saved_and_cleared_like_a_note():
     """Leer heisst "nicht bekannt" -- dann gilt der Wert als Einstand."""
-    from finctl.web.routen.konten import _bestand_aendern
+    from finos.web.routen.konten import _bestand_aendern
 
     eintrag: dict = {}
     assert _bestand_aendern(eintrag, {"cents": 100_000_00, "gewinn_cents": 25_000_00})
@@ -4102,7 +4102,7 @@ def test_the_depot_gain_is_saved_and_cleared_like_a_note():
 
 def test_a_partial_year_is_compared_over_the_same_months_only():
     """Neun Monate gegen zwoelf meldeten in jeder Zeile eine Ersparnis."""
-    from finctl.web.routen import auswertung as _a
+    from finos.web.routen import auswertung as _a
 
     z = {"n": {"2025": 12, "2026": 2},
          "je_monat": {("2025", "01"): -100_00, ("2025", "02"): -100_00, ("2025", "12"): -900_00,
@@ -4130,7 +4130,7 @@ def test_the_running_month_is_never_part_of_the_comparison():
     """Ein Tag Oktober gegen einen ganzen Oktober waere eine Ersparnis, die es nicht gibt."""
     import datetime as dt
 
-    from finctl.web.routen import auswertung as _a
+    from finos.web.routen import auswertung as _a
 
     monate = {"2024": {"06", "07", "08", "09", "10", "11", "12"},
               "2025": {f"{m:02d}" for m in range(1, 13)},
@@ -4170,7 +4170,7 @@ def test_due_dates_are_listed_with_their_lead_and_go_into_the_calendar():
     """Bald faellig ab dem Vorlauf; jede Frist als Kalendertermin (fristen)."""
     import datetime as dt
 
-    from finctl import fristen
+    from finos import fristen
 
     heute = dt.date.today()
     alle = fristen.alle(heute)
@@ -4252,7 +4252,7 @@ def test_a_chip_that_would_find_nothing_is_not_a_link():
 def test_the_periods_are_calendar_bounds_and_last_month_crosses_the_year():
     import datetime as dt
 
-    from finctl.web.basis import zeitraeume
+    from finos.web.basis import zeitraeume
 
     z = {text: (von, bis) for text, von, bis in zeitraeume(dt.date(2027, 1, 15), "2020-01-01")}
     assert z["alle"] == ("2020-01-01", "")

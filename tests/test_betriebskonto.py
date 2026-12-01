@@ -11,9 +11,9 @@ import pytest
 import yaml
 from typer.testing import CliRunner
 
-from finctl import konten, ops
-from finctl.cli import app
-from finctl.forecast import konten as fk
+from finos import konten, ops
+from finos.cli import app
+from finos.forecast import konten as fk
 
 
 def _register(tmp_path, monkeypatch, konten_liste: list[dict]) -> None:
@@ -64,7 +64,7 @@ def test_forecast_ohne_konto_nimmt_das_betriebskonto(monkeypatch):
         def close(self):
             pass
 
-    monkeypatch.setattr("finctl.cli._require_db", lambda: _Verbindung())
+    monkeypatch.setattr("finos.cli._require_db", lambda: _Verbindung())
     monkeypatch.setattr(ops, "betriebskonto", lambda: "giro-x")
     monkeypatch.setattr(ops, "account_forecast",
                         lambda conn, konto, **kw: gefragt.append(konto) or {"account": konto})

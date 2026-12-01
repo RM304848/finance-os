@@ -24,11 +24,11 @@ import pytest
 sys.path.insert(0, str(Path(__file__).parent))
 import referenz
 
-from finctl.pfade import wurzel_mit_grund
+from finos.pfade import wurzel_mit_grund
 
 # Die Tests laufen in einer Kopie (tests/conftest.py); die Referenz liegt aber
 # bei den echten Daten, und von dort wird auch neu gebaut -- nur gelesen.
-QUELLE = Path(os.environ.get("FINCTL_TEST_QUELLE") or wurzel_mit_grund()[0]).resolve()
+QUELLE = Path(os.environ.get("FINOS_TEST_QUELLE") or wurzel_mit_grund()[0]).resolve()
 ORDNER = referenz.referenz_ordner(QUELLE)
 
 

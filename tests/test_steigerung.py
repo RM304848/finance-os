@@ -12,11 +12,11 @@ from datetime import date
 
 import pytest
 
-from finctl.forecast import konten as ops
-from finctl.forecast import wachstum
-from finctl.forecast.engine import RecurringItem
-from finctl.ledger import db as ledger
-from finctl.pfade import DB_PATH
+from finos.forecast import konten as ops
+from finos.forecast import wachstum
+from finos.forecast.engine import RecurringItem
+from finos.ledger import db as ledger
+from finos.pfade import DB_PATH
 
 RATE = 0.02
 MITTE = wachstum.fenstermitte(date(2025, 10, 1), 12)
@@ -77,7 +77,7 @@ kein_hauptbuch = pytest.mark.skipif(not DB_PATH.exists(), reason="kein Hauptbuch
 def haushalt():
     conn = ledger.connect(DB_PATH)
     try:
-        from finctl import ops as _ops
+        from finos import ops as _ops
 
         yield conn, _ops.household_accounts(conn, months=_ops.HORIZON_LONG)
     finally:

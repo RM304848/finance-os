@@ -16,13 +16,13 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
-from finctl import bestaende, kontenregeln, kredite, module, objekte, renten, zinssaetze
-from finctl.forecast import prognosebasis
-from finctl.web.routen import konten as konten_seite
-from finctl.web.routen import kredite as kredite_seite
-from finctl.web.routen import planung as planung_seite
-from finctl.web.routen import ziele as ziele_seite
-from finctl.web.server import app
+from finos import bestaende, kontenregeln, kredite, module, objekte, renten, zinssaetze
+from finos.forecast import prognosebasis
+from finos.web.routen import konten as konten_seite
+from finos.web.routen import kredite as kredite_seite
+from finos.web.routen import planung as planung_seite
+from finos.web.routen import ziele as ziele_seite
+from finos.web.server import app
 
 HEUTE = date.today().isoformat()
 BEREICH = {"bereich": {"notiz": "Fuer die ganze Datei", "notiz_vom": "2026-01-01"}}
@@ -65,7 +65,7 @@ def _bestaende(config: Path) -> Path:
 
 
 def _stand(name: str) -> dict:
-    from finctl.web.basis import conn
+    from finos.web.basis import conn
 
     c = conn()
     try:
@@ -229,8 +229,8 @@ def test_a_goal_without_a_name_shows_its_id_and_saving_writes_no_name(config):
 def test_the_default_of_an_emergency_fund_is_never_written_by_a_save(config, monkeypatch):
     """Der Betrag und der Satz, die die Seite aus der Vorgabe zeigt, kommen nicht in die Datei,
     solange niemand sie aendert."""
-    from finctl import assumptions as ann
-    from finctl.forecast import ziele as zl
+    from finos import assumptions as ann
+    from finos.forecast import ziele as zl
 
     monkeypatch.setattr(ann, "salary_floor_cents", lambda *a, **k: 250_000)
     datei = _datei(config / "goals.yaml",
@@ -358,7 +358,7 @@ def test_a_long_multi_line_note_is_kept_whole_by_every_page_that_saves_one(confi
     assert client.post("/api/verpflichtung", json={"name": "Darlehen X", "note": LANG}).json()["ok"]
     assert _gelesen(datei)["obligations"][0]["notiz"] == LANG
     # Konto-Regel
-    from finctl.web.basis import conn
+    from finos.web.basis import conn
 
     c = conn()
     try:

@@ -1,6 +1,6 @@
 """Die Notiz eines Eintrags steht auf der Seite, die den Eintrag zeigt, mit ihrem Datum.
 
-Begriff und Form: `CONTEXT.md`, `finctl/notizen.py`. Ein Eintrag mit `notiz` zeigt sie
+Begriff und Form: `CONTEXT.md`, `finos/notizen.py`. Ein Eintrag mit `notiz` zeigt sie
 aufklappbar (`_notiz.html`) und sagt, vom wann sie ist -- oder „ohne Datum“, wo sie aus
 der Zeit vor den Notizen stammt. Welche Eintraege es gibt, liest der Test zur Laufzeit aus
 `config/`; wo keiner eine Notiz hat (Musterhaushalt), gibt es nichts zu zeigen.
@@ -13,11 +13,11 @@ import yaml
 from fastapi.testclient import TestClient
 from markupsafe import escape
 
-from finctl import notizen
-from finctl.pfade import CONFIG_DIR
-from finctl.web.basis import TEMPLATES
-from finctl.web.routen import annahmen as annahmen_seite
-from finctl.web.server import app
+from finos import notizen
+from finos.pfade import CONFIG_DIR
+from finos.web.basis import TEMPLATES
+from finos.web.routen import annahmen as annahmen_seite
+from finos.web.server import app
 
 client = TestClient(app)
 
@@ -74,7 +74,7 @@ def test_a_page_shows_the_note_of_each_entry_with_its_date(seite, datei, schlues
 
 
 def test_the_objects_show_their_notes():
-    from finctl import objekte
+    from finos import objekte
 
     mit = [o for o in objekte.vorhandene().values() if notizen.lesen(o)]
     if not mit:
@@ -85,7 +85,7 @@ def test_the_objects_show_their_notes():
 
 
 def test_the_rules_show_their_notes():
-    from finctl.rules import regelwerk
+    from finos.rules import regelwerk
 
     mit = [e for e in regelwerk.laden() if notizen.lesen(e)]
     if not mit:
@@ -96,7 +96,7 @@ def test_the_rules_show_their_notes():
 
 
 def test_the_assumptions_show_the_note_of_their_setting():
-    from finctl import assumptions
+    from finos import assumptions
 
     if not assumptions.PATH.exists():
         pytest.skip("keine Annahmen")

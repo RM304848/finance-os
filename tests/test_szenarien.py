@@ -12,7 +12,7 @@ from datetime import date
 
 import pytest
 
-from finctl.forecast import szenarien as sz
+from finos.forecast import szenarien as sz
 
 
 def _line(**kw):
@@ -218,7 +218,7 @@ def _ledger(*buchungen):
 def _fenster(von, bis, monate=12):
     from datetime import date
 
-    from finctl.forecast.abgleich import Fenster
+    from finos.forecast.abgleich import Fenster
 
     return Fenster(von=date.fromisoformat(von), bis=date.fromisoformat(bis), monate=monate)
 
@@ -356,7 +356,7 @@ def _klammer(klammer: str, **zeile):
 
 
 def _mit_teilzeit_ab(monkeypatch, ab):
-    from finctl import assumptions as ann
+    from finos import assumptions as ann
 
     monkeypatch.setattr(ann, "teilzeit_ab", lambda *a, **k: ab)
 

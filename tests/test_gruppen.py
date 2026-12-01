@@ -14,7 +14,7 @@ from datetime import date
 import pytest
 import yaml
 
-from finctl.ledger import gruppen as gr
+from finos.ledger import gruppen as gr
 
 
 def _row(**kw):
@@ -138,7 +138,7 @@ def test_the_shipped_rules_span_more_than_one_category():
 
     if not Path("data/finance.db").exists():
         pytest.skip("no ledger present")
-    from finctl.ledger.db import connect
+    from finos.ledger.db import connect
 
     conn = connect()
     try:

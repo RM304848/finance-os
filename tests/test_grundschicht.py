@@ -11,9 +11,9 @@ from pathlib import Path
 
 import yaml
 
-from finctl.rules import engine
-from finctl.rules.engine import TxContext
-from finctl.vorgaben import ORDNER
+from finos.rules import engine
+from finos.rules.engine import TxContext
+from finos.vorgaben import ORDNER
 
 
 def _tx(text: str, cents: int = -1_000) -> TxContext:
@@ -62,7 +62,7 @@ def test_a_general_rule_can_be_switched_off_on_its_own(tmp_path):
 
 def test_the_page_changes_and_hides_general_rules_in_the_one_file(tmp_path):
     """Geaenderte mitgelieferte Regeln stehen ganz in der Datei, ausgeblendete in der Liste."""
-    from finctl.rules import regelwerk as rw
+    from finos.rules import regelwerk as rw
 
     pfad = tmp_path / "rules.yaml"
     pfad.write_text("allgemeine_regeln: true\n\nrules: []\n", encoding="utf-8")
@@ -155,7 +155,7 @@ def test_a_general_rule_whose_category_was_deleted_is_left_out():
     """Wer eine Kategorie der Startvorlage loescht, bekommt keine Buchungen darauf."""
     import sqlite3
 
-    from finctl.rules.categorize import ohne_fremde_kategorien
+    from finos.rules.categorize import ohne_fremde_kategorien
 
     c = sqlite3.connect(":memory:")
     c.execute("CREATE TABLE mgmt_categories (id TEXT, active INTEGER)")

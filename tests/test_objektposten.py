@@ -14,14 +14,14 @@ from types import SimpleNamespace
 
 import pytest
 
-from finctl import assumptions as ann
-from finctl import objekte
-from finctl.forecast import abgleich as ag
-from finctl.forecast import jahre as jm
-from finctl.forecast import konten as ops
-from finctl.forecast import objektposten as ob
-from finctl.ledger import db as ledger
-from finctl.pfade import DB_PATH
+from finos import assumptions as ann
+from finos import objekte
+from finos.forecast import abgleich as ag
+from finos.forecast import jahre as jm
+from finos.forecast import konten as ops
+from finos.forecast import objektposten as ob
+from finos.ledger import db as ledger
+from finos.pfade import DB_PATH
 
 INFLATION = 0.02
 SOMMER = (0.6, 0.6, 0.7, 0.8, 1.0, 1.2, 1.6, 1.6, 1.2, 0.8, 0.9, 1.0)

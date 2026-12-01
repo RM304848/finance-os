@@ -20,7 +20,7 @@ from pathlib import Path
 _LIZENZDATEI = re.compile(r"(licen[cs]e|copying|notice|authors)", re.I)
 
 
-def _abhaengigkeiten(start: str = "finctl") -> list[str]:
+def _abhaengigkeiten(start: str = "finos") -> list[str]:
     """Alle Pakete, die `start` zur Laufzeit braucht, ohne Extras."""
     gesehen: set[str] = set()
     offen = [start]

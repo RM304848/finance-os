@@ -13,12 +13,12 @@ from pathlib import Path
 
 import pytest
 
-from finctl.forecast import notgroschen, ziel_monat, ziele
+from finos.forecast import notgroschen, ziel_monat, ziele
 
 
 def _ziele_und_bestaende(conn):
-    from finctl import bestaende
-    from finctl.dateien import yaml_lesen
+    from finos import bestaende
+    from finos.dateien import yaml_lesen
 
     goals = ziele.aus_spec(yaml_lesen("config/goals.yaml"))
     return goals, bestaende.zusammenfuehren(conn, bestaende.lesen(Path("config/balances.yaml")))
@@ -27,7 +27,7 @@ def _ziele_und_bestaende(conn):
 def _verbindung():
     if not Path("data/finance.db").exists():
         pytest.skip("kein Hauptbuch")
-    from finctl.ledger.db import connect
+    from finos.ledger.db import connect
 
     return connect()
 
@@ -162,7 +162,7 @@ def test_the_buffer_account_is_the_savings_account_or_the_one_the_operating_acco
 
 
 def test_the_floor_is_the_higher_of_the_rule_and_the_buffer(monkeypatch):
-    from finctl.forecast import konten
+    from finos.forecast import konten
 
     monkeypatch.setattr(konten, "_floor_for", lambda *a, **k: 20_000)
     monkeypatch.setattr(konten._ng, "untergrenze", lambda konto, fcfg: 50_000)
@@ -174,7 +174,7 @@ def test_the_floor_is_the_higher_of_the_rule_and_the_buffer(monkeypatch):
 
 
 def test_the_buffer_limit_is_the_floor_of_its_account_in_the_forecast():
-    from finctl.forecast.konten import _operating_account, forecast_config, household_accounts
+    from finos.forecast.konten import _operating_account, forecast_config, household_accounts
 
     conn = _verbindung()
     try:
@@ -202,7 +202,7 @@ def test_the_buffer_limit_is_the_floor_of_its_account_in_the_forecast():
 
 
 def _kleine_datenbank(tmp_path):
-    from finctl.ledger.db import connect, init_db
+    from finos.ledger.db import connect, init_db
 
     conn = connect(init_db(tmp_path / "t.db"))
     conn.execute("INSERT INTO accounts (id, display_name, institution, account_type, "
@@ -212,9 +212,9 @@ def _kleine_datenbank(tmp_path):
 
 def test_an_account_without_a_statement_takes_the_latest_stand_up_to_the_cutoff_in_both_models(
         tmp_path):
-    from finctl import bestaende
-    from finctl.forecast import konten
-    from finctl.forecast.stichtag import stichtag
+    from finos import bestaende
+    from finos.forecast import konten
+    from finos.forecast.stichtag import stichtag
 
     conn = _kleine_datenbank(tmp_path)
     try:
@@ -237,9 +237,9 @@ def test_an_account_without_a_statement_takes_the_latest_stand_up_to_the_cutoff_
 
 
 def test_a_stand_after_the_cutoff_counts_in_no_model(tmp_path):
-    from finctl import bestaende
-    from finctl.forecast import konten
-    from finctl.forecast.stichtag import stichtag
+    from finos import bestaende
+    from finos.forecast import konten
+    from finos.forecast.stichtag import stichtag
 
     conn = _kleine_datenbank(tmp_path)
     try:
@@ -254,8 +254,8 @@ def test_a_stand_after_the_cutoff_counts_in_no_model(tmp_path):
 
 
 def test_an_account_with_a_statement_ignores_the_typed_stand(tmp_path):
-    from finctl import bestaende
-    from finctl.forecast.stichtag import stichtag
+    from finos import bestaende
+    from finos.forecast.stichtag import stichtag
 
     conn = _kleine_datenbank(tmp_path)
     try:

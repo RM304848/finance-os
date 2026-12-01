@@ -1,4 +1,4 @@
-"""Die Module halten sich an finctl/module.py.
+"""Die Module halten sich an finos/module.py.
 
 Was dort je Modul steht -- Seiten, Dateien, was es braucht und nutzt -- ist
 nur so viel wert, wie der Code sich daran haelt. Diese Pruefungen lesen die
@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from finctl import dateien, module
+from finos import dateien, module
 
 PAKET = Path(module.__file__).resolve().parent
 WURZEL = PAKET.parent
@@ -28,7 +28,7 @@ OFFEN = {
 
 
 def besitzer(datei: str) -> str:
-    """Wem eine Datei unter finctl/ gehoert: 'kern', 'app' oder ein Modul.
+    """Wem eine Datei unter finos/ gehoert: 'kern', 'app' oder ein Modul.
 
     Der laengste passende Eintrag gewinnt -- `forecast/ziele.py` gehoert den
     Zielen, der Rest von `forecast/` der Prognose.
@@ -44,8 +44,8 @@ def _dateien() -> list[str]:
     return sorted(p.relative_to(WURZEL).as_posix() for p in PAKET.rglob("*.py"))
 
 
-_IMPORT = re.compile(r"^\s*from\s+(finctl(?:\.\w+)*)\s+import\s+\(?([\w ,\n]+?)\)?\s*$"
-                     r"|^\s*import\s+(finctl(?:\.\w+)+)", re.M)
+_IMPORT = re.compile(r"^\s*from\s+(finos(?:\.\w+)*)\s+import\s+\(?([\w ,\n]+?)\)?\s*$"
+                     r"|^\s*import\s+(finos(?:\.\w+)+)", re.M)
 
 
 def _ziel(modulname: str) -> str | None:
@@ -58,7 +58,7 @@ def _ziel(modulname: str) -> str | None:
 
 
 def importe(datei: str) -> set[str]:
-    """Welche Dateien unter finctl/ eine Datei importiert."""
+    """Welche Dateien unter finos/ eine Datei importiert."""
     text = (WURZEL / datei).read_text(encoding="utf-8")
     ziele: set[str] = set()
     for von, namen, direkt in _IMPORT.findall(text):
@@ -101,7 +101,7 @@ def verstoesse() -> dict[tuple[str, str], list[str]]:
 
 def test_jede_datei_gehoert_genau_einem():
     ohne = [d for d in _dateien() if besitzer(d) == "?"]
-    assert not ohne, f"Dateien ohne Modul -- in finctl/module.py eintragen: {ohne}"
+    assert not ohne, f"Dateien ohne Modul -- in finos/module.py eintragen: {ohne}"
 
 
 def test_benoetigt_und_nutzt_nennen_vorhandene_module():
@@ -122,7 +122,7 @@ def test_kein_modul_benoetigt_sich_im_kreis():
 def test_importe_halten_sich_an_die_module():
     funde = verstoesse()
     neu = {k: v for k, v in funde.items() if k not in OFFEN}
-    assert not neu, "Neue Abhaengigkeiten gegen finctl/module.py:\n" + "\n".join(
+    assert not neu, "Neue Abhaengigkeiten gegen finos/module.py:\n" + "\n".join(
         f"  {a} -> {b}: {', '.join(v)}" for (a, b), v in neu.items())
     behoben = [k for k in OFFEN if k not in funde]
     assert not behoben, f"Behoben -- aus OFFEN streichen: {behoben}"
@@ -151,14 +151,14 @@ def _get_seiten(routen, praefix: str = "") -> set[str]:
 
 
 def test_jede_seite_gehoert_einem_modul_oder_der_app():
-    from finctl.web.server import app
+    from finos.web.server import app
 
     seiten = {s for s in _get_seiten(app.routes)
               if not s.startswith("/api/") and s not in ("/openapi.json",)}
     ohne = sorted(s for s in seiten
                   if s not in module.APP_SEITEN
                   and module.modul_der_seite(s.split("{")[0].rstrip("/")) is None)
-    assert not ohne, f"Seiten ohne Modul -- in finctl/module.py eintragen: {ohne}"
+    assert not ohne, f"Seiten ohne Modul -- in finos/module.py eintragen: {ohne}"
 
 
 # ------------------------------------------------------------------ Schalter
@@ -235,7 +235,7 @@ def nur_basis():
 def test_ausgeschaltete_seiten_verschwinden_aus_der_navigation(nur_basis):
     from fastapi.testclient import TestClient
 
-    from finctl.web.server import app
+    from finos.web.server import app
 
     client = TestClient(app)
     kopf = client.get("/einrichtung").text
@@ -253,7 +253,7 @@ def test_ausgeschaltete_seiten_verschwinden_aus_der_navigation(nur_basis):
 def test_mit_der_basis_allein_antwortet_jede_seite(nur_basis):
     from fastapi.testclient import TestClient
 
-    from finctl.web.server import app
+    from finos.web.server import app
 
     client = TestClient(app)
     kopf = client.get("/").text

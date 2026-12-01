@@ -14,8 +14,8 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-import finctl.web.server as srv
-from finctl.web import auth, basis
+import finos.web.server as srv
+from finos.web import auth, basis
 
 
 def _png_groesse(inhalt: bytes) -> tuple[int, int]:

@@ -1,6 +1,6 @@
 """Der erste Start: ein leerer Datenordner, und die App laeuft.
 
-Gemessen statt angenommen: `finctl init` lief gegen einen leeren Ordner
+Gemessen statt angenommen: `finos init` lief gegen einen leeren Ordner
 sauber durch, und danach warf die STARTSEITE einen 500er, weil
 `balances.yaml` fehlte -- ebenso /ziele, /planung, /annahmen und /regeln.
 Sechs von zwoelf Seiten kamen durch. Wer das Werkzeug uebernimmt, sieht als
@@ -10,8 +10,8 @@ Zweiter Befund, 24.09.2026: Laufen ist nicht dasselbe wie BENUTZBAR. Alle
 Seiten antworteten, aber ohne Kategoriebaum liess sich keine einzige Buchung
 zuordnen. Deshalb prueft dieser Test seither beides.
 
-Die Pruefung laeuft in einem eigenen Prozess: `FINCTL_DATEN` wird beim
-Import gelesen, im laufenden Prozess ist finctl laengst geladen.
+Die Pruefung laeuft in einem eigenen Prozess: `FINOS_DATEN` wird beim
+Import gelesen, im laufenden Prozess ist finos laengst geladen.
 """
 
 from __future__ import annotations
@@ -28,11 +28,11 @@ WURZEL = Path(__file__).resolve().parent.parent
 
 _PROBE = r"""
 import json, pathlib, re, tempfile, sys
-from finctl.web import auth
+from finos.web import auth
 auth.PFAD = pathlib.Path(tempfile.mkdtemp()) / "server.yaml"
 from fastapi.testclient import TestClient
-from finctl import module
-from finctl.web.server import app
+from finos import module
+from finos.web.server import app
 
 # Ein Neuling beginnt mit der Basis und schaltet Module nach und nach dazu.
 # Keine Seite darf dann abstuerzen -- also alle einmal eingeschaltet.
@@ -40,7 +40,7 @@ module.setzen({m.id: True for m in module.MODULE})
 cl = TestClient(app, raise_server_exceptions=False)
 # Aus der VORLAGE, nicht aus der laufenden Startseite: genau wenn die Seite
 # abstuerzt, gibt es keinen Kopf mehr, aus dem sich die Ziele lesen liessen.
-vorlage = pathlib.Path("finctl/web/templates/base.html").read_text(encoding="utf-8")
+vorlage = pathlib.Path("finos/web/templates/base.html").read_text(encoding="utf-8")
 kopf = vorlage[vorlage.index("<header>"):vorlage.index("</header>")]
 ziele = ["/"] + re.findall(r'href="(/[^"{]*)"', kopf)
 
@@ -64,8 +64,8 @@ def frisch(tmp_path_factory):
               if k.upper() in ("SYSTEMROOT", "WINDIR", "TEMP", "TMP", "COMSPEC", "PATHEXT")}
     umgebung = {**system, "PATH": "/usr/bin:/bin", "HOME": str(daten),
                 "USERPROFILE": str(daten), "APPDATA": str(daten / "appdata"),
-                "FINCTL_DATEN": str(daten)}
-    fertig = subprocess.run([sys.executable, "-m", "finctl.cli", "init"],
+                "FINOS_DATEN": str(daten)}
+    fertig = subprocess.run([sys.executable, "-m", "finos.cli", "init"],
                             cwd=WURZEL, env=umgebung, capture_output=True,
                             text=True, check=False)
     assert fertig.returncode == 0, fertig.stderr
@@ -78,7 +78,7 @@ def test_init_creates_a_ledger_from_nothing(frisch):
 
 
 def test_a_fresh_install_starts_with_the_base_alone(frisch):
-    """Dreissig Seiten am ersten Tag sind keine Hilfe (finctl/module.py)."""
+    """Dreissig Seiten am ersten Tag sind keine Hilfe (finos/module.py)."""
     import yaml
 
     daten, _ = frisch
@@ -141,11 +141,11 @@ def test_every_page_in_the_navigation_answers(frisch):
 
 _PROBE_ERSTER_MONAT = r"""
 import json, pathlib, re, shutil, tempfile
-from finctl.web import auth
+from finos.web import auth
 auth.PFAD = pathlib.Path(tempfile.mkdtemp()) / "server.yaml"
 from fastapi.testclient import TestClient
-from finctl import konten, module
-from finctl.web.server import app
+from finos import konten, module
+from finos.web.server import app
 
 cl = TestClient(app, raise_server_exceptions=False)
 ergebnis = {}
@@ -166,7 +166,7 @@ if antwort.status_code == 200:
     ergebnis["importiert"] = antwort.json()["ingest"]["imported"]
 
 # Und danach, mit Daten statt mit nichts: Basis allein, dann alles.
-vorlage = pathlib.Path("finctl/web/templates/base.html").read_text(encoding="utf-8")
+vorlage = pathlib.Path("finos/web/templates/base.html").read_text(encoding="utf-8")
 kopf = vorlage[vorlage.index("<header>"):vorlage.index("</header>")]
 ziele = list(dict.fromkeys(["/"] + re.findall(r'href="(/[^"{]*)"', kopf)))
 seiten, texte = {}, {}

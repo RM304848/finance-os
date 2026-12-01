@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from finctl.forecast import rentenluecke as rl
+from finos.forecast import rentenluecke as rl
 
 
 def test_without_growth_and_return_it_is_the_gap_times_the_years():

@@ -16,11 +16,11 @@ from datetime import date
 
 import pytest
 
-from finctl import reihen
-from finctl.forecast import abgleich as ag
-from finctl.forecast import jahre as jm
-from finctl.forecast import konten as ops
-from finctl.ledger.db import connect, init_db
+from finos import reihen
+from finos.forecast import abgleich as ag
+from finos.forecast import jahre as jm
+from finos.forecast import konten as ops
+from finos.ledger.db import connect, init_db
 
 HEUTE = date(2026, 9, 1)
 FCFG = {"account_roles": {"pp": {"role": "durchlaufend"}}}
@@ -152,7 +152,7 @@ def test_the_sum_over_all_accounts_is_what_the_jahresrechnung_measures(db):
 
 def test_the_treffer_check_and_the_forecast_see_the_same_account(db):
     """`Ist` und `Soll` des Treffer-Checks messen beide mit der Zuordnung."""
-    from finctl.forecast import messung, treffer
+    from finos.forecast import messung, treffer
 
     _haushalt(db)
     ist = treffer._ist_je_konto(db, date(2026, 7, 1), ["a", "b"], {"pp": "a"})

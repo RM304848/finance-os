@@ -26,9 +26,9 @@ from fastapi.testclient import TestClient
 from modellattrappe import ANTWORT, SCHLUESSEL
 from modellattrappe import Server as _Server
 
-from finctl.pfade import CONFIG_DIR
-from finctl.web import anbindung as an
-from finctl.web.server import app
+from finos.pfade import CONFIG_DIR
+from finos.web import anbindung as an
+from finos.web.server import app
 
 DB = Path("data/finance.db")
 pytestmark = pytest.mark.skipif(not DB.exists(), reason="kein Hauptbuch")

@@ -10,12 +10,12 @@ from __future__ import annotations
 
 import pytest
 
-from finctl import ops
-from finctl.forecast import jahre as jm
-from finctl.forecast import quellen as qn
-from finctl.ledger import db as ledger
-from finctl.pfade import DB_PATH
-from finctl.web.routen.annahmen import eingaben_der_hochrechnung
+from finos import ops
+from finos.forecast import jahre as jm
+from finos.forecast import quellen as qn
+from finos.ledger import db as ledger
+from finos.pfade import DB_PATH
+from finos.web.routen.annahmen import eingaben_der_hochrechnung
 
 pytestmark = pytest.mark.skipif(not DB_PATH.exists(), reason="kein Hauptbuch")
 
@@ -150,7 +150,7 @@ def test_a_row_without_postings_in_one_calculation_has_no_source_there(lauf):
 def test_the_window_in_the_source_is_the_window_the_calculations_measure(lauf):
     conn = ledger.connect(DB_PATH)
     try:
-        from finctl.forecast import abgleich as ag
+        from finos.forecast import abgleich as ag
 
         f = ag.fenster(conn)
     finally:
@@ -178,7 +178,7 @@ def test_a_source_both_calculations_share_stands_once_on_the_page():
 def test_the_page_names_a_shared_source_once_and_a_different_one_twice():
     from fastapi.testclient import TestClient
 
-    from finctl.web import server as srv
+    from finos.web import server as srv
 
     html = TestClient(srv.app).get("/prognosebasis").text
     zeilen = html.split("</table>")[0].split("<tr>")[2:]

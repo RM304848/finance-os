@@ -31,11 +31,11 @@ import pytest
 # `Path("data/finance.db")` treffen damit die Kopie.
 #
 # HOME, APPDATA und XDG_DATA_HOME zeigen ebenfalls in den Wegwerfordner.
-# Sonst gewaenne ein eingetragener Datenordner (`finctl ort --setzen`) gegen
+# Sonst gewaenne ein eingetragener Datenordner (`finos ort --setzen`) gegen
 # das Arbeitsverzeichnis, und die Tests liefen doch wieder auf den echten
 # Daten -- und ein eingetragenes Sicherungsziel unter ~ bliebe erreichbar.
 #
-# Das muss vor dem ersten `import finctl` geschehen: die Pfade werden beim
+# Das muss vor dem ersten `import finos` geschehen: die Pfade werden beim
 # Import gelesen.
 
 
@@ -48,12 +48,16 @@ def _quelle() -> Path:
     """
     import importlib
 
-    if os.environ.get("FINCTL_TEST_QUELLE"):
-        return Path(os.environ["FINCTL_TEST_QUELLE"])
-    if os.environ.get("FINCTL_TESTDATEN") == "muster":
+    # Alte Einstellungen FINCTL_… in die neuen umschreiben, BEVOR sie hier gelesen
+    # werden -- sonst gewaenne ein noch exportiertes FINCTL_DATEN spaeter gegen die Kopie.
+    import finos  # noqa: F401  (finos/umgebung.py)
+
+    if os.environ.get("FINOS_TEST_QUELLE"):
+        return Path(os.environ["FINOS_TEST_QUELLE"])
+    if os.environ.get("FINOS_TESTDATEN") == "muster":
         return _musterhaushalt()
 
-    from finctl import pfade
+    from finos import pfade
 
     importlib.reload(pfade)
     wurzel = pfade.wurzel_mit_grund()[0].resolve()
@@ -65,20 +69,20 @@ def _quelle() -> Path:
 def _musterhaushalt() -> Path:
     """Den erfundenen Haushalt einmal bauen (tests/musterhaushalt/bauen.py).
 
-    In einem eigenen Prozess, weil finctl die Pfade beim Import liest. Die
+    In einem eigenen Prozess, weil finos die Pfade beim Import liest. Die
     Arbeitsprozesse von `-n auto` bauen nicht noch einmal: Sie erben
-    FINCTL_TEST_QUELLE, das `_umziehen` danach setzt.
+    FINOS_TEST_QUELLE, das `_umziehen` danach setzt.
     """
     import atexit
     import subprocess
     import sys
 
     # Wer fragt, auf welchen Daten er laeuft (tests/test_leck.py), liest es hier.
-    os.environ["FINCTL_TESTDATEN"] = "muster"
-    ziel = Path(tempfile.mkdtemp(prefix="finctl-muster-"))
+    os.environ["FINOS_TESTDATEN"] = "muster"
+    ziel = Path(tempfile.mkdtemp(prefix="finos-muster-"))
     atexit.register(shutil.rmtree, ziel, ignore_errors=True)
     skript = Path(__file__).resolve().parent / "musterhaushalt" / "bauen.py"
-    umgebung = {k: v for k, v in os.environ.items() if k != "FINCTL_DATEN"}
+    umgebung = {k: v for k, v in os.environ.items() if k != "FINOS_DATEN"}
     lauf = subprocess.run([sys.executable, str(skript), str(ziel)], env=umgebung,
                           capture_output=True, text=True, check=False)
     if lauf.returncode:
@@ -95,7 +99,7 @@ def _harter_link(quelle: str, ziel: str) -> None:
 
 def _testwurzel_anlegen(quelle: Path) -> Path:
     projekt = Path(__file__).resolve().parent.parent
-    wurzel = Path(tempfile.mkdtemp(prefix="finctl-test-"))
+    wurzel = Path(tempfile.mkdtemp(prefix="finos-test-"))
     daten = wurzel / "data"
     daten.mkdir()
     if (quelle / "config").is_dir():
@@ -126,13 +130,13 @@ def _umziehen() -> None:
     atexit.register(shutil.rmtree, wurzel, ignore_errors=True)
     heim = wurzel / "_heim"
     # Fuer Tests, die bewusst die echten Daten lesen muessen (tests/referenz.py).
-    os.environ["FINCTL_TEST_QUELLE"] = str(quelle)
-    os.environ.pop("FINCTL_DATEN", None)
+    os.environ["FINOS_TEST_QUELLE"] = str(quelle)
+    os.environ.pop("FINOS_DATEN", None)
     os.environ.update(HOME=str(heim), APPDATA=str(heim / "appdata"),
                       XDG_DATA_HOME=str(heim / "share"), USERPROFILE=str(heim))
     os.chdir(wurzel)
 
-    from finctl import pfade
+    from finos import pfade
 
     importlib.reload(pfade)
     if pfade.wurzel_mit_grund()[0].resolve() != wurzel.resolve():
@@ -143,8 +147,8 @@ def _umziehen() -> None:
 _umziehen()
 
 # Wie die App: die Module melden sich bei der Basis an (ops.module_anschliessen).
-from finctl import ops as _ops  # noqa: E402, F401
-from finctl.web import auth  # noqa: E402
+from finos import ops as _ops  # noqa: E402, F401
+from finos.web import auth  # noqa: E402
 
 # ------------------------------------------------------------------ langsam
 #
@@ -202,7 +206,7 @@ def _overrides_als_kopie(tmp_path, monkeypatch):
     import shutil
     from pathlib import Path
 
-    from finctl.rules import categorize
+    from finos.rules import categorize
 
     # Ein eigener Unterordner: Tests legen unter tmp_path selbst eine
     # overrides.yaml an und duerfen dort keine fremden Eintraege vorfinden.

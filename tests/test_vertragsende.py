@@ -16,10 +16,10 @@ from datetime import date
 
 import pytest
 
-from finctl import abos
-from finctl.forecast import abgleich as ag
-from finctl.forecast import jahre as jm
-from finctl.forecast import szenarien as sz
+from finos import abos
+from finos.forecast import abgleich as ag
+from finos.forecast import jahre as jm
+from finos.forecast import szenarien as sz
 
 FENSTER = ag.Fenster(von=date(2025, 9, 1), bis=date(2026, 8, 31), monate=12)
 #: Die Fortschreibung ist hier null Jahre lang; die Rate spielt keine Rolle.

@@ -4,7 +4,7 @@ Schritt 5 (`docs/schritt5_notizen.md`) hat jedes Paar aus Basisdatei und `*_cust
 einer Datei unter dem Namen der Basisdatei zusammengelegt. Ein `_custom`-Name im Code sagt
 seither nur noch eins von zwei Dingen:
 
-* Er steht in einem der `finctl/umstellen*.py`: Der Umwandler erkennt die alten Dateien.
+* Er steht in einem der `finos/umstellen*.py`: Der Umwandler erkennt die alten Dateien.
 * Er gehoert einer Datei, die es nur als `_custom` gibt und die ihren Namen behaelt
   (Entscheidung 5). Die Dateinamen raeumt Schritt 8 in einem Zug auf.
 
@@ -19,10 +19,10 @@ from pathlib import Path
 
 import pytest
 
-from finctl import umstellen_paare
+from finos import umstellen_paare
 
 WURZEL = Path(__file__).resolve().parent.parent
-CODE = WURZEL / "finctl"
+CODE = WURZEL / "finos"
 
 # Die Dateien, die es nur als `_custom` gibt. Die Liste darf kuerzer werden -- Schritt 8
 # benennt sie um -- und nichts dazubekommen: Eine neue Datei, die eine Seite schreibt,

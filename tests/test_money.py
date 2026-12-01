@@ -7,7 +7,7 @@ every downstream total.
 
 import pytest
 
-from finctl.ledger.db import format_eur, parse_de_amount
+from finos.ledger.db import format_eur, parse_de_amount
 
 
 @pytest.mark.parametrize(

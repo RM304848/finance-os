@@ -18,8 +18,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-SCHEMA = Path("finctl/ledger/schema.sql")
-PACKAGE = Path("finctl")
+SCHEMA = Path("finos/ledger/schema.sql")
+PACKAGE = Path("finos")
 
 
 def _tables() -> list[str]:

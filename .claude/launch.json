@@ -2,16 +2,16 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "finctl",
-      "runtimeExecutable": ".venv/bin/finctl",
+      "name": "finos",
+      "runtimeExecutable": ".venv/bin/finos",
       "runtimeArgs": [
         "serve"
       ],
       "port": 8765
     },
     {
-      "name": "finctl-pruefung",
-      "runtimeExecutable": ".venv/bin/finctl",
+      "name": "finos-pruefung",
+      "runtimeExecutable": ".venv/bin/finos",
       "runtimeArgs": [
         "serve",
         "--port",

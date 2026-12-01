@@ -43,10 +43,10 @@ import yaml
 sys.path.insert(0, str(Path(__file__).parent))
 import referenz
 
-from finctl.forecast.notgroschen import PUFFER_ZIEL
-from finctl.ingest.importer import dedup_hash
+from finos.forecast.notgroschen import PUFFER_ZIEL
+from finos.ingest.importer import dedup_hash
 
-QUELLE = Path(os.environ["FINCTL_TEST_QUELLE"])
+QUELLE = Path(os.environ["FINOS_TEST_QUELLE"])
 
 #: Schluessel, deren Wert eine Art benennt, nicht ein Einzelnes: Ein Konto
 #: mit der Kennung `giro` hat trotzdem die Kontoart `giro`.
@@ -133,8 +133,8 @@ def ordner_abbildung(config: Path, karte: dict[str, str]) -> dict[str, str]:
 
 
 def _arten() -> set[str]:
-    """Die Wörter, die der Code als Bestandsart kennt (`finctl.forecast.ziele`)."""
-    from finctl.forecast import ziele
+    """Die Wörter, die der Code als Bestandsart kennt (`finos.forecast.ziele`)."""
+    from finos.forecast import ziele
 
     return {str(a).lower() for a in (*ziele.BASIS_LABEL, *ziele.TOPF, *ziele.LIQUID_KINDS)}
 
@@ -291,10 +291,10 @@ def vergleichen(alt: Path, neu: Path, karte: dict[str, str]) -> list[str]:
 
 #: Wo die Probe von oben nicht hinkommt: ein Befehl der Kommandozeile, ein
 #: Rueckfall, den nur eine Einrichtung ohne Rollen erreicht, ein Platzhalter im
-#: Formular. Sie stehen im Code als Zeichenkette -- das ist es, was `finctl/`
+#: Formular. Sie stehen im Code als Zeichenkette -- das ist es, was `finos/`
 #: nicht enthalten darf.
 #:
-#: Ausgenommen ist `finctl/ingest/`: Ein Leser fuer die Auszuege einer Bank
+#: Ausgenommen ist `finos/ingest/`: Ein Leser fuer die Auszuege einer Bank
 #: heisst nach der Bank, und ein Konto, das nach seiner Bank heisst, trifft
 #: ihn zwangslaeufig (Schritt 8 des Plans). Ausgenommen sind ausserdem Kennungen,
 #: die zugleich eine Bestandsart sind (`giro`) oder nur aus Ziffern bestehen.
@@ -311,7 +311,7 @@ def kennungen_im_code(config: Path, wurzel: Path | None = None) -> Counter:
     """Wie oft eine Kennung je Datei im Code steht.
 
     `wurzel` ist fuer den Test der Suche selbst: Er legt seine Probe in einen
-    eigenen Ordner. Eine Probe im echten `finctl/` sahen parallel laufende Tests,
+    eigenen Ordner. Eine Probe im echten `finos/` sahen parallel laufende Tests,
     die den Quellbaum lesen, und fielen zufaellig aus.
     """
     import re
@@ -324,7 +324,7 @@ def kennungen_im_code(config: Path, wurzel: Path | None = None) -> Counter:
     alternativen = "|".join(re.escape(i) for i in sorted(ids, key=len, reverse=True))
     zeichenkette = re.compile(r"""["'](""" + alternativen + r""")["']""")
     wort = re.compile(r"(?<![\w-])(" + alternativen + r")(?![\w-])")
-    wurzel = wurzel or Path(__file__).resolve().parent.parent / "finctl"
+    wurzel = wurzel or Path(__file__).resolve().parent.parent / "finos"
     for datei in sorted(wurzel.rglob("*")):
         rel = datei.relative_to(wurzel)
         if rel.parts[0] in IM_CODE_AUSSER or "__pycache__" in rel.parts:
@@ -333,7 +333,7 @@ def kennungen_im_code(config: Path, wurzel: Path | None = None) -> Counter:
         if muster:
             n = len(muster.findall(datei.read_text(encoding="utf-8")))
             if n:
-                funde[f"finctl/{rel.as_posix()}"] = n
+                funde[f"finos/{rel.as_posix()}"] = n
     return funde
 
 
@@ -343,7 +343,7 @@ def test_keine_kennung_im_code():
     neu = {d: n for d, n in funde.items() if n > BEKANNT.get(d, 0)}
     assert not neu, ("Eine Kennung aus config/ steht im Code -- dort darf nur eine Rolle "
                      "stehen:\n" + "\n".join(f"  {d}: {n}x" for d, n in sorted(neu.items())))
-    if os.environ.get("FINCTL_TESTDATEN") != "muster":
+    if os.environ.get("FINOS_TESTDATEN") != "muster":
         weg = {d: n for d, n in BEKANNT.items() if funde.get(d, 0) < n}
         zeilen = "\n".join(f"  {d}: {n}x" for d, n in sorted(weg.items()))
         assert not weg, ("Diese Stellen sind behoben und gehoeren aus BEKANNT gestrichen "
@@ -356,10 +356,10 @@ def test_die_probe_findet_eine_kennung_im_code(tmp_path):
     config.mkdir()
     (config / "accounts.yaml").write_text(
         "accounts:\n  - {id: bank-xy, display_name: Konto Xy}\n", encoding="utf-8")
-    wurzel = tmp_path / "finctl"
+    wurzel = tmp_path / "finos"
     wurzel.mkdir()
     (wurzel / "_probe_kennung.py").write_text('KONTO = "bank-xy"\n', encoding="utf-8")
-    assert kennungen_im_code(config, wurzel)["finctl/_probe_kennung.py"] == 1
+    assert kennungen_im_code(config, wurzel)["finos/_probe_kennung.py"] == 1
 
 
 def test_ersetzen_trifft_kennungen_und_laesst_arten_stehen():

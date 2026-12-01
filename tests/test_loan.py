@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from finctl.realestate.loan import Segment, amortise, annuity_for, verify_against_actuals
+from finos.realestate.loan import Segment, amortise, annuity_for, verify_against_actuals
 
 # Ein erfundenes Darlehen mit Anschluss: niedriger Zins bis 03/2027, dann
 # hoeher bei hoeherer Rate. Die echten Vertraege stehen in loans.yaml.
@@ -38,7 +38,7 @@ def test_matches_the_banks_own_arithmetic():
     """
     import yaml
 
-    from finctl.realestate.loan import opening_balance_cents, segments_from
+    from finos.realestate.loan import opening_balance_cents, segments_from
 
     kredite = [k for k in yaml.safe_load(open("config/loans.yaml", encoding="utf-8"))["loans"]
                if k.get("beobachtete_raten")]
@@ -120,8 +120,8 @@ def test_schedule_split_is_refused_when_it_does_not_match_the_payment():
     """
     from types import SimpleNamespace
 
-    from finctl.rules import categorize as cz
-    from finctl.rules.engine import Rule
+    from finos.rules import categorize as cz
+    from finos.rules.engine import Rule
 
     rule = Rule(id="loan-x", priority=1, name="x", match={},
                 actions={"loan": "999", "split_declared": True})
@@ -139,8 +139,8 @@ def test_schedule_split_marks_an_unconfirmed_rate():
     """A modelled split must say so; a stated one must not be second-guessed."""
     from types import SimpleNamespace
 
-    from finctl.rules import categorize as cz
-    from finctl.rules.engine import Rule
+    from finos.rules import categorize as cz
+    from finos.rules.engine import Rule
 
     rule = Rule(id="loan-x", priority=1, name="x", match={},
                 actions={"loan": "998", "split_declared": True})
@@ -162,7 +162,7 @@ def test_schedule_split_marks_an_unconfirmed_rate():
 
 def test_a_stated_split_beats_a_modelled_one():
     """The bank's own figures win wherever it printed them."""
-    from finctl.rules.categorize import declared_split
+    from finos.rules.categorize import declared_split
 
     text = ("Rechnung Darl.-Leistung 4711000001 Tilgung 250,00 Zinsen 150,00")
     assert declared_split(text) == (15000, 25000)
@@ -183,7 +183,7 @@ def test_forward_offer_reproduces_the_lenders_tilgungsplan():
 
     import yaml
 
-    from finctl.realestate.loan import amortise, opening_balance_cents, segments_from
+    from finos.realestate.loan import amortise, opening_balance_cents, segments_from
 
     kredite = [k for k in yaml.safe_load(open("config/loans.yaml", encoding="utf-8"))["loans"]
                if k.get("angebot_tilgungsplan")]
@@ -218,7 +218,7 @@ def test_a_segment_may_state_its_own_opening_balance():
     """A prolongation names its own Darlehensbetrag, and that beats carry-forward."""
     from datetime import date
 
-    from finctl.realestate.loan import Segment, amortise
+    from finos.realestate.loan import Segment, amortise
 
     segments = [
         Segment(start=date(2026, 1, 31), end=date(2026, 3, 31),
@@ -243,11 +243,11 @@ def test_a_stated_afa_base_beats_a_reconstructed_one():
     """
     import sqlite3
 
-    from finctl.realestate import kpi as kpimod
+    from finos.realestate import kpi as kpimod
 
     db = sqlite3.connect(":memory:")
     db.row_factory = sqlite3.Row
-    db.executescript(open("finctl/ledger/schema.sql", encoding="utf-8").read())
+    db.executescript(open("finos/ledger/schema.sql", encoding="utf-8").read())
     db.execute(
         "INSERT INTO properties (id, name, status, purchase_price_cents, "
         "incidental_costs_cents, land_share_pct, afa_rate_pct, afa_base_cents) "
@@ -272,11 +272,11 @@ def test_moveable_asset_afa_is_added_beside_the_building():
     """
     import sqlite3
 
-    from finctl.realestate import kpi as kpimod
+    from finos.realestate import kpi as kpimod
 
     db = sqlite3.connect(":memory:")
     db.row_factory = sqlite3.Row
-    db.executescript(open("finctl/ledger/schema.sql", encoding="utf-8").read())
+    db.executescript(open("finos/ledger/schema.sql", encoding="utf-8").read())
     db.execute(
         "INSERT INTO properties (id, name, status, afa_rate_pct, afa_base_cents, "
         "afa_extra_annual_cents) VALUES ('x','X','rented', 2.0, 19000000, 100000)")
@@ -297,8 +297,8 @@ def test_a_rule_split_covers_every_matching_transaction():
     bestimmten Regel aus der eigenen `rules.yaml` -- und damit ein
     Personenname im Test. Jetzt laufen alle durch, nicht nur die eine.
     """
-    from finctl.rules import engine
-    from finctl.rules.categorize import _split_amounts
+    from finos.rules import engine
+    from finos.rules.categorize import _split_amounts
 
     regeln = [r for r in engine.load_rules()
               if len(r.splits or []) >= 3
@@ -329,7 +329,7 @@ def test_rate_plus_repayment_yields_the_annuity():
     balance at the START of the period. Getting this wrong by using the
     current balance each month would turn an annuity into a falling payment.
     """
-    from finctl.realestate.loan import amortise, segments_from
+    from finos.realestate.loan import amortise, segments_from
 
     loan = {"id": "t", "principal_cents": 12_000_000,
             "segments": [{"start": date(2026, 1, 1), "end": date(2026, 12, 31),
@@ -352,7 +352,7 @@ def test_a_higher_repayment_shortens_the_term():
     a combination be saved that cannot repay by the date typed, and the
     schedule would then disagree with the form.
     """
-    from finctl.realestate.loan import amortise, segments_from
+    from finos.realestate.loan import amortise, segments_from
 
     def payoff(tilgung):
         loan = {"id": "t", "principal_cents": 12_000_000,
@@ -367,7 +367,7 @@ def test_a_higher_repayment_shortens_the_term():
 
 def test_a_loan_without_a_prolongation_is_unchanged():
     """Adding the feature must not alter a loan that does not use it."""
-    from finctl.realestate.loan import amortise, segments_from
+    from finos.realestate.loan import amortise, segments_from
 
     loan = {"id": "t", "principal_cents": 12_000_000,
             "segments": [{"start": date(2026, 1, 1), "end": date(2030, 12, 31),
@@ -481,11 +481,11 @@ def test_no_annuity_is_booked_whole():
 
 def test_the_rules_know_no_loan_and_the_loans_sign_up():
     """Die Regeln gehoeren zur Basis und importieren kein Modul. Den
-    Tilgungsplan meldet finctl/kredite.py an, angeschlossen von der App."""
-    from finctl import kredite
-    from finctl.rules import categorize as cz
+    Tilgungsplan meldet finos/kredite.py an, angeschlossen von der App."""
+    from finos import kredite
+    from finos.rules import categorize as cz
 
-    quelle = (Path("finctl/rules/categorize.py")).read_text(encoding="utf-8")
+    quelle = (Path("finos/rules/categorize.py")).read_text(encoding="utf-8")
     assert "realestate" not in quelle
     assert kredite.tilgungsplan in cz._TILGUNGSPLAENE
     # Doppelt anmelden zaehlt einmal.

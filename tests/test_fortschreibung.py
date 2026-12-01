@@ -10,12 +10,12 @@ from pathlib import Path
 
 import pytest
 
-from finctl.forecast import fortschreibung as kern
-from finctl.forecast import takt as tk
-from finctl.forecast import verfahren as vf
-from finctl.forecast.fortschreibung import Vorschau, fortschreibung
-from finctl.forecast.konten import vorschau_konto
-from finctl.forecast.messung import Ausschluss
+from finos.forecast import fortschreibung as kern
+from finos.forecast import takt as tk
+from finos.forecast import verfahren as vf
+from finos.forecast.fortschreibung import Vorschau, fortschreibung
+from finos.forecast.konten import vorschau_konto
+from finos.forecast.messung import Ausschluss
 
 
 @pytest.fixture
@@ -150,17 +150,17 @@ def test_every_account_divides_by_the_months_of_the_household_window(conn):
 
 
 def _importe(pfad: Path) -> set[str]:
-    """Jedes Modul aus `finctl`, das eine Datei importiert -- auch in Funktionen."""
+    """Jedes Modul aus `finos`, das eine Datei importiert -- auch in Funktionen."""
     out: set[str] = set()
     for knoten in ast.walk(ast.parse(pfad.read_text(encoding="utf-8"))):
         if isinstance(knoten, ast.Import):
             out |= {a.name for a in knoten.names}
         elif isinstance(knoten, ast.ImportFrom) and knoten.module:
-            if knoten.module in ("finctl", "finctl.forecast"):
+            if knoten.module in ("finos", "finos.forecast"):
                 out |= {f"{knoten.module}.{a.name}" for a in knoten.names}
             else:
                 out.add(knoten.module)
-    return {m for m in out if m == "finctl" or m.startswith("finctl.")}
+    return {m for m in out if m == "finos" or m.startswith("finos.")}
 
 
 def _juengst(**anders) -> Vorschau:
@@ -435,5 +435,5 @@ def test_the_core_knows_only_the_measurement_the_methods_and_the_series():
     Reihen mit Takt kommen als Wert herein (`Vorschau.reihen`); der Kern kennt ihre
     Typen, nicht ihre Quelle."""
     assert _importe(Path(kern.__file__)) == {
-        "finctl.forecast.messung", "finctl.forecast.verfahren",
-        "finctl.forecast.takt", "finctl.forecast.herkunft"}
+        "finos.forecast.messung", "finos.forecast.verfahren",
+        "finos.forecast.takt", "finos.forecast.herkunft"}

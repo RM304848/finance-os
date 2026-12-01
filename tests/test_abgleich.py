@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-from finctl.forecast import abgleich as ag
+from finos.forecast import abgleich as ag
 
 DB = Path("data/finance.db")
 pytestmark = pytest.mark.skipif(not DB.exists(), reason="no ledger present")
@@ -26,7 +26,7 @@ pytestmark = pytest.mark.skipif(not DB.exists(), reason="no ledger present")
 
 @pytest.fixture
 def conn():
-    from finctl.ledger.db import connect
+    from finos.ledger.db import connect
 
     c = connect()
     yield c
@@ -74,7 +74,7 @@ def test_a_schedule_that_starts_inside_the_window_says_so(conn):
         pytest.skip("alle Tilgungspläne decken das Fenster")
     assert "ab 20" in row.note or "nicht vergleichbar" in row.note
     # Ob der Vorlagenkredit mitzaehlt, entscheidet der Schalter auf /planung.
-    from finctl.forecast import szenarien as sz
+    from finos.forecast import szenarien as sz
 
     if "eigenheim" in sz.aktive_ids():
         assert "Eigenheim" in row.note, "ein eingeschalteter Vorlagenkredit zählt"

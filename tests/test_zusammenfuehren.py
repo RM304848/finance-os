@@ -13,8 +13,8 @@ from datetime import date
 
 import pytest
 
-from finctl.forecast import takt as tk
-from finctl.forecast import zusammenfuehren as zf
+from finos.forecast import takt as tk
+from finos.forecast import zusammenfuehren as zf
 
 STICHTAG = date(2026, 9, 30)
 

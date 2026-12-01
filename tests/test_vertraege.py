@@ -9,11 +9,11 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from finctl import abos
-from finctl.forecast import jahre as jm
-from finctl.forecast import konten
-from finctl.forecast import szenarien as sz
-from finctl.forecast import vertraege as vt
+from finos import abos
+from finos.forecast import jahre as jm
+from finos.forecast import konten
+from finos.forecast import szenarien as sz
+from finos.forecast import vertraege as vt
 
 MITTE = 2026.0
 RATE = 0.0

@@ -21,13 +21,13 @@ from pathlib import Path
 import pytest
 import yaml
 
-from finctl import abos, geteilt, kontenregeln, module, objekte, renten, strom, zinssaetze
-from finctl import konten as konten_register
-from finctl.forecast import prognosebasis
-from finctl.forecast import ziele as ziele_mod
-from finctl.ledger.db import connect, init_db
-from finctl.rules import engine, regelwerk
-from finctl.tax import taxonomy as tx
+from finos import abos, geteilt, kontenregeln, module, objekte, renten, strom, zinssaetze
+from finos import konten as konten_register
+from finos.forecast import prognosebasis
+from finos.forecast import ziele as ziele_mod
+from finos.ledger.db import connect, init_db
+from finos.rules import engine, regelwerk
+from finos.tax import taxonomy as tx
 
 HEUTE = date.today().isoformat()
 BEREICH = {"bereich": {"notiz": "Fuer die ganze Datei", "notiz_vom": "2026-01-01"}}
@@ -355,7 +355,7 @@ def _kredite(config: Path):
 
 
 def test_a_loan_reads_its_note_from_the_one_file(config):
-    from finctl.realestate.loan import lade_kredite
+    from finos.realestate.loan import lade_kredite
 
     _kredite(config)
     k = {x["id"]: x for x in lade_kredite(config)}
@@ -364,7 +364,7 @@ def test_a_loan_reads_its_note_from_the_one_file(config):
 
 
 def test_creating_and_removing_a_loan_keeps_the_notes_of_the_others(config):
-    from finctl import kredite
+    from finos import kredite
 
     datei = _kredite(config)
     kredite.anlegen({
@@ -382,7 +382,7 @@ def test_creating_and_removing_a_loan_keeps_the_notes_of_the_others(config):
 
 
 def test_the_conditions_a_page_sets_keep_the_note_of_the_loan(config):
-    from finctl import kredite
+    from finos import kredite
 
     datei = _kredite(config)
     kredite.an_kredit_setzen("kredit-b", kredite.ANSCHLUSS,
@@ -523,7 +523,7 @@ def test_a_shared_project_keeps_its_note_and_the_block(tmp_path):
 
 
 def test_a_setting_written_to_the_assumptions_keeps_its_notes(config):
-    from finctl import assumptions as ann
+    from finos import assumptions as ann
 
     datei = _datei(config / "assumptions.yaml", {
         "inflation_pa": 0.02, "kapital": {"rendite_depot_pa": 0.04},
@@ -575,7 +575,7 @@ def test_the_goals_machine_keeps_the_note_pair_of_the_file(config):
 
 
 def test_a_series_note_without_a_date_stays_without_one(tmp_path, monkeypatch):
-    from finctl import reihen
+    from finos import reihen
 
     ordner = tmp_path / "config"
     monkeypatch.setattr(reihen, "CONFIG_DIR", ordner)

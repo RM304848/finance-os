@@ -1,8 +1,8 @@
 # Financial data never enters version control.
 data/
 # Seit dem 27.09.2026 liegen config/ und data/ im Datenordner des Systems
-# (`finctl ort`), nicht mehr hier. Ein config/ in diesem Ordner gewaenne
-# gegen den Datenordner (finctl/pfade.py, Regel 3) -- und landete im
+# (`finos ort`), nicht mehr hier. Ein config/ in diesem Ordner gewaenne
+# gegen den Datenordner (finos/pfade.py, Regel 3) -- und landete im
 # Repository, das weitergegeben werden soll.
 /config/
 # Der Stand vor dem Umzug, bis er geloescht wird.

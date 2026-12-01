@@ -6,7 +6,7 @@ transaction-count assertion: counts drift as statements are added, whereas
 A statement that balances is arithmetically complete -- nothing dropped,
 nothing double-counted.
 
-The cases are every file `finctl ingest run` would import: each parsed
+The cases are every file `finos ingest run` would import: each parsed
 account in the register, PDF and CSV, read by the parser the importer would
 pick. A hand-kept list of accounts missed Scalable, and with it a whole
 month that failed to import.
@@ -21,8 +21,8 @@ from pathlib import Path
 
 import pytest
 
-from finctl import konten
-from finctl.ingest.importer import (
+from finos import konten
+from finos.ingest.importer import (
     apply_corrections,
     detect,
     extract_pages,

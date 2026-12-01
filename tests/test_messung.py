@@ -8,7 +8,7 @@ from datetime import date
 
 import pytest
 
-from finctl.forecast.messung import Ausschluss, Monatssumme, Teil, monatssummen, summiere, teile
+from finos.forecast.messung import Ausschluss, Monatssumme, Teil, monatssummen, summiere, teile
 
 
 @pytest.fixture

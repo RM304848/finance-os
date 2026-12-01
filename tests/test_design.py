@@ -19,10 +19,10 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
-from finctl.web.server import app
+from finos.web.server import app
 
 KONVENTIONEN = Path("docs/design_conventions.yaml")
-VORLAGEN = Path("finctl/web/templates")
+VORLAGEN = Path("finos/web/templates")
 REGELN = yaml.safe_load(KONVENTIONEN.read_text(encoding="utf-8"))["regeln"]
 client = TestClient(app)
 
@@ -410,7 +410,7 @@ def _fester_text() -> dict[str, str]:
 
 
 def _einzelfall_funde() -> dict[str, list[str]]:
-    if os.environ.get("FINCTL_TESTDATEN") == "muster":
+    if os.environ.get("FINOS_TESTDATEN") == "muster":
         pytest.skip("auf dem Musterhaushalt sind die Namen erfunden und allgemein")
     namen = _einzelfaelle_aus_config()
     if not namen:
@@ -700,7 +700,7 @@ def test_every_page_says_which_files_feed_it():
     for pfad in _navigationslinks():
         html = _seite(pfad).text
         assert "Konfiguration" in html, pfad
-        assert "finctl/web/templates/" in html, pfad
+        assert "finos/web/templates/" in html, pfad
         assert "config/" in html, pfad
 
 
@@ -711,7 +711,7 @@ def test_the_config_footer_only_names_files_that_exist():
     for vorlage in VORLAGEN.glob("*.html"):
         text = vorlage.read_text(encoding="utf-8")
         genannt |= set(re.findall(r"config/[a-z_]+\.yaml", text))
-        genannt |= set(re.findall(r"finctl/web/templates/[a-z_]+\.html", text))
+        genannt |= set(re.findall(r"finos/web/templates/[a-z_]+\.html", text))
     assert genannt
     fehlend = [p for p in sorted(genannt)
                if not Path(p).exists() and Path(p).name not in darf_fehlen]
@@ -719,8 +719,8 @@ def test_the_config_footer_only_names_files_that_exist():
 
 
 def test_the_config_footer_may_miss_no_page_file_of_a_merged_pair():
-    """Eine Seitendatei gibt es nach `finctl umstellen` nicht mehr, kein Fuss nennt sie."""
-    from finctl.umstellen_paare import PAARE
+    """Eine Seitendatei gibt es nach `finos umstellen` nicht mehr, kein Fuss nennt sie."""
+    from finos.umstellen_paare import PAARE
 
     [regel] = _mit("konfig_fuss")
     seiten = {p.seite for p in PAARE}
@@ -733,7 +733,7 @@ def test_the_config_footer_may_miss_no_page_file_of_a_merged_pair():
 
 def test_every_page_links_to_a_handbook_section_that_exists():
     """Sonst verlagern wir die Erklaerungen hinter Links, die niemand prueft."""
-    from finctl.web import handbuch as _hb
+    from finos.web import handbuch as _hb
 
     vorhanden = _hb.anker_liste()
     tot = []
@@ -747,7 +747,7 @@ def test_every_page_links_to_a_handbook_section_that_exists():
 
 def test_a_handbook_section_stays_shorter_than_the_page_it_explains():
     """Sonst wird das Handbuch in zwei Monaten das, was die Vorlagen waren."""
-    from finctl.web import handbuch as _hb
+    from finos.web import handbuch as _hb
 
     [regel] = _mit("konfig_fuss")
     grenze = regel["pruefung"]["handbuch_woerter_max"]

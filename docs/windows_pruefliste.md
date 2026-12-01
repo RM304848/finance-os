@@ -14,12 +14,12 @@ liegt es an Windows.
 
 ## Vorher: zwei Dateien auf den Windows-Rechner
 
-Gebraucht werden genau zwei: das **Rad** (`finctl-0.1.0-py3-none-any.whl`) und
+Gebraucht werden genau zwei: das **Rad** (`finos-0.1.0-py3-none-any.whl`) und
 diese Liste. Wie sie dorthin kommen, ist egal — Cloud-Ordner, USB-Stick, Mail
 an dich selbst. Über einen Cloud-Ordner geht es auf dem Mac etwa so:
 
 ```bash
-cp dist/finctl-0.1.0-py3-none-any.whl <cloud-ordner>/
+cp dist/finos-0.1.0-py3-none-any.whl <cloud-ordner>/
 cp docs/windows_pruefliste.md <cloud-ordner>/
 ```
 
@@ -37,7 +37,7 @@ keine Auszüge. Nur Programm, Vorlagen, Startdateien und das Handbuch.
 **PowerShell öffnen** (Windows Terminal, nicht `cmd`) und als Erstes:
 
 ```powershell
-Start-Transcript -Path "$HOME\Desktop\finctl-windows.txt"
+Start-Transcript -Path "$HOME\Desktop\finos-windows.txt"
 $PSVersionTable.PSVersion
 [Console]::OutputEncoding.WebName
 ```
@@ -48,9 +48,9 @@ Alles Weitere benutzt diese drei Namen. Trag ein, was auf DIESEM Rechner
 stimmt — der Desktop ist nur ein Vorschlag:
 
 ```powershell
-$Rad    = "$HOME\OneDrive\finctl-0.1.0-py3-none-any.whl"
-$Arbeit = "$HOME\Desktop\finctl-probe"
-$Sicher = "$HOME\Desktop\finctl-sicherung"
+$Rad    = "$HOME\OneDrive\finos-0.1.0-py3-none-any.whl"
+$Arbeit = "$HOME\Desktop\finos-probe"
+$Sicher = "$HOME\Desktop\finos-sicherung"
 ```
 
 Wo OneDrive auf diesem Rechner liegt, sagt `$env:OneDrive`. Liegt das Rad
@@ -106,7 +106,7 @@ py -3.12 -m venv .venv
 > Der Punkt vor `\.venv` ist Pflicht. PowerShell führt nichts aus dem aktuellen
 > Ordner aus, wenn der Pfad nicht mit `.\` anfängt.
 
-**Erwartet:** `Successfully installed finctl-0.1.0 ...` und eine Liste von
+**Erwartet:** `Successfully installed finos-0.1.0 ...` und eine Liste von
 rund zwölf Abhängigkeiten.
 
 **Worauf zu achten ist:** Zieht `pip` irgendwo einen **Compiler**? Dann steht
@@ -120,7 +120,7 @@ jeden, dem du das Werkzeug gibst.
 ## A3 Kodierung — der Test, der auf macOS nicht möglich war
 
 ```powershell
-.\.venv\Scripts\finctl.exe --help
+.\.venv\Scripts\finos.exe --help
 ```
 
 **Erwartet:** die Befehlsliste. Darin stehen deutsche Sätze mit Umlauten und
@@ -139,7 +139,7 @@ dazu, was `[Console]::OutputEncoding.WebName` oben gemeldet hat.
 ## A4 Wo die Daten landen
 
 ```powershell
-.\.venv\Scripts\finctl.exe ort
+.\.venv\Scripts\finos.exe ort
 ```
 
 **Erwartet** — vier Zeilen, sinngemäß:
@@ -148,7 +148,7 @@ dazu, was `[Console]::OutputEncoding.WebName` oben gemeldet hat.
 Datenordner: C:\Users\<du>\AppData\Roaming\Finance OS
   weil: Vorgabe dieses Systems
   Zeiger: C:\Users\<du>\AppData\Roaming\Finance OS\ort.txt (nicht vorhanden)
-  Dort liegt noch kein config/ -- `finctl init` legt es an.
+  Dort liegt noch kein config/ -- `finos init` legt es an.
 ```
 
 Zwei Dinge sind hier der Punkt: **Backslashes** und das **Leerzeichen** in
@@ -161,14 +161,14 @@ am Leerzeichen — notieren.
 ## A5 Erster Start
 
 ```powershell
-.\.venv\Scripts\finctl.exe init
+.\.venv\Scripts\finos.exe init
 ```
 
 **Erwartet:** `Initialised ...\Finance OS\data\finance.db`, darunter **sieben**
 Zeilen `config/… angelegt`, zuletzt `Noch kein Konto.`
 
 ```powershell
-.\.venv\Scripts\finctl.exe validate
+.\.venv\Scripts\finos.exe validate
 ```
 
 **Erwartet:** `All invariants hold.`
@@ -179,7 +179,7 @@ Zeilen `config/… angelegt`, zuletzt `Noch kein Konto.`
 ## A6 Das Dashboard
 
 ```powershell
-.\.venv\Scripts\finctl.exe serve --ohne-passwort
+.\.venv\Scripts\finos.exe serve --ohne-passwort
 ```
 
 Dann im Browser <http://127.0.0.1:8765> öffnen.
@@ -273,9 +273,9 @@ Auf **Kontenregister** ein Konto anlegen: Kennung `dkb-giro`, Einlesen
 ## B2 Einlesen — der Parser
 
 ```powershell
-.\.venv\Scripts\finctl.exe ingest run
-.\.venv\Scripts\finctl.exe categorize
-.\.venv\Scripts\finctl.exe validate
+.\.venv\Scripts\finos.exe ingest run
+.\.venv\Scripts\finos.exe categorize
+.\.venv\Scripts\finos.exe validate
 ```
 
 **Erwartet:** `imported 1`, `rejected 0`, danach eine Zahl zugeordneter
@@ -326,7 +326,7 @@ Remove-Item -Recurse -Force $Arbeit
 Remove-Item -Recurse -Force $Sicher
 ```
 
-Die Datei `finctl-windows.txt` vom Desktop mitbringen. Daraus lässt sich jeder
+Die Datei `finos-windows.txt` vom Desktop mitbringen. Daraus lässt sich jeder
 Fund nachvollziehen, auch die, die du nicht als solche erkannt hast.
 
 ---

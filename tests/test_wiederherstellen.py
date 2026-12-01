@@ -8,9 +8,9 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from finctl import ops
-from finctl import pfade as _p
-from finctl.web.server import app
+from finos import ops
+from finos import pfade as _p
+from finos.web.server import app
 
 client = TestClient(app)
 

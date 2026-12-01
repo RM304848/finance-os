@@ -7,7 +7,7 @@ zweiundzwanzig davon zu vergessen -- und genau das steht dem Datenordner im
 Weg, den `docs/Generalization_plan.md` vorsieht.
 
 Die Konstanten werden beim Import gelesen. Deshalb laeuft die Probe, ob
-`FINCTL_DATEN` wirkt, in einem eigenen Prozess: im laufenden waere das Modul
+`FINOS_DATEN` wirkt, in einem eigenen Prozess: im laufenden waere das Modul
 laengst importiert.
 """
 
@@ -21,31 +21,31 @@ from pathlib import Path
 WURZEL = Path(__file__).resolve().parent.parent
 
 #: Die Module, die ihre Pfade selbst bilden duerfen. Nur eines.
-EIGENE_WURZEL = {"finctl/pfade.py"}
+EIGENE_WURZEL = {"finos/pfade.py"}
 
 # Was jedes dieser Module unter welchem Namen fuehrt, und wohin es zeigt.
 KONSTANTEN = [
-    ("finctl.cli", "CONFIG_DIR", "config"),
-    ("finctl.cli", "DATA_DIR", "data"),
-    ("finctl.ops", "CONFIG_DIR", "config"),
-    ("finctl.ops", "DATA_DIR", "data"),
-    ("finctl.assumptions", "PATH", "config/assumptions.yaml"),
-    ("finctl.module", "CONFIG_DIR", "config"),
-    ("finctl.zinssaetze", "CONFIG_DIR", "config"),
-    ("finctl.forecast.prognosebasis", "CONFIG_DIR", "config"),
-    ("finctl.bestaende", "CONFIG_DIR", "config"),
-    ("finctl.kontenregeln", "CONFIG_DIR", "config"),
-    ("finctl.monatsabschluss", "CONFIG_DIR", "config"),
-    ("finctl.ledger.db", "DEFAULT_DB", "data/finance.db"),
-    ("finctl.ledger.gruppen", "CONFIG_PATH", "config/groups.yaml"),
-    ("finctl.tax.taxonomy", "TAXONOMY_PATH", "config/taxonomy.yaml"),
-    ("finctl.rules.engine", "RULES_PATH", "config/rules.yaml"),
-    ("finctl.rules.categorize", "OVERRIDES_PATH", "config/overrides.yaml"),
-    ("finctl.ingest.importer", "ADJUSTMENTS_PATH", "config/adjustments.yaml"),
-    ("finctl.forecast.jahre", "CONFIG_DIR", "config"),
-    ("finctl.forecast.abgleich", "CONFIG_DIR", "config"),
-    ("finctl.web.basis", "DB_PATH", "data/finance.db"),
-    ("finctl.web.auth", "PFAD", "config/server.yaml"),
+    ("finos.cli", "CONFIG_DIR", "config"),
+    ("finos.cli", "DATA_DIR", "data"),
+    ("finos.ops", "CONFIG_DIR", "config"),
+    ("finos.ops", "DATA_DIR", "data"),
+    ("finos.assumptions", "PATH", "config/assumptions.yaml"),
+    ("finos.module", "CONFIG_DIR", "config"),
+    ("finos.zinssaetze", "CONFIG_DIR", "config"),
+    ("finos.forecast.prognosebasis", "CONFIG_DIR", "config"),
+    ("finos.bestaende", "CONFIG_DIR", "config"),
+    ("finos.kontenregeln", "CONFIG_DIR", "config"),
+    ("finos.monatsabschluss", "CONFIG_DIR", "config"),
+    ("finos.ledger.db", "DEFAULT_DB", "data/finance.db"),
+    ("finos.ledger.gruppen", "CONFIG_PATH", "config/groups.yaml"),
+    ("finos.tax.taxonomy", "TAXONOMY_PATH", "config/taxonomy.yaml"),
+    ("finos.rules.engine", "RULES_PATH", "config/rules.yaml"),
+    ("finos.rules.categorize", "OVERRIDES_PATH", "config/overrides.yaml"),
+    ("finos.ingest.importer", "ADJUSTMENTS_PATH", "config/adjustments.yaml"),
+    ("finos.forecast.jahre", "CONFIG_DIR", "config"),
+    ("finos.forecast.abgleich", "CONFIG_DIR", "config"),
+    ("finos.web.basis", "DB_PATH", "data/finance.db"),
+    ("finos.web.auth", "PFAD", "config/server.yaml"),
 ]
 
 _PROBE = """
@@ -57,7 +57,7 @@ for modul, name, _ in {paare!r}:
 
 
 _ORT_PROBE = """
-from finctl import pfade
+from finos import pfade
 ordner, grund = pfade.wurzel_mit_grund()
 print(grund)
 print(ordner)
@@ -75,7 +75,7 @@ def _rein(heim: Path) -> dict:
     """
     import os
 
-    ohne = {k: v for k, v in os.environ.items() if k != "FINCTL_DATEN"}
+    ohne = {k: v for k, v in os.environ.items() if k != "FINOS_DATEN"}
     return {**ohne, "HOME": str(heim),
             "XDG_DATA_HOME": str(heim / "share"),
             "APPDATA": str(heim / "appdata")}
@@ -105,7 +105,7 @@ def test_no_module_builds_its_own_config_path():
     `ZU_VERZWEIGT` und die Ausnahmen in `docs/design_conventions.yaml`.
     """
     gefunden = []
-    for pfad in sorted(WURZEL.glob("finctl/**/*.py")):
+    for pfad in sorted(WURZEL.glob("finos/**/*.py")):
         rel = pfad.relative_to(WURZEL).as_posix()
         if rel in EIGENE_WURZEL:
             continue
@@ -119,7 +119,7 @@ def test_no_module_builds_its_own_config_path():
                                                                "statements")):
                 gefunden.append(f"{rel}:{knoten.lineno}  {knoten.args[0].value}")
     assert not gefunden, (
-        "Diese Stellen bauen ihren Pfad selbst, statt ihn von finctl/pfade.py "
+        "Diese Stellen bauen ihren Pfad selbst, statt ihn von finos/pfade.py "
         "zu nehmen:\n  " + "\n  ".join(gefunden))
 
 
@@ -149,7 +149,7 @@ def test_the_data_root_moves_every_path(tmp_path):
     Wandert nur ein Teil, liegt das Hauptbuch im Datenordner und die
     Handentscheidungen daneben im Code, und ein Backup traegt die Haelfte.
     """
-    umgebung = {**_rein(tmp_path), "FINCTL_DATEN": str(tmp_path / "woanders")}
+    umgebung = {**_rein(tmp_path), "FINOS_DATEN": str(tmp_path / "woanders")}
     erwartet = [(tmp_path / "woanders" / ziel).as_posix() for _, _, ziel in KONSTANTEN]
     assert _ausgeben(umgebung) == erwartet
 
@@ -192,7 +192,7 @@ def test_the_registered_folder_beats_the_working_directory(tmp_path):
 
 
 def test_the_variable_beats_the_registered_folder(tmp_path):
-    """`FINCTL_DATEN` steht ganz oben -- fuer einen Blick in eine
+    """`FINOS_DATEN` steht ganz oben -- fuer einen Blick in eine
     Wiederherstellung, ohne den eingetragenen Bestand anzufassen."""
     umgebung = _rein(tmp_path)
     _, _, vorgabe = _ort(tmp_path, umgebung)
@@ -201,8 +201,8 @@ def test_the_variable_beats_the_registered_folder(tmp_path):
     zeiger.write_text(f"{tmp_path / 'eingetragen'}\n", encoding="utf-8")
 
     grund, ordner, _ = _ort(WURZEL, {**umgebung,
-                                     "FINCTL_DATEN": str(tmp_path / "probe")})
-    assert ordner == str(tmp_path / "probe") and grund == "FINCTL_DATEN"
+                                     "FINOS_DATEN": str(tmp_path / "probe")})
+    assert ordner == str(tmp_path / "probe") and grund == "FINOS_DATEN"
 
 
 def test_registering_a_folder_does_not_move_anything(tmp_path, monkeypatch):
@@ -211,7 +211,7 @@ def test_registering_a_folder_does_not_move_anything(tmp_path, monkeypatch):
     Ein Befehl, der gleichzeitig verschiebt, ist einer, nach dem niemand mehr
     weiss, wo die Daten liegen, wenn er in der Mitte abbricht.
     """
-    from finctl import pfade
+    from finos import pfade
 
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "share"))
@@ -241,10 +241,10 @@ def test_the_venv_hint_matches_the_running_platform(monkeypatch):
     Windows-Nutzer haette ihn abgetippt und eine Fehlermeldung bekommen, die
     er nicht deuten kann, und zwar beim allerersten Versuch.
     """
-    from finctl import pfade
+    from finos import pfade
 
     monkeypatch.setattr(pfade.os, "name", "posix")
-    assert pfade.aus_umgebung("finctl") == ".venv/bin/finctl"
+    assert pfade.aus_umgebung("finos") == ".venv/bin/finos"
 
     monkeypatch.setattr(pfade.os, "name", "nt")
-    assert pfade.aus_umgebung("finctl") == ".venv\\Scripts\\finctl.exe"
+    assert pfade.aus_umgebung("finos") == ".venv\\Scripts\\finos.exe"

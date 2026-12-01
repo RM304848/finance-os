@@ -12,8 +12,8 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
-from finctl.tax import taxonomy as tx
-from finctl.web.server import app
+from finos.tax import taxonomy as tx
+from finos.web.server import app
 
 BAUM = {"management": {
     "wohnen": {"name": "Wohnen", "kind": "expense", "children": {
@@ -86,7 +86,7 @@ def test_a_new_branch_stands_behind_the_others_without_children(datei):
 
     c = sqlite3.connect(":memory:")
     c.row_factory = sqlite3.Row
-    c.executescript(open("finctl/ledger/schema.sql", encoding="utf-8").read())
+    c.executescript(open("finos/ledger/schema.sql", encoding="utf-8").read())
     tx.load_into_db(c, datei)
     assert c.execute("SELECT kind, active FROM mgmt_categories WHERE id = 'haustier'"
                      ).fetchone()[:] == ("expense", 1)

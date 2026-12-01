@@ -12,9 +12,9 @@ from pathlib import Path
 
 import pytest
 
-from finctl.forecast import abgleich as ag
-from finctl.forecast import jahre as jm
-from finctl.forecast.herkunft import QUELLEN, Posten, summe
+from finos.forecast import abgleich as ag
+from finos.forecast import jahre as jm
+from finos.forecast.herkunft import QUELLEN, Posten, summe
 
 DB = Path("data/finance.db")
 pytestmark = pytest.mark.skipif(not DB.exists(), reason="no ledger present")
@@ -24,7 +24,7 @@ _TOEPFE = {"tagesgeld": 80_000_00, "depot": 7_000_00, "policen": 36_000_00}
 
 @pytest.fixture
 def conn():
-    from finctl.ledger.db import connect
+    from finos.ledger.db import connect
 
     c = connect()
     yield c
@@ -114,7 +114,7 @@ def test_the_projection_prorates_the_base_year_returns(conn):
                       puffer_cents=0)
     rest = 12 - ende.month
     depot = next(p for p in lauf.years[0].posten["rendite"] if p.label == "Depot")
-    import finctl.assumptions as ann
+    import finos.assumptions as ann
 
     assert depot.cents == round(100_000_00 * ann.rendite_depot_pa() * rest / 12)
 
@@ -122,7 +122,7 @@ def test_the_projection_prorates_the_base_year_returns(conn):
 # ------------------------------------------------------ Teilzeit als Plan
 
 def _teilzeitplan(anteil: float, start: str, ende: str | None = None):
-    from finctl.forecast import szenarien as sz
+    from finos.forecast import szenarien as sz
 
     zeile = {"label": "halbe Stelle", "art": "teilzeit", "anteil": anteil,
              "start": start}
@@ -138,7 +138,7 @@ def test_teilzeit_is_a_plan_that_cuts_the_salary_from_its_month():
     Das Gehalt steht voll im Rechenweg, die Teilzeit daneben als Planposten
     mit ihrem Preis -- beide zusammen sind der Block.
     """
-    from finctl.forecast import szenarien as sz
+    from finos.forecast import szenarien as sz
 
     zeilen = sz.teilzeitzeilen(_teilzeitplan(0.5, "2040-07"))
     assert jm._teilzeitposten(zeilen, 2039, 0, 500_000) == []
@@ -153,7 +153,7 @@ def test_teilzeit_is_a_plan_that_cuts_the_salary_from_its_month():
 
 
 def test_a_later_teilzeit_line_replaces_an_earlier_one():
-    from finctl.forecast import szenarien as sz
+    from finos.forecast import szenarien as sz
 
     geladen = sz.load({"szenarien": [{"id": "tz", "name": "Teilzeit", "aktiv": True,
         "zeilen": [{"label": "80 %", "art": "teilzeit", "anteil": 0.8, "start": "2040-01"},
@@ -169,7 +169,7 @@ def test_a_later_teilzeit_line_replaces_an_earlier_one():
 
 def test_teilzeit_touches_neither_accounts_nor_bookings():
     """Nur Jahresrechnung: kein Betrag auf den Konten, keine Vorschlaege."""
-    from finctl.forecast import szenarien as sz
+    from finos.forecast import szenarien as sz
 
     geladen = _teilzeitplan(0.7, "2027-01")
     assert sz.dated_amounts(geladen, dt_date(2030, 1, 1)) == []
@@ -179,7 +179,7 @@ def test_teilzeit_touches_neither_accounts_nor_bookings():
 
 
 def test_the_plan_api_refuses_a_malformed_teilzeit():
-    from finctl.web.routen.planung import _teilzeitzeile
+    from finos.web.routen.planung import _teilzeitzeile
 
     assert _teilzeitzeile({"anteil": 0.7, "start": "2045"}, "x").status_code == 400
     assert _teilzeitzeile({"anteil": 1.7, "start": "2045-01"}, "x").status_code == 400
@@ -195,7 +195,7 @@ def test_the_plan_api_refuses_a_malformed_teilzeit():
 def test_the_teilzeit_bracket_always_exists_and_is_off():
     """Auch in einer frischen Installation: sonst liesse sich die Teilzeit
     weder einschalten noch zum Vergleich wieder ausschalten."""
-    from finctl.forecast import szenarien as sz
+    from finos.forecast import szenarien as sz
 
     [klammer] = sz.load({})
     assert klammer.id == sz.TEILZEIT_ID and not klammer.active
@@ -207,8 +207,8 @@ def test_the_teilzeit_bracket_always_exists_and_is_off():
 
 
 def test_the_teilzeit_line_takes_what_it_lacks_from_the_assumptions(monkeypatch):
-    from finctl import assumptions as ann
-    from finctl.forecast import szenarien as sz
+    from finos import assumptions as ann
+    from finos.forecast import szenarien as sz
 
     monkeypatch.setattr(ann, "teilzeit_anteil", lambda *a, **k: 0.6)
     monkeypatch.setattr(ann, "teilzeit_ab", lambda *a, **k: dt_date(2040, 1, 1))
@@ -226,8 +226,8 @@ def test_the_teilzeit_line_takes_what_it_lacks_from_the_assumptions(monkeypatch)
 
 def test_without_a_start_the_bracket_counts_nothing(monkeypatch):
     """Ohne Beginn in den Annahmen rechnet auch die eingeschaltete Klammer nicht."""
-    from finctl import assumptions as ann
-    from finctl.forecast import szenarien as sz
+    from finos import assumptions as ann
+    from finos.forecast import szenarien as sz
 
     monkeypatch.setattr(ann, "teilzeit_ab", lambda *a, **k: None)
     geladen = sz.load({"szenarien": [{"id": "teilzeit", "name": "Teilzeit", "aktiv": True,
@@ -236,14 +236,14 @@ def test_without_a_start_the_bracket_counts_nothing(monkeypatch):
 
 
 def test_the_teilzeit_bracket_cannot_be_deleted():
-    from finctl.web.routen.planung import _sperre
+    from finos.web.routen.planung import _sperre
 
     assert _sperre({"id": "teilzeit"}, {"loeschen": True})
     assert _sperre({"id": "teilzeit"}, {"aktiv": True}) is None
 
 
 def test_the_settings_api_refuses_a_non_number():
-    from finctl.web.server import _setting_pruefen
+    from finos.web.server import _setting_pruefen
 
     assert _setting_pruefen("inflation_pa", "zwei") is not None
     assert _setting_pruefen("inflation_pa", 0.02) is None

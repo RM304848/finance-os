@@ -11,10 +11,10 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
-from finctl.ledger.db import connect
-from finctl.rules import engine
-from finctl.rules import regelwerk as rw
-from finctl.web.server import app
+from finos.ledger.db import connect
+from finos.rules import engine
+from finos.rules import regelwerk as rw
+from finos.web.server import app
 
 client = TestClient(app)
 
@@ -172,7 +172,7 @@ def test_the_amount_window_survives_the_form_unchanged(dateien):
 # ------------------------------------------------------------------- Seite
 
 def test_the_rules_page_lists_rules_and_prefills_a_new_one_from_a_booking():
-    from finctl.rules.engine import load_rules
+    from finos.rules.engine import load_rules
 
     html = client.get("/regeln").text
     assert load_rules()[0].id in html

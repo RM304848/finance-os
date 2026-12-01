@@ -35,17 +35,17 @@ from unittest import mock
 
 import pytest
 
-from finctl import abos as _abos
-from finctl import bestaende, ops
-from finctl.dateien import yaml_lesen
-from finctl.forecast import abgleich as ag
-from finctl.forecast import engine, wachstum
-from finctl.forecast import jahre as jm
-from finctl.forecast import prognosebasis as pb
-from finctl.forecast import szenarien as sz
-from finctl.forecast import ziele as zl
-from finctl.ledger import db as ledger
-from finctl.pfade import CONFIG_DIR, DB_PATH
+from finos import abos as _abos
+from finos import bestaende, ops
+from finos.dateien import yaml_lesen
+from finos.forecast import abgleich as ag
+from finos.forecast import engine, wachstum
+from finos.forecast import jahre as jm
+from finos.forecast import prognosebasis as pb
+from finos.forecast import szenarien as sz
+from finos.forecast import ziele as zl
+from finos.ledger import db as ledger
+from finos.pfade import CONFIG_DIR, DB_PATH
 
 pytestmark = pytest.mark.skipif(not DB_PATH.exists(), reason="kein Hauptbuch")
 

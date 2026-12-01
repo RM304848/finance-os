@@ -19,10 +19,10 @@ from pathlib import Path
 import pytest
 import yaml
 
-from finctl import kontenregeln, notizen, reihen, zinssaetze
-from finctl.forecast import konten as prognose_konten
-from finctl.ledger.db import connect, init_db
-from finctl.tax import taxonomy as tx
+from finos import kontenregeln, notizen, reihen, zinssaetze
+from finos.forecast import konten as prognose_konten
+from finos.ledger.db import connect, init_db
+from finos.tax import taxonomy as tx
 
 #: Was nirgends als Wert gelesen werden darf.
 FALSCH = {"notiz": "gehoert nicht hierher", "notiz_vom": "2026-10-05",
@@ -103,14 +103,14 @@ def test_a_note_in_the_series_spellings_is_no_spelling(tmp_path, monkeypatch):
 @pytest.mark.parametrize("wort", sorted(notizen.RESERVIERT))
 def test_the_places_where_a_user_names_a_key_refuse_the_words_of_a_note(wort):
     """Wer einen Schluessel dieser Zuordnungen benennen kann, kann ihn nicht `notiz` nennen."""
-    from finctl import konten
+    from finos import konten
 
     fehler = konten.pruefen({"id": wort, "display_name": "A", "institution": "B",
                              "account_type": "giro", "ingest_mode": "summary"}, set())
     assert any("reserviert" in f for f in fehler)
     with pytest.raises(ValueError, match="reserviert"):
         tx.save("management", "alltag", wort, "Name", path=Path("/nicht/geschrieben"))
-    from finctl import abos, kredite
+    from finos import abos, kredite
 
     with pytest.raises(ValueError, match="Kennung"):
         abos.speichern({"id": wort, "name": "A"}, Path("/nicht/da"), Path("/nicht/da"))

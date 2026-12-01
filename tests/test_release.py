@@ -44,9 +44,9 @@ def test_a_version_number_has_three_parts():
 
 def test_the_version_lives_in_one_place():
     """pyproject.toml nennt keine eigene Nummer, es liest die aus dem Paket."""
-    import finctl
+    import finos
 
-    assert release.aktuelle_version() == finctl.__version__
+    assert release.aktuelle_version() == finos.__version__
     assert 'dynamic = ["version"]' in (WURZEL / "pyproject.toml").read_text(encoding="utf-8")
 
 

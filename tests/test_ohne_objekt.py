@@ -5,8 +5,8 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from finctl.forecast import abgleich as ag
-from finctl.forecast import ohne_objekt as ob
+from finos.forecast import abgleich as ag
+from finos.forecast import ohne_objekt as ob
 
 #: Eine Kategorie mit dem Merkmal `einmalig`, wie sie `mgmt_categories` liefert.
 EINMALIG = frozenset({"immobilie/kaufnebenkosten"})

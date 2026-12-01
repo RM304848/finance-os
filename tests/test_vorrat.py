@@ -6,8 +6,8 @@ from datetime import date
 
 import pytest
 
-from finctl.energie import profil
-from finctl.energie import vorrat as vr
+from finos.energie import profil
+from finos.energie import vorrat as vr
 
 
 def _tank(**extra) -> vr.Vorrat:

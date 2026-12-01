@@ -6,7 +6,7 @@ body:
       value: |
         **Bitte keine echten Daten hier hinein** – keine Kontoauszüge, Beträge,
         Namen, IBANs oder Screenshots mit Zahlen. Was hier steht, liegt auf GitHub.
-        Braucht es einen Auszug, damit eine Bank erkannt wird: `finctl anonymisieren`
+        Braucht es einen Auszug, damit eine Bank erkannt wird: `finos anonymisieren`
         macht eine verfremdete Kopie, und nur die gehört hierher.
   - type: dropdown
     id: art

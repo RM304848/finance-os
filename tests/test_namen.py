@@ -46,15 +46,15 @@ WURZEL = Path(__file__).resolve().parent.parent
 
 #: Wo gezaehlt wird. Dieselbe Reichweite, die CLAUDE.md nennt: Code, Tests,
 #: Kommentare und Vorlagen.
-ORDNER = ("finctl", "tests", "werkzeuge", "docs")
+ORDNER = ("finos", "tests", "werkzeuge", "docs")
 
 #: Und in welchen Dateien. `.sql` und `.yaml` kamen am 23.09.2026 dazu: Das
 #: Datenbankschema nannte in einem Kommentar eine Wohnung, und die
-#: STARTVORLAGE `finctl/vorgaben/rules.yaml` -- also ausgerechnet die Datei,
+#: STARTVORLAGE `finos/vorgaben/rules.yaml` -- also ausgerechnet die Datei,
 #: die ein neuer Nutzer als Erstes bekommt -- nannte eine Strasse. Beide lagen
 #: ausserhalb der Reichweite dieses Tests und fielen deshalb nie auf.
 #: `.md` kam am 25.09.2026 dazu: Seit das Handbuch im Paket mitgeht, liegt
-#: eine Fassung unter `finctl/` -- und die ging bis dahin ungeprueft an jeden
+#: eine Fassung unter `finos/` -- und die ging bis dahin ungeprueft an jeden
 #: raus, der die App installiert. Die Fassung an der Wurzel haelt
 #: `tests/test_paket.py` byteweise gleich, also ist sie mitgeprueft.
 ENDUNGEN = (".py", ".html", ".sql", ".yaml", ".yml", ".md")

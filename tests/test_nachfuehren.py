@@ -18,11 +18,11 @@ import pytest
 import yaml
 from typer.testing import CliRunner
 
-from finctl import nachfuehren as nf
-from finctl.forecast import messung
-from finctl.ledger import db as ledger
-from finctl.ledger.db import connect, init_db
-from finctl.tax import taxonomy as tx
+from finos import nachfuehren as nf
+from finos.forecast import messung
+from finos.ledger import db as ledger
+from finos.ledger.db import connect, init_db
+from finos.tax import taxonomy as tx
 
 # Eine Taxonomie, wie sie vor 4.3 aussah: die Kaufnebenkosten ohne das Merkmal, ein Wort
 # `einmalig` in einer Notiz. Seit Schritt 5 stehen die Begruendungen als Notizen in den
@@ -168,8 +168,8 @@ def test_a_file_with_comments_that_needs_nothing_is_left_alone(tmp_path):
 
 def test_the_app_start_stops_on_a_file_with_comments(tmp_path, monkeypatch):
     """`beim_start` ist der Weg der App: Die Anwendung kommt gar nicht hoch."""
-    from finctl import pfade
-    from finctl.umstellen import AlteFormError
+    from finos import pfade
+    from finos.umstellen import AlteFormError
 
     pfad = _taxonomie(tmp_path, ALT_MIT_KOMMENTAR)
     init_db(tmp_path / "t.db")
@@ -316,7 +316,7 @@ def test_a_ledger_without_schema_is_left_to_init(tmp_path):
 
 
 def test_a_command_that_needs_the_ledger_brings_the_household_forward(tmp_path, monkeypatch):
-    from finctl import cli
+    from finos import cli
 
     pfad = _alt(tmp_path)
     monkeypatch.setattr(cli, "DB_PATH", pfad)
@@ -329,7 +329,7 @@ def test_a_command_that_needs_the_ledger_brings_the_household_forward(tmp_path, 
 
 
 def test_init_reports_what_it_brought_forward(tmp_path, monkeypatch):
-    from finctl import cli, module
+    from finos import cli, module
 
     pfad = _alt(tmp_path)
     monkeypatch.setattr(cli, "DB_PATH", pfad)
@@ -349,8 +349,8 @@ def test_the_app_brings_the_household_forward_when_it_starts_and_not_when_it_is_
         tmp_path, monkeypatch, capsys):
     from fastapi.testclient import TestClient
 
-    from finctl import pfade
-    from finctl.web import server
+    from finos import pfade
+    from finos.web import server
 
     pfad = _alt(tmp_path)
     monkeypatch.setattr(pfade, "DB_PATH", pfad)
@@ -366,7 +366,7 @@ def test_the_app_brings_the_household_forward_when_it_starts_and_not_when_it_is_
 
 
 def test_starting_without_a_ledger_does_nothing(tmp_path, monkeypatch):
-    from finctl import pfade
+    from finos import pfade
 
     monkeypatch.setattr(pfade, "DB_PATH", tmp_path / "gibt_es_nicht.db")
     assert nf.beim_start() == []

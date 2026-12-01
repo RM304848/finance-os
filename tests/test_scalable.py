@@ -14,9 +14,9 @@ The statements here are invented; round numbers, no real account.
 
 from __future__ import annotations
 
-from finctl.ingest.importer import extract_pages, import_statement, reconcile
-from finctl.ingest.profiles.scalable_tagesgeld import PARSER
-from finctl.ledger.db import connect, init_db, statement_chain_gaps
+from finos.ingest.importer import extract_pages, import_statement, reconcile
+from finos.ingest.profiles.scalable_tagesgeld import PARSER
+from finos.ledger.db import connect, init_db, statement_chain_gaps
 
 _KOPF = """Scalable Capital Bank GmbH
 Kontoauszug

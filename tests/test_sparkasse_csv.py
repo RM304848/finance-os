@@ -14,8 +14,8 @@ from pathlib import Path
 
 import pytest
 
-from finctl.ingest.importer import detect, extract_pages, import_statement, load_parser, reconcile
-from finctl.ledger.db import connect, init_db, statement_chain_gaps
+from finos.ingest.importer import detect, extract_pages, import_statement, load_parser, reconcile
+from finos.ledger.db import connect, init_db, statement_chain_gaps
 
 BEISPIELE = Path("tests/beispiele/banken")
 KONTO = "DE89370400440532013000"
@@ -120,7 +120,7 @@ def test_mt940_csv_takes_the_purpose_from_behind_its_tag_and_keeps_the_rest_for_
 
 
 def test_a_purpose_without_tags_stays_as_it_is():
-    from finctl.ingest.csvbank import _verwendungszweck
+    from finos.ingest.csvbank import _verwendungszweck
 
     assert _verwendungszweck("Miete Oktober") == "Miete Oktober"
     assert _verwendungszweck("EREF+x1CRED+DE0SVWZ+Miete  Oktober ") == "Miete  Oktober"

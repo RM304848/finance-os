@@ -49,21 +49,21 @@ def test_ruff_finds_nothing():
 # der Liste und der Test verlangt das auch. Wird sie schwerer, ohne die
 # Schwelle zu reissen, sieht man es hier.
 ZU_VERZWEIGT = {
-    "finctl/abos.py::abrechnung": 11,
-    "finctl/cli.py::init": 16,
-    "finctl/forecast/abgleich.py::planned": 11,
-    "finctl/forecast/engine.py::project": 13,
-    "finctl/forecast/konten.py::_anzeigenamen": 11,
-    "finctl/forecast/konten.py::_haushalt": 18,
-    "finctl/forecast/konten.py::account_forecast": 11,
-    "finctl/ingest/profiles/c24_giro.py::parse": 16,
-    "finctl/ingest/profiles/dkb_giro.py::parse": 16,
-    "finctl/ingest/profiles/sparda_giro.py::parse": 13,
-    "finctl/rules/categorize.py::categorize": 14,
-    "finctl/web/handbuch.py::als_html": 19,
-    "finctl/web/routen/kategorien.py::api_category": 18,
-    "finctl/web/routen/planung.py::api_szenario_zeile": 17,
-    "finctl/web/routen/ziele.py::api_ziel": 21,
+    "finos/abos.py::abrechnung": 11,
+    "finos/cli.py::init": 16,
+    "finos/forecast/abgleich.py::planned": 11,
+    "finos/forecast/engine.py::project": 13,
+    "finos/forecast/konten.py::_anzeigenamen": 11,
+    "finos/forecast/konten.py::_haushalt": 18,
+    "finos/forecast/konten.py::account_forecast": 11,
+    "finos/ingest/profiles/c24_giro.py::parse": 16,
+    "finos/ingest/profiles/dkb_giro.py::parse": 16,
+    "finos/ingest/profiles/sparda_giro.py::parse": 13,
+    "finos/rules/categorize.py::categorize": 14,
+    "finos/web/handbuch.py::als_html": 19,
+    "finos/web/routen/kategorien.py::api_category": 18,
+    "finos/web/routen/planung.py::api_szenario_zeile": 17,
+    "finos/web/routen/ziele.py::api_ziel": 21,
     "tests/test_design.py::_zwecktext_funde": 15,
 }
 
@@ -76,7 +76,7 @@ def _gemessen() -> dict[str, int]:
     gefunden = {}
     for zeile in lauf.stdout.splitlines():
         if treffer := _ZEILE.match(zeile.strip()):
-            # Windows meldet `finctl\abos.py`; die Liste fuehrt `/`.
+            # Windows meldet `finos\abos.py`; die Liste fuehrt `/`.
             datei = treffer["datei"].replace("\\", "/")
             schluessel = f"{datei}::{treffer['name']}"
             gefunden[schluessel] = max(gefunden.get(schluessel, 0), int(treffer["wert"]))

@@ -49,7 +49,7 @@ import yaml
 
 WURZEL = Path(__file__).resolve().parent.parent
 
-ORDNER = ("finctl", "tests", "docs", "werkzeuge", ".github")
+ORDNER = ("finos", "tests", "docs", "werkzeuge", ".github")
 DATEIEN = ("HANDBUCH.md", "CLAUDE.md", "CHANGELOG.md", "README.md", "pyproject.toml")
 ENDUNGEN = {".py", ".html", ".sql", ".yaml", ".yml", ".md", ".csv", ".txt", ".toml", ".json"}
 #: Erfunden, und dort absichtlich.
@@ -67,7 +67,7 @@ KEIN_NAME = {
     "PayPal Europe S.a.r.l. et Cie S.C.A", "RTL interactive GmbH",
     "JET-Tankstelle",
     # Buchungsarten und eine Handelskette, die in den mitgelieferten
-    # allgemeinen Regeln stehen (finctl/vorgaben/regeln_allgemein.yaml).
+    # allgemeinen Regeln stehen (finos/vorgaben/regeln_allgemein.yaml).
     "Interest payment", "Kontoführungsentgelt", "Uniqlo",
 }
 
@@ -87,7 +87,7 @@ def _texte() -> dict[str, str]:
 
 @pytest.fixture(scope="module")
 def hauptbuch():
-    if os.environ.get("FINCTL_TESTDATEN") == "muster":
+    if os.environ.get("FINOS_TESTDATEN") == "muster":
         pytest.skip("auf dem Musterhaushalt ist das Hauptbuch erfunden")
     db = Path("data/finance.db")
     if not db.exists():
@@ -267,7 +267,7 @@ FORMATBEISPIELE = {"1.234", "12.345", "1.234.567", "12.345.678", "1.234,56", "12
 
 #: Wo Prosa steht, die weitergegeben wird. Tests rechnen mit krummen Zahlen,
 #: die sie selbst erfinden; dort wacht das Hauptbuch (oben).
-PROSA_ORDNER = ("finctl", "docs", "werkzeuge", ".github")
+PROSA_ORDNER = ("finos", "docs", "werkzeuge", ".github")
 
 _MIT_CENT = re.compile(r"(?<![\d.,{])(\d{1,3}(?:\.\d{3})*),(\d{2})(?!\d)")
 _GANZE_EURO = re.compile(r"(?<![\d.,])([1-9]\d{0,2}(?:\.\d{3})+)(?!\d|[.,]\d)")

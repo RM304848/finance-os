@@ -9,7 +9,7 @@ kommt und was jeden Schritt absichert.
 Keine zweite Codebasis. Der heutige Stand wird als Tag `basis` festgehalten
 und läuft für den Monatsalltag aus einem eigenen Arbeitsbaum, mit dem echten
 Datenordner. Die Neufassung entsteht auf `main`, Schritt für Schritt, und
-arbeitet bis zum Umstieg auf einer Kopie des Datenordners (`FINCTL_DATEN`).
+arbeitet bis zum Umstieg auf einer Kopie des Datenordners (`FINOS_DATEN`).
 Umgestiegen wird, wenn die Neufassung alles kann, was `basis` kann.
 
 Warum nicht neu anfangen: Parser, Hauptbuch, Regeln und Sicherung sind
@@ -42,14 +42,14 @@ Schritt grün.
   Objekt und jeden Kredit um. Alle Zahlen müssen gleich bleiben. So wird
   sichtbar, wo der Code noch Einzelfälle kennt. Bekannt sind zwei Stellen:
   `"dkb-giro"` als Vorgabe für das Betriebskonto und für
-  `finctl forecast --account`.
+  `finos forecast --account`.
 - **Rechnen auf dem Server (nachgetragen, erledigt):**
   Der Server rechnet alles, was gespeichert wird oder worauf eine
   Entscheidung beruht. Der Browser nimmt Eingaben auf und zeigt, was der
   Server zurückgibt. Was er selbst tun darf: Tooltips platzieren, Tastatur,
   Spaltenbreiten, Ziehen und Ablegen.
   - **Beträge gehen als Text an den Server**, der sie mit
-    `parse_de_amount` aus `finctl/ledger/db.py` liest, derselben Funktion
+    `parse_de_amount` aus `finos/ledger/db.py` liest, derselben Funktion
     wie bei den Auszügen. Heute lesen neben `_betrag.html` noch
     `split.html`, `renten.html`, `annahmen.html`, `kredite.html` und
     `immobilie.html` selbst. Auf `/split` wird „1.234,56“ dadurch als
@@ -67,7 +67,7 @@ Schritt grün.
     nur kürzer werden darf, wie `ZU_VERZWEIGT`.
 - **Browserprobe (nachgetragen, erledigt):** Rund 3.000 Zeilen Skript in den
   Vorlagen laufen in keinem Test; die Suite rendert nur HTML. Dass das
-  zählt, zeigt der Fehler in `finctl/web/basis.py`: Speichern ohne Änderung
+  zählt, zeigt der Fehler in `finos/web/basis.py`: Speichern ohne Änderung
   machte einen Betrag hundertmal so groß. Deshalb `pytest-playwright` mit
   Chromium, gegen dieselbe Datenkopie wie die übrige Suite, als langsamer
   Test markiert. Geprüft wird nur, was Daten schreibt:
@@ -101,13 +101,13 @@ Schritt grün.
   dieselben Zahlen (Seiten ohne Reihenfolge: eine nach Kennung sortierte Liste
   ordnet sich neu). Die Seiten erreichen die zwei bekannten Stellen aber nicht;
   deshalb gehört ein zweiter Test dazu, der Kennungen aus `config/` als Text in
-  `finctl/` sucht und sieben Fundstellen in sechs Dateien nennt (`BEKANNT`).
+  `finos/` sucht und sieben Fundstellen in sechs Dateien nennt (`BEKANNT`).
   Beim Bau war der erste Fund keiner des Codes: Die Einstellungen im
   Dashboard legen Untergrenzen unter `floor_cents:<konto>` ab, eine Kennung in
   einem zusammengesetzten Schlüssel. Die Probe benennt auch diese um.
 
 - Rechnen auf dem Server: `parse_eingabe_betrag`, `parse_eingabe_zahl` und
-  `prozent_als_anteil` in `finctl/ledger/db.py` lesen, was getippt wurde, mit
+  `prozent_als_anteil` in `finos/ledger/db.py` lesen, was getippt wurde, mit
   der Auszugsfunktion `parse_de_amount` dahinter und einer Prüfung davor:
   „1,234.56“ und „1,234“ werden mit Meldung abgelehnt statt geraten
   (`EingabeError`, Antwort 400 mit `error` und `feld`). Die Seiten schicken
@@ -133,7 +133,7 @@ Schritt grün.
   im Jahr (gezeigt je Monat, gerundet, mal zwölf); `/immobilie` schrieb
   Nullen als Einträge, `/kredite` friert die gerechnete Rate eines
   Vorlagenkredits als Eingabe ein, `/regeln` schrieb `allgemeine_regeln: false`.
-  Eine Hilfe, `finctl/dateien.py`, schreibt die Dateien der Seiten nur noch,
+  Eine Hilfe, `finos/dateien.py`, schreibt die Dateien der Seiten nur noch,
   wenn sich ihr Inhalt ändert (als Daten verglichen, nicht als Text).
 
 ### 1. Rollen statt Banken (gleich)
@@ -146,12 +146,12 @@ Umbenennungsprobe.
 **Erledigt am 04.10.2026.** Das Betriebskonto ist das aktive Konto mit der
 Rolle `operating` (`_operating_account`); ein archiviertes zählt nicht. Ohne
 Rolle gilt das erste aktive Giro mit Auszügen, ohne das kein Betriebskonto.
-`finctl forecast` nimmt ohne `--account` das Betriebskonto. Erklärungen,
+`finos forecast` nimmt ohne `--account` das Betriebskonto. Erklärungen,
 Kommentar und Formular-Platzhalter nennen keine Kennung mehr; `BEKANNT` in
 `tests/test_umbenennung.py` ist leer. Referenz, Zahlen und Text, unverändert.
 
 Offen, bewusst nicht in diesem Schritt:
-- `finctl/ingest/paypal.py` kennt die Kennung `paypal` fest (SQL auf
+- `finos/ingest/paypal.py` kennt die Kennung `paypal` fest (SQL auf
   `account_id`). Das ist der Umhänger für PayPal-Zahlungen, ein Modul für eine
   Plattform, und gehört zu Schritt 8; die Kennungsprüfung nimmt `ingest/` aus.
 - `web/routen/planung.py` liest das Betriebskonto aus `forecast.yaml` allein,
@@ -159,7 +159,7 @@ Offen, bewusst nicht in diesem Schritt:
   Rolle auf `/konten` kommt dort nicht an. Es zu ändern verschiebt Zahlen, wenn
   Basis und Kontenseite verschieden sind; hier waren sie es nicht.
 - Tests und das Handbuch nennen noch echte Kennungen als Beispiel
-  (`tests/test_forecast.py`, `finctl/HANDBUCH.md`); das ist Schritt 6 und die
+  (`tests/test_forecast.py`, `finos/HANDBUCH.md`); das ist Schritt 6 und die
   Weitergabe.
 
 ### 2. Eine Fortschreibung für beide Vorschauen (gleich)
@@ -346,7 +346,7 @@ Datenordner. Die Zweiteilung in Basisdatei und `_custom`-Datei entfällt.
 Gleich, weil sich nur der Ort der Begründungen ändert.
 
 Arbeitsplan: `docs/schritt5_notizen.md` (N.0 bis N.4). Die Umwandlung ist
-ein Befehl, `finctl umstellen`, und derselbe Befehl stellt beim Umstieg den
+ein Befehl, `finos umstellen`, und derselbe Befehl stellt beim Umstieg den
 echten Datenordner um.
 
 **Abgeschlossen am 25.10.2026.** N.0 bis N.4d sind abgenommen. Die
@@ -450,7 +450,7 @@ der Rest erledigt.
 
 ### 7. KI über die Schnittstelle
 
-**Abgeschlossen am 01.11.2026** (7a Kopiervorlage, 7b `finctl mcp` mit Vorschlägen, 7c Schnittstelle nach Wahl; `docs/schritt6_bis_8.md`).
+**Abgeschlossen am 01.11.2026** (7a Kopiervorlage, 7b `finos mcp` mit Vorschlägen, 7c Schnittstelle nach Wahl; `docs/schritt6_bis_8.md`).
 
 
 ADR 0002, in dieser Reihenfolge: erst die Kopiervorlage, dann der
@@ -479,7 +479,7 @@ Deshalb ist es ein eigener Schritt mit neuer Referenz.
 
 **Geschehen am 25.10.2026 (Opus, mit dem Haushalt).** Den ganzen Datenordner
 kopiert nach `Finance OS vor Umstieg 2026-10-25`, alle Dateien gleich. Dann
-`finctl umstellen`, und das Ergebnis gleicht der Probe vom selben Tag. Danach
+`finos umstellen`, und das Ergebnis gleicht der Probe vom selben Tag. Danach
 liefen `init` (mit dem Nachführen von `einmalig`), `ingest`, `categorize` und
 `validate` ohne Fehler, und alle 42 Seiten antworten. Die Policenwerte aus P.2
 stehen in `renten.yaml` und `balances.yaml`. Bei einer Police ist ein Honorar
@@ -493,21 +493,21 @@ Datenordner wird einmal umgestellt (Sicherung vorher), der Arbeitsbaum
 `basis` bleibt zum Nachsehen stehen.
 
 Am besten direkt nach einem Monatsabschluss:
-1. Ein paar Tage vorher `finctl umstellen --probe` auf den echten Ordner. Es
+1. Ein paar Tage vorher `finos umstellen --probe` auf den echten Ordner. Es
    ändert nichts und zeigt im Bericht, wo jeder Kommentar landet.
 2. Am Tag des Umstiegs zuerst den ganzen Datenordner kopieren. Die Kopie ist
    die Sicherung und zugleich der Stand, den `basis` weiter lesen kann:
    `basis` versteht den umgestellten Ordner nicht mehr, und zum Nachsehen
-   zeigt `FINCTL_DATEN` dort auf diese Kopie.
-3. Dann `finctl umstellen`. Es sichert `config/` noch einmal nach
+   zeigt `FINOS_DATEN` dort auf diese Kopie.
+3. Dann `finos umstellen`. Es sichert `config/` noch einmal nach
    `archiv/vor_umstellung_<Datum>/` und schreibt den Bericht nach
    `notizen/`.
-4. Danach `finctl init`, `finctl ingest run`, `finctl categorize` und
-   `finctl validate` (N.4c: so an einer Kopie des echten Ordners geprobt,
+4. Danach `finos init`, `finos ingest run`, `finos categorize` und
+   `finos validate` (N.4c: so an einer Kopie des echten Ordners geprobt,
    alle 42 Seiten antworten). Einen Befehl `update` gibt es nicht.
 
 Was der Code dabei von selbst nachführt, beim ersten Befehl oder Start der App
-mit dem echten Ordner (`finctl/nachfuehren.py`, aus Schritt 4.6): Das
+mit dem echten Ordner (`finos/nachfuehren.py`, aus Schritt 4.6): Das
 Hauptbuch hat die Spalte `einmalig` schon (seit dem 07.10.2026; ein älteres
 bekäme sie beim Start). Kennt `taxonomy.yaml` das Merkmal
 nirgends, bekommt Kaufnebenkosten eine Zeile mit `einmalig: true`; die
@@ -532,14 +532,14 @@ beim Lesen. `/planung`, `/hochrechnung`, `/konten` und `/ziele` laden dann
 nicht. Bisher zählte sie still nichts. Eine solche Zeile bekommt ein Datum
 oder wird gelöscht.
 
-Im Bericht der Probe (`finctl umstellen --probe`) die Liste „ausgeblendet“
+Im Bericht der Probe (`finos umstellen --probe`) die Liste „ausgeblendet“
 ansehen (Schritt 5, N.3b und N.3c). Ein Abo, eine Versicherung, ein Kredit oder
 ein Objekt, das auf der Seite ausgeblendet ist, steht nach dem Umstieg nicht
 mehr in der Datei, nur noch in der Sicherung. Ist einer davon noch gewollt,
 vorher wieder einblenden. Im selben Bericht „kein Leser kannte“ ansehen:
 Vorlagen und Anschlusskonditionen zu einem Kredit, den es nicht gibt, gehen
 nicht mit. Ein Objekt, das nur in `properties_custom.yaml` steht, hat keinen
-Namen; daran scheitert `finctl init` schon heute. Es bekommt vorher einen
+Namen; daran scheitert `finos init` schon heute. Es bekommt vorher einen
 Eintrag in `properties.yaml` oder wird gelöscht. Ebenso (N.3d): gelöschte
 Ziele und gestrichene Verpflichtungen fallen aus der Datei. *Am echten Ordner
 geprüft (25.10.2026):* Es gibt genau eine gestrichene Verpflichtung, und der

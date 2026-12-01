@@ -1,7 +1,7 @@
 """Das Kontenregister: geschlossene Konten und das Betriebskonto.
 
 Ein geschlossenes Konto bleibt in der Historie, faellt aber aus jeder Auswahl.
-Vorher setzte `finctl init` jedes Konto auf aktiv, und Amex, Revolut und
+Vorher setzte `finos init` jedes Konto auf aktiv, und Amex, Revolut und
 Onvista standen Jahre nach der Kuendigung in der Kontenliste der Planung.
 """
 
@@ -13,8 +13,8 @@ import yaml
 from fastapi.testclient import TestClient
 from typer.testing import CliRunner
 
-from finctl import cli
-from finctl.web.server import app
+from finos import cli
+from finos.web.server import app
 
 
 def test_init_marks_a_closed_account_inactive(tmp_path, monkeypatch):
@@ -43,7 +43,7 @@ def test_init_marks_a_closed_account_inactive(tmp_path, monkeypatch):
 
 
 def test_the_planning_dropdown_names_the_operating_account():
-    from finctl import kontenregeln as kr
+    from finos import kontenregeln as kr
 
     betrieb = next(k for k, v in (kr.wirksam().get("account_roles") or {}).items()
                    if (v or {}).get("role") == "operating")

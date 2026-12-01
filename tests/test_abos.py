@@ -6,8 +6,8 @@ from datetime import date
 import pytest
 import yaml
 
-from finctl import abos
-from finctl.forecast.engine import derive_recurring
+from finos import abos
+from finos.forecast.engine import derive_recurring
 
 
 def _abo(**extra):

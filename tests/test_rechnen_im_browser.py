@@ -18,7 +18,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-VORLAGEN = Path(__file__).resolve().parent.parent / "finctl" / "web" / "templates"
+VORLAGEN = Path(__file__).resolve().parent.parent / "finos" / "web" / "templates"
 
 SKRIPT = re.compile(r"<script\b[^>]*>(.*?)</script>", re.S | re.I)
 VERBOTEN = re.compile(r"parseFloat|toFixed|\*\s*100\b|\b100\s*\*")
@@ -27,7 +27,7 @@ VERBOTEN = re.compile(r"parseFloat|toFixed|\*\s*100\b|\b100\s*\*")
 #: Server gehoert; keine ist ein Grund, sie zu lassen.
 NOCH: dict[str, int] = {
     # `centsAus`: der gemeinsame Betragsparser, den noch fuenfzehn Seiten rufen
-    # (`grep centsAus finctl/web/templates`). Jede, die ihren Betrag als Text
+    # (`grep centsAus finos/web/templates`). Jede, die ihren Betrag als Text
     # schickt (`..._text`), macht ihn entbehrlicher; er faellt, wenn die letzte so weit ist.
     "_betrag.html": 2,
 }

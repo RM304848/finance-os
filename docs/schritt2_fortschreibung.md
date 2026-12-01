@@ -17,9 +17,9 @@ einer Seite ändert sich.
 Jeder Teilschritt ist **gleich**. Nach jedem Teilschritt gilt:
 
 ```bash
-export FINCTL_DATEN="$HOME/Library/Application Support/Finance OS Entwicklung"
+export FINOS_DATEN="$HOME/Library/Application Support/Finance OS Entwicklung"
 .venv/bin/python -m pytest -q
-FINCTL_TESTDATEN=muster .venv/bin/python -m pytest -q
+FINOS_TESTDATEN=muster .venv/bin/python -m pytest -q
 .venv/bin/python tests/referenz.py pruefen
 ```
 
@@ -56,14 +56,14 @@ Auch ein geändertes Wort darin ist ein Fehler.
 
 ## Bestand: die zwei Herleitungen heute
 
-**Kontoprognose** (je Konto, `finctl/forecast/konten.py`):
+**Kontoprognose** (je Konto, `finos/forecast/konten.py`):
 `abgeleitete_posten` stellt Fenster und Ausschlüsse zusammen und ruft
 `engine.derive_recurring`. Das fragt Monatssummen je Kategorie ab und wählt je
 Kategorie einen von vier Wegen (`_posten_fuer_kategorie`): Schnitt,
 Jahresposten mit Takt, Median, verrutschter Buchungstag. Heraus kommen
 `RecurringItem`s, der Rechenweg als Dict in `herkunft`.
 
-**Hochrechnung** (Haushalt, `finctl/forecast/jahre.py`):
+**Hochrechnung** (Haushalt, `finos/forecast/jahre.py`):
 `_base_kategorien` ruft `abgleich.measure_kategorien`. Das ordnet jeden Teil
 per `CASE` dem ersten passenden Block zu und summiert je Block und Kategorie
 über das Haushaltsfenster (`abgleich.fenster`, zwölf Monate). Daraus wird
@@ -148,7 +148,7 @@ verschiebt, aber in einer Summe aufgeht, fällt auf keiner Seite auf.
   Tiefpunkt;
 - `jahre._base_kategorien` mit und ohne `auch_abgewaehlte`;
 - die Jahre von `jahre.project`, aufgerufen wie in
-  `finctl/web/routen/annahmen.py` (`_jahresrechnung`): je Jahr die Blöcke und
+  `finos/web/routen/annahmen.py` (`_jahresrechnung`): je Jahr die Blöcke und
   je Block die Posten (Bezeichnung, Cent, Quelle);
 - `abgleich.build(conn, abgleich.planned(conn))`,
   `prognosebasis.vergleich(conn)`, `treffer.pruefen(conn)`.
@@ -156,7 +156,7 @@ verschiebt, aber in einer Summe aufgeht, fällt auf keiner Seite auf.
 `pruefen` vergleicht die Ebene streng; `--nur-zahlen` lässt sie unberührt.
 
 **Ablauf:** Code committen. Dann einmal
-`tests/referenz.py schreiben` mit `FINCTL_DATEN` auf der
+`tests/referenz.py schreiben` mit `FINOS_DATEN` auf der
 Entwicklungskopie. Das legt nur die neue Ebene an, weil sich sonst nichts
 geändert hat; danach `pruefen` grün. Die Referenz liegt im Datenordner, nie
 im Repository.
@@ -169,7 +169,7 @@ ausprobieren, nicht committen) lässt `ableitung/` rot werden.
 **Festgelegt am 04.10.2026.** Signatur und Ausschluss stehen unten fest; die
 Sitzung baut sie so und entscheidet nichts davon neu.
 
-**Was:** Neues Modul `finctl/forecast/messung.py` mit genau einer Abfrage:
+**Was:** Neues Modul `finos/forecast/messung.py` mit genau einer Abfrage:
 Monatssummen der Teile je Konto, Kategorie, (optional) Block und Monat. Wer
 misst, ruft sie und fasst in Python zusammen. Summen über ganze Cent sind
 exakt, egal in welcher Reihenfolge addiert wird.
@@ -275,7 +275,7 @@ eingeschlossen.
 
 ### 2.2 Verfahren als reine Funktionen
 
-**Was:** Neues Modul `finctl/forecast/verfahren.py`. Hierher wandern aus
+**Was:** Neues Modul `finos/forecast/verfahren.py`. Hierher wandern aus
 `engine.py` die Wege von Monatswerten zu einem Posten: `_schnittposten`,
 `_medianposten`, `_jahresposten` mit `_bloecke` und `_takt`,
 `_verrutschter_buchungstag`, `_langes_fenster`. Dazu kommt das
@@ -318,7 +318,7 @@ Felder.
   Schlüssel haben, keinen mehr. Eine Methode am Posten, die das heutige Dict
   liefert, ist der sichere Weg.
 
-Erst alle Stellen finden (`grep -rn "herkunft" finctl`), dann umstellen.
+Erst alle Stellen finden (`grep -rn "herkunft" finos`), dann umstellen.
 
 **Fertig wenn:** Es gibt einen Rechenweg-Typ. `pruefen` grün, auch die
 Textebene.
@@ -333,7 +333,7 @@ Hochrechnung von selbst einmal auf der Haushaltssumme (Punkt 8 der Liste
 oben), und Jüngst aus Schritt 3 lässt sich in beiden Vorschauen benutzen,
 ohne neu gebaut zu werden.
 
-**Was:** In `finctl/forecast/fortschreibung.py`:
+**Was:** In `finos/forecast/fortschreibung.py`:
 
 ```python
 @dataclass(frozen=True, slots=True)
@@ -396,7 +396,7 @@ Kern doch wieder die Konfiguration, die als Wert hineingehen sollte.
 - Die Vorgabe der Steigerung (`fortschreibung.steigerung`, liest
   `assumptions`) wandert mit: Der Bauer setzt `escalation_pa`, der Kern
   nimmt den Wert.
-- `fortschreibung.py` importiert danach aus `finctl` nur `messung` und
+- `fortschreibung.py` importiert danach aus `finos` nur `messung` und
   `verfahren`. Ein Test in `tests/test_fortschreibung.py` prüft das über den
   Syntaxbaum der Datei, damit es so bleibt.
 
@@ -473,7 +473,7 @@ zwei Felder.
   mitgelieferte Taxonomie besteht).
 - **`Posten.cents`:** Der Docstring von `herkunft.Posten` nennt die zwei
   Bedeutungen. Ein Test in `tests/test_verfahren.py` liest den Syntaxbaum von
-  `finctl/` und verlangt, dass nur `jahre.py` `herkunft.summe` benutzt. Es blieb
+  `finos/` und verlangt, dass nur `jahre.py` `herkunft.summe` benutzt. Es blieb
   bei einem Feld; wer in Schritt 3 die Wirkung nach Ursachen aufteilt und dafür
   Posten der Kontoprognose addieren will, trennt sie dann in zwei Felder.
 - **Tot und gelöscht:** `konten.date_vor` (nirgends gerufen); in `ops.py` zehn
@@ -509,7 +509,7 @@ Alles andere ist Abarbeiten gegen die Referenz.
 
 > Setze Teilschritt 2.N aus `docs/schritt2_fortschreibung.md` um. Lies
 > vorher `CLAUDE.md`, `CONTEXT.md` und den ganzen Plan. Arbeite mit
-> `FINCTL_DATEN` auf der Entwicklungskopie. Fertig ist der Teilschritt, wenn
+> `FINOS_DATEN` auf der Entwicklungskopie. Fertig ist der Teilschritt, wenn
 > beide Läufe der Suite und `tests/referenz.py pruefen` (ohne
 > `--nur-zahlen`) grün sind. Schreib die Referenz nicht neu. Bleibt
 > `pruefen` rot, hör auf und berichte. Committe nur die Dateien dieses

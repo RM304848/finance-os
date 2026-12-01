@@ -10,10 +10,10 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
-from finctl import kontenregeln
-from finctl.pfade import CONFIG_DIR
-from finctl.realestate.loan import lade_kredite
-from finctl.web.server import app
+from finos import kontenregeln
+from finos.pfade import CONFIG_DIR
+from finos.realestate.loan import lade_kredite
+from finos.web.server import app
 
 client = TestClient(app)
 

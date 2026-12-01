@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from finctl import ops
+from finos import ops
 
 
 def test_an_unwritable_target_is_refused_before_it_is_saved(tmp_path):
@@ -90,9 +90,9 @@ def test_the_expanded_path_of_a_tilde_target_is_no_change(tmp_path, monkeypatch)
     """Die Seite zeigt das Ziel ausgeschrieben; Speichern ohne Aenderung schickt es zurueck."""
     monkeypatch.setattr(ops, "CONFIG_DIR", tmp_path)
     datei = tmp_path / "backup.yaml"
-    datei.write_text("directory: ~/finctl-sicherung\nkeep: 12\n", encoding="utf-8")
+    datei.write_text("directory: ~/finos-sicherung\nkeep: 12\n", encoding="utf-8")
     vorher = datei.read_bytes()
-    ausgeschrieben = str(Path("~/finctl-sicherung").expanduser())
+    ausgeschrieben = str(Path("~/finos-sicherung").expanduser())
     ops.backup_setzen({"directory": ausgeschrieben, "keep": 12})
     assert datei.read_bytes() == vorher
     ops.backup_setzen({"directory": str(tmp_path / "anders"), "keep": 12})
@@ -117,7 +117,7 @@ def test_an_empty_value_takes_the_angabe_out_and_a_missing_file_stays_missing(
 def test_the_api_refuses_what_it_cannot_write_to(koerper, teil):
     from starlette.testclient import TestClient
 
-    from finctl.web.server import app
+    from finos.web.server import app
 
     with TestClient(app) as client:
         res = client.post("/api/backup/ziel", json=koerper)

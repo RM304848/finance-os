@@ -12,7 +12,7 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
-from finctl.web.server import app
+from finos.web.server import app
 
 client = TestClient(app)
 PFAD = Path("config/goals.yaml")
@@ -193,7 +193,7 @@ def test_a_goal_can_be_renamed_without_changing_its_identity():
 def test_the_pension_gap_is_a_goal_even_before_it_can_be_computed(monkeypatch):
     """Ohne Geburtsdatum laesst sie sich nicht rechnen -- die Seite zeigt sie
     trotzdem und sagt, was fehlt."""
-    from finctl.forecast import rentenluecke as rl
+    from finos.forecast import rentenluecke as rl
 
     monkeypatch.setattr(rl, "rechnen", lambda lauf, e: None)
     html = client.get("/ziele").text
@@ -222,7 +222,7 @@ def test_the_hochrechnung_page_offers_the_tempo_as_links_and_keeps_it_in_the_flo
 
 
 def _ziel_im_monatsabschluss() -> dict:
-    from finctl.forecast import ziele as zm
+    from finos.forecast import ziele as zm
 
     spec = (yaml.safe_load(PFAD.read_text(encoding="utf-8")) or {}) if PFAD.exists() else {}
     ziel = zm.monatsabschluss_ziel(spec)
@@ -254,7 +254,7 @@ def test_the_progress_line_shows_the_same_projection_as_the_goal_on_ziele():
 def test_the_progress_line_needs_the_merkmal(monkeypatch):
     """Ohne `im_monatsabschluss` am Ziel zeigt der Monatsabschluss keine Fortschrittszeile --
     kein Ziel wird stillschweigend gewaehlt."""
-    from finctl.forecast import ziele as zm
+    from finos.forecast import ziele as zm
 
     ziel = _ziel_im_monatsabschluss()
     html = client.get("/monatsabschluss").text
@@ -264,7 +264,7 @@ def test_the_progress_line_needs_the_merkmal(monkeypatch):
 
 
 def test_monatsabschluss_ziel_takes_the_first_marked_goal():
-    from finctl.forecast import ziele as zm
+    from finos.forecast import ziele as zm
 
     ziele = {"ziele": [{"id": "a"}, {"id": "b", "im_monatsabschluss": True},
                        {"id": "c", "im_monatsabschluss": True}]}

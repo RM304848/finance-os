@@ -8,9 +8,9 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
-from finctl import strom as st
-from finctl.energie import speicher as sp
-from finctl.web.server import app
+from finos import strom as st
+from finos.energie import speicher as sp
+from finos.web.server import app
 
 client = TestClient(app)
 

@@ -15,8 +15,8 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
-from finctl import konten
-from finctl.web.server import app
+from finos import konten
+from finos.web.server import app
 
 BEISPIEL = {"id": "beispielbank", "display_name": "Beispielbank Giro",
             "institution": "Beispielbank", "account_type": "giro",
@@ -26,7 +26,7 @@ BEISPIEL = {"id": "beispielbank", "display_name": "Beispielbank Giro",
 @pytest.fixture
 def db():
     c = sqlite3.connect(":memory:")
-    c.executescript(open("finctl/ledger/schema.sql", encoding="utf-8").read())
+    c.executescript(open("finos/ledger/schema.sql", encoding="utf-8").read())
     return c
 
 
@@ -133,9 +133,9 @@ def test_every_parser_profile_is_offered(tmp_path):
     -- sonst waere sie die Stelle, die man beim naechsten Profil vergisst."""
     from pathlib import Path
 
-    from finctl.ingest.importer import PROFILE_MODULES
+    from finos.ingest.importer import PROFILE_MODULES
 
-    ordner = Path("finctl/ingest/profiles")
+    ordner = Path("finos/ingest/profiles")
     einzeln = {p.stem for p in ordner.glob("*.py")
                if not p.stem.startswith("_") and p.stem != "banken_csv"}
     angeboten = set(konten.profile())
@@ -291,7 +291,7 @@ def test_an_old_identifier_that_is_no_longer_allowed_can_still_be_edited(db, kon
 def test_the_page_offers_to_open_a_row_and_the_endpoint_refuses_before_it_writes():
     from fastapi.testclient import TestClient
 
-    from finctl.web.server import app
+    from finos.web.server import app
 
     client = TestClient(app)
     html = client.get("/einrichtung").text

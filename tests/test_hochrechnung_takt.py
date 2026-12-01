@@ -19,14 +19,14 @@ from pathlib import Path
 
 import pytest
 
-from finctl import abos, reihen
-from finctl.forecast import abgleich as ag
-from finctl.forecast import fortschreibung as fs
-from finctl.forecast import jahre as jm
-from finctl.forecast import szenarien as sz
-from finctl.forecast import treffer as tr
-from finctl.forecast import wachstum
-from finctl.ledger.db import connect, init_db
+from finos import abos, reihen
+from finos.forecast import abgleich as ag
+from finos.forecast import fortschreibung as fs
+from finos.forecast import jahre as jm
+from finos.forecast import szenarien as sz
+from finos.forecast import treffer as tr
+from finos.forecast import wachstum
+from finos.ledger.db import connect, init_db
 
 STICHTAG = date(2026, 9, 30)
 MIETE = -100_000

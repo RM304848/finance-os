@@ -2,7 +2,7 @@
 
 Rund dreitausend Zeilen Skript stehen in den Vorlagen, und die Suite rendert
 nur HTML: kein Test fuehrte sie aus. Dass das zaehlt, zeigt der Fehler in
-`finctl/web/basis.py`, bei dem Speichern ohne Aenderung einen Betrag hundertmal
+`finos/web/basis.py`, bei dem Speichern ohne Aenderung einen Betrag hundertmal
 so gross machte -- ein Fehler zwischen Seite und Server, den keiner der beiden
 Teile allein zeigt.
 
@@ -92,10 +92,10 @@ def _ruhig(sekunden: float = 120.0) -> None:
 
 @pytest.fixture(scope="module")
 def adresse():
-    """Die App, wie `finctl serve` sie startet -- nur in diesem Prozess."""
+    """Die App, wie `finos serve` sie startet -- nur in diesem Prozess."""
     import uvicorn
 
-    from finctl.web.server import app
+    from finos.web.server import app
 
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
@@ -311,7 +311,7 @@ def test_einrichtung_speichert_sicherungsziel_und_person_ganz_und_ohne_aenderung
     mit den Notizen, und ein Speichern ohne Aenderung aendert kein Byte: auch nicht, wenn die
     Seite das Ziel anders zeigt, als die Datei es traegt, oder das Geburtsdatum als Text schickt.
     """
-    from finctl import dateien
+    from finos import dateien
 
     ziel = tmp_path / "ziel"
     ziel.mkdir()
@@ -355,7 +355,7 @@ def test_monatsabschluss_schreibt_den_verlauf_einmal_und_beim_selben_stand_nicht
     derselbe Stand noch einmal schreibt keine Datei."""
     from datetime import date
 
-    from finctl import bestaende as best
+    from finos import bestaende as best
 
     seite.goto_("/monatsabschluss")
     feld = seite.locator("table.staende tr[data-key] input[data-feld='wert']").first
@@ -419,9 +419,9 @@ def test_wirkung_klappt_je_ziel_auf_und_zu(seite, config, adresse):
     haette der Abschluss vom Monat davor ihn abgelegt."""
     import yaml
 
-    from finctl import bestaende as best
-    from finctl.forecast import abgleich as ag
-    from finctl.web.basis import conn
+    from finos import bestaende as best
+    from finos.forecast import abgleich as ag
+    from finos.web.basis import conn
 
     c = conn()
     try:
@@ -940,7 +940,7 @@ def _datei_aendern(name: str, aendern) -> None:
     """Eine Datei in `config/` lesen, mit `aendern(daten)` aendern und ganz schreiben."""
     import yaml
 
-    from finctl import dateien
+    from finos import dateien
 
     pfad = Path("config") / name
     daten = (yaml.safe_load(pfad.read_text(encoding="utf-8")) or {}) if pfad.exists() else {}
@@ -949,7 +949,7 @@ def _datei_aendern(name: str, aendern) -> None:
 
 
 def _notiz_legen(eintrag: dict) -> dict:
-    """Die Notiz in den Eintrag, wie `finctl umstellen` sie aus Kommentaren macht: ohne Datum."""
+    """Die Notiz in den Eintrag, wie `finos umstellen` sie aus Kommentaren macht: ohne Datum."""
     for name in ("notiz", "notiz_vom", "note", "warum", "herleitung"):
         eintrag.pop(name, None)
     eintrag["notiz"] = NOTIZ
@@ -1130,8 +1130,8 @@ def test_notiz_einer_reihe_ist_mehrzeilig(seite, config, adresse):
     panel = f"#p-{kennung}"
 
     def vorgeben():
-        from finctl import reihen
-        from finctl.ledger import db
+        from finos import reihen
+        from finos.ledger import db
 
         c = db.connect(DB)
         try:
@@ -1345,7 +1345,7 @@ def test_vorlage_senden_zeigt_erst_und_sendet_genau_den_text(seite, config, adre
     """Anbindung eintragen, den Text sehen, bestaetigen, die Antwort steht als Vorschlag da."""
     from modellattrappe import ANTWORT, SCHLUESSEL, Server
 
-    from finctl.web import anbindung as an
+    from finos.web import anbindung as an
 
     monkeypatch.setattr(an, "PFAD", tmp_path / "anbindung.yaml")
     monkeypatch.setattr(an, "SCHLUESSEL_PATH", tmp_path / "anbindung.schluessel")
@@ -1403,8 +1403,8 @@ def test_vorlage_senden_zeigt_erst_und_sendet_genau_den_text(seite, config, adre
 
 def _vorschlaege_ablegen() -> tuple[str, str]:
     """Zwei gueltige Vorschlaege aus dem Haushalt: eine Notiz am Konto, eine Planzeile."""
-    from finctl.ledger.db import connect
-    from finctl.web import vorschlaege as vs
+    from finos.ledger.db import connect
+    from finos.web import vorschlaege as vs
 
     c = connect()
     try:
@@ -1423,8 +1423,8 @@ def _vorschlaege_ablegen() -> tuple[str, str]:
 
 def test_vorschlag_uebernehmen_schreibt_wie_das_formular_und_verwerfen_laesst_nichts(
         seite, config, adresse):
-    from finctl.pfade import VORSCHLAEGE_DIR
-    from finctl.web import vorschlaege as vs
+    from finos.pfade import VORSCHLAEGE_DIR
+    from finos.web import vorschlaege as vs
 
     for v in vs.alle():
         vs.verwerfen(v.id)

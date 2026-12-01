@@ -6,6 +6,18 @@ macht daraus beim Veröffentlichen die neue Version.
 
 ## Unveröffentlicht
 
+- **Der Befehl heißt jetzt `finos`:** Wer Finance OS im Terminal startet, tippt `finos serve`,
+  `finos ort`, `finos mcp` und so weiter statt `finctl …`. Die App selbst heißt weiter
+  **Finance OS**, deine Daten bleiben, wo sie sind, und angemeldet bleibst du auch. Wer nur die
+  App per Doppelklick öffnet, muss nichts tun.
+  - `finctl …` geht noch eine Weile und sagt dabei, dass es jetzt `finos` heißt. Ein Modell, das
+    du mit `finctl mcp` angebunden hast, arbeitet weiter; stell es bei Gelegenheit auf
+    `finos mcp` um.
+  - Die Einstellungen, die mit `FINCTL_` beginnen (etwa `FINCTL_DATEN` für einen anderen
+    Datenordner), heißen jetzt `FINOS_…`. Die alten Namen gelten vorerst weiter, mit einem
+    Hinweis beim Start.
+  - Fristen, die du als Kalender abonniert hast, erscheinen nicht doppelt.
+
 - **Finance OS als App auf dem Telefon:** Die App hat jetzt ein eigenes Symbol und lässt sich
   auf den Startbildschirm legen (iPhone: Safari › Teilen › „Zum Home-Bildschirm“; Android:
   Chrome › „App installieren“). Sie öffnet dann ohne Browserleiste beim **Monatsabschluss**,

@@ -3,7 +3,7 @@
 Daten verlassen den Rechner nur auf ausdrueckliche Wahl des Haushalts. Das haelt kein
 Test aus, der einen Weg prueft; es haelt nur eine Sperre, die jeden NEUEN Weg faellt:
 Kein Modul des Pakets darf `urllib.request`, `http.client` oder `socket` (und die
-ueblichen Netzbibliotheken) einbinden -- ausser `finctl/web/anbindung.py`, hinter dem
+ueblichen Netzbibliotheken) einbinden -- ausser `finos/web/anbindung.py`, hinter dem
 Knopf, den die Seite erst nach dem Zeigen des Textes anbietet. Wie `test_pfade.py`:
 Die Liste der Erlaubten darf kuerzer werden und nie laenger.
 """
@@ -14,18 +14,18 @@ import ast
 from pathlib import Path
 
 WURZEL = Path(__file__).resolve().parent.parent
-PAKET = WURZEL / "finctl"
+PAKET = WURZEL / "finos"
 
 #: Was ein Netz ansprechen kann. `urllib.parse` und `uvicorn` (der Server) stehen nicht hier.
 NETZ = ("urllib.request", "urllib2", "urllib3", "http.client", "socket", "requests", "httpx",
         "aiohttp", "smtplib", "ftplib", "telnetlib", "websocket", "websockets", "xmlrpc.client")
 
 #: Die eine Datei, die ein Modell ansprechen darf.
-ANBINDUNG = "finctl/web/anbindung.py"
+ANBINDUNG = "finos/web/anbindung.py"
 
 #: Wer sonst Netz einbindet, mit Grund. Der Starter fragt nur den eigenen Rechner, ob die
 #: App schon laeuft, und sucht einen freien Port; er verbindet sich mit nichts anderem.
-NUR_DIESER_RECHNER = {"finctl/starter.py": "Gesundheitsprobe und freier Port auf 127.0.0.1"}
+NUR_DIESER_RECHNER = {"finos/starter.py": "Gesundheitsprobe und freier Port auf 127.0.0.1"}
 
 
 def _quellen() -> list[tuple[str, ast.Module]]:
@@ -79,10 +79,10 @@ def test_the_exceptions_stay_few_and_local():
     baeume = dict(_quellen())
     mit_netz = {r for r in baeume if r != ANBINDUNG and _eingebunden(baeume[r])}
     assert set(NUR_DIESER_RECHNER) == mit_netz
-    starter = (WURZEL / "finctl/starter.py").read_text(encoding="utf-8")
+    starter = (WURZEL / "finos/starter.py").read_text(encoding="utf-8")
     assert 'HOST = "127.0.0.1"' in starter
     # Jede Adresse, die er aufruft, beginnt mit dem eigenen Rechner.
-    for knoten in ast.walk(baeume["finctl/starter.py"]):
+    for knoten in ast.walk(baeume["finos/starter.py"]):
         if isinstance(knoten, ast.Call) and getattr(knoten.func, "attr", "") == "urlopen":
             adresse = ast.unparse(knoten.args[0])
             assert adresse.startswith("f'http://{HOST}:"), adresse
@@ -97,14 +97,14 @@ def test_nothing_but_the_page_routes_calls_the_connection():
         for knoten in ast.walk(baum):
             if isinstance(knoten, ast.ImportFrom) and knoten.module:
                 namen = {a.name for a in knoten.names}
-                if (knoten.module == "finctl.web.anbindung"
-                        or (knoten.module == "finctl.web" and "anbindung" in namen)):
+                if (knoten.module == "finos.web.anbindung"
+                        or (knoten.module == "finos.web" and "anbindung" in namen)):
                     rufer.add(rel)
             elif isinstance(knoten, ast.Import):
-                if any(a.name == "finctl.web.anbindung" for a in knoten.names):
+                if any(a.name == "finos.web.anbindung" for a in knoten.names):
                     rufer.add(rel)
-    assert rufer == {"finctl/web/routen/vorlagen.py"}, rufer
+    assert rufer == {"finos/web/routen/vorlagen.py"}, rufer
     # Und dort nur in den Routen, die erst zeigen und dann senden.
-    quelle = (WURZEL / "finctl/web/routen/vorlagen.py").read_text(encoding="utf-8")
+    quelle = (WURZEL / "finos/web/routen/vorlagen.py").read_text(encoding="utf-8")
     assert quelle.count("_an.senden") == 1
     assert "/api/vorlagen/senden" in quelle

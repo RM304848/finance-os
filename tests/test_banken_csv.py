@@ -1,7 +1,7 @@
 """Goldtests der CSV-Exporte: erkennen, lesen, abstimmen.
 
 Die Dateien unter tests/beispiele/banken/ sind erfunden und folgen der
-Beschreibung in finctl/ingest/profiles/banken_csv.py. Sie pruefen den Parser
+Beschreibung in finos/ingest/profiles/banken_csv.py. Sie pruefen den Parser
 gegen die Beschreibung -- ob die Beschreibung die echte Bank trifft, zeigt
 erst ein echter Export.
 """
@@ -12,8 +12,8 @@ from pathlib import Path
 
 import pytest
 
-from finctl.ingest.importer import detect, extract_pages, load_parser, reconcile
-from finctl.ingest.profiles.banken_csv import PROFILE
+from finos.ingest.importer import detect, extract_pages, load_parser, reconcile
+from finos.ingest.profiles.banken_csv import PROFILE
 
 BEISPIELE = Path("tests/beispiele/banken")
 
@@ -169,7 +169,7 @@ def test_a_sparda_export_is_read_as_atruvia_csv_not_as_a_sparda_pdf(tmp_path):
     """Der PDF-Parser der Sparda erkannte die CSV am Banknamen und scheiterte
     dann an den fehlenden Kontostandzeilen -- wie bei der DKB gehoert der
     Export dem CSV-Profil, die PDFs bleiben beim PDF-Parser."""
-    from finctl.rules.categorize import declared_split
+    from finos.rules.categorize import declared_split
 
     pfad = tmp_path / "Umsaetze_Sparda.csv"
     pfad.write_text(_SPARDA_CSV, encoding="utf-8")

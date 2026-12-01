@@ -13,10 +13,10 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
-from finctl import assumptions as ann
-from finctl.ledger import db as ledger
-from finctl.web.routen import annahmen as seite
-from finctl.web.server import app
+from finos import assumptions as ann
+from finos.ledger import db as ledger
+from finos.web.routen import annahmen as seite
+from finos.web.server import app
 
 START = {"inflation_pa": 0.02,
          "kapital": {"rendite_nominal_pa": 0.025, "rendite_depot_pa": 0.05,

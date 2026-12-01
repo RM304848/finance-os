@@ -17,13 +17,13 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
-from finctl import bestaende as best
-from finctl import dateien, module
-from finctl import monatsabschluss as ma
-from finctl.forecast import abgleich as ag
-from finctl.pfade import CONFIG_DIR
-from finctl.web.basis import conn, euro
-from finctl.web.server import app
+from finos import bestaende as best
+from finos import dateien, module
+from finos import monatsabschluss as ma
+from finos.forecast import abgleich as ag
+from finos.pfade import CONFIG_DIR
+from finos.web.basis import conn, euro
+from finos.web.server import app
 
 client = TestClient(app)
 DATEI = CONFIG_DIR / "balances.yaml"

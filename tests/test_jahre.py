@@ -25,9 +25,9 @@ from pathlib import Path
 import pytest
 import yaml
 
-from finctl.forecast import abgleich as ag
-from finctl.forecast import jahre as jm
-from finctl.forecast import verfahren as vf
+from finos.forecast import abgleich as ag
+from finos.forecast import jahre as jm
+from finos.forecast import verfahren as vf
 
 DB = Path("data/finance.db")
 pytestmark = pytest.mark.skipif(not DB.exists(), reason="no ledger present")
@@ -35,7 +35,7 @@ pytestmark = pytest.mark.skipif(not DB.exists(), reason="no ledger present")
 
 @pytest.fixture
 def conn():
-    from finctl.ledger.db import connect
+    from finos.ledger.db import connect
 
     c = connect()
     yield c
@@ -122,7 +122,7 @@ def test_the_projection_and_the_reconciliation_share_their_blocks():
 
 def _netto() -> int:
     """Was die Objekte mit Prognose zusammen im Monat abwerfen."""
-    from finctl import objekte
+    from finos import objekte
 
     liste = objekte.prognosen()
     if not liste:
@@ -152,7 +152,7 @@ def test_the_leasehold_stops_producing_at_its_end_date(conn):
     Genau das unterscheidet ein Leasehold vom Eigentum, und es ist der
     Grund, warum der Stichtag der Jahresrechnung dort liegt.
     """
-    from finctl import objekte
+    from finos import objekte
 
     enden = [p.bis for p in objekte.prognosen()]
     if not enden or None in enden:
@@ -316,7 +316,7 @@ def test_the_pots_add_up_and_the_tagesgeld_stays_under_its_limit(conn):
 
 
 def test_the_pots_split_the_liquid_total():
-    from finctl.forecast import ziele as zm
+    from finos.forecast import ziele as zm
 
     bestand = {"balances": [
         {"kind": "giro", "cents": 1000}, {"kind": "tagesgeld", "cents": 5000},
@@ -329,7 +329,7 @@ def test_the_pots_split_the_liquid_total():
 
 
 def test_a_goal_extrapolates_the_pots_of_what_is_ticked():
-    from finctl.forecast import ziele as zm
+    from finos.forecast import ziele as zm
 
     assert zm.toepfe_fuer_basis(("depot", "krypto")) == ("depot",)
     assert zm.toepfe_fuer_basis(("depot", "rentenversicherung")) == ("depot", "policen")
@@ -350,7 +350,7 @@ def test_the_policies_grow_by_the_interest_they_are_given_without_the_advance_ta
 
 
 def test_the_cascade_limit_is_the_tagesgeld_goal_typed_by_hand():
-    from finctl.forecast import ziele as zm
+    from finos.forecast import ziele as zm
 
     ziele = {"ziele": [{"id": "tagesgeld-puffer", "cents": 3_300_000},
                        {"id": "barista-fire", "cents": 1}]}
@@ -368,7 +368,7 @@ def test_without_a_tagesgeld_goal_nothing_moves_to_the_depot(conn):
 def test_the_depot_goal_now_gets_an_extrapolation():
     from fastapi.testclient import TestClient
 
-    from finctl.web.server import app
+    from finos.web.server import app
 
     html = TestClient(app).get("/ziele").text
     if 'data-ziel="depot-2027"' not in html:
@@ -382,7 +382,7 @@ def test_the_depot_goal_now_gets_an_extrapolation():
 # --------------------------------------------------------- der Notgroschen
 
 def test_every_goal_ignores_the_emergency_fund_except_the_fund_itself():
-    from finctl.forecast import ziele as zm
+    from finos.forecast import ziele as zm
 
     ziele = {"ziele": [
         {"id": "tagesgeld-puffer", "cents": 33_000_00, "basis": ["tagesgeld", "giro"]},
@@ -398,7 +398,7 @@ def test_every_goal_ignores_the_emergency_fund_except_the_fund_itself():
 
 
 def test_a_thin_tagesgeld_gives_up_only_what_it_holds():
-    from finctl.forecast import ziele as zm
+    from finos.forecast import ziele as zm
 
     ziele = {"ziele": [{"id": "tagesgeld-puffer", "cents": 33_000_00},
                        {"id": "barista", "cents": 800_000_00}]}
@@ -428,7 +428,7 @@ def test_a_goal_is_measured_on_its_date_not_at_the_end_of_its_year():
 def test_the_sisters_money_is_part_of_the_emergency_fund_and_leaves_with_it():
     """Geld, das im eigenen Konto liegt aber jemand anderem gehoert, zaehlt zum
     Notgroschen -- und geht mit ihm ab, nicht noch einmal obendrauf."""
-    from finctl.forecast import ziele as zm
+    from finos.forecast import ziele as zm
 
     ziele = {"ziele": [
         {"id": "tagesgeld-puffer", "cents": 33_000_00, "basis": ["tagesgeld", "giro"]},
@@ -544,7 +544,7 @@ def test_the_stated_gain_lowers_the_cost_basis_of_the_depot(conn, monkeypatch):
 
 
 def test_only_a_depot_contributes_its_gain():
-    from finctl.forecast import ziele as z
+    from finos.forecast import ziele as z
 
     bestand = {"balances": [
         {"kind": "depot", "cents": 50_000_00, "gewinn_cents": 10_000_00},
@@ -600,7 +600,7 @@ def test_the_sqlite_guard_would_notice_a_connection(monkeypatch):
     die Anwendung es ruft: `ledger.db.connect` geht durch das Modul."""
     import sqlite3
 
-    from finctl.ledger.db import connect
+    from finos.ledger.db import connect
 
     def verboten(*_a, **_k):
         raise AssertionError("verbunden")
@@ -617,7 +617,7 @@ def test_the_pension_gap_takes_what_it_needs_from_the_inputs(conn, monkeypatch):
     import builtins
     import sqlite3
 
-    from finctl.forecast import rentenluecke as rl
+    from finos.forecast import rentenluecke as rl
 
     e = jm.eingaben(conn, base_year=2026, **_BESTAND)
     e = dataclasses.replace(
@@ -646,7 +646,7 @@ def test_the_pension_gap_takes_what_it_needs_from_the_inputs(conn, monkeypatch):
 
 def test_person_and_pension_start_come_from_one_reading(conn, monkeypatch):
     """`eingaben` liest die Datei der Person einmal, nicht je Angabe."""
-    from finctl import person
+    from finos import person
 
     gelesen = []
     echt = person._yaml
@@ -839,7 +839,7 @@ def test_nothing_is_created_or_lost_when_the_allowance_applies(pauschbetrag):
 def _reich(conn, konten=None, saetze=None):
     """Mit so viel Tagesgeld, dass es in keinem Jahr der Tests ins Minus rutscht,
     wie auch immer das Hauptbuch aussieht -- sonst gaebe es keine Zinsen zu lesen."""
-    from finctl.forecast.zinsen import Konto
+    from finos.forecast.zinsen import Konto
 
     e = jm.eingaben(conn, base_year=2026, **_BESTAND)
     return dataclasses.replace(
@@ -851,7 +851,7 @@ def _reich(conn, konten=None, saetze=None):
 
 
 def test_the_tagesgeld_row_names_each_account_with_its_share_and_rate(conn):
-    from finctl.forecast.zinsen import Zinssatz
+    from finos.forecast.zinsen import Zinssatz
 
     e = _reich(conn, {"tg-a": ("tagesgeld", 12_000_00), "giro-b": ("giro", 8_000_00)},
                {"tg-a": (Zinssatz(date(2020, 1, 1), None, 0.03),)})
@@ -864,7 +864,7 @@ def test_the_tagesgeld_row_names_each_account_with_its_share_and_rate(conn):
 
 
 def test_without_stands_per_account_the_pot_earns_the_long_term_rate(conn):
-    from finctl.forecast.herkunft import prozent
+    from finos.forecast.herkunft import prozent
 
     e = _reich(conn)
     assert not e.monat.tagesgeld_je_konto
@@ -921,8 +921,8 @@ def test_the_allowance_is_nominal_and_does_not_grow_with_inflation(conn):
 
 
 def test_the_tagesgeld_pot_is_split_per_account_with_its_kind():
-    from finctl.forecast import ziele as zm
-    from finctl.forecast.zinsen import Konto
+    from finos.forecast import ziele as zm
+    from finos.forecast.zinsen import Konto
 
     bestand = {"balances": [
         {"kind": "giro", "account_id": "g", "cents": 1000},
@@ -939,7 +939,7 @@ def test_the_tagesgeld_pot_is_split_per_account_with_its_kind():
 
 def _zeile_auf(kategorie: str, art: str = "betrag", **zeile) -> list:
     """Eine eingeschaltete Klammer mit genau einer Zeile auf `kategorie`."""
-    from finctl.forecast import szenarien as sz
+    from finos.forecast import szenarien as sz
 
     roh = {"label": "Zeile", "art": art, "frequenz": "monatlich", "start": "2027-01",
            "kategorie": kategorie, "konto": "tg-a", **zeile}
@@ -977,7 +977,7 @@ def test_a_wegfall_on_a_calculated_category_does_not_apply(kategorie):
 def test_a_line_on_interest_counts_in_neither_model(conn, tmp_path, monkeypatch):
     """Dieselbe Zeile, zwei Rechnungen: Beide rechnen Zinsen aus Stand und Satz des Kontos
     (E.6). Die Zeile korrigierte die gemessenen Zinsen; die zaehlen nirgends mehr."""
-    from finctl.forecast import konten
+    from finos.forecast import konten
 
     def schreiben(name: str, kategorie: str | None) -> Path:
         zeilen = [] if kategorie is None else [{
@@ -1021,7 +1021,7 @@ def test_the_pages_list_lines_of_every_klammer_even_a_switched_off_one():
 
 
 def test_a_goal_is_measured_at_its_own_date_with_the_pot_and_without_the_buffer(conn):
-    from finctl.forecast import ziele as zm
+    from finos.forecast import ziele as zm
 
     e = jm.eingaben(conn, base_year=2026, **_BESTAND)
     lauf = jm.rechnen(e, end_year=2035)

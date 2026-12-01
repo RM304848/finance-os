@@ -1,6 +1,6 @@
 """Das Flussdiagramm geht auf: was links hineingeht, geht rechts hinaus."""
 
-from finctl.web.sankey import Posten, euro_rund, layout
+from finos.web.sankey import Posten, euro_rund, layout
 
 
 def _summe(knoten):

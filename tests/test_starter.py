@@ -1,4 +1,4 @@
-"""Der Starter der App zum Doppelklicken (finctl/starter.py)."""
+"""Der Starter der App zum Doppelklicken (finos/starter.py)."""
 
 from __future__ import annotations
 
@@ -16,8 +16,8 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from finctl import menueleiste, starter
-from finctl.web.server import app
+from finos import menueleiste, starter
+from finos.web.server import app
 
 WURZEL = Path(__file__).resolve().parent.parent
 client = TestClient(app)
@@ -71,9 +71,9 @@ def test_without_the_starter_there_is_nothing_to_quit():
 
 
 def test_every_page_names_its_version():
-    import finctl
+    import finos
 
-    assert f"Finance OS {finctl.__version__}" in client.get("/monatsabschluss").text
+    assert f"Finance OS {finos.__version__}" in client.get("/monatsabschluss").text
 
 
 @pytest.mark.langsam
@@ -83,10 +83,10 @@ def test_the_app_sets_itself_up_starts_and_quits(tmp_path):
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
-    umgebung = {**os.environ, "FINCTL_DATEN": str(daten), "FINCTL_KEIN_BROWSER": "1",
-                "FINCTL_APP_PORT": str(port), "HOME": str(tmp_path),
+    umgebung = {**os.environ, "FINOS_DATEN": str(daten), "FINOS_KEIN_BROWSER": "1",
+                "FINOS_APP_PORT": str(port), "HOME": str(tmp_path),
                 "USERPROFILE": str(tmp_path), "APPDATA": str(tmp_path / "appdata")}
-    lauf = subprocess.Popen([sys.executable, "-m", "finctl.starter"], cwd=tmp_path,
+    lauf = subprocess.Popen([sys.executable, "-m", "finos.starter"], cwd=tmp_path,
                             env=umgebung, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                             text=True, encoding="utf-8")
     try:
@@ -118,7 +118,7 @@ def test_the_app_sets_itself_up_starts_and_quits(tmp_path):
 
 
 def test_the_first_start_opens_the_setup_and_later_ones_the_overview(monkeypatch):
-    from finctl import konten
+    from finos import konten
 
     monkeypatch.setattr(konten, "laden", lambda *a, **k: [])
     assert starter.startseite() == "einrichtung"

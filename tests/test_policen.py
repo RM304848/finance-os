@@ -17,14 +17,14 @@ from pathlib import Path
 import pytest
 import yaml
 
-from finctl import abos, reihen, renten
-from finctl import assumptions as ann
-from finctl.forecast import abgleich as ag
-from finctl.forecast import jahre as jm
-from finctl.forecast import policen as pol
-from finctl.forecast import szenarien as sz
-from finctl.ledger.db import connect, init_db
-from finctl.renten import Pruefwert, Quelle
+from finos import abos, reihen, renten
+from finos import assumptions as ann
+from finos.forecast import abgleich as ag
+from finos.forecast import jahre as jm
+from finos.forecast import policen as pol
+from finos.forecast import szenarien as sz
+from finos.ledger.db import connect, init_db
+from finos.renten import Pruefwert, Quelle
 
 STAND = 10_000_00
 BEITRAG = 100_00

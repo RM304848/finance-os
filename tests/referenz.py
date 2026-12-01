@@ -25,7 +25,7 @@ eigenes Format.
 
 WIE:
 1. `config/` und `data/statements/` werden in einen Wegwerfordner kopiert,
-   `FINCTL_DATEN` zeigt dorthin. Die echte Datenbank und die echte
+   `FINOS_DATEN` zeigt dorthin. Die echte Datenbank und die echte
    Konfiguration werden nur gelesen, nie geschrieben.
 2. Der Tag wird festgenagelt (`--stichtag`, sonst heute). Ohne das waere
    jede Prognose morgen eine andere.
@@ -71,7 +71,7 @@ FLUECHTIG = {"imported_at", "created_at", "updated_at", "loaded_at", "applied_at
 def tag_festnageln(stichtag: _dt.date) -> None:
     """`date.today()` und `datetime.now()` liefern ab jetzt den Stichtag.
 
-    Am Modul `datetime` selbst, nicht an den einzelnen finctl-Modulen: viele
+    Am Modul `datetime` selbst, nicht an den einzelnen finos-Modulen: viele
     importieren `date` erst in der Funktion oder als `_dtm.date`. Alles, was
     konstruiert wird, bleibt ein echtes `date` -- sonst stolpern YAML und
     sqlite, die ihre Typen genau nachschlagen.
@@ -129,7 +129,7 @@ def _text(roh: str) -> list[str]:
 def _relativ(pfad: str) -> str:
     """Auszugspfad relativ zum Datenordner -- das Hauptbuch speichert ihn mal
     so, mal absolut, je nachdem, von wo eingelesen wurde."""
-    wurzel = os.environ.get("FINCTL_DATEN")
+    wurzel = os.environ.get("FINOS_DATEN")
     p = Path(pfad)
     if wurzel and p.is_absolute():
         for w in (Path(wurzel), Path(wurzel).resolve()):
@@ -179,7 +179,7 @@ def _sortiert(zeilen: list) -> list:
 
 
 def _konten_posten(conn, konten: list[str]) -> dict:
-    from finctl.forecast import konten as k
+    from finos.forecast import konten as k
 
     fcfg = k.forecast_config()
     return {a: _sortiert([_posten_zeile(p) for p in k.abgeleitete_posten(conn, a, fcfg)])
@@ -187,7 +187,7 @@ def _konten_posten(conn, konten: list[str]) -> dict:
 
 
 def _kontoprognose(conn, konten: list[str], monate: int) -> dict:
-    from finctl.forecast import konten as k
+    from finos.forecast import konten as k
 
     aus = {}
     for a in konten:
@@ -206,10 +206,10 @@ def _kontoprognose(conn, konten: list[str], monate: int) -> dict:
 
 
 def _hochrechnung(conn) -> dict:
-    from finctl.forecast import abgleich as ag
-    from finctl.forecast import jahre as jm
-    from finctl.forecast import szenarien as sz
-    from finctl.web.routen.annahmen import _jahresrechnung
+    from finos.forecast import abgleich as ag
+    from finos.forecast import jahre as jm
+    from finos.forecast import szenarien as sz
+    from finos.web.routen.annahmen import _jahresrechnung
 
     f = ag.fenster(conn)
     geladen = jm._szenarien_laden()
@@ -228,9 +228,9 @@ def _hochrechnung(conn) -> dict:
 
 def _ableitung(conn) -> dict[str, object]:
     """Was `ableitung/` festhaelt, eine Datei je Schluessel."""
-    from finctl.forecast import abgleich as ag
-    from finctl.forecast import prognosebasis as pb
-    from finctl.forecast import treffer
+    from finos.forecast import abgleich as ag
+    from finos.forecast import prognosebasis as pb
+    from finos.forecast import treffer
 
     konten = [r[0] for r in conn.execute(
         "SELECT id FROM accounts WHERE ingest_mode='parsed' AND active=1 ORDER BY id")]
@@ -312,9 +312,9 @@ def _get_pfade(routen, praefix: str = "") -> set[str]:
 
 
 def _seitenpfade() -> list[str]:
-    from finctl.ledger import db as ledger
-    from finctl.pfade import DB_PATH
-    from finctl.web import server as srv
+    from finos.ledger import db as ledger
+    from finos.pfade import DB_PATH
+    from finos.web import server as srv
 
     pfade = sorted(p for p in _get_pfade(srv.app.routes)
                    if "{" not in p and p not in ("/docs", "/redoc", "/openapi.json")
@@ -336,10 +336,10 @@ def _arbeiter_start(stichtag: str) -> None:
 def _seiten_rendern(pfade: list[str]) -> dict[str, list[str]]:
     from fastapi.testclient import TestClient
 
-    from finctl.web import auth
-    from finctl.web import server as srv
+    from finos.web import auth
+    from finos.web import server as srv
 
-    auth.PFAD = Path(os.environ["FINCTL_DATEN"]) / "_server_leer.yaml"  # kein Passwort
+    auth.PFAD = Path(os.environ["FINOS_DATEN"]) / "_server_leer.yaml"  # kein Passwort
     client = TestClient(srv.app)
     aus: dict[str, list[str]] = {}
     for pfad in pfade:
@@ -384,7 +384,7 @@ def _bibliotheken_vorab() -> None:
 
     pydantic leitet eigene Klassen von `date` ab; traefe das auf den
     festgenagelten Tag, gaebe es einen Metaklassenkonflikt. Wer vorher geladen
-    ist, behaelt das echte `date` -- gemeint ist ohnehin nur finctl.
+    ist, behaelt das echte `date` -- gemeint ist ohnehin nur finos.
     """
     import contextlib
     import importlib
@@ -397,15 +397,15 @@ def _bibliotheken_vorab() -> None:
 
 
 def bauen(quelle: Path, ziel: Path, stichtag: _dt.date) -> None:
-    """Im eigenen Prozess aufrufen: FINCTL_DATEN wird beim Import gelesen."""
+    """Im eigenen Prozess aufrufen: FINOS_DATEN wird beim Import gelesen."""
     _bibliotheken_vorab()
     tag_festnageln(stichtag)
     from typer.testing import CliRunner
 
-    from finctl import ops
-    from finctl.cli import app
-    from finctl.ledger import db as ledger
-    from finctl.pfade import DB_PATH
+    from finos import ops
+    from finos.cli import app
+    from finos.ledger import db as ledger
+    from finos.pfade import DB_PATH
 
     ergebnis = CliRunner().invoke(app, ["init", "--json"])
     if ergebnis.exit_code:
@@ -445,7 +445,7 @@ def _ort_ersetzen(ziel: Path) -> None:
     anderes. Als `~` geschrieben laesst sich eine Referenz von einem Rechner
     auf dem anderen pruefen.
     """
-    wurzel = os.environ["FINCTL_DATEN"]
+    wurzel = os.environ["FINOS_DATEN"]
     ersatz = dict.fromkeys((wurzel, str(Path(wurzel).resolve())), "<DATEN>")
     ersatz[str(Path.home())] = "~"
     namen = sorted(ersatz, key=len, reverse=True)
@@ -466,7 +466,7 @@ def _schreiben(pfad: Path, daten) -> None:
 
 def neu_bauen(quelle: Path, stichtag: _dt.date, ziel: Path) -> None:
     """Kopie anlegen und `bauen` in einem frischen Prozess laufen lassen."""
-    with tempfile.TemporaryDirectory(prefix="finctl-referenz-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="finos-referenz-") as tmp:
         wurzel = Path(tmp)
         shutil.copytree(quelle / "config", wurzel / "config",
                         ignore=shutil.ignore_patterns("*.lock", ".DS_Store"))
@@ -478,7 +478,7 @@ def neu_bauen(quelle: Path, stichtag: _dt.date, ziel: Path) -> None:
         # Einrichtung jemand "Pruefen und eintragen" geklickt hat.
         heim = wurzel / "_heim"
         heim.mkdir()
-        env = {**os.environ, "FINCTL_DATEN": str(wurzel), "HOME": str(heim),
+        env = {**os.environ, "FINOS_DATEN": str(wurzel), "HOME": str(heim),
                "USERPROFILE": str(heim), "APPDATA": str(heim / "appdata"),
                "XDG_DATA_HOME": str(heim / "share")}
         lauf = subprocess.run(
@@ -581,7 +581,7 @@ def main() -> None:
         bauen(Path(quelle), Path(ziel), _dt.date.fromisoformat(tag))
         return
 
-    from finctl.pfade import wurzel_mit_grund
+    from finos.pfade import wurzel_mit_grund
 
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     p.add_argument("aktion", choices=["schreiben", "pruefen"])
@@ -605,7 +605,7 @@ def main() -> None:
 
     meta = json.loads((ordner / "meta.json").read_text(encoding="utf-8"))
     tag = _dt.date.fromisoformat(meta["stichtag"])
-    with tempfile.TemporaryDirectory(prefix="finctl-vergleich-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="finos-vergleich-") as tmp:
         neu = Path(tmp) / "stand"
         neu_bauen(quelle, tag, neu)
         funde = unterschiede(ordner, neu, text=not args.nur_zahlen)

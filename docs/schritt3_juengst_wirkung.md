@@ -98,8 +98,8 @@ hört auf und berichtet, statt ihn anders umzusetzen.
     Wirkung bis zum Stichdatum des Ziels mitwächst. Die Seite sagt das.
 11. **Gemessen wird die Zahl, die `/ziele` als Hochrechnung zeigt:** der Wert
     am Stichdatum des Ziels, mit Töpfen und Notgroschen wie dort. Die Funktion
-    dafür steht heute als Closure `wert` in `finctl/web/routen/ziele.py` und
-    zieht nach `finctl/forecast/ziele.py`, damit `/ziele` und die Wirkung
+    dafür steht heute als Closure `wert` in `finos/web/routen/ziele.py` und
+    zieht nach `finos/forecast/ziele.py`, damit `/ziele` und die Wirkung
     dieselbe Rechnung benutzen. Ein Ziel ohne Stichdatum oder ohne
     Hochrechnung bekommt nur die Änderung seines Balkens (Bestand heute gegen
     Bestand zum Stichtag davor), ohne Aufteilung.
@@ -151,7 +151,7 @@ hört auf und berichtet, statt ihn anders umzusetzen.
     des Rechenwegs der Abzug steht; die Summe ist dieselbe. Jede Steuer wird
     aus dem Topf bezahlt, in dem der Ertrag entstand.
     - `kapital.sparerpauschbetrag_cents`, Vorgabe in
-      `finctl/vorgaben/assumptions.yaml`: der gesetzliche Betrag für eine
+      `finos/vorgaben/assumptions.yaml`: der gesetzliche Betrag für eine
       Person. Wer zusammen veranlagt wird, trägt den doppelten auf `/annahmen`
       ein. Der Betrag ist nominal fest und wächst nicht mit der Inflation;
       ändert ihn das Gesetz, trägt der Haushalt den neuen ein.
@@ -168,9 +168,9 @@ Die Teilschritte 3.1, 3.2 und 3.4 sind **gleich**: Keine Zahl und kein Text
 auf einer Seite ändert sich. Fertig heißt wie in Schritt 2:
 
 ```bash
-export FINCTL_DATEN="$HOME/Library/Application Support/Finance OS Entwicklung"
+export FINOS_DATEN="$HOME/Library/Application Support/Finance OS Entwicklung"
 .venv/bin/python -m pytest -q
-FINCTL_TESTDATEN=muster .venv/bin/python -m pytest -q
+FINOS_TESTDATEN=muster .venv/bin/python -m pytest -q
 .venv/bin/python tests/referenz.py pruefen
 ```
 
@@ -295,7 +295,7 @@ Diff von 3.3 nur Jüngst zeigt.
 - **`/annahmen`, Abschnitt Kapital:** eine Tabelle der Konten im Topf
   Tagesgeld mit ihren Sätzen (`ab`, `bis`, Satz), Hinzufügen und Löschen
   einer Zeile, und das Feld Sparerpauschbetrag. Schreiben über
-  `finctl/dateien.py`, Prozent und Betrag als Text an den Server
+  `finos/dateien.py`, Prozent und Betrag als Text an den Server
   (`docs/design_conventions.yaml` vorher lesen). Speichern ohne Änderung
   ändert keine Datei (Browsertest).
 - **Texte:** Der Satz auf `/hochrechnung` zu Depot und Steuer
@@ -401,7 +401,7 @@ gewollt.
 - **`/ziele`:** Jedes Ziel mit Hochrechnung zeigt zwei Werte: „im Schnitt“
   (wie heute) und „im Tempo der letzten drei Monate“, je mit Prozent vom
   Zielbetrag. Dafür zieht die Closure `wert` nach
-  `finctl/forecast/ziele.py` (Entscheidung 11), als Funktion, die eine
+  `finos/forecast/ziele.py` (Entscheidung 11), als Funktion, die eine
   `Projection` und ein Ziel nimmt und den Wert am Stichdatum liefert.
 - Wörter auf der Seite: „im Schnitt der letzten 12 Monate“ und „im Tempo der
   letzten 3 Monate“. Die Zahl der Monate kommt aus dem Fenster, nicht aus dem
@@ -428,7 +428,7 @@ Festgelegt im Review:
   zusammen, sonst nennt der Rechenweg das Fenster des anderen Stichtags.
 - **Ein Test fiel im Muster-Lauf einmal aus**
   (`test_herkunft_summe_is_only_used_where_posten_are_summands`) und danach
-  nicht wieder. Er liest den Syntaxbaum von `finctl/`; zur selben Zeit
+  nicht wieder. Er liest den Syntaxbaum von `finos/`; zur selben Zeit
   schrieb eine andere Sitzung im Checkout. Fällt er wieder aus, ohne dass
   jemand parallel schreibt: aufhören und berichten.
 
@@ -456,7 +456,7 @@ Festgelegt im Review:
   auf und berichte.
 - **Verlauf:** Jede Speicherung eines getippten Stands schreibt zusätzlich
   `verlauf[<position>][<periode>] = {cents, gewinn_cents, as_of}` in
-  `config/balances_custom.yaml`, über `finctl/dateien.py`. `<periode>` ist die
+  `config/balances_custom.yaml`, über `finos/dateien.py`. `<periode>` ist die
   Periode, die der Monatsabschluss gerade schließt (`monatsabschluss`
   rechnet sie heute schon). Zweimal in derselben Periode gespeichert: der
   spätere Eintrag gilt. Einmalig, beim ersten Lesen ohne `verlauf`, wird der
@@ -548,7 +548,7 @@ lang, danach haben beide Stichtage Auszüge.
 
 ### 3.5 Die Wirkung rechnen (gleich)
 
-Neues Modul `finctl/forecast/wirkung.py`, ohne Seite.
+Neues Modul `finos/forecast/wirkung.py`, ohne Seite.
 
 - `wirkung(conn, ziele, *, tempo) -> list[ZielWirkung]`: liest
   `Eingaben` zu S (heute) und zu S minus einen Monat (`bis`, Bestände aus
@@ -621,9 +621,9 @@ Neues Modul `finctl/forecast/wirkung.py`, ohne Seite.
   Seite bis ins erste Rentenjahr. Spätere Jahre ändern frühere nicht; eine Gegenprobe gegen
   die Rechnung der Seite auf der Entwicklungskopie ergab für jedes Ziel und beide Tempi
   dieselbe Zahl.
-- **Modul:** `finctl/forecast/wirkung.py` gehört zum Modul `ziele` (`finctl/module.py`),
+- **Modul:** `finos/forecast/wirkung.py` gehört zum Modul `ziele` (`finos/module.py`),
   denn es braucht `ziele.hochgerechnet`, und die Prognose darf kein Modul importieren.
-  `finctl/monatsabschluss.py` ist App und darf es importieren (3.6), muss aber den Abschnitt
+  `finos/monatsabschluss.py` ist App und darf es importieren (3.6), muss aber den Abschnitt
   weglassen, wenn das Modul ausgeschaltet ist.
 - **Laufzeit** (Entwicklungskopie, Wegwerfkopie mit nachgetragenem Verlauf, zweiter Aufruf):
   beide Tempi für alle Ziele rund 0,32 s mit 18 Rechnungen, ein Tempo rund 0,25 s mit 9. Eine
@@ -669,7 +669,7 @@ liest man „Miete gesunken“, wo nur ein Zahlungstag gewandert ist.
 - Fehlen Stände von damals: der Satz aus 3.5 statt der Zahlen.
 - Ist das Modul Ziele aus, fehlt der Abschnitt.
 - Der Musterhaushalt bekommt einen erfundenen Verlauf, sodass der Lauf mit
-  `FINCTL_TESTDATEN=muster` den Abschnitt mit Zahlen zeigt und testet. Die
+  `FINOS_TESTDATEN=muster` den Abschnitt mit Zahlen zeigt und testet. Die
   Entwicklungskopie bekommt keinen: Sie zeigt den Satz, bis jemand dort
   einen Monatsabschluss macht, und die Referenz bleibt davon frei.
 - Stimmt der Stichtag nicht mit der Periode überein, die der Abschluss gerade
@@ -682,7 +682,7 @@ nur hinzugefügte Zeilen auf `/monatsabschluss`. Bericht mit dem Diff.
 **Stand bei der Umsetzung (05.10.2026):**
 - **Aufbau:** `wirkung.vergleichen(conn, ziele, *, tempi, mit_luecke, mit_hinweisen)`
   liefert einen `Vergleich` (Stichtage, `je_tempo`, `hinweise`); `wirkung_je_tempo` und
-  `wirkung` bleiben und rufen es. `finctl/monatsabschluss.py` ordnet es für die Seite
+  `wirkung` bleiben und rufen es. `finos/monatsabschluss.py` ordnet es für die Seite
   (`wirkung(conn, heute) -> Wirkung | None`; None ohne Modul Ziele, ohne Hauptbuch, ohne
   Ziele). Die Route reicht es nur durch. Der Abschnitt steht nach den offenen Listen, vor
   „Bald fällig“.
@@ -725,7 +725,7 @@ nur hinzugefügte Zeilen auf `/monatsabschluss`. Bericht mit dem Diff.
   `{Y-1}` in `tests/musterhaushalt/bauen.py`). Die Entwicklungskopie bekommt keinen und zeigt
   den Satz.
 - **Handbuch:** Unterabschnitt „/monatsabschluss — Wirkung auf die Ziele“ mit dem Verlauf,
-  in `HANDBUCH.md` und `finctl/HANDBUCH.md`; der verlinkte Abschnitt „/monatsabschluss“
+  in `HANDBUCH.md` und `finos/HANDBUCH.md`; der verlinkte Abschnitt „/monatsabschluss“
   bleibt unter 200 Wörtern. **CHANGELOG:** zwei Einträge für 3.6, dazu einer für 3.3, der
   dort fehlte (das Tempo der letzten drei Monate stand in keinem Eintrag).
 - **Seitenzeiten** (zweiter Aufruf, `TestClient`, vorher gleich nachher):
@@ -749,7 +749,7 @@ Annahmen je Aufruf neu liest (unten).
 
 ### 3.7 Aufräumen (gleich, bis auf den Hinweis auf /planung)
 
-- Die Closure-Reste in `finctl/web/routen/ziele.py`, die 3.3 übrig ließ.
+- Die Closure-Reste in `finos/web/routen/ziele.py`, die 3.3 übrig ließ.
 - `ZU_VERZWEIGT` auf gemessene Werte (`project` ist seit 3.1 heraus).
 - Auf `/planung` sagt eine Wegfallzeile auf Kapitalertragsteuer es seit 3.2c
   doppelt („nur Kontoprognose · gilt nur für /konten …“). Ein Hinweis genügt.
@@ -771,7 +771,7 @@ Annahmen je Aufruf neu liest (unten).
 
 **Stand bei der Umsetzung (05.10.2026):**
 - **Closure-Reste:** Von der Closure `read` und den Importen in der Funktion ist in
-  `finctl/web/routen/ziele.py` nichts übrig. `_lesen(name)` liest eine Datei aus `config/`
+  `finos/web/routen/ziele.py` nichts übrig. `_lesen(name)` liest eine Datei aus `config/`
   für die Seite und beide Schreibwege (`/api/ziel`, `/api/ziele/reihenfolge`, die dasselbe
   inline taten); die Importe stehen oben. `ziele()` ist in `_karte` (die Zeile eines Ziels),
   `_hochrechnung_anhaengen` (beide Tempi neben den Balken), `_basis_arten` und
@@ -842,7 +842,7 @@ Die übrigen Aufrufer fragen eine einzelne Quelle und sollen nicht selbst lesen.
 
 > Setze Teilschritt 3.N aus `docs/schritt3_juengst_wirkung.md` um. Lies
 > vorher `CLAUDE.md`, `CONTEXT.md` und den ganzen Plan, besonders die
-> Entscheidungen. Arbeite mit `FINCTL_DATEN` auf der Entwicklungskopie.
+> Entscheidungen. Arbeite mit `FINOS_DATEN` auf der Entwicklungskopie.
 > Fertig ist der Teilschritt, wie er es dort sagt. Starte `pruefen` erst,
 > wenn du keine Datei mehr änderst. Schreib die Referenz nicht neu. Bleibt
 > ein Gleich-Schritt rot oder zeigt ein Gewollt-Schritt ein `-`, hör auf und
@@ -930,7 +930,7 @@ Schritt es anfassen muss.
   **Schritt:** keiner.
 - **3.2b, Browsertest auf dem Musterhaushalt:**
   `test_split_gleichmaessig_verteilt_und_speichert_nichts` schlägt mit
-  `FINCTL_TESTDATEN=muster` fehl (ein Betragsfeld bleibt nach „gleichmäßig verteilen“
+  `FINOS_TESTDATEN=muster` fehl (ein Betragsfeld bleibt nach „gleichmäßig verteilen“
   leer), auf der Entwicklungskopie nicht. Er schlägt auch auf `f554115` ohne
   die Änderungen von 3.2b fehl und hat mit ihnen nichts zu tun. **Warum:** Der
   Test wartete auf „geht genau auf“, und das stand schon vor dem Klick da: Im
@@ -975,20 +975,20 @@ Schritt es anfassen muss.
   des ersten Auszugs in `bestaende.zum`.
 - **3.4, die Suite stört sich im parallelen Lauf selbst:**
   `test_die_probe_findet_eine_kennung_im_code` (`tests/test_umbenennung.py`) legt
-  `finctl/_probe_kennung.py` im echten Quellbaum an (`Path(__file__).resolve()` führt aus der
+  `finos/_probe_kennung.py` im echten Quellbaum an (`Path(__file__).resolve()` führt aus der
   Testkopie heraus) und löscht sie nach dem Test. Liest ein anderer Worker in derselben
-  Zeit `finctl/**/*.py`, steht die Datei in `rglob` und ist beim Lesen weg. Gesehen in vier
+  Zeit `finos/**/*.py`, steht die Datei in `rglob` und ist beim Lesen weg. Gesehen in vier
   Läufen auf dem Musterhaushalt (die anderen drei waren grün): einmal
-  `test_keine_kennung_im_code` mit `FileNotFoundError: finctl/_probe_kennung.py`, einmal
+  `test_keine_kennung_im_code` mit `FileNotFoundError: finos/_probe_kennung.py`, einmal
   `test_herkunft_summe_is_only_used_where_posten_are_summands`, der den Baum ebenso liest
   (seine Meldung habe ich nicht gesehen; derselbe Weg ist wahrscheinlich). Das ist wohl
   auch der Ausfall, den der Vermerk zu 3.3 einer anderen Sitzung zuschrieb: kein
   fremder Schreiber, sondern die Suite. Ändert keine Zahl. **Warum:** Die Probe braucht
   eine Datei im Baum, den `kennungen_im_code` durchsucht. **Schritt:** keiner der Schritte
-  3; ein eigener Gleich-Schritt lässt die Probe in einer Kopie von `finctl/` laufen oder
+  3; ein eigener Gleich-Schritt lässt die Probe in einer Kopie von `finos/` laufen oder
   hängt die Tests, die den Baum lesen, an eine `xdist_group`. **Behoben** im Review
   von 3.4: `kennungen_im_code` nimmt eine `wurzel`, und die Probe liegt in `tmp_path`.
-- **3.4, Handbuch zum Verlauf:** Gehört nach `finctl/HANDBUCH.md` und `HANDBUCH.md`
+- **3.4, Handbuch zum Verlauf:** Gehört nach `finos/HANDBUCH.md` und `HANDBUCH.md`
   (beide gleich halten, `tests/test_paket.py`), sobald eine Seite den Verlauf zeigt.
   **Schritt:** 3.6.
   **Erledigt in 3.6.**

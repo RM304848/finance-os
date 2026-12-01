@@ -16,12 +16,12 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
-from finctl import bestaende
-from finctl.dateien import yaml_schreiben
-from finctl.forecast import ziele
-from finctl.ledger import db as ledger
-from finctl.web.routen import konten as konten_seite
-from finctl.web.server import app
+from finos import bestaende
+from finos.dateien import yaml_schreiben
+from finos.forecast import ziele
+from finos.ledger import db as ledger
+from finos.web.routen import konten as konten_seite
+from finos.web.server import app
 
 ANGABEN = {"konto": "depot-neu", "art": "depot", "cents": 1_250_000, "as_of": "2026-10-01",
            "note": "Gehört zur Hälfte der Mitzahlerin."}
@@ -41,7 +41,7 @@ def _konto_einfuegen(c, kennung, name, art, modus, aktiv):
 @pytest.fixture
 def db():
     c = sqlite3.connect(":memory:")
-    c.executescript(open("finctl/ledger/schema.sql", encoding="utf-8").read())
+    c.executescript(open("finos/ledger/schema.sql", encoding="utf-8").read())
     for kennung, name, art, modus, aktiv in KONTEN:
         _konto_einfuegen(c, kennung, name, art, modus, aktiv)
     return c
@@ -132,7 +132,7 @@ def seite(tmp_path, monkeypatch):
     yaml_schreiben(config / bestaende.DATEI, _spec())
     pfad = tmp_path / "x.db"
     fertig = ledger.connect(pfad)
-    fertig.executescript(open("finctl/ledger/schema.sql", encoding="utf-8").read())
+    fertig.executescript(open("finos/ledger/schema.sql", encoding="utf-8").read())
     for kennung, name, art, modus, aktiv in KONTEN:
         _konto_einfuegen(fertig, kennung, name, art, modus, aktiv)
     fertig.commit()
@@ -156,7 +156,7 @@ def test_the_page_writes_the_position_and_the_stand_counts_at_once(seite):
     neu = gelesen["balances"][-1]
     assert (neu["account_id"], neu["cents"], neu["kind"]) == ("depot-neu", 1_250_000, "depot")
     assert gelesen["verlauf"]["depot-neu"]
-    # Die Prognose findet den Stand ohne `finctl init`.
+    # Die Prognose findet den Stand ohne `finos init`.
     c = ledger.connect(pfad)
     try:
         [stand] = c.execute("SELECT balance_cents FROM balance_snapshots WHERE "

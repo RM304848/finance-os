@@ -25,10 +25,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from finctl.forecast import ziele as z
-from finctl.forecast.herkunft import eur
-from finctl.forecast.policen import Police
-from finctl.forecast.ziele import Progress, Saetze, progress
+from finos.forecast import ziele as z
+from finos.forecast.herkunft import eur
+from finos.forecast.policen import Police
+from finos.forecast.ziele import Progress, Saetze, progress
 
 GOALS = {"ziele": [
     {"id": "puffer", "name": "Puffer", "cents": 2_700_000},
@@ -146,7 +146,7 @@ def test_a_liability_is_not_a_goal():
 def test_crypto_counts_as_a_depot():
     """Ein Ziel ueber "alle Depots" zaehlt die Coins mit, und eine Basis, die
     beide nennt, zaehlt sie nicht doppelt."""
-    from finctl.forecast import ziele as z
+    from finos.forecast import ziele as z
 
     bestand = {"balances": [{"name": "etf", "kind": "depot", "cents": 1000},
                             {"name": "coins", "kind": "krypto", "cents": 500},
@@ -161,7 +161,7 @@ def test_crypto_counts_as_a_depot():
 def test_an_emergency_fund_without_an_amount_is_three_salary_floors(monkeypatch):
     """Die Startvorlage bringt den Notgroschen ohne Betrag mit; dann gilt das
     Dreifache der Gehalts-Untergrenze -- und die Seite ist nicht leer."""
-    from finctl import assumptions as ann
+    from finos import assumptions as ann
 
     monkeypatch.setattr(ann, "salary_floor_cents", lambda *a, **k: 250_000)
     ohne = {"ziele": [{"id": z.PUFFER_ZIEL, "name": "Notgroschen"}]}
@@ -172,7 +172,7 @@ def test_an_emergency_fund_without_an_amount_is_three_salary_floors(monkeypatch)
 
 
 def test_an_own_amount_beats_the_default(monkeypatch):
-    from finctl import assumptions as ann
+    from finos import assumptions as ann
 
     monkeypatch.setattr(ann, "salary_floor_cents", lambda *a, **k: 250_000)
     eigen = {"ziele": [{"id": z.PUFFER_ZIEL, "name": "Notgroschen", "cents": 1_000_000}]}
@@ -183,7 +183,7 @@ def test_an_own_amount_beats_the_default(monkeypatch):
 def test_the_starting_template_brings_the_emergency_fund():
     import yaml
 
-    from finctl.vorgaben import ORDNER
+    from finos.vorgaben import ORDNER
 
     vorlage = yaml.safe_load((ORDNER / "goals.yaml").read_text(encoding="utf-8"))
     [ziel] = vorlage["ziele"]

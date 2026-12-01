@@ -87,7 +87,7 @@ Absicht aus. Entscheidung 3 sorgt dafür, dass das auch hochgerechnet gilt.
 Wie in `docs/schritt4_reihe_takt.md`. Vor jedem Befehl gilt:
 
 ```bash
-export FINCTL_DATEN="$HOME/Library/Application Support/Finance OS Entwicklung"
+export FINOS_DATEN="$HOME/Library/Application Support/Finance OS Entwicklung"
 ```
 
 **Vorher, als eigener Schritt mit neu geschriebener Referenz** (erledigt am 07.10.2026:

@@ -11,7 +11,7 @@ from datetime import date
 
 import pytest
 
-from finctl.forecast.engine import RecurringItem, project
+from finos.forecast.engine import RecurringItem, project
 
 
 def rec(label, cents, **kw):
@@ -45,7 +45,7 @@ def test_a_foreign_obligation_converts_at_its_declared_rate():
     bekommen kann, und ihn wegzuwerfen hiesse, ihn beim nächsten Posten neu zu
     schreiben.
     """
-    from finctl.forecast.engine import planned_amount_cents
+    from finos.forecast.engine import planned_amount_cents
 
     item = {"label": "Inselhaus", "amount_foreign": -900_000_000,
             "currency": "XXX", "fx_rate": 18000}
@@ -71,7 +71,7 @@ def test_a_funded_payment_does_not_look_like_an_overdraft():
     projected to -60.000 and warned every month -- which is how you learn to
     ignore warnings.
     """
-    from finctl.forecast.engine import funding_legs
+    from finos.forecast.engine import funding_legs
 
     item = {"label": "Inselhaus", "account": "dkb-giro", "date": "2026-10-15",
             "amount_foreign": -450_000_000, "currency": "XXX", "fx_rate": 20000,
@@ -113,11 +113,11 @@ def test_a_servicing_account_does_not_pay_its_loan_twice():
     """
     import sqlite3
 
-    from finctl.forecast.engine import derive_recurring
+    from finos.forecast.engine import derive_recurring
 
     db = sqlite3.connect(":memory:")
     db.row_factory = sqlite3.Row
-    db.executescript(open("finctl/ledger/schema.sql", encoding="utf-8").read())
+    db.executescript(open("finos/ledger/schema.sql", encoding="utf-8").read())
     db.execute("INSERT INTO accounts (id, display_name, institution, account_type, "
                "ingest_mode, parser_profile) VALUES ('s','S','X','giro','parsed','p')")
     db.execute("INSERT INTO statements (id, account_id, source_path, source_name, "
@@ -153,8 +153,8 @@ def test_only_the_operating_account_sweeps(tmp_path):
     import sqlite3
     from pathlib import Path
 
-    from finctl import kontenregeln as kr
-    from finctl import ops
+    from finos import kontenregeln as kr
+    from finos import ops
 
     if not Path("data/finance.db").exists():
         pytest.skip("no ledger present")
@@ -170,7 +170,7 @@ def test_only_the_operating_account_sweeps(tmp_path):
     db = sqlite3.connect("data/finance.db")
     db.row_factory = sqlite3.Row
     try:
-        from finctl.forecast import konten as fk
+        from finos.forecast import konten as fk
 
         echt = fk.forecast_config
         fk.forecast_config = lambda: kr.aus_spec({**echt(), "account_roles": geaendert})
@@ -195,7 +195,7 @@ def test_saving_a_non_operating_account_drops_its_sweep_target():
     gesperrt und liess sich nicht mehr loeschen -- obwohl es nichts rechnete.
     """
 
-    from finctl import kontenregeln as kr
+    from finos import kontenregeln as kr
 
     regeln = kr.wirksam().get("account_roles") or {}
     konto = next((k for k, v in regeln.items()
@@ -227,8 +227,8 @@ def test_the_ceiling_lies_above_the_floor():
     import sqlite3
     from pathlib import Path
 
-    from finctl import kontenregeln as kr
-    from finctl import ops
+    from finos import kontenregeln as kr
+    from finos import ops
 
     if not Path("data/finance.db").exists():
         pytest.skip("no ledger present")
@@ -263,7 +263,7 @@ def test_the_ceiling_is_swept_rather_than_watched():
     piling up on an account that pays no interest -- true only if you decide
     to do nothing, which is the opposite of what the ceiling is for.
     """
-    from finctl.forecast.engine import project
+    from finos.forecast.engine import project
 
     items = [RecurringItem(label="einkommen/gehalt", account_id="a",
                            amount_cents=500000),
@@ -285,7 +285,7 @@ def test_the_ceiling_is_swept_rather_than_watched():
 def test_no_sweep_without_a_declared_destination():
     """Capping a balance with nowhere to put the money would make the forecast
     lose it."""
-    from finctl import ops
+    from finos import ops
 
     assert ops._sweep_ceiling("scalable", {"account_roles": {
         "scalable": {"ceiling_cents": 100}}}) is None
@@ -302,7 +302,7 @@ def test_no_account_is_left_negative_so_another_can_save():
     """
     import sqlite3
 
-    from finctl import ops
+    from finos import ops
 
     db = sqlite3.connect("data/finance.db")
     db.row_factory = sqlite3.Row
@@ -339,7 +339,7 @@ def test_a_commitment_that_has_already_happened_is_not_projected_twice():
     """
     from datetime import date
 
-    from finctl.forecast import engine as fc
+    from finos.forecast import engine as fc
 
     past = fc.OneOff(label="schon passiert", account_id="a",
                      month=date(2026, 9, 1), amount_cents=-100_000)
@@ -367,7 +367,7 @@ def test_a_derived_item_rises_with_inflation():
     """
     from datetime import date
 
-    from finctl.forecast.engine import RecurringItem
+    from finos.forecast.engine import RecurringItem
 
     item = RecurringItem(label="strom", account_id="x", amount_cents=-5000,
                          escalation_pa=0.02, mitte=2026.0)
@@ -381,7 +381,7 @@ def test_a_derived_item_rises_with_inflation():
 def test_a_flat_item_stays_flat():
     from datetime import date
 
-    from finctl.forecast.engine import RecurringItem
+    from finos.forecast.engine import RecurringItem
 
     item = RecurringItem(label="x", account_id="x", amount_cents=-5000)
     assert item.amount_in(date(2031, 10, 1)) == -5000
@@ -392,7 +392,7 @@ def test_escalation_rises_every_month_not_in_yearly_steps():
     Stufe, sondern jeder Monat ein wenig mehr."""
     from datetime import date
 
-    from finctl.forecast.engine import RecurringItem
+    from finos.forecast.engine import RecurringItem
 
     item = RecurringItem(label="x", account_id="x", amount_cents=-100_000,
                          escalation_pa=0.10, mitte=2026.0)
@@ -404,7 +404,7 @@ def test_escalation_rises_every_month_not_in_yearly_steps():
 def test_an_item_with_an_escalation_needs_the_middle_of_its_window():
     from datetime import date
 
-    from finctl.forecast.engine import RecurringItem
+    from finos.forecast.engine import RecurringItem
 
     item = RecurringItem(label="x", account_id="x", amount_cents=-1000, escalation_pa=0.02)
     with pytest.raises(ValueError, match="Mitte"):
@@ -416,7 +416,7 @@ def test_an_override_is_not_escalated():
     Tariferhöhung."""
     from datetime import date
 
-    from finctl.forecast.engine import RecurringItem, project
+    from finos.forecast.engine import RecurringItem, project
 
     item = RecurringItem(label="einkommen/gehalt", account_id="a",
                          amount_cents=400000, escalation_pa=0.02)
@@ -430,7 +430,7 @@ def test_a_known_end_stops_a_derived_item():
     """Ein Handyvertrag, der 2028 ausläuft, bucht sonst bis 2031 weiter."""
     from datetime import date
 
-    from finctl.forecast.engine import RecurringItem
+    from finos.forecast.engine import RecurringItem
 
     item = RecurringItem(label="abo/mobilfunk", account_id="x",
                          amount_cents=-3000, ends=date(2028, 3, 1))
@@ -441,7 +441,7 @@ def test_a_known_end_stops_a_derived_item():
 def test_the_long_horizon_is_asked_for_never_assumed():
     """Ein Median aus neun Monaten ist über ein Jahr eine gute Näherung und
     über fünf eine Behauptung."""
-    from finctl import ops
+    from finos import ops
 
     assert ops.HORIZON_DEFAULT == 12
     assert ops.HORIZON_LONG == 60
@@ -460,8 +460,8 @@ def test_annual_premiums_reach_the_account_forecast():
 
     if not Path("data/finance.db").exists():
         pytest.skip("no ledger present")
-    from finctl.forecast import konten as ops
-    from finctl.ledger.db import connect
+    from finos.forecast import konten as ops
+    from finos.ledger.db import connect
 
     conn = connect()
     try:
@@ -509,8 +509,8 @@ def _posten_mit_reihen(conn, **anders):
     """Die abgeleiteten Posten des Kontos `a` zum Stichtag 31.08.2026, mit Reihen."""
     from datetime import date
 
-    from finctl.forecast.engine import derive_recurring
-    from finctl.forecast.konten import reihen_vor
+    from finos.forecast.engine import derive_recurring
+    from finos.forecast.konten import reihen_vor
 
     reihen = reihen_vor(conn, date(2026, 9, 1), [], fcfg={})
     return derive_recurring(conn, "a", since="2026-01-01", until="2026-08-31",
@@ -569,7 +569,7 @@ def test_an_ordinary_purchase_that_happened_twice_is_not_an_obligation():
     Monate, ohne Termin."""
     import sqlite3
 
-    from finctl.forecast.engine import derive_recurring
+    from finos.forecast.engine import derive_recurring
 
     conn = sqlite3.connect(":memory:")
     conn.row_factory = sqlite3.Row
@@ -605,8 +605,8 @@ def test_a_floor_is_topped_up_once_not_every_month():
 
     if not Path("data/finance.db").exists():
         pytest.skip("no ledger present")
-    from finctl import ops
-    from finctl.ledger.db import connect
+    from finos import ops
+    from finos.ledger.db import connect
 
     conn = connect()
     try:
@@ -631,8 +631,8 @@ def test_topping_up_never_leaves_the_account_below_its_floor():
 
     if not Path("data/finance.db").exists():
         pytest.skip("no ledger present")
-    from finctl import ops
-    from finctl.ledger.db import connect
+    from finos import ops
+    from finos.ledger.db import connect
 
     conn = connect()
     try:
@@ -663,7 +663,7 @@ def test_a_servicing_floor_follows_its_loan_rate():
 
     if not Path("config/loans.yaml").exists():
         pytest.skip("keine Kreditdaten")
-    from finctl.ops import _rate_floor
+    from finos.ops import _rate_floor
 
     _, kredit = _ratenkonto()
     vorher, nachher, ab = _ratensprung(kredit)
@@ -679,8 +679,8 @@ def test_the_servicing_account_holds_exactly_one_rate():
 
     if not Path("data/finance.db").exists():
         pytest.skip("no ledger present")
-    from finctl import ops
-    from finctl.ledger.db import connect
+    from finos import ops
+    from finos.ledger.db import connect
 
     conn = connect()
     try:
@@ -704,7 +704,7 @@ def test_the_servicing_account_holds_exactly_one_rate():
 def test_an_unknown_loan_falls_back_rather_than_crashing():
     """Ein Tippfehler in der Kredit-Kennung darf die Prognose nicht
     abschiessen -- sie fällt auf den eingetragenen Wert zurück."""
-    from finctl.ops import _rate_floor
+    from finos.ops import _rate_floor
 
     assert _rate_floor("gibt-es-nicht") is None
 
@@ -720,7 +720,7 @@ def test_a_cessation_reduces_costs_rather_than_adding_income():
     """
     from datetime import date
 
-    from finctl.forecast.engine import OneOff, RecurringItem, project
+    from finos.forecast.engine import OneOff, RecurringItem, project
 
     sprit = RecurringItem(label="sprit", account_id="a", amount_cents=-14091)
     weg = OneOff(label="Sprit entfällt", account_id="a", month=date(2026, 11, 1),
@@ -745,7 +745,7 @@ def test_a_cessation_lifts_the_trough():
     """
     from datetime import date
 
-    from finctl.forecast.engine import OneOff, RecurringItem, project
+    from finos.forecast.engine import OneOff, RecurringItem, project
 
     sprit = RecurringItem(label="sprit", account_id="a", amount_cents=-14091)
     weg = OneOff(label="Sprit entfällt", account_id="a", month=date(2026, 11, 1),
@@ -766,7 +766,7 @@ def test_an_ordinary_receipt_still_arrives_after_the_costs():
     wovor gewarnt werden muss."""
     from datetime import date
 
-    from finctl.forecast.engine import OneOff, RecurringItem, project
+    from finos.forecast.engine import OneOff, RecurringItem, project
 
     kosten = RecurringItem(label="miete", account_id="a", amount_cents=-50000)
     gutschrift = OneOff(label="Bonus", account_id="a", month=date(2026, 11, 1),
@@ -787,7 +787,7 @@ def test_a_correction_sits_next_to_what_it_corrects():
     """
     from datetime import date
 
-    from finctl.forecast.engine import OneOff, RecurringItem, project
+    from finos.forecast.engine import OneOff, RecurringItem, project
 
     monat = date(2026, 11, 1)
     zinsen = RecurringItem(label="zinsen", account_id="a", amount_cents=10000,
@@ -811,7 +811,7 @@ def test_more_of_the_same_category_keeps_the_pessimistic_order():
     einer Einnahmekategorie kommt weiter spaet, nach den Kosten."""
     from datetime import date
 
-    from finctl.forecast.engine import OneOff, RecurringItem, project
+    from finos.forecast.engine import OneOff, RecurringItem, project
 
     monat = date(2026, 11, 1)
     miete = RecurringItem(label="miete", account_id="a", amount_cents=-50000,
@@ -842,9 +842,9 @@ def test_a_wegfall_still_saves_money_in_year_nineteen():
 
     import yaml
 
-    from finctl.forecast import abgleich as ag
-    from finctl.forecast import jahre as jm
-    from finctl.ledger.db import connect
+    from finos.forecast import abgleich as ag
+    from finos.forecast import jahre as jm
+    from finos.ledger.db import connect
 
     c = connect()
     fenster = ag.fenster(c)
@@ -897,9 +897,9 @@ def test_a_new_year_without_statements_does_not_erase_every_cost(ohne_plaene):
     mehr als das Doppelte -- jeden Januar aufs Neue, bis der erste Auszug des
     neuen Jahres kommt, und niemand haette es bemerkt.
     """
-    from finctl.forecast import abgleich as ag
-    from finctl.forecast import jahre as jm
-    from finctl.ledger.db import connect
+    from finos.forecast import abgleich as ag
+    from finos.forecast import jahre as jm
+    from finos.ledger.db import connect
 
     c = connect()
     try:
@@ -939,9 +939,9 @@ def test_every_account_detail_says_where_it_comes_from():
     """
     from pathlib import Path
 
-    from finctl import ops
-    from finctl.forecast.herkunft import QUELLEN
-    from finctl.ledger.db import connect
+    from finos import ops
+    from finos.forecast.herkunft import QUELLEN
+    from finos.ledger.db import connect
 
     if not Path("data/finance.db").exists():
         pytest.skip("no ledger present")
@@ -970,8 +970,8 @@ def test_account_forecast_starts_after_the_last_complete_month(tmp_path):
     """
     import sqlite3
 
-    from finctl import ops
-    from finctl.forecast.stichtag import saldo_zum, stichtag
+    from finos import ops
+    from finos.forecast.stichtag import saldo_zum, stichtag
 
     db = sqlite3.connect(tmp_path / "t.db")
     db.row_factory = sqlite3.Row
@@ -999,7 +999,7 @@ def test_account_forecast_starts_after_the_last_complete_month(tmp_path):
 
 def _konto_mit_rolle(rolle: str) -> str:
     """Das Konto mit dieser Rolle aus der Konfiguration, nicht aus dem Test."""
-    from finctl import kontenregeln as kr
+    from finos import kontenregeln as kr
 
     rollen = kr.wirksam().get("account_roles") or {}
     konto = next((k for k, v in rollen.items() if (v or {}).get("role") == rolle), None)
@@ -1010,7 +1010,7 @@ def _konto_mit_rolle(rolle: str) -> str:
 
 def _ratenkonto() -> tuple[str, str]:
     """Ein Konto, das nur eine Rate ausfuehrt, und der Kredit dazu."""
-    from finctl import kontenregeln as kr
+    from finos import kontenregeln as kr
 
     for konto, regel in (kr.wirksam().get("account_roles") or {}).items():
         if (regel or {}).get("floor_from_loan"):
@@ -1057,8 +1057,8 @@ def test_an_account_without_topping_up_keeps_only_its_standing_orders():
 
     if not Path("data/finance.db").exists():
         pytest.skip("no ledger present")
-    from finctl import ops
-    from finctl.ledger.db import connect
+    from finos import ops
+    from finos.ledger.db import connect
 
     ohne = _ohne_auffuellung()
     if not ohne:
@@ -1078,7 +1078,7 @@ def test_an_account_without_topping_up_keeps_only_its_standing_orders():
 @pytest.fixture
 def fixfenster(tmp_path):
     """Ein Konto, 09/2025 bis 08/2026, mit vier Arten von Fixkosten."""
-    from finctl.ledger.db import connect, init_db
+    from finos.ledger.db import connect, init_db
 
     c = connect(init_db(tmp_path / "f.db"))
     c.execute("INSERT INTO accounts (id, display_name, institution, account_type, "
@@ -1135,8 +1135,8 @@ def test_fixed_costs_with_a_takt_are_series_over_two_years(fixfenster):
     beides: Sie sieht die Praemie vom Januar, und sie endet, wenn ihr Termin
     ueberfaellig ist.
     """
-    from finctl.forecast.engine import derive_recurring
-    from finctl.forecast.konten import reihen_vor
+    from finos.forecast.engine import derive_recurring
+    from finos.forecast.konten import reihen_vor
 
     kurz = {i.label: i for i in derive_recurring(
         fixfenster, "a", since="2026-03-01", until="2026-08-31", escalation_pa=0.0)}

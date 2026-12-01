@@ -38,8 +38,8 @@ def _holen(pfad: str, methode: str = "GET") -> tuple[int, str]:
 def main() -> None:
     programm = Path(sys.argv[1]).resolve()
     with tempfile.TemporaryDirectory() as tmp:
-        umgebung = {**os.environ, "FINCTL_DATEN": str(Path(tmp) / "daten"),
-                    "FINCTL_KEIN_BROWSER": "1", "FINCTL_APP_PORT": str(PORT)}
+        umgebung = {**os.environ, "FINOS_DATEN": str(Path(tmp) / "daten"),
+                    "FINOS_KEIN_BROWSER": "1", "FINOS_APP_PORT": str(PORT)}
         lauf = subprocess.Popen([str(programm)], env=umgebung, cwd=tmp,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         try:

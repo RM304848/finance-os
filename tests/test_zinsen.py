@@ -9,12 +9,12 @@ from pathlib import Path
 
 import pytest
 
-from finctl import zinssaetze
-from finctl.forecast import fortschreibung as fs
-from finctl.forecast import jahre as jm
-from finctl.forecast import messung, zinsen
-from finctl.forecast import verfahren as vf
-from finctl.forecast.zinsen import Konto, Zinssatz, mischung, satz_im_monat
+from finos import zinssaetze
+from finos.forecast import fortschreibung as fs
+from finos.forecast import jahre as jm
+from finos.forecast import messung, zinsen
+from finos.forecast import verfahren as vf
+from finos.forecast.zinsen import Konto, Zinssatz, mischung, satz_im_monat
 
 LANG = 0.02
 
@@ -250,7 +250,7 @@ def test_the_base_of_the_projection_carries_neither_interest_nor_its_tax(hauptbu
 def test_the_fixed_identifiers_exist_in_the_shipped_taxonomy():
     import yaml
 
-    datei = Path(__file__).resolve().parent.parent / "finctl" / "vorgaben" / "taxonomy.yaml"
+    datei = Path(__file__).resolve().parent.parent / "finos" / "vorgaben" / "taxonomy.yaml"
     baum = yaml.safe_load(datei.read_text(encoding="utf-8"))["management"]
     for kennung in (jm.ZINSEN, jm.KAPITALERTRAGSTEUER):
         ober, kind = kennung.split("/")

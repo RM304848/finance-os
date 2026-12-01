@@ -16,7 +16,7 @@ die Rate, wenn Bestand und Rate mit den Sätzen der Hochrechnung wachsen.
 
 ## Befund (Opus, 07.10.2026)
 
-- `Progress.monthly_needed_cents` (`finctl/forecast/ziele.py`) teilt
+- `Progress.monthly_needed_cents` (`finos/forecast/ziele.py`) teilt
   (Ziel − Bestand − zugesagt) durch die Monate bis zum Stichtag. Das ist
   Absicht und steht im Modulkopf: Eine Rate mit angenommener Rendite ist
   kleiner, und zu wenig zu sparen ist die teure Richtung.
@@ -77,7 +77,7 @@ Bestätigt:
      Annahmen; der Unterschied bleibt klein, und der Tagesgeld-Topf ist bei
      langen Zielen der kleine Teil.
    - Policen: je Position `Police.satz(depotsatz)` aus
-     `finctl/forecast/policen.py` (Depotsatz minus `kosten_pa`). Eine
+     `finos/forecast/policen.py` (Depotsatz minus `kosten_pa`). Eine
      Position ohne Police in `Eingaben.policen` wächst mit dem Depotsatz,
      wie in der Hochrechnung. Ohne Beitrag: Der Beitrag ist eine Ausgabe
      und nicht Teil der Rate. Das ist vorsichtig.
@@ -124,7 +124,7 @@ So sähe die Zeile aus (erfundene Beträge):
 
 ### Z.1 Rechnung
 
-- In `finctl/forecast/ziele.py` eine reine Funktion, etwa
+- In `finos/forecast/ziele.py` eine reine Funktion, etwa
   `rate_mit_rendite(prog, toepfe_heute, saetze, today) -> RateMitRendite | None`.
   `RateMitRendite` trägt `cents` (oder `None`, wenn der Bestand reicht), den
   Satz der Rate und die Herleitung als Liste von Zeilen.
@@ -166,7 +166,7 @@ weg. Karte und Route unverändert. Rechnung und Tests in `tests/test_ziele.py`.
 
 ### Z.2 Karte
 
-- `_karte` in `finctl/web/routen/ziele.py` bekommt `mit_rendite` (Cents oder
+- `_karte` in `finos/web/routen/ziele.py` bekommt `mit_rendite` (Cents oder
   `None`), `mit_rendite_satz` und `mit_rendite_herleitung`. Gerechnet wird in
   der Route, sie hat Bestände, Basis und `Eingaben` schon.
 - Vorher `docs/design_conventions.yaml` lesen. In `ziele.html` aus
@@ -197,16 +197,16 @@ Vorlage den Unterschied zu „der Bestand reicht“), die Route ruft
 „/Monat ohne Rendite · Y mit Z %“, die Herleitung steht im
 `details.rechenweg-ziel`, bei der Rentenlücke unter „Rate mit Rendite“ nach
 ihrem bisherigen Rechenweg. Dazu der Filter `prozent` in `web/basis.py`.
-`HANDBUCH.md`: ein Absatz; `finctl/HANDBUCH.md` ist nachgezogen. Tests:
+`HANDBUCH.md`: ein Absatz; `finos/HANDBUCH.md` ist nachgezogen. Tests:
 Kaskade in `tests/test_ziele.py`, Karte in `tests/test_ziele_seite.py`.
 
 ### Z.3 Abnahme
 
 - Alles gegen die Entwicklungskopie:
-  `export FINCTL_DATEN="$HOME/Library/Application Support/Finance OS Entwicklung"`.
+  `export FINOS_DATEN="$HOME/Library/Application Support/Finance OS Entwicklung"`.
 - `.venv/bin/python -m pytest -q`, dann die Browsertests allein
   (`-m browser -n 0`), weil eine Vorlage sich ändert. Beide Läufe auch mit
-  `FINCTL_TESTDATEN=muster`.
+  `FINOS_TESTDATEN=muster`.
 - `tests/referenz.py pruefen`: Hauptbuch und alle anderen Seiten unverändert.
   Auf `/ziele` ändert sich nur der Text der Ratenzeile, und die neue Zahl
   kommt dazu. Die bestehenden Zahlen der Seite müssen gleich bleiben.
@@ -221,7 +221,7 @@ Kaskade in `tests/test_ziele.py`, Karte in `tests/test_ziele_seite.py`.
   der Karte.
 
 **Umgesetzt am 07.10.2026.** Beide Läufe der Suite und die Browsertests grün,
-auch mit `FINCTL_TESTDATEN=muster`. Einzige rote Stelle:
+auch mit `FINOS_TESTDATEN=muster`. Einzige rote Stelle:
 `tests/test_referenz.py` (`seiten/ziele.txt`), gewollt, bis die Referenz in
 einem eigenen Schritt neu geschrieben ist. `pruefen` meldet 2 Unterschiede in
 1 Datei (`/ziele`, Zahlen und Text), und zwar nur die Ratenzeile und den

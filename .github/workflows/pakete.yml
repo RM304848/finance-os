@@ -40,7 +40,7 @@ jobs:
       - name: Version
         id: version
         shell: bash
-        run: echo "nummer=$(python -c 'import finctl; print(finctl.__version__)')" >> "$GITHUB_OUTPUT"
+        run: echo "nummer=$(python -c 'import finos; print(finos.__version__)')" >> "$GITHUB_OUTPUT"
       - name: Lizenzen der Bibliotheken
         run: python werkzeuge/paket/drittlizenzen.py DRITTLIZENZEN.txt
       - name: Anleitung

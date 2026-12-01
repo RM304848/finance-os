@@ -10,12 +10,12 @@ from __future__ import annotations
 
 import pytest
 
-from finctl.rules import vorschlaege as vs
+from finos.rules import vorschlaege as vs
 
 
 @pytest.fixture
 def conn():
-    from finctl.ledger.db import connect
+    from finos.ledger.db import connect
 
     c = connect()
     yield c
@@ -75,7 +75,7 @@ def test_checking_flags_unknown_categories_and_conflicts(conn):
 
 
 def test_taking_over_writes_ordinary_text_rules(monkeypatch):
-    from finctl.rules import regelwerk as rw
+    from finos.rules import regelwerk as rw
 
     gespeichert = []
     monkeypatch.setattr(rw, "laden", lambda *a, **k: [{"id": "laden-a"}])
@@ -90,7 +90,7 @@ def test_taking_over_writes_ordinary_text_rules(monkeypatch):
 def test_the_api_refuses_to_take_over_an_unknown_category():
     from fastapi.testclient import TestClient
 
-    from finctl.web.server import app
+    from finos.web.server import app
 
     antwort = TestClient(app).post("/api/regeln/vorschlaege/uebernehmen", json={
         "zeilen": [{"text": "Laden A", "kategorie": "erfunden/kategorie"}]})

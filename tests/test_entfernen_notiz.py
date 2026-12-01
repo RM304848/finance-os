@@ -12,9 +12,9 @@ from pathlib import Path
 
 import pytest
 
-from finctl.web.basis import NOTIZ_ANFANG, TEMPLATES, notiz_geht_mit
+from finos.web.basis import NOTIZ_ANFANG, TEMPLATES, notiz_geht_mit
 
-VORLAGEN = Path("finctl/web/templates")
+VORLAGEN = Path("finos/web/templates")
 
 
 def test_the_sentence_names_the_start_of_the_note():

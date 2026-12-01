@@ -13,9 +13,9 @@ from pathlib import Path
 
 import pytest
 
-from finctl.forecast import takt as tk
-from finctl.forecast.messung import Ausschluss
-from finctl.forecast.takt import (
+from finos.forecast import takt as tk
+from finos.forecast.messung import Ausschluss
+from finos.forecast.takt import (
     EINMALIG,
     UNREGELMAESSIG,
     erkennen,
@@ -872,7 +872,7 @@ def test_a_payment_in_two_spellings_a_year_apart_counts_once_not_twice(conn):
 def test_a_part_finds_its_series_under_the_spelling_its_booking_carries(conn):
     """Die Hochrechnung fragt mit der Gegenpartei des Teils; eine zusammengefuehrte
     Schreibweise darf dabei nicht ins Leere laufen, sonst zaehlte der Teil im Rest."""
-    from finctl.forecast import messung
+    from finos.forecast import messung
 
     _in_zwei_schreibweisen(conn)
     r = tk.reihen(conn, bis=STICHTAG, zusammen={"verwaltung alt": "verwaltung neu"})
@@ -918,7 +918,7 @@ def test_the_reihen_command_only_reads_and_lists_fixed_series():
 
     from typer.testing import CliRunner
 
-    from finctl.cli import app
+    from finos.cli import app
 
     fest = CliRunner().invoke(app, ["reihen", "--json"])
     assert fest.exit_code == 0, fest.output

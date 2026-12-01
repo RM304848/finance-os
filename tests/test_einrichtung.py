@@ -1,7 +1,7 @@
 """Der erste Start: drei Fragen, und keine davon mit geratener Antwort.
 
 Der Grund steht in `docs/Generalization_plan.md`, Phase 3: Wer dieses Werkzeug
-uebernimmt, musste bisher wissen, dass es `FINCTL_DATEN` gibt, wo
+uebernimmt, musste bisher wissen, dass es `FINOS_DATEN` gibt, wo
 `backup.yaml` liegt und wie ein Kontoeintrag aussieht. Drei Dinge, die
 nirgends standen, und jedes einzelne haelt die App an.
 
@@ -18,8 +18,8 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from finctl.web.routen import einrichtung as ein
-from finctl.web.server import app
+from finos.web.routen import einrichtung as ein
+from finos.web.server import app
 
 client = TestClient(app)
 
@@ -52,7 +52,7 @@ def test_the_page_carries_the_same_masks_as_the_pages_that_own_them():
     html = client.get("/einrichtung").text
     assert 'id="ziel-ordner"' in html and 'id="n-id"' in html
 
-    vorlagen = Path("finctl/web/templates")
+    vorlagen = Path("finos/web/templates")
     for feld, teil in (('id="ziel-ordner"', "_sicherungsziel.html"),
                        ('id="n-id"', "_neues_konto.html")):
         traeger = [p.name for p in sorted(vorlagen.glob("*.html"))
@@ -135,7 +135,7 @@ def test_done_is_read_from_the_data_not_from_a_checkbox():
     nicht. Eine feste Erwartung waere hier falsch: der Test laeuft auf einem
     eingerichteten und auf einem leeren Bestand.
     """
-    from finctl import ops
+    from finos import ops
 
     stand = {s["id"]: s for s in ein.schritte()}
     assert set(stand) == {"datenordner", "sicherung", "konten", "person", "module"}
@@ -162,7 +162,7 @@ def test_the_monthly_close_points_here_only_while_something_is_missing(monkeypat
     `offen()` erfunden: Auf einem eingerichteten Bestand waere sonst nur eine
     der beiden Richtungen zu sehen.
     """
-    from finctl.web.routen import auswertung as _aus
+    from finos.web.routen import auswertung as _aus
 
     monkeypatch.setattr(_aus._einrichtung, "offen", lambda: (2, 3))
     html = client.get("/monatsabschluss").text
@@ -181,8 +181,8 @@ def test_a_saved_step_makes_the_page_read_itself_again():
     neu gelesen wird. Beide Masken melden deshalb ueber denselben Haken, dass
     ein Schritt fertig ist; das Kontoformular laedt ohnehin neu.
     """
-    seite = Path("finctl/web/templates/einrichtung.html").read_text(encoding="utf-8")
-    ziel = Path("finctl/web/templates/_sicherungsziel.html").read_text(encoding="utf-8")
+    seite = Path("finos/web/templates/einrichtung.html").read_text(encoding="utf-8")
+    ziel = Path("finos/web/templates/_sicherungsziel.html").read_text(encoding="utf-8")
 
     assert "function schrittFertig()" in seite
     assert "location.reload()" in seite
@@ -201,7 +201,7 @@ def test_the_data_folder_endpoint_says_which_rule_won(eigenes_heim):
 
 
 def test_an_empty_folder_is_refused_before_anything_is_written(eigenes_heim):
-    from finctl import pfade as _p
+    from finos import pfade as _p
 
     antwort = client.post("/api/datenordner", json={"ordner": "  "})
     assert antwort.status_code == 400
@@ -215,7 +215,7 @@ def test_a_folder_that_cannot_be_written_is_refused(eigenes_heim, tmp_path):
     ein fehlender: Die Einrichtung saehe fertig aus, und das Hauptbuch
     entstuende nie.
     """
-    from finctl import pfade as _p
+    from finos import pfade as _p
 
     gesperrt = tmp_path / "gesperrt"
     gesperrt.mkdir()
@@ -232,7 +232,7 @@ def test_a_folder_that_cannot_be_written_is_refused(eigenes_heim, tmp_path):
 
 def test_registering_a_folder_writes_the_pointer_and_moves_nothing(eigenes_heim,
                                                                    tmp_path):
-    from finctl import pfade as _p
+    from finos import pfade as _p
 
     alt = tmp_path / "alt" / "config"
     alt.mkdir(parents=True)
@@ -257,7 +257,7 @@ def test_registering_a_folder_writes_the_pointer_and_moves_nothing(eigenes_heim,
 def test_the_setup_says_what_to_replace_with_ones_own_data():
     """Wer das Werkzeug uebernimmt, sieht je Bereich: was, wo, welche Datei,
     welcher Stand. Ausgeschaltete Module fehlen in der Liste."""
-    from finctl import module as _module
+    from finos import module as _module
 
     zeilen = ein.eigene_angaben()
     assert zeilen and all(z["datei"].startswith("config/") and z["stand"] for z in zeilen)
@@ -292,7 +292,7 @@ def test_the_birth_date_is_only_asked_for_where_the_forecast_needs_it(monkeypatc
     Gemessen am 01.11.2026 bei einem leeren Ordner: "Wer plant" stand rot auf offen und zaehlte
     im Hinweis der Startseite mit, obwohl Geburtsdatum und Rentenalter nur die Prognose braucht.
     """
-    from finctl import module
+    from finos import module
 
     monkeypatch.setattr(module, "aktive", lambda: {"konten", "einlesen", "regeln", "auswertung"})
     person = next(s for s in ein.schritte() if s["id"] == "person")

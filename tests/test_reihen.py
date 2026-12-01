@@ -20,12 +20,12 @@ from pathlib import Path
 import pytest
 import yaml
 
-from finctl import reihen
-from finctl.forecast import abgleich as ag
-from finctl.forecast import jahre as jm
-from finctl.forecast import messung
-from finctl.forecast import takt as tk
-from finctl.ledger.db import connect, init_db
+from finos import reihen
+from finos.forecast import abgleich as ag
+from finos.forecast import jahre as jm
+from finos.forecast import messung
+from finos.forecast import takt as tk
+from finos.ledger.db import connect, init_db
 
 STICHTAG = date(2026, 9, 30)
 
@@ -99,8 +99,8 @@ def _datei(tmp_path) -> dict:
 
 
 def test_the_flag_einmalig_comes_from_the_taxonomy_like_fix(tmp_path):
-    from finctl.tax import taxonomy as tx
-    from finctl.vorgaben import ORDNER
+    from finos.tax import taxonomy as tx
+    from finos.vorgaben import ORDNER
 
     c = connect(init_db(tmp_path / "t.db"))
     tx.load_into_db(c, ORDNER / "taxonomy.yaml")
@@ -304,7 +304,7 @@ def test_a_marked_month_of_a_series_does_not_shorten_its_year(haushalt):
 
 
 def test_the_block_of_a_category_without_bookings_is_found_too(haushalt):
-    from finctl.forecast import prognosebasis as pb
+    from finos.forecast import prognosebasis as pb
 
     assert pb._block_fuer(haushalt, "immobilie/kaufnebenkosten") == ag.EINMALIG
     assert pb._block_fuer(haushalt, "konsum/essen") == "konsum"
@@ -468,7 +468,7 @@ def seite():
     pytest.importorskip("httpx")
     from fastapi.testclient import TestClient
 
-    from finctl.web.server import app
+    from finos.web.server import app
 
     pfad = reihen.CONFIG_DIR / reihen.DATEI
     vorher = pfad.read_bytes() if pfad.exists() else None
@@ -560,8 +560,8 @@ def haushalt_seite(haushalt, tmp_path, monkeypatch):
     pytest.importorskip("httpx")
     from fastapi.testclient import TestClient
 
-    from finctl.web.routen import reihen as seite_reihen
-    from finctl.web.server import app
+    from finos.web.routen import reihen as seite_reihen
+    from finos.web.server import app
 
     monkeypatch.setattr(seite_reihen, "conn", lambda: connect(tmp_path / "t.db"))
     monkeypatch.setattr(seite_reihen._stichtag, "stichtag", lambda c: STICHTAG)

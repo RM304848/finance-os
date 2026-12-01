@@ -1,6 +1,6 @@
 [project]
-name = "finctl"
-# Die Nummer steht in finctl/__init__.py (__version__), nur dort.
+name = "finos"
+# Die Nummer steht in finos/__init__.py (__version__), nur dort.
 dynamic = ["version"]
 description = "Local financial ledger, forecast and decision engine"
 # Nicht-kommerziell, keine Aenderungen (LICENSE.md). Kein SPDX-Kuerzel
@@ -27,17 +27,19 @@ dev = ["pytest>=8.0", "pytest-xdist>=3.6", "ruff>=0.6", "httpx>=0.27",  # httpx:
        "pytest-playwright>=0.5"]   # tests/test_browser.py; ohne es wird die Datei uebersprungen
 
 [project.scripts]
-finctl = "finctl.cli:app"
+finos = "finos.cli:app"
+# Der Name bis 0.6, fuer eine Uebergangszeit (finos/cli.py, `alter_name`).
+finctl = "finos.cli:alter_name"
 
 [build-system]
 requires = ["setuptools>=77"]      # license als Ausdruck (PEP 639)
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.dynamic]
-version = {attr = "finctl.__version__"}
+version = {attr = "finos.__version__"}
 
 [tool.setuptools.packages.find]
-include = ["finctl*"]
+include = ["finos*"]
 
 # Was NEBEN dem Python-Code ins Paket muss. Gemessen, nicht geraten: ein Rad
 # ohne diese Liste enthielt genau eine Nicht-Python-Datei (schema.sql), und
@@ -45,10 +47,10 @@ include = ["finctl*"]
 # abgestuerzt -- ohne dass hier etwas rot geworden waere.
 # `tests/test_paket.py` baut ein Rad und zaehlt nach.
 [tool.setuptools.package-data]
-"finctl" = ["HANDBUCH.md", "CONTEXT.md"]
-"finctl.ledger" = ["*.sql"]
-"finctl.web" = ["templates/*.html", "statisch/*"]
-"finctl.vorgaben" = ["*.yaml"]
+"finos" = ["HANDBUCH.md", "CONTEXT.md"]
+"finos.ledger" = ["*.sql"]
+"finos.web" = ["templates/*.html", "statisch/*"]
+"finos.vorgaben" = ["*.yaml"]
 
 [tool.pytest.ini_options]
 # Parallel auf allen Kernen. Das geht, weil jeder Testprozess in seiner eigenen

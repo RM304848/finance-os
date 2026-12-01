@@ -3,7 +3,7 @@
 Die Sparkasse-CSV hat keine Saldenspalte. Der Import schreibt `0` und die Summe
 der Datei in den Auszug; als Kontostand las das jeder Leser (Stichtag, Konten-
 Kacheln, Prognose-Start) -- und zeigte die Summe der letzten Datei. Seither
-rechnet `finctl/ledger/kontostand.py` von einem Stand, den der Nutzer einmal aus
+rechnet `finos/ledger/kontostand.py` von einem Stand, den der Nutzer einmal aus
 dem Online-Banking abschreibt.
 
 Die Umsaetze sind die der erfundenen Datei sparkasse_camt_v2.csv, in Cent:
@@ -21,10 +21,10 @@ from pathlib import Path
 
 import pytest
 
-from finctl.forecast.stichtag import saldo_zum as stichtag_saldo
-from finctl.ingest.importer import import_statement
-from finctl.ledger import kontostand
-from finctl.ledger.db import connect, init_db
+from finos.forecast.stichtag import saldo_zum as stichtag_saldo
+from finos.ingest.importer import import_statement
+from finos.ledger import kontostand
+from finos.ledger.db import connect, init_db
 
 WURZEL = Path(__file__).resolve().parent.parent
 BEISPIEL = WURZEL / "tests" / "beispiele" / "banken" / "sparkasse_camt_v2.csv"
@@ -121,7 +121,7 @@ def test_an_account_with_a_balance_is_not_touched(conn):
 
 
 def test_the_monthly_close_keeps_the_row_open_until_a_balance_is_entered(conn):
-    from finctl import monatsabschluss
+    from finos import monatsabschluss
 
     heute = date(2026, 10, 5)
     zeile = next(p for p in monatsabschluss.konten(conn, heute, "2026-10") if p.id == "konto:giro")
@@ -137,14 +137,14 @@ def test_the_monthly_close_keeps_the_row_open_until_a_balance_is_entered(conn):
 
 _PROBE = r"""
 import json, pathlib, re, shutil, tempfile
-from finctl.web import auth
+from finos.web import auth
 auth.PFAD = pathlib.Path(tempfile.mkdtemp()) / "server.yaml"
 from fastapi.testclient import TestClient
-from finctl.web.server import app
-from finctl import bestaende
-from finctl.ledger import db as ledger
-from finctl.web.basis import conn as verbindung
-from finctl.web.routen.start import _kacheln
+from finos.web.server import app
+from finos import bestaende
+from finos.ledger import db as ledger
+from finos.web.basis import conn as verbindung
+from finos.web.routen.start import _kacheln
 
 cl = TestClient(app, raise_server_exceptions=False)
 datei = pathlib.Path("tests/beispiele/banken/sparkasse_camt_v2.csv").read_bytes()
@@ -200,8 +200,8 @@ def test_a_new_user_enters_the_balance_once_and_every_reader_follows(tmp_path):
               if k.upper() in ("SYSTEMROOT", "WINDIR", "TEMP", "TMP", "COMSPEC", "PATHEXT")}
     umgebung = {**system, "PATH": "/usr/bin:/bin", "HOME": str(daten),
                 "USERPROFILE": str(daten), "APPDATA": str(daten / "appdata"),
-                "FINCTL_DATEN": str(daten)}
-    init = subprocess.run([sys.executable, "-m", "finctl.cli", "init"], cwd=WURZEL,
+                "FINOS_DATEN": str(daten)}
+    init = subprocess.run([sys.executable, "-m", "finos.cli", "init"], cwd=WURZEL,
                           env=umgebung, capture_output=True, text=True, check=False)
     assert init.returncode == 0, init.stderr
     lauf = subprocess.run([sys.executable, "-c", _PROBE], cwd=WURZEL, env=umgebung,

@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import yaml
 
-from finctl import objekte
+from finos import objekte
 
 ALTBAU = {
     "id": "altbau", "name": "Altbau Musterstadt", "address": "Musterweg 1",
@@ -148,7 +148,7 @@ def test_removing_something_that_does_not_exist_says_so(tmp_path):
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from finctl.web.server import app  # noqa: E402
+from finos.web.server import app  # noqa: E402
 
 client = TestClient(app)
 

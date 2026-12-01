@@ -12,8 +12,8 @@ from __future__ import annotations
 import pytest
 import yaml
 
-from finctl import kredite
-from finctl.realestate.loan import lade_kredite
+from finos import kredite
+from finos.realestate.loan import lade_kredite
 
 RATE = {"id": "ratenkredit", "name": "Möbel", "lender": "Beispielbank",
         "servicing_account_id": "giro", "opening_balance_cents": 480000,
@@ -44,7 +44,7 @@ def _datei(konfig):
 
 def test_a_new_loan_is_a_loan_the_schedule_can_compute(konfig):
     """Neun Angaben ergeben ein Segment -- mehr braucht ein Ratenkredit nicht."""
-    from finctl.realestate.loan import segments_from
+    from finos.realestate.loan import segments_from
 
     kredite.anlegen(dict(RATE), konfig)
     [neu] = [k for k in lade_kredite(konfig) if k["id"] == "ratenkredit"]
@@ -141,7 +141,7 @@ def test_a_rate_below_the_monthly_interest_is_refused(konfig):
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from finctl.web.server import app  # noqa: E402
+from finos.web.server import app  # noqa: E402
 
 client = TestClient(app)
 

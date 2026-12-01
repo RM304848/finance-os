@@ -9,7 +9,7 @@ import datetime as dt
 import json
 import re
 
-from finctl.web import diagramm as dg
+from finos.web import diagramm as dg
 
 
 def _monate(n: int, start: dt.date = dt.date(2026, 1, 1)) -> list[dt.date]:

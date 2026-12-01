@@ -8,9 +8,9 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from finctl import konten
-from finctl.ingest import importer, zuordnung
-from finctl.web.server import app
+from finos import konten
+from finos.ingest import importer, zuordnung
+from finos.web.server import app
 
 client = TestClient(app)
 BEISPIELE = Path("tests/beispiele/banken")

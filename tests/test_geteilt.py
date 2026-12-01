@@ -10,8 +10,8 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
-from finctl import geteilt as g
-from finctl.web.server import app
+from finos import geteilt as g
+from finos.web.server import app
 
 client = TestClient(app)
 DB = Path("data/finance.db")
@@ -269,7 +269,7 @@ def test_the_navigation_has_themenkassen_and_no_tags():
 
 
 def test_old_tags_in_the_overrides_file_do_not_break_the_replay(tmp_path):
-    from finctl.rules.categorize import replay_overrides
+    from finos.rules.categorize import replay_overrides
 
     datei = tmp_path / "overrides.yaml"
     datei.write_text(yaml.safe_dump({"overrides": [

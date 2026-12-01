@@ -13,9 +13,9 @@ from pathlib import Path
 
 import pytest
 
-from finctl.forecast import abgleich as ag
-from finctl.forecast import treffer as tr
-from finctl.ledger.db import connect, init_db
+from finos.forecast import abgleich as ag
+from finos.forecast import treffer as tr
+from finos.ledger.db import connect, init_db
 
 
 @pytest.fixture
@@ -86,7 +86,7 @@ def test_the_window_never_contains_the_month_it_predicts(konstant):
 
 
 def test_the_account_derivation_stops_before_the_cut_off(konstant):
-    from finctl.forecast import engine as fc
+    from finos.forecast import engine as fc
 
     tid = konstant.execute(
         "INSERT INTO transactions (account_id, statement_id, booking_date, amount_cents, "
@@ -146,8 +146,8 @@ def test_the_check_runs_on_the_real_ledger():
 
 def _miete_als_vertrag(konstant, monkeypatch):
     """Die Miete des Ledgers (14 Buchungen, h1, h4, ...) als Vertrag, ohne Steigerung."""
-    from finctl import abos
-    from finctl.forecast import konten as ops
+    from finos import abos
+    from finos.forecast import konten as ops
 
     hashes = [r[0] for r in konstant.execute(
         "SELECT t.dedup_hash FROM transactions t JOIN splits s ON s.transaction_id = t.id "
@@ -179,8 +179,8 @@ def test_a_contract_is_its_own_item_per_account(konstant, monkeypatch):
 def test_the_agreed_share_of_a_period_counts_in_the_forecast_of_a_contract(konstant, monkeypatch):
     """Ein angelegter Zeitraum: Das Ist hat die Zahlungen der Mitzahler, also hat das Soll den
     vereinbarten Anteil -- auf die Termine des Zeitraums verteilt, nie den offenen Rest."""
-    from finctl import abos
-    from finctl.forecast import konten as ops
+    from finos import abos
+    from finos.forecast import konten as ops
 
     vertrag = abos.normalisieren({
         "id": "tarif", "name": "Tarif", "kategorie": "wohnen/miete", "konto": "a",

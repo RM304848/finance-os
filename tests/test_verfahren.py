@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from finctl.forecast import verfahren as vf
+from finos.forecast import verfahren as vf
 
 
 def _cfg(**anders) -> vf.Einstellung:
@@ -234,7 +234,7 @@ def test_herkunft_summe_is_only_used_where_posten_are_summands():
     for datei in wurzel.rglob("*.py"):
         for knoten in ast.walk(ast.parse(datei.read_text(encoding="utf-8"))):
             holt = (isinstance(knoten, ast.ImportFrom)
-                    and knoten.module == "finctl.forecast.herkunft"
+                    and knoten.module == "finos.forecast.herkunft"
                     and any(a.name == "summe" for a in knoten.names))
             ruft = (isinstance(knoten, ast.Attribute) and knoten.attr == "summe"
                     and isinstance(knoten.value, ast.Name) and knoten.value.id == "herkunft")

@@ -20,16 +20,16 @@ from PyInstaller.utils.hooks import collect_data_files, collect_submodules, copy
 WURZEL = Path(SPECPATH).parent.parent  # noqa: F821 -- von PyInstaller gesetzt
 MAC = sys.platform == "darwin"
 
-daten = (collect_data_files("finctl", includes=["**/*.html", "**/*.yaml", "**/*.sql", "*.md",
+daten = (collect_data_files("finos", includes=["**/*.html", "**/*.yaml", "**/*.sql", "*.md",
                                                "web/statisch/*"])
          + collect_data_files("pdfminer")
-         + copy_metadata("finctl"))
+         + copy_metadata("finos"))
 # Die eigene Lizenz und die der mitgelieferten Bibliotheken reisen mit
 # (drittlizenzen.py erzeugt die zweite Datei vor dem Bau).
 for datei in ("LICENSE.md", "DRITTLIZENZEN.txt"):
     if (WURZEL / datei).exists():
         daten.append((str(WURZEL / datei), "."))
-versteckt = (collect_submodules("finctl") + collect_submodules("uvicorn")
+versteckt = (collect_submodules("finos") + collect_submodules("uvicorn")
              + ["multipart", "python_multipart"])
 
 a = Analysis(  # noqa: F821
@@ -54,7 +54,7 @@ if MAC:
             # der Browser. Ein Dock-Symbol liesse sich "beenden", ohne dass
             # der Server davon erfuhr. Beendet wird ueber den Knopf in der App.
             "LSUIElement": True,
-            "CFBundleShortVersionString": __import__("finctl").__version__,
+            "CFBundleShortVersionString": __import__("finos").__version__,
         },
     )
 else:

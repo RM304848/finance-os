@@ -15,11 +15,11 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
-from finctl import monatsabschluss as ma
-from finctl.forecast import abgleich as ag
-from finctl.forecast import szenarien as sz
-from finctl.web.routen import planung as planung_seite
-from finctl.web.server import app
+from finos import monatsabschluss as ma
+from finos.forecast import abgleich as ag
+from finos.forecast import szenarien as sz
+from finos.web.routen import planung as planung_seite
+from finos.web.server import app
 
 client = TestClient(app)
 KAT = "wohnen/reparatur"
@@ -30,7 +30,7 @@ FENSTER = ag.Fenster(von=date(2025, 10, 1), bis=date(2026, 9, 30), monate=12)
 def db():
     c = sqlite3.connect(":memory:")
     c.row_factory = sqlite3.Row
-    c.executescript(open("finctl/ledger/schema.sql", encoding="utf-8").read())
+    c.executescript(open("finos/ledger/schema.sql", encoding="utf-8").read())
     for konto in ("giro", "karte"):
         c.execute("INSERT INTO accounts (id, display_name, institution, account_type, "
                   "ingest_mode, parser_profile) VALUES (?, ?, 'X', 'giro', 'parsed', 'p')",
@@ -224,7 +224,7 @@ def klammer_datei(tmp_path, monkeypatch):
 
 def _eine_buchung():
     """Eine Buchung im Messfenster mit Kategorie und Betrag, aus dem Hauptbuch."""
-    from finctl.web.basis import conn
+    from finos.web.basis import conn
 
     c = conn()
     try:

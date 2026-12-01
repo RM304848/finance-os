@@ -18,8 +18,8 @@ import pytest
 
 pytest.importorskip("httpx")
 
-from finctl import dateien
-from finctl.dateien import schreiben_wenn_geaendert, yaml_lesen
+from finos import dateien
+from finos.dateien import schreiben_wenn_geaendert, yaml_lesen
 
 ALT = 10 * 24 * 3600  # Sekunden: weit ausserhalb der Frist
 
@@ -178,8 +178,8 @@ def test_eine_seite_liest_jede_datei_hoechstens_einmal(seite, lesevorgaenge):
     rund 360 Mal, aus 13 und 21 Dateien: je Konto neu."""
     from fastapi.testclient import TestClient
 
-    from finctl.pfade import CONFIG_DIR
-    from finctl.web.server import app
+    from finos.pfade import CONFIG_DIR
+    from finos.web.server import app
 
     if not Path("data/finance.db").exists():
         pytest.skip("kein Hauptbuch")

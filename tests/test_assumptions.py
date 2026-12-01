@@ -20,7 +20,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from finctl import assumptions as ann
+from finos import assumptions as ann
 
 CONFIG = Path("config")
 
@@ -144,7 +144,7 @@ def test_the_shipped_seasonality_is_flat():
     in Monaten, die nie gemessen wurden, und Entwarnung in anderen. Die
     Kurve steht je Objekt unter `prognose.saison` (tests/test_objektprognose.py).
     """
-    from finctl import objekte
+    from finos import objekte
 
     for p in objekte.prognosen():
         assert p.saison == (1.0,) * 12, p.id
