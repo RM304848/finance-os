@@ -118,7 +118,7 @@ def main() -> None:
     if input("Jetzt hochladen? GitHub baut dann die Pakete. [j/N] ").strip().lower() == "j":
         _git("push", "origin", "main", f"v{args.nummer}")
         print("Hochgeladen. Der Release-Entwurf erscheint in etwa 15 Minuten unter\n"
-              "  https://github.com/RM304848/finos/releases")
+              "  https://github.com/RM304848/finance-os/releases")
     else:
         print(f"Nicht hochgeladen. Spaeter:  git push origin main v{args.nummer}")
 

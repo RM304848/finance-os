@@ -9,9 +9,9 @@ zum Lebensende, sodass Entscheidungen auf Zahlen beruhen statt auf Gefühl.
 
 **Installieren:** [docs/installation.md](docs/installation.md) – die fertigen
 Pakete für Mac (`.dmg`) und Windows (`.exe`) stehen unter
-[Releases](https://github.com/RM304848/finos/releases).
+[Releases](https://github.com/RM304848/finance-os/releases).
 
-**Rückmeldungen:** über [Issues](https://github.com/RM304848/finos/issues),
+**Rückmeldungen:** über [Issues](https://github.com/RM304848/finance-os/issues),
 bitte ohne echte Beträge, Namen oder Auszüge.
 
 ## Keine Beratung
