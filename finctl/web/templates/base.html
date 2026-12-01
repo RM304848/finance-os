@@ -1,6 +1,16 @@
 <!doctype html>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+{# Als App auf dem Telefon (docs/design_conventions.yaml, telefon-als-app). theme-color
+   setzt das Skript nach dem Kopf aus --bg: Farben stehen nur in den Token-Bloecken. #}
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/statisch/symbol.svg?v={{ symbol_stand }}" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/statisch/symbol-180.png?v={{ symbol_stand }}">
+<meta name="theme-color" content="">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Finance OS">
 <title>{% block title %}Finance OS{% endblock %}</title>
 <script>
 // Vor dem Stil angewandt, damit die Seite nicht erst hell aufblitzt und dann
@@ -368,6 +378,18 @@ try {
     .chart{padding:.6rem .6rem .5rem}
     .chart .t,.chart .tm{font-size:24px}
   }
+  /* Telefon und installierte App. viewport-fit=cover reicht bis unter die
+     Kamera-Aussparung; die Abstaende halten Inhalt davon fern (quer seitlich, unten
+     der Home-Balken). Ohne Aussparung sind sie 0. */
+  body{padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+  /* Touch: unter 16 px zoomt das iPhone in jedes Feld, und Finger brauchen
+     groessere Ziele als ein Mauszeiger. !important, weil Seiten ihre Felder mit
+     `font:inherit` in eine kleinere Tabellenschrift holen (die stillen Notizen auf
+     /monatsabschluss und /renten) und das hier trotzdem gelten muss. */
+  @media (pointer:coarse){
+    select,input,textarea{font-size:16px !important}
+    header.alleoffen .navlinks a{padding:.45rem 0}
+  }
 </style>
 {# Die Anmeldeseite leert diesen Block: sie teilt Farben und Formen mit der
    App, hat aber nichts, wohin man navigieren duerfte. #}
@@ -536,6 +558,7 @@ function themaWechseln(){
     else localStorage.removeItem('thema');
   } catch (e) {}
   themaZeigen();
+  statusleisteFaerben();
 }
 themaZeigen();
 function navUmschalten(){
@@ -583,6 +606,18 @@ document.addEventListener('DOMContentLoaded', () => {
    centsAus ueberhaupt existierte -- ein ReferenceError, der das ganze
    Skriptblock abbrach. Bei den Bestaenden hiess das: der Speichern-Knopf tat
    nichts, ohne Fehlermeldung und ohne Spur. #}
+<script>
+// Die Statusleiste des Telefons nimmt den Grund der Seite an, im gewaehlten Thema.
+function statusleisteFaerben(){
+  document.querySelector('meta[name="theme-color"]').content =
+    getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+}
+statusleisteFaerben();
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', statusleisteFaerben);
+// Zeigt "nicht erreichbar", wenn der Server nicht antwortet (statisch/sw.js). Nur ueber
+// HTTPS oder auf diesem Rechner; sonst gibt es ihn nicht, und alles geht wie bisher.
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+</script>
 {% include "_betrag.html" %}
 <main>{% block body %}{% endblock %}</main>
 {% include "_diagramm.html" %}

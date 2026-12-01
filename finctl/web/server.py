@@ -20,6 +20,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 
 from finctl import nachfuehren as _nachfuehren
 from finctl import ops as _ops  # noqa: F401 -- schliesst die Module an
@@ -32,6 +33,7 @@ from finctl.ledger import db as ledger
 from finctl.web.basis import (  # noqa: F401
     CONFIG_DIR,
     DB_PATH,
+    STATISCH,
     TEMPLATES,
     _bindung_text,
     betrag,
@@ -57,6 +59,7 @@ from finctl.web.routen import (
     renten,
     start,
     system,
+    telefon,
     vorlagen,
     vorschlaege,
     ziele,
@@ -101,6 +104,17 @@ def _ohne_anmeldung(request: Request) -> bool:
     return bool(request.client and request.client.host in ("127.0.0.1", "::1"))
 
 
+#: Was das Telefon ohne Cookie holt, um Finance OS als App anzulegen: Manifest, Symbole,
+#: Service Worker und die Seite "nicht erreichbar" (routen/telefon.py). Nichts davon
+#: enthaelt Daten aus dem Hauptbuch.
+OFFENE_PFADE = ("/manifest.webmanifest", "/sw.js")
+OFFENES_PRAEFIX = "/statisch/"
+
+
+def _offen_ohne_anmeldung(pfad: str) -> bool:
+    return pfad in OFFENE_PFADE or pfad.startswith(OFFENES_PRAEFIX)
+
+
 @app.middleware("http")
 async def _modul_aus(request: Request, call_next):
     """Seiten ausgeschalteter Module antworten mit einem Hinweis statt der Seite.
@@ -140,6 +154,7 @@ async def _tuer(request: Request, call_next):
             status_code=403)
 
     if (_auth.passwort_gesetzt() and request.url.path != "/login"
+            and not _offen_ohne_anmeldung(request.url.path)
             and not _ohne_anmeldung(request)
             and not _auth.token_gilt(request.cookies.get(_auth.COOKIE))):
         if request.url.path.startswith("/api/"):
@@ -176,5 +191,6 @@ async def login(request: Request):
 # teilen sich einen Pfad, also entscheidet sie nichts.
 for _teil in (start, buchungen, konten, abos, auswertung, immobilien, kredite,
               planung, ziele, renten, annahmen, regeln, reihen, kategorien, energie, geteilt,
-              system, einrichtung, einlesen, vorlagen, vorschlaege):
+              system, einrichtung, einlesen, vorlagen, vorschlaege, telefon):
     app.include_router(_teil.router)
+app.mount("/statisch", StaticFiles(directory=STATISCH), name="statisch")

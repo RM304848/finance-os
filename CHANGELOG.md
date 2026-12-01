@@ -6,6 +6,19 @@ macht daraus beim Veröffentlichen die neue Version.
 
 ## Unveröffentlicht
 
+- **Finance OS als App auf dem Telefon:** Die App hat jetzt ein eigenes Symbol und lässt sich
+  auf den Startbildschirm legen (iPhone: Safari › Teilen › „Zum Home-Bildschirm“; Android:
+  Chrome › „App installieren“). Sie öffnet dann ohne Browserleiste beim **Monatsabschluss**,
+  und die Statusleiste nimmt die Farbe des gewählten Themas an. Auf dem Telefon sind alle
+  Eingabefelder groß genug, dass das iPhone nicht mehr hineinzoomt – auch die Notizen in
+  **Monatsabschluss** und **Renten** –, und nichts rutscht unter die Kamera-Aussparung.
+  Einmal angemeldet bleibt die App ein Jahr angemeldet; die installierte App auf dem
+  iPhone fragt beim ersten Öffnen einmal selbst nach dem Passwort.
+- **Server nicht erreichbar:** Läuft der Rechner gerade nicht, zeigt Finance OS „Finance OS ist
+  gerade nicht erreichbar“ mit **Erneut versuchen** statt einer Fehlerseite des Browsers. Auf
+  dem Telefon wird dabei nichts gespeichert, keine Buchung und kein Betrag. Diese Seite und
+  „App installieren“ auf Android brauchen eine HTTPS-Adresse (oder den Rechner selbst).
+
 - **Scalable: Auszug nicht mehr zu Unrecht abgelehnt:** Ein Scalable-Auszug, dessen Anfangsstand
   noch vor den Buchungen des ersten Tages liegt, wurde abgelehnt, obwohl er aufging. Jetzt zählt, ob
   der Auszug in sich aufgeht: Anfangsstand plus Buchungen ergibt auf den Cent den Endstand. Drücke

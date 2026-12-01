@@ -32,6 +32,7 @@ MITZULIEFERN = {
     "Vorlagen": ("finctl/web/templates", "*.html"),
     "Startdateien": ("finctl/vorgaben", "*.yaml"),
     "Schema": ("finctl/ledger", "*.sql"),
+    "Telefon-App": ("finctl/web/statisch", "*"),
 }
 
 

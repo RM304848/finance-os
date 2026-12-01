@@ -12,6 +12,8 @@ Router, damit die Richtung der Abhaengigkeiten eindeutig bleibt.
 from __future__ import annotations
 
 import datetime as _dtm
+import hashlib
+import re
 import sqlite3
 from pathlib import Path
 
@@ -32,6 +34,37 @@ from finctl.web import vorschlaege as _vorschlaege
 CONFIG_DIR = _p.CONFIG_DIR
 DB_PATH = _p.DB_PATH
 TEMPLATES = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
+#: Symbole, Service Worker und die Seite "nicht erreichbar" (`/statisch/...`, `/sw.js`).
+STATISCH = Path(__file__).parent / "statisch"
+#: Fingerabdruck der Symbole fuer `?v=...`: ein Telefon merkt sich ein Symbol lange.
+SYMBOL_STAND = hashlib.sha256(b"".join(
+    p.read_bytes() for p in sorted(STATISCH.glob("symbol*.png")))).hexdigest()[:8]
+TEMPLATES.env.globals["symbol_stand"] = SYMBOL_STAND
+
+
+def grundfarbe() -> str:
+    """`--bg` des hellen Themas aus base.html: Startbild und Titelleiste der installierten
+    App, bevor die Seite geladen ist. Die Farbe steht nur dort (Konvention `farben`)."""
+    text = (Path(__file__).parent / "templates" / "base.html").read_text(encoding="utf-8")
+    hell = re.search(r":root\{ color-scheme:light dark;(.*?)\}", text, re.S)
+    return re.search(r"--bg:\s*([^;]+);", hell.group(1)).group(1).strip()
+
+
+def manifest() -> dict:
+    """Das Web-App-Manifest: Name, Symbole und Farben der App auf dem Startbildschirm."""
+    farbe = grundfarbe()
+    symbole = [("symbol-192.png", "192x192", "any"), ("symbol-512.png", "512x512", "any"),
+               ("symbol-maskable-512.png", "512x512", "maskable")]
+    return {
+        "name": "Finance OS", "short_name": "Finance OS", "lang": "de",
+        "description": "Haushaltsfinanzen, lokal.",
+        "id": "/", "start_url": "/monatsabschluss", "scope": "/", "display": "standalone",
+        "background_color": farbe, "theme_color": farbe,
+        "icons": [{"src": f"/statisch/{name}?v={SYMBOL_STAND}", "sizes": groesse,
+                   "type": "image/png", "purpose": zweck} for name, groesse, zweck in symbole]
+                 + [{"src": f"/statisch/symbol.svg?v={SYMBOL_STAND}", "sizes": "any",
+                     "type": "image/svg+xml", "purpose": "any"}],
+    }
 
 
 def lies_texte(body: dict, felder: dict[str, str]) -> dict:

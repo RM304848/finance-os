@@ -20,7 +20,8 @@ from PyInstaller.utils.hooks import collect_data_files, collect_submodules, copy
 WURZEL = Path(SPECPATH).parent.parent  # noqa: F821 -- von PyInstaller gesetzt
 MAC = sys.platform == "darwin"
 
-daten = (collect_data_files("finctl", includes=["**/*.html", "**/*.yaml", "**/*.sql", "*.md"])
+daten = (collect_data_files("finctl", includes=["**/*.html", "**/*.yaml", "**/*.sql", "*.md",
+                                               "web/statisch/*"])
          + collect_data_files("pdfminer")
          + copy_metadata("finctl"))
 # Die eigene Lizenz und die der mitgelieferten Bibliotheken reisen mit

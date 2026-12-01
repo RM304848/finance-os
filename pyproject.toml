@@ -47,7 +47,7 @@ include = ["finctl*"]
 [tool.setuptools.package-data]
 "finctl" = ["HANDBUCH.md", "CONTEXT.md"]
 "finctl.ledger" = ["*.sql"]
-"finctl.web" = ["templates/*.html"]
+"finctl.web" = ["templates/*.html", "statisch/*"]
 "finctl.vorgaben" = ["*.yaml"]
 
 [tool.pytest.ini_options]

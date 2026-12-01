@@ -1046,6 +1046,30 @@ regeln:
                     geteilt_custom.yaml, module_custom.yaml, csv_profile_custom.yaml,
                     zinssaetze_custom.yaml, reihen_custom.yaml, anbindung.yaml]
 
+  - id: telefon-als-app
+    regel: >
+      Finance OS ist auf dem Telefon eine App: Manifest (`/manifest.webmanifest`,
+      Farben aus `--bg`), Symbole 180/192/512 und maskable aus
+      `statisch/symbol*.svg` (`werkzeuge/symbole.sh`), Apple-Kopfzeilen und
+      `viewport-fit=cover` mit `env(safe-area-inset-*)`. Die Statusleiste nimmt
+      `--bg` des gewaehlten Themas an (Skript, keine Farbe im Markup). Auf
+      Touch-Geraeten haben Felder 16 px. Manifest, Symbole und Service Worker sind
+      ohne Anmeldung erreichbar; der Service Worker cacht nur die Seite "nicht
+      erreichbar" und faengt nur Seitenaufrufe ab.
+    warum: >
+      Das Telefon wird der Hauptweg zur App. Unter 16 px zoomt das iPhone in jedes
+      Feld und laesst die Seite danach vergroessert stehen. Das Telefon holt Manifest
+      und Symbole ohne Cookie; hinter der Anmeldung bekaeme es die Anmeldeseite und
+      legte die App ohne Symbol an. Betraege gehoeren auf den Rechner, nicht in einen
+      Cache auf dem Telefon.
+    pruefung:
+      art: datei_enthaelt
+      datei: finctl/web/templates/base.html
+      muss: ['<link rel="manifest" href="/manifest.webmanifest">', 'rel="apple-touch-icon"',
+             'name="apple-mobile-web-app-capable"', 'viewport-fit=cover',
+             'env(safe-area-inset-bottom)', 'select,input,textarea{font-size:16px !important}',
+             "navigator.serviceWorker.register('/sw.js')"]
+
   - id: navigation
     regel: Jede Seite steht in genau einer Gruppe der Navigation.
     warum: Sechzehn gleichrangige Links zwangen dazu, den Namen einer Seite zu kennen, bevor man sie fand.

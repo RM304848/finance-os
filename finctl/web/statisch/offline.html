@@ -1,0 +1,38 @@
+<!doctype html>
+<!-- Die Seite "nicht erreichbar": der Service Worker (sw.js) zeigt sie, wenn der Server
+     nicht antwortet. Sie steht fuer sich (base.html ist dann auch nicht da), traegt
+     keine Daten, und ihre Farben sind die des Systems. -->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Finance OS – nicht erreichbar</title>
+<style>
+  :root{color-scheme:light dark}
+  body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;text-align:center;box-sizing:border-box;
+       padding:24px max(24px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(24px,env(safe-area-inset-left));
+       background:Canvas;color:CanvasText;font:16px/1.5 ui-sans-serif,-apple-system,"Segoe UI",system-ui,sans-serif}
+  svg{width:80px;height:80px}
+  h1{font-size:20px;margin:12px 0 4px}
+  p{margin:0 0 20px;opacity:.75;max-width:30em}
+  button{font:inherit;font-weight:600;min-height:44px;padding:0 20px;border-radius:6px;
+          border:1px solid currentColor;background:none;color:inherit;cursor:pointer}
+</style>
+</head>
+<body>
+<main>
+  <svg viewBox="0 0 1024 1024" aria-hidden="true">
+  <rect x="32" y="32" width="960" height="960" rx="224" fill="#1d7a82"/>
+  <g fill="#fffcf7">
+    <rect x="248" y="560" width="128" height="200" rx="24"/>
+    <rect x="448" y="440" width="128" height="320" rx="24"/>
+    <rect x="648" y="288" width="128" height="472" rx="24"/>
+    <rect x="216" y="792" width="592" height="40" rx="20"/>
+  </g>
+  </svg>
+  <h1>Finance OS ist gerade nicht erreichbar</h1>
+  <p>Der Server antwortet nicht. Läuft der Rechner, und bist du im Heimnetz oder über das VPN verbunden?</p>
+  <button type="button" onclick="location.reload()">Erneut versuchen</button>
+</main>
+</body>
+</html>

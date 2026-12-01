@@ -289,6 +289,9 @@ RECHNERSACHE = {"/api/backup/ziel", "/api/datenordner"}
 # Das Handbuch ist Text ueber die App, keine Ausgabe der App. Jede
 # Formulierung darin schluege hier an und verdeckte, worum es geht.
 NUR_TEXT = {"/handbuch"}
+# Was das Telefon holt, um Finance OS als App anzulegen (routen/telefon.py): Name,
+# Symbole und Service Worker. Keine Ausgabe ueber das Geld.
+HUELLE = {"/manifest.webmanifest", "/sw.js"}
 
 
 def _get_pfade(routen, praefix: str = "") -> set[str]:
@@ -315,7 +318,7 @@ def _seitenpfade() -> list[str]:
 
     pfade = sorted(p for p in _get_pfade(srv.app.routes)
                    if "{" not in p and p not in ("/docs", "/redoc", "/openapi.json")
-                   and not p.startswith("/docs") and p not in RECHNERSACHE | NUR_TEXT)
+                   and not p.startswith("/docs") and p not in RECHNERSACHE | NUR_TEXT | HUELLE)
     conn = ledger.connect(DB_PATH)
     try:
         objekte = [r[0] for r in conn.execute("SELECT id FROM properties ORDER BY id")]

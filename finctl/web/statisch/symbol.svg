@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- Finance OS: drei steigende Saeulen auf einer Grundlinie, im Akzent der App
+       (Petrol, der helle Akzent aus base.html). Abgerundet: Browser-Tab und Android "any".
+       Die PNGs macht werkzeuge/symbole.sh. -->
+  <rect x="32" y="32" width="960" height="960" rx="224" fill="#1d7a82"/>
+  <g fill="#fffcf7">
+    <rect x="248" y="560" width="128" height="200" rx="24"/>
+    <rect x="448" y="440" width="128" height="320" rx="24"/>
+    <rect x="648" y="288" width="128" height="472" rx="24"/>
+    <rect x="216" y="792" width="592" height="40" rx="20"/>
+  </g>
+</svg>
