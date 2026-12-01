@@ -422,7 +422,7 @@ def test_no_rule_in_the_rulebook_sets_tags():
 
 
 def test_a_three_letter_vendor_rule_does_not_swallow_unrelated_rows():
-    """"RTL" also appears inside a Coinbase reference, RTL-AB12CD34.
+    """"RTL" also appears inside an exchange reference, RTL-AB12CD34.
 
     A rule that collects half the crypto history is worse than none, so the
     match is on "RTL interactive" rather than on three letters.
