@@ -206,6 +206,62 @@ def test_no_balance_or_sum_from_the_ledger_appears_in_the_code(hauptbuch):
     assert not funde, "Staende und Summen aus dem Hauptbuch:\n  " + "\n  ".join(funde[:30])
 
 
+def _aus_config() -> tuple[set[str], set[int]]:
+    """Was nur in `config/` steht und in keiner Buchung: Kennungen und Betraege von Hand.
+
+    Am 01.12.2026, vor dem Veroeffentlichen, standen in Tests eine Zahlungsreferenz
+    aus den Regeln, ein Livestand und die Raten zweier Vertraege -- alles von Hand in
+    `config/` eingetragen, nichts davon im Hauptbuch, also an allen Pruefungen oben
+    vorbei.
+
+    KENNUNGEN: Buchstaben UND Ziffern, ab acht Zeichen -- Referenzen, IBANs, Codes.
+    Nicht: reine Hex-Kennungen (die App erzeugt sie; sie verraten nichts und
+    gleichen zufaellig einem Commit-Hash), Wertpapierkennungen (ISIN, oeffentlich)
+    und `*.example.yaml` (Vorlagen, keine Daten).
+    BETRAEGE: jeder Wert unter einem Schluessel mit `cents`, ab 10 Euro, mit Cent.
+    """
+    kennungen: set[str] = set()
+    cents: set[int] = set()
+
+    def sammeln(knoten) -> None:
+        if isinstance(knoten, dict):
+            for schluessel, wert in knoten.items():
+                if (isinstance(wert, int) and not isinstance(wert, bool)
+                        and "cents" in str(schluessel)):
+                    cents.add(abs(wert))
+                sammeln(wert)
+        elif isinstance(knoten, list):
+            for wert in knoten:
+                sammeln(wert)
+
+    for datei in Path("config").glob("*.yaml"):
+        if datei.name == "overrides.yaml" or datei.name.endswith(".example.yaml"):
+            continue
+        text = datei.read_text(encoding="utf-8")
+        kennungen |= {k for k in re.findall(r"\b[A-Z0-9][A-Za-z0-9]{7,}\b", text)
+                      if re.search(r"\d", k) and re.search(r"[A-Za-z]", k)
+                      and not re.fullmatch(r"[0-9a-f]+", k)
+                      and not re.fullmatch(r"[A-Z]{2}[A-Z0-9]{9}\d", k)}
+        sammeln(yaml.safe_load(text))
+    return kennungen, {c for c in cents if c >= 1000 and c % 100}
+
+
+def test_no_code_or_hand_entered_amount_from_the_config_appears_in_the_code(hauptbuch):
+    """Kennungen und Handbetraege aus `config/`, als Betrag oder als Centzahl."""
+    kennungen, cents = _aus_config()
+    texte = _texte()
+    funde = _funde(re.compile(r"\b(" + "|".join(re.escape(k) for k in sorted(kennungen))
+                              + r")\b"), texte) if kennungen else []
+    for datei, text in texte.items():
+        for m in re.finditer(r"\b(\d{1,3}(?:\.\d{3})*),(\d{2})\b", text):
+            if int(m.group(1).replace(".", "")) * 100 + int(m.group(2)) in cents:
+                funde.append(f"{datei}: {m.group(0)}")
+        for m in re.finditer(r"(?<![\w.,])(\d{1,3}(?:_\d{3})+|\d{5,9})(?![\w])", text):
+            if int(m.group(1).replace("_", "")) in cents:
+                funde.append(f"{datei}: {m.group(0)}")
+    assert not funde, "Aus config/:\n  " + "\n  ".join(funde[:30])
+
+
 #: Schreibweisen, keine Betraege: so sieht eine Zahl aus, nicht was jemand hat.
 FORMATBEISPIELE = {"1.234", "12.345", "1.234.567", "12.345.678", "1.234,56", "12,34"}
 
