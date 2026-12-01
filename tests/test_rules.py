@@ -438,7 +438,7 @@ def test_a_three_letter_vendor_rule_does_not_swallow_unrelated_rows():
         return matches(rule.match, tx, {})
 
     assert hits("Online-Kartenzahlung 8,99 RTL interactive GmbH")
-    assert not hits("Eingang Echtzeitübw. 50,00 Coinbase Ireland Limited RTL-AB12CD34")
+    assert not hits("Eingang Echtzeitübw. 50,00 Beispielboerse Ltd RTL-AB12CD34")
 
 
 def test_concurrent_overrides_do_not_lose_each_other(tmp_path):
