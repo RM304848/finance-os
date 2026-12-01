@@ -131,13 +131,8 @@ def annahmen(request: Request):
     c = conn()
     try:
         median = _jm.gehalt_median_cents(c)
-        monate = c.execute(
-            "SELECT COUNT(DISTINCT substr(t.booking_date,1,7)) FROM splits s "
-            "JOIN transactions t ON t.id = s.transaction_id "
-            "WHERE s.mgmt_category_id = 'einkommen/gehalt' "
-            "  AND t.booking_date >= date('now','-24 months') "
-            "  AND substr(t.booking_date,1,7) < strftime('%Y-%m','now')"
-        ).fetchone()[0]
+        # Aus demselben Fenster wie der Median, damit beide dasselbe meinen.
+        monate = len(_jm.gehalt_monate(c))
     finally:
         c.close()
 

@@ -214,6 +214,26 @@ def test_the_salary_median_asks_the_calendar_not_the_clock_of_sqlite(umschwung, 
     assert jm.gehalt_median_cents(umschwung) == 3_000_00
 
 
+def test_the_salary_months_follow_the_calendar_like_the_median(umschwung, monkeypatch):
+    """Die Zahl der Gehaltsmonate neben dem Median kommt aus demselben Fenster wie er.
+
+    Frueher zaehlte `/annahmen` sie selbst, mit `date('now')` in SQL: Kein festgenagelter
+    Tag erreichte sie, und am Monatsersten kippte die Referenz, ohne dass sich etwas
+    geaendert hatte. Ausserdem begann jenes Fenster am Tag, der Median am Monatsersten.
+    """
+    _heute_ist(monkeypatch, date(2026, 3, 1))
+    assert len(jm.gehalt_monate(umschwung)) == 14
+    # Ein Jahr spaeter sind die ersten zwei Monate aus den vierundzwanzig gefallen.
+    _heute_ist(monkeypatch, date(2027, 3, 1))
+    assert len(jm.gehalt_monate(umschwung)) == 12
+    # Mitten im Monat: der laufende zaehlt nicht, der erste im Fenster ganz.
+    _heute_ist(monkeypatch, date(2025, 5, 15))
+    werte = jm.gehalt_monate(umschwung)
+    assert werte == [3_000_00] * 4
+    assert jm.gehalt_median_cents(umschwung) == 3_000_00
+    assert jm.gehalt_monate(umschwung, vor=date(2025, 5, 15)) == werte
+
+
 def test_the_count_of_a_cancelled_contracts_bookings_stops_at_the_end_of_the_window(
         umschwung, monkeypatch):
     """Die Zahl im Rechenweg ("N Buchungen der Reihe") nennt nur, was am Stichtag

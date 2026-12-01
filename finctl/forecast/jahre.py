@@ -1298,24 +1298,37 @@ def gehalt_median_cents(conn: sqlite3.Connection, monate: int = 24,
     Gibt None zurueck, wenn nichts zu messen ist -- eine frische Installation
     hat keine Gehaltsmonate, und dann gilt die Vorgabe aus der Datei.
 
-    `vor` ist der Tag, an dem gemessen wird; ohne Angabe heute. Gezaehlt
-    werden die `monate` vollen Monate davor, gerechnet ab dem Monatsersten.
-    Ein Zweig fragte frueher die Uhr von SQLite (`date('now')`) und liess sich
-    deshalb nicht auf einen Tag festnageln.
+    `vor` und `monate` wie bei `gehalt_monate`, aus der er rechnet.
     """
     import statistics
 
+    werte = gehalt_monate(conn, monate, vor)
+    return int(round(statistics.median(werte))) if werte else None
+
+
+def gehalt_monate(conn: sqlite3.Connection, monate: int = 24,
+                  vor: date | None = None) -> list[int]:
+    """Die Gehaltssumme je Monat, aus der der Median rechnet -- in Monatsfolge.
+
+    `vor` ist der Tag, an dem gemessen wird; ohne Angabe heute. Gezaehlt
+    werden die `monate` vollen Monate davor, gerechnet ab dem Monatsersten.
+    Monate ohne Gehalt fehlen. `/annahmen` nennt neben dem Median, wie viele
+    es sind -- aus derselben Liste, damit Zahl und Median dasselbe Fenster meinen.
+
+    Die Uhr von SQLite (`date('now')`) fragt hier nichts: sie liess sich nicht auf
+    einen Tag festnageln, und die Referenz kippte am Monatsersten.
+    """
     vor = vor or date.today()
     erster = date(vor.year, vor.month, 1)
     von = ag._plus_monate(erster, -int(monate))
-    werte = [r[0] for r in conn.execute(
+    return [r[0] for r in conn.execute(
         "SELECT SUM(s.amount_cents) FROM splits s "
         "JOIN transactions t ON t.id = s.transaction_id "
         "WHERE s.mgmt_category_id = 'einkommen/gehalt' "
         "  AND t.booking_date >= ? AND t.booking_date < ? "
-        "GROUP BY substr(t.booking_date, 1, 7)",
+        "GROUP BY substr(t.booking_date, 1, 7) "
+        "ORDER BY substr(t.booking_date, 1, 7)",
         (von.isoformat(), erster.isoformat())) if r[0]]
-    return int(round(statistics.median(werte))) if werte else None
 
 
 def _salary(year: int, base_year: int, a: Annahmen) -> int:
