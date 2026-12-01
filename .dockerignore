@@ -1,0 +1,8 @@
+# Nur was das Image braucht.
+*
+!pyproject.toml
+!requirements.lock
+!LICENSE.md
+!finctl/
+**/__pycache__
+**/*.pyc
