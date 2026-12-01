@@ -368,7 +368,7 @@ Die Schwellen sind so gesetzt, dass der Hinweis eher anschlägt als schweigt: Ei
 | | `immobilien.objekte` | nur Datei, nur für `finctl jahre --szenario` |
 | `assumptions.optimistisch.yaml`, `.pessimistisch.yaml` | alle | nur Texteditor und Befehlszeile (`finctl jahre --szenario`); keine Seite liest sie |
 | `lebensplan.yaml` | `person.birth_date`, `person.krankenversicherung`, `schwellen.grv_ab_alter` | `/einrichtung` |
-| | alle übrigen (`schwellen.*`, `reise`, `erwerbseinkommen`, `kapital`, `birth_year*`) | tot |
+| | alle übrigen (`schwellen.*`, ein Schlüssel für eine Reise, `erwerbseinkommen`, `kapital`, `birth_year*`) | tot |
 | `forecast.yaml` | `account_roles.*`, `account_budgets` | `/konten` (Kontokarte) |
 | | `exclude_from_recurring`, `overrides`, `enden` | nur Texteditor; die Seiten schreiben sie nicht (Abwahl je Kategorie: `/prognosebasis`, andere Datei). Gehört zu `forecast/` und 8c2 |
 | | `cashflow_ohne_objekt` | 8c2 |

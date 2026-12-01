@@ -62,7 +62,8 @@ KEIN_NAME = {
     "Abhebung vom Geldkonto", "Cash reward allocation", "Deutschland",
     "Erhaltene Zinsen", "Gaming", "Gemeinschaftskonto", "Kreditrate",
     "Restaurant", "Tankstelle", "Überweisung", "Vertrieb", "Vertrieb GmbH",
-    "APPLE.COM/BILL", "C24 Bank", "Microsoft Payments", "Spotify",
+    "APPLE.COM/BILL", "C24 Bank", "Scalable Capital Bank GmbH", "Microsoft Payments",
+    "Spotify",
     "PayPal Europe S.a.r.l. et Cie S.C.A", "RTL interactive GmbH",
     "JET-Tankstelle",
     # Buchungsarten und eine Handelskette, die in den mitgelieferten

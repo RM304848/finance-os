@@ -369,7 +369,7 @@ Zwölfmonatssumme durch zwölf, der Median entfällt (dort Entscheidung 6).
 
 Gefunden am 08.10.2026 bei der Frage, ob /ziele dieselben Daten sieht wie
 /konten. Beide beginnen beim selben Bestand. Das Monatsmodell (/konten) spart
-2027 aber rund 2.700 € im Monat weniger als die Jahresrechnung (/ziele
+2027 aber deutlich weniger im Monat als die Jahresrechnung (/ziele
 „hochgerechnet“, /hochrechnung). Ursache sind sechs verschiedene Eingaben, keine
 falsche Rechnung:
 - **Objektprognose:** Das Monatsmodell kennt sie nicht.
@@ -482,7 +482,7 @@ kopiert nach `Finance OS vor Umstieg 2026-10-25`, alle Dateien gleich. Dann
 `finctl umstellen`, und das Ergebnis gleicht der Probe vom selben Tag. Danach
 liefen `init` (mit dem Nachführen von `einmalig`), `ingest`, `categorize` und
 `validate` ohne Fehler, und alle 42 Seiten antworten. Die Policenwerte aus P.2
-stehen in `renten.yaml` und `balances.yaml`. Bei Versicherer sind 2.300 € Honorar
+stehen in `renten.yaml` und `balances.yaml`. Bei einer Police ist ein Honorar
 zu „eingezahlt“ addiert, mit einer Notiz an der Position. Die Menüleisten-App
 ist aus `main` neu gebaut, und die alte liegt als `Finance OS (alt).app`
 daneben. Was unten steht, ist damit erledigt; es bleibt als Anleitung für einen

@@ -28,9 +28,10 @@ AB HIER IST DER TEST EINE SPERRE, KEINE RATSCHE. Solange nichts gefunden wird,
 ist jede neue Fundstelle ein Fehler -- es gibt keinen geduldeten Rest mehr, in
 dem sie untergehen koennte.
 
-Nicht geprueft wird `docs/`. Befunde von frueher stehen in den Notizen im
-Datenordner, und die Liste der Namen selbst in `config/verbotene_namen.yaml`
--- beide ausserhalb des Repositorys.
+Seit dem 01.12.2026 zaehlt auch `docs/`: Das Repository wird oeffentlich, und
+die Plaene darin werden mit veroeffentlicht. Befunde von frueher stehen in den
+Notizen im Datenordner, und die Liste der Namen selbst in
+`config/verbotene_namen.yaml` -- beide ausserhalb des Repositorys.
 """
 
 from __future__ import annotations
@@ -45,7 +46,7 @@ WURZEL = Path(__file__).resolve().parent.parent
 
 #: Wo gezaehlt wird. Dieselbe Reichweite, die CLAUDE.md nennt: Code, Tests,
 #: Kommentare und Vorlagen.
-ORDNER = ("finctl", "tests", "werkzeuge")
+ORDNER = ("finctl", "tests", "werkzeuge", "docs")
 
 #: Und in welchen Dateien. `.sql` und `.yaml` kamen am 23.09.2026 dazu: Das
 #: Datenbankschema nannte in einem Kommentar eine Wohnung, und die
