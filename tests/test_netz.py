@@ -100,9 +100,9 @@ def test_nothing_but_the_page_routes_calls_the_connection():
                 if (knoten.module == "finos.web.anbindung"
                         or (knoten.module == "finos.web" and "anbindung" in namen)):
                     rufer.add(rel)
-            elif isinstance(knoten, ast.Import):
-                if any(a.name == "finos.web.anbindung" for a in knoten.names):
-                    rufer.add(rel)
+            elif isinstance(knoten, ast.Import) and any(
+                    a.name == "finos.web.anbindung" for a in knoten.names):
+                rufer.add(rel)
     assert rufer == {"finos/web/routen/vorlagen.py"}, rufer
     # Und dort nur in den Routen, die erst zeigen und dann senden.
     quelle = (WURZEL / "finos/web/routen/vorlagen.py").read_text(encoding="utf-8")
