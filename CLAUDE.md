@@ -28,6 +28,26 @@ Start: `.venv/bin/finctl serve`, dann http://127.0.0.1:8765.
 - Beide Regeln gehören zum Plan, das Werkzeug später weiterzugeben:
   `docs/Generalization_plan.md`.
 
+## Nutzer, Zugang und Eigentum (Regel für alle Apps)
+
+Seit dem 01.12.2026 gilt für Nutzer, Zugang zu Apps und Eigentum an Daten
+eine gemeinsame Regel für rezepte, Rezeptologie, Bindung und finctl:
+`../homeserver/docs/access.md` (Repository `homeserver`). Kurz: ein
+Anmeldedienst für alle Apps (OIDC), Gruppen `app-finctl-user`,
+`-superuser`, `-admin`, Rechte addieren sich, jeder Datensatz gehört einem
+Nutzer oder einer Gruppe (z. B. dem Haushalt), nichts ist sichtbar, was
+nicht freigegeben ist. Admin betreibt die App, liest aber keine fremden
+Finanzdaten.
+
+Für finctl heißt das, später und in eigenen Schritten:
+- Das eine Haushalts-Passwort wird durch den Anmeldedienst ersetzt.
+- Heute gehört alles einem Haushalt. Das bleibt der Normalfall: die Daten
+  gehören der Gruppe des Haushalts. Mehrere Haushalte oder private Konten
+  einzelner Personen sind eine eigene Entscheidung, passend zu
+  `docs/Generalization_plan.md`.
+
+Bis der Anmeldedienst läuft, ändert sich am Code nichts.
+
 ## Neufassung: zwei Datenordner
 
 Seit dem 25.10.2026 läuft der Alltag auf `main`: Der echte Datenordner ist mit
