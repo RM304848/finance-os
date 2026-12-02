@@ -18,10 +18,12 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from zugang import Identity
 
+from finos import anmeldung, zugriff
 from finos import nachfuehren as _nachfuehren
 from finos import ops as _ops  # noqa: F401 -- schliesst die Module an
 from finos.ledger import db as ledger
@@ -63,6 +65,7 @@ from finos.web.routen import (
     vorlagen,
     vorschlaege,
     ziele,
+    zugang,
 )
 from finos.web.routen.annahmen import _setting_pruefen  # noqa: F401
 
@@ -77,17 +80,11 @@ async def _lebensdauer(_app: FastAPI):
     yield
 
 
-app = FastAPI(title="Finance OS", docs_url=None, redoc_url=None, lifespan=_lebensdauer)
+app = FastAPI(title="Finance OS", docs_url=None, redoc_url=None, openapi_url=None,
+              lifespan=_lebensdauer)
 
-
-def _anmeldeseite(falsch: bool = False) -> str:
-    """Dieselben Farben und Formen wie die App, in beiden Themen.
-
-    Frueher stand die Seite hier als eigenes HTML mit festen Farben: immer
-    dunkel, auch wenn der Rechner hell eingestellt war, und bei jeder
-    Farbaenderung der App vergessen.
-    """
-    return TEMPLATES.env.get_template("anmeldung.html").render(falsch=falsch)
+#: Die Pruefvorschau (`--ohne-passwort`, nur 127.0.0.1) ist niemand und darf alles.
+_VORSCHAU = Identity("vorschau", "Vorschau", None, frozenset(), frozenset(anmeldung.ROLLEN))
 
 
 def _ohne_anmeldung(request: Request) -> bool:
@@ -102,17 +99,6 @@ def _ohne_anmeldung(request: Request) -> bool:
     if os.environ.get("FINOS_OHNE_PASSWORT") != "1":
         return False
     return bool(request.client and request.client.host in ("127.0.0.1", "::1"))
-
-
-#: Was das Telefon ohne Cookie holt, um Finance OS als App anzulegen: Manifest, Symbole,
-#: Service Worker und die Seite "nicht erreichbar" (routen/telefon.py). Nichts davon
-#: enthaelt Daten aus dem Hauptbuch.
-OFFENE_PFADE = ("/manifest.webmanifest", "/sw.js")
-OFFENES_PRAEFIX = "/statisch/"
-
-
-def _offen_ohne_anmeldung(pfad: str) -> bool:
-    return pfad in OFFENE_PFADE or pfad.startswith(OFFENES_PRAEFIX)
 
 
 @app.middleware("http")
@@ -137,12 +123,12 @@ async def _modul_aus(request: Request, call_next):
 
 @app.middleware("http")
 async def _tuer(request: Request, call_next):
-    """Anmeldung und Herkunftspruefung, beide nur wo sie noetig sind.
+    """Herkunftspruefung und Anmeldung, dann die Zugriffsfunktion (`zugriff.py`).
 
-    Ohne gesetztes Passwort aendert sich gar nichts -- auf 127.0.0.1 waere
-    eine Abfrage nur Reibung. Die Herkunftspruefung gilt dagegen IMMER: eine
-    fremde Webseite kann auch auf localhost einen POST schicken, und das ist
-    heute schon so.
+    Die Herkunftspruefung gilt IMMER: eine fremde Webseite kann auch auf localhost einen
+    POST schicken. Wer nicht angemeldet ist, kommt nur auf offene Pfade (Telefon-Manifest,
+    Lebenszeichen, Dateien, Anmeldeseiten); wer angemeldet ist, nur dorthin, wo seine Rolle
+    es erlaubt -- der Betreiber (`admin`) nie auf Finanzseiten.
     """
     from finos.web import auth as _auth
 
@@ -153,14 +139,32 @@ async def _tuer(request: Request, call_next):
             {"error": "Aufruf von einer fremden Seite abgelehnt."},
             status_code=403)
 
-    if (_auth.passwort_gesetzt() and request.url.path != "/login"
-            and not _offen_ohne_anmeldung(request.url.path)
-            and not _ohne_anmeldung(request)
-            and not _auth.token_gilt(request.cookies.get(_auth.COOKIE))):
-        if request.url.path.startswith("/api/"):
-            return JSONResponse({"error": "nicht angemeldet"}, status_code=401)
-        return HTMLResponse(_anmeldeseite(), status_code=401)
-    return await call_next(request)
+    pfad = request.url.path
+    art = zugriff.klasse(request.method, pfad)
+    if art == "offen":
+        return await call_next(request)
+    if _ohne_anmeldung(request):
+        identitaet = _VORSCHAU
+    else:
+        try:
+            identitaet = anmeldung.zugang().require(request)
+        except HTTPException as weiter:
+            if weiter.status_code != 303:
+                raise
+            if pfad.startswith("/api/"):
+                return JSONResponse({"error": "nicht angemeldet"}, status_code=401)
+            return RedirectResponse(weiter.headers["Location"], status_code=303)
+    request.state.identitaet = identitaet
+    if zugriff.darf(identitaet, art):
+        return await call_next(request)
+    if pfad == "/" and zugriff.darf(identitaet, "betrieb"):
+        return RedirectResponse("/einrichtung", status_code=303)
+    if pfad.startswith("/api/"):
+        return JSONResponse({"error": "keine Berechtigung"}, status_code=403)
+    text = ("Dafür fehlt deiner Rolle das Recht." if identitaet.roles
+            else "Dein Konto hat in Finance OS keine Rolle.")
+    return TEMPLATES.TemplateResponse(request, "verweigert.html", {
+        "text": text, "betrieb": zugriff.darf(identitaet, "betrieb")}, status_code=403)
 
 
 @app.exception_handler(ledger.EingabeError)
@@ -169,28 +173,35 @@ async def _eingabefehler(request: Request, fehler: ledger.EingabeError) -> JSONR
     return JSONResponse({"error": str(fehler), "feld": fehler.feld}, status_code=400)
 
 
-@app.get("/login", response_class=HTMLResponse)
-def login_form() -> HTMLResponse:
-    return HTMLResponse(_anmeldeseite())
+class _ZugangsSeiten:
+    """Die Anmeldeseiten von zugang, fuer das Hauptbuch, das gerade gilt.
+
+    Das `Zugang` entsteht erst bei der ersten Anfrage (und wechselt, wenn ein Test oder ein
+    anderer Datenordner ein anderes liefert): beim Import darf keine Datei entstehen.
+    """
+
+    def __init__(self) -> None:
+        self._apps: dict[int, FastAPI] = {}
+
+    async def __call__(self, scope, receive, send) -> None:
+        z = anmeldung.zugang()
+        if id(z) not in self._apps:
+            seiten = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+            z.add_template_globals(**TEMPLATES.env.globals)
+            z._jinja.filters.update(TEMPLATES.env.filters)
+            z.install(seiten)
+            self._apps[id(z)] = seiten
+        await self._apps[id(z)](scope, receive, send)
 
 
-@app.post("/login")
-async def login(request: Request):
-    from finos.web import auth as _auth
-
-    formular = await request.form()
-    if not _auth.passwort_stimmt(str(formular.get("passwort") or "")):
-        return HTMLResponse(_anmeldeseite(falsch=True), status_code=401)
-    antwort = RedirectResponse("/monatsabschluss", status_code=303)
-    antwort.set_cookie(_auth.COOKIE, _auth.token_bauen(),
-                       max_age=_auth.GUELTIG_SEKUNDEN, httponly=True,
-                       samesite="lax")
-    return antwort
+_zugangsseiten = _ZugangsSeiten()
+for _pfad in ("/einrichten", "/anmeldung", "/abmelden", "/auth/login", "/auth/callback"):
+    app.add_route(_pfad, _zugangsseiten, methods=["GET", "POST"], include_in_schema=False)
 
 # Die Reihenfolge ist Lesereihenfolge, keine Bedeutung: keine zwei Routen
 # teilen sich einen Pfad, also entscheidet sie nichts.
 for _teil in (start, buchungen, konten, abos, auswertung, immobilien, kredite,
               planung, ziele, renten, annahmen, regeln, reihen, kategorien, energie, geteilt,
-              system, einrichtung, einlesen, vorlagen, vorschlaege, telefon):
+              system, einrichtung, einlesen, vorlagen, vorschlaege, telefon, zugang):
     app.include_router(_teil.router)
 app.mount("/statisch", StaticFiles(directory=STATISCH), name="statisch")

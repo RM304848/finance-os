@@ -13,6 +13,11 @@ WORKDIR /app
 COPY requirements.lock ./
 RUN pip install --no-deps -r requirements.lock
 
+# Die gemeinsame Anmeldung (zugang) als gebautes Paket, genau diese Version; die Pruefsumme
+# steht in vendor/SHA256SUMS und wird hier geprueft.
+COPY vendor ./vendor
+RUN cd vendor && sha256sum -c SHA256SUMS && pip install --no-deps ./zugang-*.whl
+
 # Dann die App selbst, ohne etwas ausserhalb der Sperrliste nachzuladen.
 COPY pyproject.toml LICENSE.md ./
 COPY finos ./finos
@@ -31,5 +36,7 @@ ENV FINOS_DATEN=/daten \
 
 EXPOSE 8765
 # 0.0.0.0 im Container; compose veroeffentlicht den Port nur auf 127.0.0.1.
-# finos verweigert 0.0.0.0 ohne Passwort (`finos passwort`): diese Sperre bleibt.
+# finos verweigert 0.0.0.0 ohne Anmeldung: mit eigenen Passwoertern (`finos passwort`) oder
+# Pocket ID (FINOS_LOGIN=pocket-id und FINOS_OIDC_*, FINOS_PUBLIC_URL) startet es; "kein Login"
+# nur mit FINOS_ONLY_THIS_COMPUTER=1 und einem Port, den compose nur auf 127.0.0.1 veroeffentlicht.
 CMD ["finos", "serve", "--host", "0.0.0.0", "--port", "8765", "--no-reload"]

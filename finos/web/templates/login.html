@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Anmelden · Finance OS{% endblock %}
+{% block kopf %}{% endblock %}
+{% block body %}
+<style>
+  form.anmeldung{width:min(320px,100%);margin:18vh auto 0;display:grid;gap:.5rem}
+  form.anmeldung input,form.anmeldung button{width:100%;padding:.6rem;font-size:16px}
+</style>
+<form class="anmeldung" method="post" action="/anmeldung{% if next %}?next={{ next | urlencode }}{% endif %}">
+  <h1>Finance OS</h1>
+  <p class="zweck">Melde dich an, um deine Finanzen zu öffnen.</p>
+  <label class="muted klein" for="name">Name</label>
+  <input id="name" type="text" name="name" autocomplete="username" autocapitalize="none" autofocus required>
+  <label class="muted klein" for="passwort">Passwort</label>
+  <input id="passwort" type="password" name="password" autocomplete="current-password" required>
+  <button>Anmelden</button>
+  {% if error %}<p class="neg" role="alert">{{ error }}</p>{% endif %}
+</form>
+{% endblock %}

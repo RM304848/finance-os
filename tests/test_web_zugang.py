@@ -1,0 +1,143 @@
+"""Finance OS in den drei Anmeldearten: kein Login, eigene Passwoerter, Pocket ID."""
+
+from __future__ import annotations
+
+import pytest
+import respx
+from fake_pocket_id import FakePocketId
+from fastapi.testclient import TestClient
+from zugang_hilfe import PASSWORT, POCKET, anmelden, client, zugang_einsetzen
+
+from finos import anmeldung
+
+
+def test_ohne_gewaehlten_modus_fuehrt_alles_zum_startbildschirm(monkeypatch, tmp_path):
+    zugang_einsetzen(monkeypatch, tmp_path)
+    c = client()
+    r = c.get("/monatsabschluss")
+    assert r.status_code == 303 and r.headers["location"].startswith("/einrichten")
+    seite = c.get("/einrichten").text
+    assert "Willkommen" in seite and "Pocket" not in seite
+    # Telefon-Manifest und Zustandsprobe bleiben ohne Anmeldung erreichbar.
+    assert c.get("/manifest.webmanifest").status_code == 200
+    assert c.get("/healthz").status_code == 200
+
+
+def test_kein_login_oeffnet_direkt(monkeypatch, tmp_path):
+    zugang_einsetzen(monkeypatch, tmp_path)
+    c = client()
+    c.post("/einrichten", data={"mode": "none"})
+    assert c.get("/ziele").status_code == 200
+
+
+def test_eigene_passwoerter_sperren_seiten_und_schnittstelle(monkeypatch, tmp_path):
+    zugang_einsetzen(monkeypatch, tmp_path)
+    c = client()
+    c.post("/einrichten", data={"mode": "local", "name": "Anna", "password": PASSWORT})
+    assert c.get("/ziele").status_code == 303
+    # Die API antwortet mit 401 und nicht mit einer Anmeldeseite: ein Aufruf aus dem
+    # Seitenskript soll einen Fehler sehen, kein HTML.
+    assert c.post("/api/ziel", json={"id": "fire"}).status_code == 401
+    anmelden(c, "Anna")
+    assert c.get("/ziele").status_code == 200
+    c.post("/abmelden")
+    assert c.get("/ziele").status_code == 303
+    assert c.post("/anmeldung", data={"name": "Anna", "password": "falsch"}).status_code == 401
+
+
+def test_eine_fremde_seite_darf_nicht_schreiben(monkeypatch, tmp_path):
+    zugang_einsetzen(monkeypatch, tmp_path).set_mode("none", name="Anna")
+    r = client().post("/api/ziel", json={"id": "fire"}, headers={"origin": "http://boese.example"})
+    assert r.status_code == 403
+
+
+def test_das_telefon_holt_manifest_und_symbole_ohne_anmeldung(monkeypatch, tmp_path):
+    zugang_einsetzen(monkeypatch, tmp_path).set_mode("local", name="Anna", password=PASSWORT)
+    c = client()
+    for pfad in ("/manifest.webmanifest", "/sw.js", "/statisch/symbol-192.png",
+                 "/statisch/offline.html"):
+        assert c.get(pfad).status_code == 200, pfad
+    assert c.get("/monatsabschluss").status_code == 303
+    assert c.get("/statisch/../templates/base.html").status_code != 200
+
+
+def test_die_vorschau_ueberspringt_die_anmeldung_nur_von_diesem_rechner(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    from finos.web import server
+
+    monkeypatch.setenv("FINOS_OHNE_PASSWORT", "1")
+    lokal = SimpleNamespace(client=SimpleNamespace(host="127.0.0.1"))
+    fremd = SimpleNamespace(client=SimpleNamespace(host="192.168.1.20"))
+    assert server._ohne_anmeldung(lokal) and not server._ohne_anmeldung(fremd)
+    monkeypatch.delenv("FINOS_OHNE_PASSWORT")
+    assert not server._ohne_anmeldung(lokal)
+
+
+def test_ohne_login_verweigert_der_server_ein_offenes_netz(monkeypatch, tmp_path):
+    from typer.testing import CliRunner
+
+    from finos.cli import app as cli
+
+    z = zugang_einsetzen(monkeypatch, tmp_path)
+    z.set_mode("none", name="Anna")
+    r = CliRunner().invoke(cli, ["serve", "--host", "0.0.0.0", "--no-reload"])
+    assert r.exit_code == 1 and "127.0.0.1" in r.output
+
+
+def test_die_kopfzeile_sagt_wo_der_server_hoert(monkeypatch, tmp_path):
+    from finos.web import auth
+    from finos.web.server import _bindung_text
+
+    monkeypatch.setattr(auth, "PFAD", tmp_path / "server.yaml")
+    z = zugang_einsetzen(monkeypatch, tmp_path)
+    z.set_mode("none", name="Anna")
+    assert _bindung_text() == "localhost only"
+    auth.PFAD.write_text("host: 192.168.1.42\nport: 8765\n", encoding="utf-8")
+    text = _bindung_text()
+    assert "192.168.1.42" in text and "OHNE ANMELDUNG" in text
+
+
+@pytest.fixture
+def pocket():
+    with respx.mock(assert_all_called=False, assert_all_mocked=True) as router:
+        yield FakePocketId(router)
+
+
+def _pocket_client(monkeypatch, tmp_path):
+    zugang_einsetzen(monkeypatch, tmp_path, env=POCKET)
+    from finos.web.server import app
+
+    return TestClient(app, base_url="https://finos.example.test", follow_redirects=False,
+                      raise_server_exceptions=False)
+
+
+def test_pocket_id_user_sieht_die_finanzen(pocket, monkeypatch, tmp_path):
+    c = _pocket_client(monkeypatch, tmp_path)
+    assert c.get("/ziele").status_code == 303
+    assert pocket.finish(c, pocket.start(c)).status_code == 303
+    assert c.get("/ziele").status_code == 200
+    assert c.get("/einrichtung").status_code == 403
+
+
+def test_pocket_id_ohne_gruppe_kein_zugang(pocket, monkeypatch, tmp_path):
+    pocket.claims = {"groups": []}
+    c = _pocket_client(monkeypatch, tmp_path)
+    assert pocket.finish(c, pocket.start(c)).status_code == 403
+    assert c.get("/ziele").status_code == 303
+
+
+def test_pocket_id_nur_admin_sieht_keine_finanzen(pocket, monkeypatch, tmp_path):
+    pocket.claims = {"groups": ["app-finos-admin"]}
+    c = _pocket_client(monkeypatch, tmp_path)
+    pocket.finish(c, pocket.start(c))
+    assert c.get("/ziele").status_code == 403
+    assert c.get("/einrichtung").status_code == 200
+
+
+def test_pocket_id_zeigt_keinen_startbildschirm(pocket, monkeypatch, tmp_path):
+    assert _pocket_client(monkeypatch, tmp_path).get("/einrichten").status_code == 404
+
+
+def test_der_zugang_ist_je_hauptbuch_derselbe():
+    assert anmeldung.zugang() is anmeldung.zugang()

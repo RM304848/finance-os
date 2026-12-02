@@ -1,50 +1,26 @@
-"""Wer darf, wenn die App nicht mehr nur auf localhost hoert.
+"""Wo der Server hoert (`config/server.yaml`) und woher ein schreibender Aufruf kommt.
 
-Eine Anmeldung, kein Benutzerkonto: es gibt genau eine Person, und die soll
-einmal auf dem Telefon ein Passwort eingeben und danach nie wieder. Was hier
-verhindert werden soll, ist nicht ein gezielter Angriff, sondern dass die
-Huerde exakt null ist -- Gaeste im WLAN, mitbenutzte Rechner, jedes Geraet
-mit fragwuerdiger Firmware.
+Wer sich anmelden darf, regelt seit der Anbindung an zugang `finos/konten.py`, wer was darf
+`finos/zugriff.py`. Hier bleiben `host` und `port` und die Herkunftspruefung.
 
-Das Passwort steht NICHT im Klartext in der Konfiguration. Gespeichert wird
-ein scrypt-Hash mit Salz; `finos passwort` fragt danach und schreibt ihn.
-Eine Datei im Projektordner, die das Passwort lesbar enthaelt, waere schlimmer
-als keine Anmeldung, weil sie Sicherheit behauptet.
-
-KEIN TLS. Auf dem Weg Telefon -> Router verschluesselt das VPN des Besitzers,
-der Rest ist sein eigenes Heimnetz. Ein selbstsigniertes Zertifikat, das jeder
-Browser anmeckert, kostet mehr Vertrauen als es schafft -- und ein Nutzer, der
-gelernt hat, Zertifikatswarnungen wegzuklicken, ist schlechter dran als vorher.
+KEIN TLS. Auf dem Weg Telefon -> Router verschluesselt das VPN des Besitzers, der Rest ist
+sein eigenes Heimnetz (auf dem Heimserver davor ein Proxy mit HTTPS). Ein selbstsigniertes
+Zertifikat, das jeder Browser anmeckert, kostet mehr Vertrauen als es schafft -- und ein
+Nutzer, der gelernt hat, Zertifikatswarnungen wegzuklicken, ist schlechter dran als vorher.
 """
 
 from __future__ import annotations
 
-import base64
-import hashlib
-import hmac
-import os
-import secrets
-import time
-
 from finos.pfade import CONFIG_DIR
 
 PFAD = CONFIG_DIR / "server.yaml"
-#: Heisst noch nach dem alten Namen des Werkzeugs (bis 0.6 finctl). Ein neuer Name
-#: meldete jedes angemeldete Geraet ab, auch die App auf dem Telefon.
-COOKIE = "finctl_auth"
-#: Ein Jahr. Wer sich auf seinem eigenen Telefon jede Woche neu anmelden
-#: muss, schaltet die Anmeldung ab -- das waere das schlechtere Ergebnis.
-GUELTIG_SEKUNDEN = 365 * 24 * 3600
-
 KOPF = """# Wie der Server erreichbar ist.
 #
 # `host` steht bewusst hier und nicht nur als Kommandozeilenschalter: ein
 # Schalter wird vergessen, eine Datei nicht. 127.0.0.1 heisst "nur dieser
-# Rechner"; 0.0.0.0 heisst "jedes Geraet im Netz", und dann MUSS ein Passwort
-# gesetzt sein -- `finos serve` verweigert sonst den Start.
-#
-# `passwort_hash` und `geheimnis` schreibt `finos passwort`. Das Passwort
-# selbst steht nirgends; gespeichert wird ein scrypt-Hash mit Salz.
+# Rechner"; 0.0.0.0 heisst "jedes Geraet im Netz", und dann MUSS eine Anmeldung
+# gewaehlt sein -- `finos serve` verweigert sonst den Start. Wer sich anmelden
+# darf, steht nicht hier, sondern im Hauptbuch (Seite "Zugang").
 
 """
 
@@ -67,63 +43,6 @@ def _schreiben(spec: dict) -> None:
 def bindung() -> tuple[str, int]:
     spec = laden()
     return str(spec.get("host") or "127.0.0.1"), int(spec.get("port") or 8765)
-
-
-def passwort_gesetzt() -> bool:
-    return bool(laden().get("passwort_hash"))
-
-
-def passwort_setzen(passwort: str) -> None:
-    """Hash und Sitzungsgeheimnis schreiben. Leeres Passwort entfernt beides."""
-    spec = laden()
-    if not passwort:
-        spec.pop("passwort_hash", None)
-        spec.pop("geheimnis", None)
-    else:
-        salz = os.urandom(16)
-        hash_ = hashlib.scrypt(passwort.encode(), salt=salz, n=2**14, r=8, p=1)
-        spec["passwort_hash"] = (base64.b64encode(salz).decode() + "$"
-                                 + base64.b64encode(hash_).decode())
-        # Ein neues Geheimnis meldet alle Geraete ab. Das ist gewollt: wer das
-        # Passwort wechselt, will genau das.
-        spec["geheimnis"] = secrets.token_urlsafe(32)
-    spec.setdefault("host", "127.0.0.1")
-    spec.setdefault("port", 8765)
-    _schreiben(spec)
-
-
-def passwort_stimmt(passwort: str) -> bool:
-    gespeichert = laden().get("passwort_hash") or ""
-    if "$" not in gespeichert:
-        return False
-    salz_b64, hash_b64 = gespeichert.split("$", 1)
-    erwartet = base64.b64decode(hash_b64)
-    versuch = hashlib.scrypt(passwort.encode(), salt=base64.b64decode(salz_b64),
-                             n=2**14, r=8, p=1)
-    return hmac.compare_digest(versuch, erwartet)
-
-
-def _geheimnis() -> bytes:
-    return str(laden().get("geheimnis") or "").encode()
-
-
-def token_bauen() -> str:
-    ablauf = str(int(time.time()) + GUELTIG_SEKUNDEN)
-    sig = hmac.new(_geheimnis(), ablauf.encode(), hashlib.sha256).hexdigest()
-    return f"{ablauf}.{sig}"
-
-
-def token_gilt(token: str | None) -> bool:
-    if not token or "." not in token:
-        return False
-    ablauf, sig = token.rsplit(".", 1)
-    erwartet = hmac.new(_geheimnis(), ablauf.encode(), hashlib.sha256).hexdigest()
-    if not hmac.compare_digest(sig, erwartet):
-        return False
-    try:
-        return int(ablauf) > time.time()
-    except ValueError:
-        return False
 
 
 def herkunft_passt(origin: str | None, host: str | None) -> bool:

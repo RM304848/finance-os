@@ -6,6 +6,25 @@ macht daraus beim Veröffentlichen die neue Version.
 
 ## Unveröffentlicht
 
+- **Neue Anmeldung mit Rollen:** Finance OS meldet jetzt über den gemeinsamen Anmeldebaustein
+  der Heim-Apps an. Es gibt drei Arten: **kein Login** (nur auf dem eigenen Rechner), **eigene
+  Passwörter** und **Pocket ID** (für den Heimserver, mit Passkey). Die neue Seite **Zugang**
+  zeigt, wie du angemeldet bist, ändert dein Passwort und lässt den Betreiber Nutzer, Rollen
+  und die Art der Anmeldung verwalten; im Terminal geht dasselbe mit `finos nutzer`.
+  - **Dein Passwort gilt weiter.** Beim ersten Start wird das bisherige Passwort zu einem
+    Nutzer namens „Ich“ mit allen Rechten. Wer bisher ohne Passwort auf dem eigenen Rechner
+    arbeitet, bleibt ohne Login. Ein ganz neuer Ordner fragt beim Start einmal nach der Art.
+    Deine Daten bleiben, wie sie sind.
+  - **Rollen:** `user` sieht und erfasst, `superuser` pflegt zusätzlich Regeln, Konten, Kredite
+    und liest Auszüge ein, `admin` betreibt (Sicherung, Wiederherstellung, Update, Nutzer) und
+    sieht nie Finanzseiten. Wer beides braucht, bekommt beide Rollen.
+  - **Ein Haushalt, ein Datenbestand:** Wer die Rolle `user` hat, sieht alles. Eine Sicht je
+    Person gibt es nicht.
+  - Angemeldet bleibst du jetzt 30 Tage statt eines Jahres (mit Pocket ID 24 Stunden); das
+    Telefon fragt also öfter nach. `finos passwort` setzt das Passwort eines Nutzers.
+  - Wer die App im Netz erreichbar macht, braucht eine Anmeldung; „kein Login“ wird dort
+    abgelehnt.
+
 - **Der Befehl heißt jetzt `finos`:** Wer Finance OS im Terminal startet, tippt `finos serve`,
   `finos ort`, `finos mcp` und so weiter statt `finctl …`. Die App selbst heißt weiter
   **Finance OS**, deine Daten bleiben, wo sie sind, und angemeldet bleibst du auch. Wer nur die

@@ -141,6 +141,8 @@ from finos.web import auth
 auth.PFAD = pathlib.Path(tempfile.mkdtemp()) / "server.yaml"
 from fastapi.testclient import TestClient
 from finos.web.server import app
+from finos import anmeldung
+anmeldung.zugang().set_mode("none", name="Probe")
 from finos import bestaende
 from finos.ledger import db as ledger
 from finos.web.basis import conn as verbindung

@@ -9,13 +9,11 @@ from __future__ import annotations
 
 import re
 import struct
-import tempfile
-from pathlib import Path
 
 from fastapi.testclient import TestClient
 
 import finos.web.server as srv
-from finos.web import auth, basis
+from finos.web import basis
 
 
 def _png_groesse(inhalt: bytes) -> tuple[int, int]:
@@ -59,22 +57,3 @@ def test_service_worker_cacht_nur_die_offline_seite():
     assert "nicht erreichbar" in client.get("/statisch/offline.html").text
 
 
-def test_mit_passwort_holt_das_telefon_manifest_und_symbole_ohne_anmeldung():
-    """Hinter der Anmeldung bekaeme das Telefon die Anmeldeseite statt des Manifests."""
-    echt = auth.PFAD
-    tmp = tempfile.TemporaryDirectory()
-    auth.PFAD = Path(tmp.name) / "server.yaml"
-    try:
-        auth.passwort_setzen("pytest-geheim")
-        zu = TestClient(srv.app)
-        for pfad in ("/manifest.webmanifest", "/sw.js", "/statisch/symbol-192.png",
-                     "/statisch/offline.html"):
-            assert zu.get(pfad).status_code == 200, pfad
-        assert zu.get("/monatsabschluss").status_code == 401
-        assert zu.get("/statisch/../templates/base.html").status_code != 200
-        # Auch die Anmeldeseite traegt das Manifest: wer dort "Zum Home-Bildschirm"
-        # tippt, bekommt die App mit Symbol.
-        assert 'rel="manifest"' in zu.get("/monatsabschluss").text
-    finally:
-        auth.PFAD = echt
-        tmp.cleanup()
