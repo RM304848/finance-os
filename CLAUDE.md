@@ -41,14 +41,24 @@ Nutzer oder einer Gruppe (z. B. dem Haushalt), nichts ist sichtbar, was
 nicht freigegeben ist. Admin betreibt die App, liest aber keine fremden
 Finanzdaten.
 
-Für finos heißt das, später und in eigenen Schritten:
-- Das eine Haushalts-Passwort wird durch den Anmeldedienst ersetzt.
-- Heute gehört alles einem Haushalt. Das bleibt der Normalfall: die Daten
-  gehören der Gruppe des Haushalts. Mehrere Haushalte oder private Konten
-  einzelner Personen sind eine eigene Entscheidung, passend zu
-  `docs/Generalization_plan.md`.
-
-Bis der Anmeldedienst läuft, ändert sich am Code nichts.
+Für finos gilt seit dem 02.12.2026 (Schritt 4b, Zweig `zugang-anbindung`):
+- Die Anmeldung kommt vom gemeinsamen Baustein `zugang` (Rad in `vendor/`, mit
+  `SHA256SUMS`, geprüft von `tests/test_vendor.py` und beim Bau des Images). Drei Arten:
+  kein Login, eigene Passwörter (beides wählt der Startbildschirm beim ersten Start eines
+  leeren Ordners), Pocket ID (nur per Einstellung `FINOS_LOGIN=pocket-id`, `FINOS_OIDC_*`,
+  `FINOS_PUBLIC_URL`). Die Tabellen `zugang_*` liegen im Hauptbuch (`finos/anmeldung.py`).
+- Das alte Haushaltspasswort wandert beim ersten Start in einen lokalen Nutzer („Ich“, alle
+  Rollen) und gilt weiter; `server.yaml` behält nur `host` und `port` (Kopie:
+  `server.yaml.vor-zugang`). Ein Ordner mit Daten und ohne Passwort bekommt „kein Login“.
+- **Kein Besitzer je Zeile, keine Gruppe `household`:** ein Datenordner ist ein Haushalt, wer
+  die Rolle `user` hat, sieht ihn ganz. Kommt eine Sicht je Person, wird das Datenmodell
+  gesamt umgebaut und migriert (Entscheidung Rahul, 02.12.2026).
+- Die eine Zugriffsfunktion ist `finos/zugriff.py`: `lesen`/`aendern` (user, superuser),
+  `verwalten` (superuser), `betrieb` (admin, nie Finanzdaten), `angemeldet`, `offen`. Eine neue
+  Route ist ohne Eintrag eine Finanzseite; Pflege und Betrieb stehen dort in der Tabelle, und
+  `tests/test_zugriff.py` prüft jede Route gegen jede Rolle.
+- Hinter dem Proxy zusätzlich `FINOS_ONLY_THIS_COMPUTER=1` nur, wenn der Container „kein
+  Login“ hat; sonst verweigert `finos serve` 0.0.0.0 ohne Anmeldung.
 
 ## Neufassung: zwei Datenordner
 

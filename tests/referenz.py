@@ -291,7 +291,8 @@ RECHNERSACHE = {"/api/backup/ziel", "/api/datenordner"}
 NUR_TEXT = {"/handbuch"}
 # Was das Telefon holt, um Finance OS als App anzulegen (routen/telefon.py): Name,
 # Symbole und Service Worker. Keine Ausgabe ueber das Geld.
-HUELLE = {"/manifest.webmanifest", "/sw.js"}
+HUELLE = {"/manifest.webmanifest", "/sw.js", "/zugang", "/einrichten", "/anmeldung", "/abmelden",
+          "/auth/login", "/auth/callback"}
 
 
 def _get_pfade(routen, praefix: str = "") -> set[str]:

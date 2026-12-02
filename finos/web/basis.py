@@ -137,7 +137,10 @@ def _bindung_text() -> str:
     host, _ = _auth.bindung()
     if host in ("127.0.0.1", "localhost", "::1"):
         return "localhost only"
-    return f"im Netz ({host})" + ("" if _auth.passwort_gesetzt() else " · OHNE PASSWORT")
+    from finos import anmeldung
+
+    angemeldet = anmeldung.zugang().mode in ("local", "pocket-id")
+    return f"im Netz ({host})" + ("" if angemeldet else " · OHNE ANMELDUNG")
 
 
 TEMPLATES.env.globals["bindung_text"] = _bindung_text

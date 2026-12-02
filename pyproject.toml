@@ -19,13 +19,15 @@ dependencies = [
     "jinja2>=3.1",
     "python-multipart>=0.0.9",   # FastAPI form posts
     "filelock>=3.13",            # Sperre beim Schreiben, auch auf Windows
+    "zugang==0.2.0",             # Anmeldung; gebautes Paket in vendor/
     "pyobjc-framework-Cocoa>=10; sys_platform == 'darwin'",  # Symbol in der Menueleiste
 ]
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0", "pytest-xdist>=3.6", "ruff>=0.6", "httpx>=0.27",  # httpx: FastAPI TestClient
        "pytest-playwright>=0.5",   # tests/test_browser.py; ohne es wird die Datei uebersprungen
-       "build>=1.0"]               # tests/test_paket.py baut ein Rad
+       "build>=1.0",               # tests/test_paket.py baut ein Rad
+       "respx>=0.22"]              # falscher Pocket-ID-Dienst in tests/test_web_zugang.py
 
 [project.scripts]
 finos = "finos.cli:app"

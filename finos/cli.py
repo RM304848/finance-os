@@ -1005,37 +1005,143 @@ def backup(
     _emit(payload, json, render)
 
 
+def _zugang():
+    """Das Zugang des Hauptbuchs; eine falsche Einstellung wird eine Meldung, kein Traceback."""
+    from zugang import StartupError
+
+    from finos import anmeldung
+
+    try:
+        return anmeldung.zugang()
+    except StartupError as fehler:
+        typer.secho(str(fehler), fg=typer.colors.RED, err=True)
+        raise typer.Exit(1) from None
+
+
+def _rollen_lesen(text: str) -> tuple[str, ...]:
+    from finos import anmeldung
+
+    rollen = tuple(r.strip() for r in text.split(",") if r.strip())
+    if not rollen or any(r not in anmeldung.ROLLEN for r in rollen):
+        typer.secho(f"Rollen: {', '.join(anmeldung.ROLLEN)} (mit Komma).", fg=typer.colors.RED,
+                    err=True)
+        raise typer.Exit(1)
+    return rollen
+
+
+def _nutzer_finden(z, name: str):
+    for u in z.users.list():
+        if u.name.lower() == name.strip().lower():
+            return u
+    typer.secho(f"Den Nutzer \u201e{name}\u201c gibt es nicht.", fg=typer.colors.RED, err=True)
+    raise typer.Exit(1)
+
+
 @app.command()
 def passwort(
-    entfernen: bool = typer.Option(False, "--entfernen",
-                                   help="Anmeldung wieder abschalten."),
+    name: str = typer.Argument(None, help="Der Nutzer; bei nur einem Nutzer nicht noetig."),
+    entfernen: bool = typer.Option(
+        False, "--entfernen", help="Auf \u201ekein Login\u201c zurueck (nur mit einem Nutzer)."),
 ) -> None:
-    """Das Passwort fuer den Netzzugang setzen.
+    """Das Passwort eines Nutzers setzen (eigene Passwoerter, siehe `finos nutzer`).
 
-    Gespeichert wird ein scrypt-Hash mit Salz, nicht das Passwort. Eine Datei
-    im Projektordner, die es lesbar enthaelt, waere schlimmer als keine
-    Anmeldung, weil sie Sicherheit behauptet.
-
-    Ein neues Passwort meldet alle Geraete ab. Das ist gewollt.
+    Gespeichert wird ein argon2-Hash, nicht das Passwort. Ein neues Passwort meldet die
+    Geraete dieses Nutzers ab. Mit Pocket ID gibt es hier nichts zu setzen.
     """
-    from finos.web import auth as _auth
+    from zugang import ModeError
 
-    if entfernen:
-        _auth.passwort_setzen("")
-        typer.secho("Anmeldung abgeschaltet. Nur noch auf 127.0.0.1 vertretbar.",
+    z = _zugang()
+    if z.mode == "pocket-id":
+        typer.secho("Die Anmeldung laeuft ueber Pocket ID; Passwoerter gibt es hier nicht.",
                     fg=typer.colors.YELLOW)
         return
+    try:
+        if entfernen:
+            z.set_mode("none")
+            typer.secho("Anmeldung abgeschaltet. Nur noch auf 127.0.0.1 vertretbar.",
+                        fg=typer.colors.YELLOW)
+            return
+        nutzer = z.users.list()
+        if name is None and len(nutzer) == 1:
+            ziel = nutzer[0]
+        elif name is None:
+            typer.secho("Mehrere Nutzer: `finos passwort NAME`.", fg=typer.colors.RED, err=True)
+            raise typer.Exit(1)
+        else:
+            ziel = _nutzer_finden(z, name)
+        eingabe = typer.prompt("Passwort", hide_input=True, confirmation_prompt=True)
+        z.users.set_password(ziel.id, eingabe)
+        if z.mode in (None, "none"):
+            z.set_mode("local", password=eingabe)
+    except ModeError as fehler:
+        typer.secho(str(fehler), fg=typer.colors.RED, err=True)
+        raise typer.Exit(1) from None
+    typer.secho(f"Passwort fuer {ziel.name} gesetzt.", fg=typer.colors.GREEN)
+
+
+nutzer_app = typer.Typer(help="Nutzer, Rollen und Passwoerter (eigene Passwoerter).",
+                         no_args_is_help=True)
+app.add_typer(nutzer_app, name="nutzer")
+
+
+@nutzer_app.command("liste")
+def nutzer_liste() -> None:
+    """Wer sich anmelden darf, mit Rollen."""
+    z = _zugang()
+    typer.echo(f"Anmeldung: {z.mode or 'noch nicht gewaehlt'}")
+    for u in z.users.list():
+        typer.echo(f"  {u.name}: {', '.join(sorted(u.roles)) or '-'}"
+                   + ("" if u.has_password else "  (ohne Passwort)"))
+
+
+@nutzer_app.command("anlegen")
+def nutzer_anlegen(
+    name: str,
+    rollen: str = typer.Option("user", "--rollen", help="user, superuser, admin (mit Komma)."),
+) -> None:
+    """Einen Nutzer mit eigenem Passwort anlegen."""
+    from zugang import ModeError
+
+    z = _zugang()
     eingabe = typer.prompt("Passwort", hide_input=True, confirmation_prompt=True)
-    if len(eingabe) < 8:
-        typer.secho("Mindestens acht Zeichen.", fg=typer.colors.RED, err=True)
+    try:
+        z.users.create(name, eingabe, _rollen_lesen(rollen))
+    except ModeError as fehler:
+        typer.secho(str(fehler), fg=typer.colors.RED, err=True)
+        raise typer.Exit(1) from None
+    typer.secho(f"{name} angelegt.", fg=typer.colors.GREEN)
+
+
+@nutzer_app.command("rollen")
+def nutzer_rollen(
+    name: str, rollen: str = typer.Argument(..., help="z. B. user,superuser"),
+) -> None:
+    """Die Rollen eines Nutzers setzen (ersetzt die bisherigen)."""
+    from finos.web.routen.zugang import letzter_betreiber
+
+    z = _zugang()
+    ziel, neu = _nutzer_finden(z, name), _rollen_lesen(rollen)
+    if "admin" not in neu and letzter_betreiber(z, ziel.id):
+        typer.secho("Es muss mindestens eine Person mit der Rolle admin bleiben.",
+                    fg=typer.colors.RED, err=True)
         raise typer.Exit(1)
-    _auth.passwort_setzen(eingabe)
-    host, _ = _auth.bindung()
-    typer.secho("Gesetzt. Alle angemeldeten Geraete muessen sich neu anmelden.",
-                fg=typer.colors.GREEN)
-    if host in ("127.0.0.1", "localhost"):
-        typer.echo(f"  config/server.yaml steht auf host: {host} -- fuer den "
-                   f"Zugriff aus dem Netz dort die LAN-Adresse eintragen.")
+    z.users.set_roles(ziel.id, neu)
+    typer.secho("Gespeichert.", fg=typer.colors.GREEN)
+
+
+@nutzer_app.command("entfernen")
+def nutzer_entfernen(name: str) -> None:
+    """Einen Nutzer entfernen. Die Finanzdaten gehoeren dem Haushalt und bleiben."""
+    from finos.web.routen.zugang import letzter_betreiber
+
+    z = _zugang()
+    ziel = _nutzer_finden(z, name)
+    if letzter_betreiber(z, ziel.id):
+        typer.secho("Die letzte Person mit der Rolle admin bleibt.", fg=typer.colors.RED,
+                    err=True)
+        raise typer.Exit(1)
+    z.users.delete(ziel.id)
+    typer.secho(f"{ziel.name} entfernt. Die Finanzdaten bleiben.", fg=typer.colors.GREEN)
 
 
 @app.command()
@@ -1808,20 +1914,19 @@ def serve(
         import os
 
         os.environ["FINOS_OHNE_PASSWORT"] = "1"
-    # Im Netz erreichbar UND ohne Passwort gibt es nicht. Das ist die eine
-    # Stelle, an der ein vergessener Schalter das ganze Finanzleben offenlegt,
-    # und ein Hinweis im Handbuch haette dagegen nichts ausgerichtet.
-    if host not in ("127.0.0.1", "localhost", "::1") and not _auth.passwort_gesetzt():
-        typer.secho(
-            f"host = {host} macht die App im Netz erreichbar, und es ist kein "
-            f"Passwort gesetzt.\n"
-            f"Jedes Geraet im WLAN koennte dann alles lesen und aendern.\n\n"
-            f"  finos passwort        setzt eines\n"
-            f"  --host 127.0.0.1       bleibt lokal",
-            fg=typer.colors.RED, err=True)
-        raise typer.Exit(1)
+    # Im Netz erreichbar UND ohne Anmeldung gibt es nicht. Das ist die eine Stelle, an der ein
+    # vergessener Schalter das ganze Finanzleben offenlegt, und ein Hinweis im Handbuch haette
+    # dagegen nichts ausgerichtet. (Im Container: FINOS_ONLY_THIS_COMPUTER=1 mit einem Port,
+    # den compose nur auf 127.0.0.1 veroeffentlicht.)
+    from zugang import StartupError
+
+    try:
+        _zugang().check_startup(host)
+    except StartupError as fehler:
+        typer.secho(str(fehler), fg=typer.colors.RED, err=True)
+        raise typer.Exit(1) from None
     typer.secho(f"Finance OS -> http://{host}:{port}"
-                + (" (ohne Passwort)" if ohne_passwort else ""), fg=typer.colors.GREEN)
+                + (" (ohne Anmeldung)" if ohne_passwort else ""), fg=typer.colors.GREEN)
     uvicorn.run("finos.web.server:app", host=host, port=port,
                 reload=reload, log_level="warning")
 

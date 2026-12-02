@@ -33,6 +33,8 @@ auth.PFAD = pathlib.Path(tempfile.mkdtemp()) / "server.yaml"
 from fastapi.testclient import TestClient
 from finos import module
 from finos.web.server import app
+from finos import anmeldung
+anmeldung.zugang().set_mode("none", name="Probe")
 
 # Ein Neuling beginnt mit der Basis und schaltet Module nach und nach dazu.
 # Keine Seite darf dann abstuerzen -- also alle einmal eingeschaltet.
@@ -146,6 +148,8 @@ auth.PFAD = pathlib.Path(tempfile.mkdtemp()) / "server.yaml"
 from fastapi.testclient import TestClient
 from finos import konten, module
 from finos.web.server import app
+from finos import anmeldung
+anmeldung.zugang().set_mode("none", name="Probe")
 
 cl = TestClient(app, raise_server_exceptions=False)
 ergebnis = {}

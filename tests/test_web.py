@@ -369,7 +369,7 @@ def test_the_dashboard_binds_to_localhost_by_default():
     assert port > 0
 
     # Und die Datei, sobald sie geschrieben wird, sagt, was ein anderer Wert bedeutet.
-    assert "Passwort" in auth.KOPF
+    assert "Anmeldung" in auth.KOPF
 
 
 def test_update_and_backup_share_the_cli_code_path():
@@ -3402,10 +3402,10 @@ def test_the_header_collapses_on_a_phone():
     assert "makeSortable(t);" in resize      # Sortieren bleibt
 
 
-def test_the_app_refuses_to_listen_on_the_network_without_a_password():
+def test_the_app_refuses_to_listen_on_the_network_without_a_login():
     """Die eine Stelle, an der ein vergessener Schalter alles offenlegt.
 
-    `--host 0.0.0.0` ohne Passwort heisst: jedes Gerät im WLAN liest und
+    `--host 0.0.0.0` ohne Anmeldung heisst: jedes Gerät im WLAN liest und
     ändert das vollständige Finanzleben. Ein Hinweis im Handbuch hätte dagegen
     nichts ausgerichtet -- der Start muss sich weigern.
     """
@@ -3416,54 +3416,7 @@ def test_the_app_refuses_to_listen_on_the_network_without_a_password():
     ergebnis = CliRunner().invoke(cli, ["serve", "--host", "0.0.0.0"])
     assert ergebnis.exit_code == 1
     ausgabe = ergebnis.output + str(ergebnis.exception or "")
-    assert "Passwort" in ausgabe
-
-
-def test_a_password_gates_the_whole_app_and_a_cookie_keeps_it_open():
-    """Eine Anmeldung, kein Benutzerkonto.
-
-    Es gibt genau eine Person; sie soll einmal auf dem Telefon ein Passwort
-    eingeben und danach nie wieder. Ohne gesetztes Passwort ändert sich gar
-    nichts -- auf localhost wäre die Abfrage nur Reibung.
-    """
-    import tempfile
-
-    from fastapi.testclient import TestClient
-
-    import finos.web.server as srv
-    from finos.web import auth
-
-    # NICHT in config/server.yaml: ein Test, der die echte Konfiguration
-    # anfasst, laesst irgendwann ein Passwort darin stehen, und dann geht die
-    # Seite nicht mehr auf. Genau das ist einmal passiert.
-    echt = auth.PFAD
-    tmp = tempfile.TemporaryDirectory()
-    auth.PFAD = Path(tmp.name) / "server.yaml"
-    pfad = auth.PFAD
-    try:
-        assert TestClient(srv.app).get("/ziele").status_code == 200   # offen
-
-        auth.passwort_setzen("pytest-geheim")
-        zu = TestClient(srv.app)
-        assert zu.get("/ziele").status_code == 401
-        # Die API antwortet mit 401 und nicht mit einer Anmeldeseite: ein
-        # Aufruf aus dem Seitenskript soll einen Fehler sehen, kein HTML.
-        assert zu.post("/api/ziel", json={"id": "fire"}).status_code == 401
-        assert zu.post("/login", data={"passwort": "falsch"}).status_code == 401
-
-        antwort = zu.post("/login", data={"passwort": "pytest-geheim"},
-                          follow_redirects=False)
-        assert antwort.status_code == 303
-        assert auth.COOKIE in antwort.cookies
-        assert zu.get("/ziele").status_code == 200
-
-        # Das Passwort selbst steht nirgends in der Datei.
-        text = pfad.read_text(encoding="utf-8")
-        assert "pytest-geheim" not in text
-        assert "passwort_hash" in text and "geheimnis" in text
-    finally:
-        auth.PFAD = echt
-        tmp.cleanup()
+    assert "Login" in ausgabe
 
 
 def test_a_post_from_a_foreign_page_is_refused():
@@ -3506,7 +3459,7 @@ def test_the_header_says_where_the_server_listens():
         text = _bindung_text()
         assert "192.168.1.42" in text
         # Und ohne Passwort steht es in der Kopfzeile, nicht nur im Log.
-        assert "OHNE PASSWORT" in text
+        assert "OHNE ANMELDUNG" in text
     finally:
         auth.PFAD = echt
         tmp.cleanup()

@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Willkommen · Finance OS{% endblock %}
+{% block kopf %}{% endblock %}
+{% block body %}
+<style>
+  form.anmeldung{width:min(420px,100%);margin:12vh auto 0;display:grid;gap:.5rem}
+  form.anmeldung input[type=text],form.anmeldung input[type=password],form.anmeldung button{width:100%;padding:.6rem;font-size:16px}
+</style>
+<form class="anmeldung" method="post" action="/einrichten">
+  <h1>Willkommen bei Finance OS</h1>
+  <p class="zweck">Wie soll Finance OS geöffnet werden? Das lässt sich später auf „Zugang“ ändern.</p>
+  {% if error %}<p class="neg" role="alert">{{ error }}</p>{% endif %}
+  <label><input type="radio" name="mode" value="none" checked> <strong>Ohne Anmeldung</strong></label>
+  <p class="muted klein">Jeder am Rechner kann öffnen.</p>
+  <label><input type="radio" name="mode" value="local"> <strong>Eigene Passwörter</strong></label>
+  <p class="muted klein">Jede Person hat ein Passwort.</p>
+  <p class="muted klein">Nur für eigene Passwörter:</p>
+  <label class="muted klein" for="name">Name</label>
+  <input id="name" type="text" name="name" autocomplete="username" autocapitalize="none">
+  <label class="muted klein" for="passwort">Passwort (mindestens {{ min_length }} Zeichen)</label>
+  <input id="passwort" type="password" name="password" autocomplete="new-password" minlength="{{ min_length }}">
+  <button>Weiter</button>
+</form>
+{% endblock %}

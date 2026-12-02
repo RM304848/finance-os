@@ -101,6 +101,12 @@ def test_the_app_sets_itself_up_starts_and_quits(tmp_path):
         else:
             pytest.fail("der Server kam nicht hoch")
         assert (daten / "data" / "finance.db").exists()
+        # Ein leerer Ordner fragt zuerst, wie die App geoeffnet wird (Startbildschirm).
+        with urllib.request.urlopen(f"{adresse}/einrichtung", timeout=5) as a:
+            assert "Willkommen" in a.read().decode("utf-8")
+        wahl = urllib.request.Request(f"{adresse}/einrichten", data=b"mode=none", method="POST")
+        with urllib.request.urlopen(wahl, timeout=5):
+            pass
         with urllib.request.urlopen(f"{adresse}/einrichtung", timeout=5) as a:
             seite = a.read().decode("utf-8")
         assert "appBeenden()" in seite and "Beenden</button>" in seite

@@ -68,11 +68,12 @@ APP = ("finos/cli.py", "finos/ops.py", "finos/monatsabschluss.py", "finos/friste
        "finos/starter.py", "finos/menueleiste.py", "finos/nachfuehren.py",
        "finos/umstellen.py", "finos/umstellen_form.py", "finos/umstellen_lagen.py",
        "finos/umstellen_paare.py", "finos/umstellen_tabelle.py", "finos/web/",
-       "finos/mcp/")
+       "finos/mcp/", "finos/anmeldung.py", "finos/zugriff.py")
 
 #: Seiten, die keinem Modul gehoeren.
 APP_SEITEN = ("/", "/monatsabschluss", "/fristen.ics", "/einrichtung", "/vorlagen",
-              "/vorlagen/anbindung", "/vorschlaege", "/handbuch", "/healthz", "/login",
+              "/vorlagen/anbindung", "/vorschlaege", "/handbuch", "/healthz", "/zugang",
+              "/einrichten", "/anmeldung", "/abmelden", "/auth/login", "/auth/callback",
               "/manifest.webmanifest", "/sw.js")
 
 MODULE: tuple[Modul, ...] = (
