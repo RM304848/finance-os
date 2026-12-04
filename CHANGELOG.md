@@ -78,6 +78,10 @@ macht daraus beim Veröffentlichen die neue Version.
   neu, etwa nach dem Wechsel vom PDF zum CSV, und hast du beide Schreibweisen auf **Reihen**
   zusammengeführt, gehören jetzt auch die neuen Buchungen zum Vertrag. Bisher zählten sie zusätzlich
   zu seinem Beitrag.
+- **Lebensplan: Vorlage aufgeräumt:** Die Vorlage für den Lebensplan enthält nur noch die Angaben,
+  die Finance OS tatsächlich liest: Geburtsdatum, Krankenversicherung und Rentenalter. Frühere
+  Angaben, die nichts mehr nutzte, sind aus der Vorlage verschwunden. Dein eigener Lebensplan bleibt,
+  wie er ist; nichts an deinen Zahlen ändert sich.
 
 ## 0.6.0 – 2026-11-04
 
