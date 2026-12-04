@@ -140,8 +140,8 @@
          gilt. #}
       <span class="pill {{ 'eigen' if r.source == 'manual' }}" id="src-{{ r.id }}"
             title="{{ 'Eigene Entscheidung — keine Regel überschreibt sie'
-                      if r.source == 'manual' else 'Von einer Regel gesetzt' }}">
-        {{ {'manual': 'von Hand', 'rule': 'Regel', 'default': 'Standard'}.get(r.source, r.source or 'offen') }}{% if r.rule_id %} · {{ r.rule_id }}{% endif %}</span>
+                      if r.source == 'manual' else 'Von einer Regel gesetzt' }}{% if r.rule_id %} ({{ r.rule_id }}){% endif %}">
+        {{ {'manual': 'von Hand', 'rule': 'Regel', 'default': 'Standard'}.get(r.source, r.source or 'offen') }}</span>
     </td>
     {# Wie die Kategorie: speichert beim Waehlen, ein Knopf je Zeile entfaellt. #}
     <td class="obj"><select id="prop-{{ r.id }}" style="width:100%" data-no-combo

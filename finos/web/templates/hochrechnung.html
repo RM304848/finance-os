@@ -21,7 +21,7 @@
    Planzeile und jeder Kredit mit Namen und Link dorthin, wo man ihn aendert. #}
 <form method="get" action="/hochrechnung#fluss" class="suchzeile">
   {% if tempo %}<input type="hidden" name="tempo" value="{{ tempo }}">{% endif %}
-  <select name="fluss" data-no-combo>
+  <select name="fluss" aria-label="Jahr des Flusses" data-no-combo>
     {% for j in fluss_jahre %}<option value="{{ j }}" {{ 'selected' if j == fluss_jahr }}>{{ j }}</option>{% endfor %}
   </select>
   <button class="ghost">Anzeigen</button>

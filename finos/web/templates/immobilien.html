@@ -58,9 +58,9 @@
   {# Drei Felder. Was ein Objekt gekostet hat, steht als einmaliger Betrag in
      der Planung -- zweimal gefragt waeren zwei Wahrheiten. #}
   <tr>
-    <td><input id="o-id" placeholder="kennung" maxlength="41" style="width:8rem"></td>
-    <td colspan="6"><input id="o-name" placeholder="Name" style="width:100%"></td>
-    <td><select id="o-status" data-no-combo style="width:100%">
+    <td><input id="o-id" aria-label="Kennung" placeholder="kennung" maxlength="41" style="width:8rem"></td>
+    <td colspan="6"><input id="o-name" aria-label="Name" placeholder="Name" style="width:100%"></td>
+    <td><select id="o-status" aria-label="Status" data-no-combo style="width:100%">
         {% for wert, text in zustaende.items() %}<option value="{{ wert }}">{{ text }}</option>{% endfor %}
       </select></td>
     <td colspan="2" class="zeilen-knoepfe"><button type="button" onclick="objektAnlegen()">Anlegen</button></td>

@@ -84,7 +84,7 @@
 <div class="note">Kein Geldfluss für diese Auswahl.</div>
 {% else %}
 {% import "_fluss.html" as fl %}
-{{ fl.zeichnen(f) }}
+{{ fl.zeichnen(f, 2) }}
 <div class="note klein">Netto je Kategorie; Umbuchungen zählen nicht. Ein Klick zeigt die Buchungen.
   {%- if basis != 'alles' %} Wohin der Überschuss ging, zeigt
   <a class="plain" href="{{ adresse(request, basis='alles') }}">inkl. Kapital</a>.{% endif %}</div>

@@ -36,6 +36,15 @@ function meldenNeben(knopf, text, fehler){
   m.textContent = ' ' + text;
   m.className = 'meldung fein ' + (fehler ? 'neg' : 'pos');
 }
+// Breite Tabellen zeigen, dass rechts noch etwas kommt.
+function tabellenRand(){
+  document.querySelectorAll('.wrap').forEach(w => w.classList.toggle('mehr-rechts',
+    w.clientWidth > 0 && w.scrollLeft + w.clientWidth < w.scrollWidth - 1));
+}
+document.addEventListener('DOMContentLoaded', tabellenRand);
+window.addEventListener('resize', tabellenRand);
+document.addEventListener('toggle', tabellenRand, true);
+document.addEventListener('scroll', e => { if (e.target.classList?.contains('wrap')) tabellenRand(); }, true);
 // Wie in den anderen Heim-Apps: "/" springt ins Suchfeld, "n" zum Neuanlegen.
 document.addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest('input,textarea,select,[contenteditable]')) return;

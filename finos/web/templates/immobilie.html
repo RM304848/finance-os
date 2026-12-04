@@ -3,7 +3,7 @@
 {% block body %}
 {% import "_notiz.html" as nz %}
 {% include "_combo.html" %}
-<h1>{{ p.name }} <span class="muted" style="font-weight:400">— {{ p.address or '' }}</span></h1>
+<h1>{{ p.name }} <span class="muted zusatz">{{ p.address or '' }}</span></h1>
 <p class="zweck">Ein Objekt: Anschaffung, Abschreibung, geplanter Verkauf und die Buchungen dahinter.</p>
 {{ nz.zeile(notiz, notiz_vom) }}
 
@@ -143,9 +143,9 @@ async function speichernPrognose(knopf){
     <td class="num {{ r.amount_cents|vz }}">{{ r.amount_cents|euro }}</td>
     <td><a class="plain raw" href="/tx/{{ r.id }}" title="{{ r.raw_text }}">{{ r.raw_text }}</a>
         {% if r.note %}<br><span class="pill">{{ r.note }}</span>{% endif %}</td>
-    <td><input id="m-{{ r.split_id }}" class="mgmtsel" style="width:100%" autocomplete="off"
+    <td><input id="m-{{ r.split_id }}" class="mgmtsel" aria-label="Kategorie, {{ r.booking_date }}" style="width:100%" autocomplete="off"
                data-cur="{{ r.mgmt_category_id or '' }}" placeholder="—"></td>
-    <td><input id="t-{{ r.split_id }}" class="taxsel" style="width:100%" autocomplete="off"
+    <td><input id="t-{{ r.split_id }}" class="taxsel" aria-label="Steuer, {{ r.booking_date }}" style="width:100%" autocomplete="off"
                data-cur="{{ r.tax_category_id or '' }}" placeholder="—"></td>
     <td><button class="ghost" onclick="saveSplit({{ r.split_id }})">Speichern</button></td>
   </tr>

@@ -1,6 +1,10 @@
 {# "Was waere wenn" auf /planung: gerechnet mit den gewaehlten Klammern, daneben, was sich
    gegenueber dem Gespeicherten aendert. #}
 {% if konten %}
+<div class="wenn-kurz">
+  {%- if bewegt %}{{ bewegt.name }}: tiefster Stand {{ bewegt.anders|abs|euro }}
+    {{ 'höher' if bewegt.anders > 0 else 'niedriger' }} als gespeichert.
+  {%- else %}Die tiefsten Stände bleiben wie gespeichert.{% endif %}</div>
 <h3>Tiefster Stand in {{ monate // 12 }} Jahren</h3>
 <div class="gf-liste">
   {% for k in konten %}
@@ -8,7 +12,7 @@
     <span class="gf-zeile-text"><b>{{ k.name }}</b>
       <span class="muted klein">{% if k.monat %}{{ k.monat }}{% endif %}{% if k.unter %} · {{ k.unter }} Monat{{ '' if k.unter == 1 else 'e' }} unter der Grenze{% endif %}</span></span>
     <span class="num"><span class="{{ 'neg' if k.unter else '' }}">{{ k.tief|euro }}</span>
-      {% if k.anders %}<br><span class="klein {{ k.anders|vz }}">{{ '+' if k.anders > 0 }}{{ k.anders|euro }}</span>{% endif %}</span>
+      {% if k.anders %}<br><span class="klein {{ k.anders|vz }}">Änderung {{ '+' if k.anders > 0 }}{{ k.anders|euro }}</span>{% endif %}</span>
   </div>
   {% endfor %}
 </div>
@@ -21,7 +25,7 @@
     <span class="gf-zeile-text"><b>{{ z.name }}</b>
       <span class="muted klein">{% if z.jahr %}hochgerechnet {{ z.jahr }}{% endif %}</span></span>
     <span class="num">{{ z.pct|round|int }} %
-      {% if z.anders|round|int %}<br><span class="klein {{ 'pos' if z.anders > 0 else 'neg' }}">{{ '+' if z.anders > 0 }}{{ z.anders|round|int }} Punkte</span>{% endif %}</span>
+      {% if z.anders|round|int %}<br><span class="klein {{ 'pos' if z.anders > 0 else 'neg' }}">Änderung {{ '+' if z.anders > 0 }}{{ z.anders|round|int }} Prozentpunkte</span>{% endif %}</span>
   </div>
   {% endfor %}
 </div>

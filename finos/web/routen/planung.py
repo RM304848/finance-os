@@ -147,7 +147,9 @@ def _vergleich(an: set[str]) -> dict:
              for k, t in dann["ziele"].items()
              if k in heute["ziele"] and t.get("projiziert_pct") is not None
              and heute["ziele"][k].get("projiziert_pct") is not None]
-    return {"konten": konten, "ziele": ziele, "monate": _WENN_MONATE}
+    # Das Konto, das sich am staerksten bewegt: die Antwort in einer Zeile, ueber den Listen.
+    bewegt = max((k for k in konten if k["anders"]), key=lambda k: abs(k["anders"]), default=None)
+    return {"konten": konten, "ziele": ziele, "monate": _WENN_MONATE, "bewegt": bewegt}
 
 
 @router.get("/planung/was-waere-wenn", response_class=HTMLResponse)

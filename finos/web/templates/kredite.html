@@ -25,12 +25,6 @@
         {%- if l.szenario_an %}, eingeschaltet{% else %}, aus{% endif %}{% endif %}</span>
   </summary>
 
-{# Fremde Vertraege muessen weg koennen: eine Rate, die niemand zahlt,
-   drueckt den Tiefpunkt jedes Monats. #}
-<p class="zeilen-knoepfe" style="margin:0 0 .6rem">
-  <button type="button" class="ghost" onclick="kreditEntfernen(this, '{{ l.id }}', '{{ l.name }}')"
-    {{- nz.geht_mit(l.notiz) }}>Entfernen</button>
-  <span class="muted klein" id="weg-{{ l.id }}"></span></p>
 {{ nz.zeile(l.notiz, l.notiz_vom) }}
 
 {% if l.verkauf %}
@@ -200,6 +194,12 @@
 </details>
 {% endif %}
 {% endif %}
+{# Fremde Vertraege muessen weg koennen: eine Rate, die niemand zahlt,
+   drueckt den Tiefpunkt jedes Monats. #}
+<p class="zeilen-knoepfe" style="margin:0 0 .6rem">
+  <button type="button" class="ghost" onclick="kreditEntfernen(this, '{{ l.id }}', '{{ l.name }}')"
+    {{- nz.geht_mit(l.notiz) }}>Entfernen</button>
+  <span class="muted klein" id="weg-{{ l.id }}"></span></p>
 </details>
 {% endfor %}
 <script>

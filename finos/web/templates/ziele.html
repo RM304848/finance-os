@@ -35,7 +35,8 @@
 {% endif %}
 {% for t in targets %}
 <div class="card ziel-karte" data-ziel="{{ t.id }}">
-  <div style="display:flex;justify-content:space-between;align-items:baseline;gap:1rem">
+  {# Der Name bleibt in einer Zeile; passen die Zahlen nicht daneben, rutschen sie darunter. #}
+  <div class="ziel-kopf">
     <strong><span class="griff" title="Ziehen, um die Reihenfolge zu ändern">⠿</span>{{ t.name }}
       {%- if t.fest %} <span class="pill" title="Gerechnet aus Hochrechnung, Renten und Annahmen">gerechnet</span>{% endif %}</strong>
     <span class="muted klein">
@@ -169,6 +170,8 @@
   .griff{cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;
          color:var(--muted);padding:0 .45rem 0 0;font-weight:400}
   .ziel-karte.zieht{opacity:.55}
+  .ziel-kopf{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:.15rem 1rem}
+  .ziel-kopf>strong{flex:0 0 auto;max-width:100%}
   .ziel-zeile{display:flex;justify-content:space-between;align-items:center;gap:1rem}
   .ziel-bearbeiten{border-top:1px solid var(--line);margin-top:.6rem;padding-top:.6rem}
   .rechenweg-ziel ul{margin:.4rem 0;padding-left:1.1rem}

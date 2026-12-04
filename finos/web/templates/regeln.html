@@ -7,8 +7,8 @@
 <p class="zweck">Welche Regel welche Buchung zuordnet — mit Vorschau, bevor du speicherst.</p>
 
 <form class="suchzeile" method="get" action="/regeln">
-  <input name="q" value="{{ q }}" placeholder="Kennung, Name oder Text">
-  <select name="kategorie" data-placeholder="alle Kategorien">
+  <input name="q" aria-label="Regeln suchen" value="{{ q }}" placeholder="Kennung, Name oder Text">
+  <select name="kategorie" aria-label="Kategorie" data-placeholder="alle Kategorien">
     <option value="">alle Kategorien</option>
     {% for c in categories %}<option value="{{ c.id }}"{% if c.id == kategorie %} selected{% endif %}>{{ c.label }}</option>{% endfor %}
   </select>

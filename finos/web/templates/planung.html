@@ -21,11 +21,11 @@
   <h2>Was wäre wenn</h2>
   {% if schaltbar %}
   <p class="muted klein">Haken rechnen nur, gespeichert wird nichts.</p>
-  <div class="gf-liste">
+  <div class="wenn-wahl">
     {% for k in schaltbar %}
-    <label class="gf-zeile wenn">
-      <span class="gf-zeile-text"><b>{{ k.name }}</b></span>
+    <label class="wenn">
       <input type="checkbox" value="{{ k.id }}"{% if k.active %} checked{% endif %}>
+      <span>{{ k.name }}</span>
     </label>
     {% endfor %}
   </div>
@@ -48,8 +48,13 @@
   Zeile öffnen und Buchung zuordnen.</div>
 {% endif %}
 <style>
-  label.wenn{cursor:pointer}
-  label.wenn input{width:1.5rem;height:1.5rem;accent-color:var(--accent)}
+  .wenn-wahl{display:flex;flex-wrap:wrap;gap:.4rem}
+  label.wenn{display:inline-flex;align-items:center;gap:.45rem;min-height:var(--ziel);
+    padding:0 .8rem;border:1px solid var(--line);border-radius:999px;cursor:pointer;margin:0;
+    color:var(--ink)}
+  label.wenn:has(input:checked){background:var(--akzent-leise);border-color:var(--accent)}
+  label.wenn input{width:1.1rem;height:1.1rem;accent-color:var(--accent)}
+  #wenn-ergebnis .wenn-kurz{font-weight:650;margin:.5rem 0}
   #wenn-ergebnis .num{text-align:right}
 </style>
 <script>

@@ -15,7 +15,7 @@
   {% if n.href %}</a>{% endif %}
 {% endmacro %}
 
-{% macro zeichnen(f) %}
+{% macro zeichnen(f, ebene=3) %}
 <style>
   svg.fluss{width:100%;height:auto;display:block}
   svg.fluss .rein{fill:var(--good)} svg.fluss .raus{fill:var(--bad)}
@@ -54,7 +54,7 @@
    dieselben Knoten als Liste, der Balken ist der Anteil. #}
 <div class="fluss-liste">
   {% for seite, titel, klasse in [(f.links, 'Woher', 'good'), (f.rechts, 'Wohin', 'bad')] %}
-  <h3>{{ titel }}</h3>
+  <h{{ ebene }}>{{ titel }}</h{{ ebene }}>
   {% for n in seite %}
   <div class="klein" style="display:flex;justify-content:space-between;gap:.6rem">
     <span>{% if n.href %}<a class="plain" href="{{ n.href }}">{{ n.label }}</a>{% else %}{{ n.label }}{% endif %}</span>

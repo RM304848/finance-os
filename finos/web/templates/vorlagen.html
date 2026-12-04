@@ -12,10 +12,10 @@
   {% if art == 'einordnen' %}
   {% if texte %}
   <div class="wrap" style="flex-basis:100%"><table class="detail" id="vl-texte">
-    <tr><th style="width:34px"><input type="checkbox" checked onchange="vlAlle(this)"></th>
+    <tr><th style="width:34px"><input type="checkbox" checked aria-label="Alle Texte" onchange="vlAlle(this)"></th>
         <th>Text</th><th class="num" style="width:90px">Buchungen</th></tr>
     {% for z in texte %}
-    <tr><td><input type="checkbox" class="vl-text" checked data-text="{{ z.text }}"></td>
+    <tr><td><input type="checkbox" class="vl-text" checked aria-label="{{ z.text }}" data-text="{{ z.text }}"></td>
         <td>{{ z.text }}</td><td class="num">{{ z.anzahl }}</td></tr>
     {% endfor %}
   </table></div>
@@ -29,7 +29,7 @@
   <button type="submit" class="ghost">Vorlage neu erzeugen</button>
 </form>
 {% if fehler %}<div class="note">{{ fehler }}</div>{% endif %}
-<textarea id="vl-text" rows="14" readonly style="width:100%">{{ vorlage.text if vorlage }}</textarea>
+<textarea id="vl-text" aria-label="Vorlage" rows="14" readonly style="width:100%">{{ vorlage.text if vorlage }}</textarea>
 <p class="zeilen-knoepfe"><button type="button" onclick="vlKopieren(this)">Kopieren</button>
   {% if anbindung %}
   <button type="button" class="ghost" id="vl-hinaus-knopf" onclick="vlHinaus(this)"
@@ -41,7 +41,7 @@
 {% if anbindung %}<div id="vl-hinaus" hidden></div>{% endif %}
 
 <h2>2 — Antwort einfügen</h2>
-<textarea id="vl-antwort" rows="6" style="width:100%"
+<textarea id="vl-antwort" aria-label="Antwort" rows="6" style="width:100%"
   placeholder="{{ 'Suchtext ; Kategorie' if art == 'einordnen' else 'ZUSAMMENFASSUNG: …' }}"></textarea>
 <p class="zeilen-knoepfe"><button type="button" class="ghost" onclick="vlPruefen(this)">Prüfen</button></p>
 <div id="vl-ergebnis" hidden></div>

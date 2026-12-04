@@ -21,7 +21,7 @@
     <button onclick="toggle('{{ k.id }}', {{ 'false' if k.active else 'true' }})">
       {{ 'Ausschalten' if k.active else 'Einschalten' }}</button>
     {% endif %}
-    <input id="n-{{ k.id }}" value="{{ k.name|e }}"
+    <input id="n-{{ k.id }}" aria-label="Name der Klammer" value="{{ k.name|e }}"
            onkeydown="if(event.key==='Enter')umbenennen('{{ k.id }}')">
     <button class="ghost" onclick="umbenennen('{{ k.id }}')">Umbenennen</button>
     <span class="muted">Kennung <code>{{ k.id }}</code> bleibt</span>

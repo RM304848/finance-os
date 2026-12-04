@@ -187,8 +187,8 @@
       <td class="num {{ (s.saldo_cents or 0)|vz }}">{{ s.saldo_cents|euro if s.saldo_cents is not none else '—' }}</td>
       <td class="aktionen"><button type="button" class="ghost" onclick="ablesungWeg('{{ s.datum.isoformat() }}')" aria-label="Ablesung entfernen">×</button></td></tr>
   {% endfor %}
-  <tr><td><input id="neu-datum" value="{{ heute.isoformat() }}" placeholder="2026-01-01" size="10"></td>
-      <td class="num"><input id="neu-stand" class="betrag" placeholder="Zählerstand" size="9"></td>
+  <tr><td><input id="neu-datum" aria-label="Datum der Ablesung" value="{{ heute.isoformat() }}" placeholder="2026-01-01" size="10"></td>
+      <td class="num"><input id="neu-stand" aria-label="Zählerstand" class="betrag" placeholder="Zählerstand" size="9"></td>
       <td colspan="6"><button type="button" onclick="ablesungSpeichern(this)">Speichern</button>
         <span class="meldung muted klein"></span></td></tr>
 </table></div>
@@ -270,8 +270,8 @@
   <tr><td>{{ tag(x.datum) }}</td><td class="num">{{ menge(x.menge, e) }}</td>
       <td class="aktionen"><button type="button" class="ghost" onclick="eintragWeg(this, 'stand', '{{ x.datum.isoformat() }}')" aria-label="Peilung entfernen">×</button></td></tr>
   {% endfor %}
-  <tr><td><input id="st-datum" value="{{ heute.isoformat() }}" placeholder="2026-01-01" size="10"></td>
-      <td class="num"><input id="st-menge" class="betrag" placeholder="{{ e }}" size="8"></td>
+  <tr><td><input id="st-datum" aria-label="Datum der Peilung" value="{{ heute.isoformat() }}" placeholder="2026-01-01" size="10"></td>
+      <td class="num"><input id="st-menge" aria-label="Menge der Peilung" class="betrag" placeholder="{{ e }}" size="8"></td>
       <td><button type="button" onclick="eintragSpeichern(this, 'stand')">Speichern</button>
         <span class="meldung muted klein"></span></td></tr>
 </table></div>
@@ -285,9 +285,9 @@
       <td class="num muted">{{ zahl(x.preis_ct) }} ct/{{ e }}</td>
       <td class="aktionen"><button type="button" class="ghost" onclick="eintragWeg(this, 'lieferung', '{{ x.datum.isoformat() }}')" aria-label="Lieferung entfernen">×</button></td></tr>
   {% endfor %}
-  <tr><td><input id="lf-datum" value="{{ heute.isoformat() }}" placeholder="2026-01-01" size="10"></td>
-      <td class="num"><input id="lf-menge" class="betrag" placeholder="{{ e }}" size="8"></td>
-      <td class="num"><input id="lf-cents" class="betrag" placeholder="Ausgabe, ohne Vorzeichen" size="12"></td>
+  <tr><td><input id="lf-datum" aria-label="Datum der Lieferung" value="{{ heute.isoformat() }}" placeholder="2026-01-01" size="10"></td>
+      <td class="num"><input id="lf-menge" aria-label="Menge der Lieferung" class="betrag" placeholder="{{ e }}" size="8"></td>
+      <td class="num"><input id="lf-cents" aria-label="Betrag der Lieferung" class="betrag" placeholder="Ausgabe, ohne Vorzeichen" size="12"></td>
       <td colspan="2"><button type="button" onclick="eintragSpeichern(this, 'lieferung')">Speichern</button>
         <span class="meldung muted klein"></span></td></tr>
 </table></div>

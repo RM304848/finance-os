@@ -28,6 +28,17 @@
 {% for g in k.luecken %}<div class="note bad">Lücke auf {{ g.account_id }}: {{ g.after }} → {{ g.before }},
   {{ g.delta_cents|euro }} ungeklärt. Vermutlich fehlt ein Auszug.</div>{% endfor %}
 <div class="cards">
+  {# Zwei Listen, zwei Links: die Kachel selbst fuehrt nirgends hin. #}
+  <div class="card"><div class="k">Buchungen offen</div>
+    <div class="v">{{ k.review + k.flagged }}</div>
+    <div class="muted klein zwei-links"><a class="plain" href="/transactions?ansicht=offen">{{ k.review }} zuordnen →</a>
+      <a class="plain" href="/transactions?ansicht=aufteilen">{{ k.flagged }} aufteilen →</a></div></div>
+  {% if fristen_an %}
+  <a class="card" href="#fristen"><div class="k">Bald fällig</div>
+    <div class="v {{ 'neg' if fristen_bald }}">{{ fristen_bald|length }}</div>
+    <div class="muted klein">{% if fristen_bald %}zuerst {{ fristen_bald[0].datum }}
+      {%- elif naechste_frist %}nächste ab {{ naechste_frist.ab }}{% else %}nichts in Sicht{% endif %}</div></a>
+  {% endif %}
   {# Jede Kachel fuehrt zur Liste, aus der ihre Zahl besteht, und dort steht
      dieselbe Zahl (kachel-fuehrt-zur-liste). #}
   {% set vorjahr = '/rueckblick?ansicht=vorjahr#' %}
@@ -50,17 +61,6 @@
     <div class="v {{ 'pos' if ob.letzter.cents >= ob.ziel_cents else 'neg' }}">{{ ob.letzter.cents|euro }}</div>
     {% else %}<div class="v muted">—</div>{% endif %}
     <div class="muted klein">Prognose Ø <span class="{{ (ob.schnitt_prognose_cents or 0)|vz }}">{{ (ob.schnitt_prognose_cents or 0)|euro }}</span></div></a>
-  {% endif %}
-  {# Zwei Listen, zwei Links: die Kachel selbst fuehrt nirgends hin. #}
-  <div class="card"><div class="k">Buchungen offen</div>
-    <div class="v">{{ k.review + k.flagged }}</div>
-    <div class="muted klein"><a class="plain" href="/transactions?ansicht=offen">{{ k.review }} zuordnen →</a>
-      · <a class="plain" href="/transactions?ansicht=aufteilen">{{ k.flagged }} aufteilen →</a></div></div>
-  {% if fristen_an %}
-  <a class="card" href="#fristen"><div class="k">Bald fällig</div>
-    <div class="v {{ 'neg' if fristen_bald }}">{{ fristen_bald|length }}</div>
-    <div class="muted klein">{% if fristen_bald %}zuerst {{ fristen_bald[0].datum }}
-      {%- elif naechste_frist %}nächste ab {{ naechste_frist.ab }}{% else %}nichts in Sicht{% endif %}</div></a>
   {% endif %}
 </div>
 

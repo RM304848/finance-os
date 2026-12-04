@@ -23,13 +23,13 @@
       {%- if z.kosten_hoch %} <span class="neg" title="Effektivkosten über deiner Schwelle von
         {{- ' ' ~ ('%.2f'|format(schwelle * 100))|replace('.', ',') }} % (Annahmen)">⚠</span>{% endif %}
       <br><span class="muted fein">{{ z.art }}, {{ z.kaufkraft }}</span></td>
-    <td><input class="betrag" data-feld="wert" value="{{ q.cents|betrag }}" oninput="renteGeaendert(this)"></td>
-    <td><input data-feld="ab" value="{{ z.ab }}" placeholder="{{ rentenbeginn or 'Rentenbeginn' }}"
+    <td><input class="betrag" data-feld="wert" aria-label="Betrag, {{ q.name }}" value="{{ q.cents|betrag }}" oninput="renteGeaendert(this)"></td>
+    <td><input data-feld="ab" aria-label="Bezug ab, {{ q.name }}" value="{{ z.ab }}" placeholder="{{ rentenbeginn or 'Rentenbeginn' }}"
         title="Leer: ab dem Rentenbeginn aus der Einrichtung" oninput="renteGeaendert(this)"></td>
-    <td><input data-feld="kosten" placeholder="—" title="% im Jahr; bei der gesetzlichen Rente leer"
+    <td><input data-feld="kosten" aria-label="Effektivkosten, {{ q.name }}" placeholder="—" title="% im Jahr; bei der gesetzlichen Rente leer"
         value="{{ ('%.2f'|format(q.kosten_pa * 100))|replace('.', ',') if q.kosten_pa is not none else '' }}"
         oninput="renteGeaendert(this)"></td>
-    <td><input data-feld="stand" value="{{ z.stand }}" placeholder="{{ jahr }}-01-31"
+    <td><input data-feld="stand" aria-label="Stand, {{ q.name }}" value="{{ z.stand }}" placeholder="{{ jahr }}-01-31"
         oninput="renteGeaendert(this)"></td>
     <td class="aktionen"><button class="ghost" data-knopf onclick="renteSpeichern(this)"
         title="Denselben Betrag mit heutigem Datum ablegen">unverändert</button>
@@ -37,16 +37,16 @@
       <span class="meldung fein"></span></td>
   </tr>
   <tr class="unterzeile" data-zu="{{ q.id }}"><td></td>
-    <td colspan="6"><textarea class="still" data-feld="notiz" rows="1"
+    <td colspan="6"><textarea class="still" data-feld="notiz" aria-label="Notiz, {{ q.name }}" rows="1"
         placeholder="Notiz — woher kommt die Zahl?" oninput="renteGeaendert(this)">{{ z.notiz|e }}</textarea>
       {%- if z.notiz %}<span class="muted fein">Notiz {{ nz.stand(z.notiz_vom) }}</span>{% endif %}</td></tr>
   {% if z.modell %}
   <tr class="unterzeile modell" data-modell="{{ q.id }}"><td></td>
-    <td colspan="6" class="muted klein">{{ z.modell }}</td></tr>
+    <td colspan="6" class="muted klein"><div class="lesebreite">{{ z.modell }}</div></td></tr>
   {% endif %}
   {% if z.pruefung %}
   <tr class="unterzeile pruefung" data-pruef="{{ q.id }}"><td></td>
-    <td colspan="6" class="muted klein">{{ z.pruefung }}</td></tr>
+    <td colspan="6" class="muted klein"><div class="lesebreite">{{ z.pruefung }}</div></td></tr>
   {% endif %}
   {% endfor %}
 </table></div>

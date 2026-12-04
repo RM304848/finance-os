@@ -8,7 +8,7 @@
   .abo-form{display:grid;grid-template-columns:150px minmax(0,1fr);gap:.35rem .8rem;align-items:center;font-size:13px}
   .abo-form label{color:var(--muted);margin:0}
   .abo-form input,.abo-form select,.abo-form textarea{width:100%;max-width:26rem}
-  .hinweis{font-size:11px;color:var(--muted);margin-left:.4rem}
+  .hinweis{display:block;font-size:.75rem;color:var(--muted)}
   .zr{border:1px solid var(--line);border-radius:16px;padding:.5rem .7rem;margin:.5rem 0;background:var(--panel)}
   .zr table,.abo-teil table{border:0;background:transparent}
   .zr td,.zr th,.abo-teil td,.abo-teil th{padding:.25rem .4rem}
@@ -24,7 +24,17 @@
   table.personen tr.neu td{border-bottom:0;padding-top:.5rem}
   .suchzeile{display:flex;gap:.5rem;margin:.2rem 0 .4rem}
   .suchzeile input{flex:1;max-width:24rem}
-  @media (max-width:700px){.abo-form{grid-template-columns:1fr}}
+  @media (max-width:700px){
+    .abo-form{grid-template-columns:1fr}
+    /* Je Vertrag ein Block: Name und Betrag oben, Takt, Termin und Stand darunter. */
+    table.vertraege,table.vertraege tbody{display:block}
+    table.vertraege tr:first-child{display:none}
+    table.vertraege tr{display:flex;flex-wrap:wrap;gap:.25rem .75rem;padding:.6rem .75rem;
+      border-bottom:1px solid var(--line)}
+    table.vertraege td{border:0;padding:0}
+    table.vertraege td:first-child{flex:1 1 60%}
+    table.vertraege td:nth-child(2){margin-left:auto}
+  }
 </style>
 
 {% import "_reiter.html" as rt %}
@@ -51,7 +61,7 @@
 {% if fehler %}<div class="note"><strong class="neg">Die Dateien dieser Seite lassen sich nicht lesen:</strong>
   {{ fehler }}</div>{% endif %}
 
-<div class="wrap"><table>
+<div class="wrap"><table class="vertraege">
   <tr><th>{{ wort }}</th><th class="num" style="width:110px">Betrag</th>
       <th style="width:110px">Takt</th><th style="width:120px">Nächster Termin</th>
       <th style="width:140px">Konto</th><th style="width:150px">Rückzahlungen</th></tr>
