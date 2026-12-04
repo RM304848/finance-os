@@ -1933,13 +1933,16 @@ def test_lebensplan_a_lost_note_is_a_failed_check_too(monkeypatch):
 
 
 def test_lebensplan_without_a_base_file_the_template_is_the_base(tmp_path):
-    config = _config(tmp_path, **{"lebensplan_custom.yaml": LEBEN_SEITE})
+    seite = {**LEBEN_SEITE, "person": {"geburtsdatum": "1981-08-16", "rente_ab_alter": 65}}
+    config = _config(tmp_path, **{"lebensplan_custom.yaml": seite})
     plan, _, _ = umstellen.ausfuehren(config.parent, heute=HEUTE)
     assert not plan.fehler, plan.fehler
     spec = _gelesen(config, "lebensplan.yaml")
     assert spec["person"]["birth_date"] == date(1981, 8, 16) and spec["schwellen"][
         "grv_ab_alter"] == 65
-    assert "kapital" in spec                                  # aus der Vorlage
+    # aus der Vorlage: die Seite lässt die Krankenversicherung leer
+    assert "krankenversicherung" in spec["person"]
+    assert spec["person"]["krankenversicherung"] is None
     assert sorted(p.name for p in config.iterdir()) == ["lebensplan.yaml"]
 
 
