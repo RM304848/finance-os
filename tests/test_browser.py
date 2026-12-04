@@ -126,6 +126,12 @@ def config(tmp_path, page: Page, adresse):
     Das Hauptbuch gehoert dazu: eine gespeicherte Aufteilung steht in der
     Datenbank, und die Tests eines Prozesses teilen sich diese Kopie.
     """
+    from finos import anmeldung
+
+    # Die Tabellen `zugang_*` entstehen sonst erst mit der ersten Anfrage, also
+    # nach der Sicherung. Das Zurueckstellen nimmt sie dann wieder weg, und weil
+    # `zugang()` je Hauptbuch nur einmal baut, legt sie niemand neu an (HTTP 500).
+    anmeldung.zugang()
     vorher = _dateien()
     sicherung = tmp_path / "vorher.db"
     quelle = sqlite3.connect(DB)
