@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "additionalDirectories": ["/Users/rahul/dev/_memory/finos"],
+    "allow": [
+      "Bash(git:*)", "Bash(mkdir:*)", "Bash(rmdir:*)",
+      "Edit(/Users/rahul/dev/_memory/finos/**)",
+      "Bash(.venv/bin/python -m pytest:*)"
+    ]
+  }
+}
