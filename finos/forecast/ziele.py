@@ -49,8 +49,9 @@ from finos.forecast.policen import Police, monatssatz
 # unilaterally: one cannot be drawn before a given age and the other not before
 # its maturity date, so a target dated earlier cannot actually be met with
 # them. Counting them answers "what have I built", which is the question being
-# asked here; the phase model in lebensplan.yaml answers "what can I spend
-# when", and that one keeps them apart.
+# asked here. Whether a goal counts them is decided by its basis (`basis` in
+# goals.yaml): the Barista basis leaves policies out, see
+# docs/schritt_teilzeit_bav.md.
 LIQUID_KINDS = ("giro", "tagesgeld", "depot", "krypto", "rentenversicherung")
 
 #: Arten, die nur anders heissen. Krypto ist ein Depot wie jedes andere: es
