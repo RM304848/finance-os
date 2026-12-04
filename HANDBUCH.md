@@ -3,7 +3,7 @@
 Finance OS liest deine Kontoauszüge ein und ordnet jede Buchung zu – lokal
 auf deinem Rechner, ohne Cloud und ohne Bankzugang. Daraus entsteht jeden
 Monat ein Abschluss: wohin das Geld geht, was Fixkosten sind und was übrig
-bleibt. Und der Blick nach vorn: Kredite, Objekte, Anschlussfinanzierungen,
+bleibt. Außerdem rechnet sie voraus: Kredite, Objekte, Anschlussfinanzierungen,
 Lebensziele, große Anschaffungen und Urlaube, Rentenlücke – durchgerechnet bis
 zum Lebensende.
 
@@ -429,8 +429,8 @@ beide in die Liste.
 ## 3b. PayPal auflösen
 
 Eine PayPal-Buchung kommt auf dem Auszug als „PayPal Europe S.a.r.l." an —
-ohne Händler, ohne Gegenpartei, ohne Grund. Das ist der Grund, warum diese Buchungen am
-längsten unkategorisiert bleiben.
+ohne Händler, ohne Gegenpartei, ohne Grund. Deshalb bleiben diese Buchungen am
+längsten unkategorisiert.
 
 PayPal-Export ziehen (Aktivitäten → Berichte → Kontoauszüge, CSV), dann:
 
@@ -1123,7 +1123,7 @@ Anschlussfinanzierung nebeneinander.
   oder die Buchung — zum Beispiel eine Rate, die vollständig als Tilgung gebucht wurde
   und deren Zinsanteil dadurch in keiner Anlage V auftaucht.
 - Die **Anschlussfinanzierung** ist Vorschau, solange kein Angebot vorliegt: was passiert,
-  wenn zu den heutigen Konditionen weitergeführt wird. Das ist der Maßstab für alles, was
+  wenn zu den heutigen Konditionen weitergeführt wird. Daran misst sich alles, was
   stattdessen ausgehandelt wird.
 - Die **Rate ist ein Ergebnis**, keine dritte Eingabe: sie folgt aus Zins und anfänglicher
   Tilgung, das Laufzeitende aus beiden.

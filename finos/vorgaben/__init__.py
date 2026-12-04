@@ -9,7 +9,7 @@ sah als Erstes einen Fehler.
 DIE VORGABEN LIEGEN IM CODE, die Daten im Datenordner. Beim ersten Start
 wird kopiert, was fehlt -- und nur das. Eine vorhandene Datei wird nie
 angefasst: sie traegt Handentscheidungen, und ein Programm, das sie beim
-Start ueberschreibt, ist keine Hilfe, sondern eine Falle.
+Start ueberschreibt, wuerde Handentscheidungen verlieren.
 
 WAS HIER LIEGT, IST BEWUSST DUENN -- mit EINER Ausnahme. Startwerte, keine
 Zahlen von jemandem: ein leerer Regelsatz, leere Bestaende, vorsichtige

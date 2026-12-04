@@ -125,8 +125,8 @@ def _anschlussrechnung(loan: dict, sched, entered: dict | None,
        Forward-Angebot der Bank vor, wäre eine Vorschau mit heutigen Werten
        danebenzustellen eine erfundene Zahl neben einer bekannten;
     3. sonst eine Vorschau mit den heutigen Konditionen, also die Antwort auf
-       "was passiert, wenn nichts verhandelt wird". Das ist der
-       Vergleichsmassstab für alles, was man aushandeln könnte.
+       "was passiert, wenn nichts verhandelt wird". Daran misst sich
+       alles, was man aushandeln könnte.
     """
     from finos.realestate.loan import amortise, opening_balance_cents, segments_from
 

@@ -5,8 +5,8 @@ Jahreszeilen genuegen. Das unterscheidet sie von der Liquiditaetsprognose in
 ops.py, die Zeilen je Konto und die Intramonatssenke braucht, um "passt die
 Rate in den Monat" zu beantworten.
 
-Sie benutzt DIESELBEN Bloecke wie die Abstimmzeile. Das ist der Grund, warum
-die Abstimmzeile zuerst gebaut wurde: waere hier eine zweite Einteilung, dann
+Sie benutzt DIESELBEN Bloecke wie die Abstimmzeile. Deshalb wurde die
+Abstimmzeile zuerst gebaut: waere hier eine zweite Einteilung, dann
 prueft die Abstimmzeile etwas anderes als das, was gerechnet wird, und ihre
 Null-Differenzen saeaen Vertrauen, das sie nicht gedeckt haben.
 
@@ -16,8 +16,8 @@ nicht gespeichert wird, kann nicht veralten.
 
 ALLES NOMINAL. Kosten und Einnahmen werden mit der Inflationsrate aus
 assumptions.yaml fortgeschrieben; Kreditraten NICHT, denn eine Annuitaet ist
-nominal fest und wird real jedes Jahr billiger. Das ist der stille Vorteil des
-Kreditnehmers und darf nicht weginflationiert werden.
+nominal fest und wird real jedes Jahr billiger. Darin liegt der Vorteil des
+Kreditnehmers, und die Inflation darf ihn nicht wegrechnen.
 
 DREI TOEPFE statt eines Kapitalstocks. Tagesgeld, Depot und Policen wachsen
 verschieden schnell, und ein Satz fuer alles haette entweder das Depot mit

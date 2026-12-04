@@ -1,7 +1,7 @@
 """Kalenderrechnung, die mehrere Module brauchen.
 
-Liegt im Kern, weil Vertraege (`abos.py`) und Energie (`strom.py`) sie beide
-brauchen und keins der beiden das andere voraussetzen darf
+Steht in einem eigenen Modul, weil Vertraege (`abos.py`) und Energie (`strom.py`)
+sie beide brauchen und keins der beiden das andere voraussetzen darf
 (`finos/module.py`).
 """
 

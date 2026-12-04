@@ -3,7 +3,7 @@
 Finance OS liest deine Kontoauszüge ein und ordnet jede Buchung zu – lokal
 auf deinem Rechner, ohne Cloud und ohne Bankzugang. Daraus entsteht jeden
 Monat ein Abschluss: wohin das Geld geht, was Fixkosten sind und was übrig
-bleibt. Und der Blick nach vorn: Kredite, Immobilien, Anschlussfinanzierungen,
+bleibt. Außerdem rechnet sie voraus: Kredite, Immobilien, Anschlussfinanzierungen,
 Lebensziele, große Anschaffungen und Urlaube, Rentenlücke – durchgerechnet bis
 zum Lebensende.
 
