@@ -154,5 +154,7 @@ Verzweigungsgrad über 10. Die Liste darf kürzer werden und nichts
 dazubekommen — wie `ausnahmen`/`offen` in `docs/design_conventions.yaml`.
 
 ## Parallele Sessions
-- Memory-Repo: `~/dev/_memory/finos` (BOARD.md, DECISIONS.md, tasks/). Rollen: `/parallel-sessions plan|work|integrate`.
+- Memory-Repo: `~/dev/_memory/finos` (tasks/, decisions/, alerts/, LIMITS.md, lessons.md; Board: `head -2 tasks/T-*.md`).
+- Rollen: `/parallel-sessions plan|dispatch|work|integrate`.
 - Der Haupt-Checkout wird nicht von Hand bearbeitet (muss für `merge --ff-only` sauber bleiben).
+- `main` ist immer grün; der Gesamttest steht in `LIMITS.md`.
