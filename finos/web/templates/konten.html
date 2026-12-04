@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% block n_konten %}on{% endblock %}
+{% extends "base.html" %}
 {% block title %}Konten{% endblock %}
 {% block body %}
 <style>
@@ -44,11 +44,10 @@
            [(horizon_default, horizon_default ~ ' Monate'), (horizon_long, horizon_long ~ ' Monate')],
            horizon_default if months <= horizon_default else horizon_long) }}
 {% for vk in verkauf_hinweis %}
-<div class="note">Verkauf <strong>{{ vk.name }}</strong> ab {{ vk.ab.strftime('%Y-%m') }} aus der
-  Klammer <a class="plain" href="/planung#klammer-{{ vk.klammer_id }}">{{ vk.klammer }}</a> ist
-  hier <strong>nicht</strong> eingerechnet: Rate, Miete und Erlös laufen auf den Konten weiter wie
-  bisher. Der Verkauf wirkt nur in der
-  <a class="plain" href="/hochrechnung#jahr-{{ vk.ab.year }}">Hochrechnung</a>.</div>
+<div class="note">Verkauf <strong>{{ vk.name }}</strong> ab {{ vk.ab.strftime('%Y-%m') }}
+  (Klammer <a class="plain" href="/planung#klammer-{{ vk.klammer_id }}">{{ vk.klammer }}</a>) zählt
+  nur in der <a class="plain" href="/hochrechnung#jahr-{{ vk.ab.year }}">Hochrechnung</a>. Auf den
+  Konten laufen Rate, Miete und Erlös weiter wie bisher.</div>
 {% endfor %}
 {% for o in objekt_hinweis %}
 <div class="note">Die Prognose von <strong>{{ o.name }}</strong> findet hier kein Konto: Miete und
@@ -371,7 +370,7 @@ function status(v){
   const teile = [];
   if((v.breach_months || []).length){
     teile.push('<strong class="neg">unterschritten ' +
-      v.breach_months.map(m => m.slice(0,7)).join(', ') + '</strong>');
+      v.breach_months.map(m => datumDeutsch(m.slice(0,7))).join(', ') + '</strong>');
   } else { teile.push('hält'); }
   if(v.ceiling_cents && (v.over_ceiling_months || []).length){
     teile.push('<strong class="warn">' + fmt(v.idle_cents) + '</strong> über Deckel');

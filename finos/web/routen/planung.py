@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
+from finos import module as _module
 from finos.dateien import schreiben_wenn_geaendert, yaml_lesen
 from finos.web.basis import (
     CONFIG_DIR,
@@ -13,6 +14,7 @@ from finos.web.basis import (
     categories,
     conn,
     lies_texte,
+    stueck,
 )
 from finos.web.verkauf import _verkauf_kontext
 
@@ -104,6 +106,54 @@ def _gerechnet_hinweise(scenarios: list) -> dict[str, str]:
             _jm.KAPITALERTRAGSTEUER: gilt_nicht + "die Kapitalertragsteuer selbst (/annahmen)"}
     return {f"{s.id}-{i}": text[line.category_id]
             for s, i, line in _jm.ohne_wirkung_in_prognose(scenarios)}
+
+
+#: So weit rechnet "Was waere wenn" die Konten: wie /konten mit fuenf Jahren.
+_WENN_MONATE = 60
+
+
+def _stand_der_dinge() -> dict:
+    """Die zwei Zahlen, nach denen man eine Variante beurteilt: wie tief die Konten fallen
+    und wie weit die Ziele kommen."""
+    from finos import ops
+    from finos.web.routen.ziele import ziele_kontext
+
+    c = conn()
+    try:
+        konten = ops.household_accounts(c, months=_WENN_MONATE)
+    finally:
+        c.close()
+    return {"konten": {v["id"]: v for v in konten if not v.get("error")},
+            "ziele": {t["id"]: t for t in ziele_kontext()["targets"]}
+            if _module.seite_an("/ziele") else {}}
+
+
+def _vergleich(an: set[str]) -> dict:
+    """Gespeichert gegen angenommen, je Konto und je Ziel."""
+    from finos.forecast import szenarien as _sz
+
+    heute = _stand_der_dinge()
+    with _sz.angenommen(an):
+        dann = _stand_der_dinge()
+    konten = [{"name": v["display_name"], "tief": v["worst_trough_cents"],
+               "monat": (v.get("worst_month") or "")[:7],
+               "unter": len(v.get("breach_months") or []),
+               "anders": v["worst_trough_cents"] - heute["konten"][k]["worst_trough_cents"]}
+              for k, v in dann["konten"].items()
+              if k in heute["konten"] and v.get("worst_trough_cents") is not None]
+    ziele = [{"name": t["name"], "jahr": t.get("projiziert_jahr"),
+              "pct": t["projiziert_pct"],
+              "anders": t["projiziert_pct"] - heute["ziele"][k]["projiziert_pct"]}
+             for k, t in dann["ziele"].items()
+             if k in heute["ziele"] and t.get("projiziert_pct") is not None
+             and heute["ziele"][k].get("projiziert_pct") is not None]
+    return {"konten": konten, "ziele": ziele, "monate": _WENN_MONATE}
+
+
+@router.get("/planung/was-waere-wenn", response_class=HTMLResponse)
+def was_waere_wenn(request: Request, an: list[str] = Query(default=[])):
+    """Ein Stueck Seite: die Prognose mit genau diesen Klammern. Speichert nichts."""
+    return HTMLResponse(stueck("_waswenn.html", **_vergleich(set(an))))
 
 
 @router.get("/planung", response_class=HTMLResponse)

@@ -212,10 +212,10 @@ def test_a_refused_reading_answers_in_german_and_writes_nothing(datei):
 
 
 def test_energy_sits_in_the_contracts_group():
-    kopf = client.get("/energie").text
-    kopf = kopf[kopf.index("<header>"):kopf.index("</header>")]
-    gruppe = kopf[kopf.index(">Verträge<"):]
-    assert 'href="/energie"' in gruppe[:gruppe.index("</span>\n  </span>")]
+    seite = client.get("/energie").text
+    unter = seite[seite.index('<nav class="unter"'):]
+    unter = unter[:unter.index("</nav>")]
+    assert 'href="/vertraege"' in unter and 'href="/energie" aria-current="page"' in unter
     r = client.get("/strom", follow_redirects=False)
     assert r.status_code == 307 and r.headers["location"] == "/energie?ansicht=strom"
 

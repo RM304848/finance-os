@@ -79,4 +79,4 @@ def test_the_setup_lists_the_backups(monkeypatch):
         {"name": "finance-os_20260927-213124.tar.gz", "bytes": 512000, "am": "2026-09-27 21:31"}])
     html = client.get("/einrichtung").text
     assert "Aus einer Sicherung wiederherstellen" in html
-    assert "2026-09-27 21:31" in html and "finance-os_20260927-213124.tar.gz" in html
+    assert "27.09.2026, 21:31" in html and "finance-os_20260927-213124.tar.gz" in html

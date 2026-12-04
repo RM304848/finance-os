@@ -36,7 +36,7 @@ def test_every_chart_carries_its_table_with_one_row_per_month():
     assert koerper.count("<tr>") == 6
     assert "<summary>Tabelle</summary>" in html
     # Neuester Monat zuerst, wie jede Tabelle der App.
-    assert koerper.index("2026-06") < koerper.index("2026-01")
+    assert koerper.index("06.2026") < koerper.index("01.2026")
 
 
 def test_the_table_colours_a_direction_and_the_tooltip_does_not():
@@ -77,14 +77,14 @@ def test_marks_follow_the_rules():
 def test_the_axis_shows_whole_euros_and_short_months():
     html = _zwei_linien()
     achse = re.findall(r'<text class="tm"[^>]*>([^<]*)</text>', html)
-    assert "26-01" in achse
+    assert "01/26" in achse
     assert all("," not in a for a in achse), achse
 
 
 def test_month_labels_stay_few_and_fall_on_round_months():
     html = str(dg.linien("x", _monate(24), [dg.Linie("a", "--accent", list(range(24)))]))
-    monate = re.findall(r'>(\d\d-\d\d)</text>', html)
-    assert monate == ["26-01", "26-07", "27-01", "27-07"]
+    monate = re.findall(r'>(\d\d/\d\d)</text>', html)
+    assert monate == ["01/26", "07/26", "01/27", "07/27"]
 
 
 def test_an_outlier_cuts_the_axis_and_says_so():

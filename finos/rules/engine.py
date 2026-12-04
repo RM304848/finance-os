@@ -204,7 +204,7 @@ def regeln_aus(entries: list[dict]) -> list[Rule]:
         # laut scheitern statt still ohne Wirkung zu bleiben.
         if "tags" in actions or any("tags" in (s or {}) for s in splits):
             raise RuleError(f"rule '{rule_id}' sets tags -- Tags gibt es nicht mehr; "
-                            "Projekte werden unter Geteilt zugeordnet")
+                            "bitte aus der Regel entfernen")
         if not actions and not splits:
             raise RuleError(f"rule '{rule_id}' sets nothing")
 

@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% block n_kredite %}on{% endblock %}
+{% extends "base.html" %}
 {% block title %}Kredite{% endblock %}
 {% block body %}
 {% import "_notiz.html" as nz %}
@@ -19,7 +19,7 @@
   <summary><span style="font-size:.95rem;font-weight:600">{{ l.name }}</span>
     <span class="zahl">— {{ l.rest_cents|euro }} offen
       {%- if l.rate_cents %} · {{ l.rate_cents|euro }}/Monat{% endif %}
-      {%- if l.zins_pct %} · {{ '%.2f'|format(l.zins_pct) }} %{% endif %}
+      {%- if l.zins_pct %} · {{ '%.2f'|format(l.zins_pct)|replace('.', ',') }} %{% endif %}
       {%- if l.verkauf %} · endet durch Verkauf {{ l.verkauf.ab.strftime('%Y-%m') }}{% endif %}
       {%- if l.szenario %} · Klammer {{ l.szenario }}
         {%- if l.szenario_an %}, eingeschaltet{% else %}, aus{% endif %}{% endif %}</span>
@@ -49,7 +49,7 @@
   {%- else %}<strong>nicht</strong> mit, solange sie aus ist.{% endif %}</div>
 
 <div class="card" style="margin:.6rem 0">
-  <div class="k klein" style="color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin-bottom:.6rem">Grundkonditionen</div>
+  <div class="k klein" style="font-weight:650;margin-bottom:.6rem">Grundkonditionen</div>
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.7rem">
     <label>Kredit (€)<br><input id="v-betrag-{{ l.id }}"
            value="{{ l.opening_cents|betrag }}"></label>
@@ -79,22 +79,22 @@
 
     {# links: was heute gilt #}
     <div>
-      <div class="k klein" style="color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin-bottom:.5rem">Aktuelle Kondition</div>
+      <div class="k klein" style="font-weight:650;margin-bottom:.5rem">Aktuelle Kondition</div>
       <table style="width:100%">
         <tr><td class="muted">Objekt</td>
             <td class="num">{{ l.property_id }}{% if l.lender %} · {{ l.lender }}{% endif %}</td></tr>
         <tr><td class="muted">Zins p.a.</td>
-            <td class="num">{{ '%.3f'|format(l.zins_pct) }} %</td></tr>
+            <td class="num">{{ '%.3f'|format(l.zins_pct)|replace('.', ',') }} %</td></tr>
         <tr><td class="muted">anfängliche Tilgung</td>
-            <td class="num">{% if l.tilgung_pct is not none %}{{ '%.3f'|format(l.tilgung_pct) }} %{% else %}—{% endif %}</td></tr>
+            <td class="num">{% if l.tilgung_pct is not none %}{{ '%.3f'|format(l.tilgung_pct)|replace('.', ',') }} %{% else %}—{% endif %}</td></tr>
         <tr><td class="muted">Tilgung heute</td>
-            <td class="num">{% if l.tilgung_heute_pct is not none %}{{ '%.3f'|format(l.tilgung_heute_pct) }} %{% else %}—{% endif %}</td></tr>
+            <td class="num">{% if l.tilgung_heute_pct is not none %}{{ '%.3f'|format(l.tilgung_heute_pct)|replace('.', ',') }} %{% else %}—{% endif %}</td></tr>
         <tr><td class="muted">Rate</td><td class="num">{{ l.rate_cents|euro }}</td></tr>
         <tr><td class="muted">Restschuld heute</td>
             <td class="num"><strong>{{ l.rest_cents|euro }}</strong></td></tr>
         <tr><td class="muted" title="Der Tilgungsplan über das ganze Jahr, auch die Monate, die noch kommen">Zins {{ l.jahr_heute }} laut Plan</td>
             <td class="num neg">{{ l.zins_jahr_cents|euro }}</td></tr>
-        <tr><td class="muted" title="Aus dem Ledger. Weicht es ab, ist entweder der Plan falsch oder die Buchung">Zins {{ l.jahr_heute }} gebucht</td>
+        <tr><td class="muted" title="Aus dem Hauptbuch. Weicht es ab, ist entweder der Plan falsch oder die Buchung">Zins {{ l.jahr_heute }} gebucht</td>
             <td class="num neg">{% if l.zins_jahr_gebucht_cents is not none %}
               {{ l.zins_jahr_gebucht_cents|euro }}{% else %}—{% endif %}</td></tr>
         <tr><td class="muted">Zins gesamt</td>
@@ -107,18 +107,18 @@
 
     {# rechts: dieselben Kennzahlen, gerechnet für die Anschlussfinanzierung #}
     <div>
-      <div class="k klein" style="color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin-bottom:.5rem">Anschlussfinanzierung</div>
+      <div class="k klein" style="font-weight:650;margin-bottom:.5rem">Anschlussfinanzierung</div>
       <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:.5rem;margin-bottom:.7rem">
         {% set v_zins = l.anschluss.zins_pct if l.anschluss
                         else ('%.3f'|format(l.folge.zins_pct) if l.folge and not l.folge.leer
                               else '%.3f'|format(l.zins_pct)) %}
         <label class="klein">Zins % p.a.<br><input id="a-zins-{{ l.id }}"
-          style="width:100%" value="{{ v_zins }}" data-start="{{ v_zins }}"></label>
+          style="width:100%" value="{{ v_zins|string|replace('.', ',') }}" data-start="{{ v_zins|string|replace('.', ',') }}"></label>
         {% set v_tilg = l.anschluss.tilgung_pct if l.anschluss
                         else ('%.3f'|format(l.folge.tilgung_pct) if l.folge and not l.folge.leer
                               else ('%.3f'|format(l.tilgung_heute_pct) if l.tilgung_heute_pct is not none else '')) %}
         <label class="klein">Tilgung %<br><input id="a-tilg-{{ l.id }}"
-          style="width:100%" value="{{ v_tilg }}" data-start="{{ v_tilg }}"></label>
+          style="width:100%" value="{{ v_tilg|string|replace('.', ',') }}" data-start="{{ v_tilg|string|replace('.', ',') }}"></label>
         {% set v_ab = l.anschluss.ab if l.anschluss and l.anschluss.ab else '' %}
         <label class="klein">ab<br><input id="a-ab-{{ l.id }}" style="width:100%"
           value="{{ v_ab }}" data-start="{{ v_ab }}"
@@ -145,9 +145,9 @@
       <table style="width:100%">
         <tr><td class="muted">ab</td><td class="num">{{ l.folge.ab }}</td></tr>
         <tr><td class="muted">Zins p.a.</td>
-            <td class="num">{{ '%.3f'|format(l.folge.zins_pct) }} %</td></tr>
+            <td class="num">{{ '%.3f'|format(l.folge.zins_pct)|replace('.', ',') }} %</td></tr>
         <tr><td class="muted">anfängliche Tilgung</td>
-            <td class="num">{{ '%.3f'|format(l.folge.tilgung_pct) }} %</td></tr>
+            <td class="num">{{ '%.3f'|format(l.folge.tilgung_pct)|replace('.', ',') }} %</td></tr>
         <tr><td class="muted">neue Rate</td>
             <td class="num"><strong>{{ l.folge.rate_cents|euro }}</strong>
               <span class="muted">({{ (l.folge.rate_cents - l.rate_cents)|euro }})</span></td></tr>
@@ -159,7 +159,7 @@
             <td class="num">{{ l.folge.tilgung_gesamt_cents|euro }}</td></tr>
         <tr><td class="muted">Laufzeit</td>
             <td class="num">{{ l.folge.monate }} Monate
-              ({{ '%.1f'|format(l.folge.monate / 12) }} Jahre)</td></tr>
+              ({{ '%.1f'|format(l.folge.monate / 12)|replace('.', ',') }} Jahre)</td></tr>
         <tr><td class="muted">abbezahlt</td><td class="num">{{ l.folge.payoff or '—' }}</td></tr>
       </table>
       <p class="muted fein" style="margin:.5rem 0 0">

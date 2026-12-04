@@ -170,7 +170,7 @@ def test_an_unknown_template_or_month_gets_a_message_too():
     unbekannt = client.post("/api/vorlagen/pruefen", json={"art": "x", "antwort": "a"})
     assert unbekannt.status_code == 400
     r = client.post("/api/vorlagen/vorlage", json={"art": "monat", "monat": "bald"})
-    assert r.status_code == 400 and "JJJJ-MM" in r.json()["error"]
+    assert r.status_code == 400 and "MM.JJJJ" in r.json()["error"]
 
 
 @pytest.mark.parametrize("art", ["monat", "prognose"])

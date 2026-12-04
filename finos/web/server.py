@@ -16,17 +16,20 @@ hiess, an allen anderen vorbeizuscrollen.
 
 from __future__ import annotations
 
+import json
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
+from jinja2 import ChoiceLoader, FileSystemLoader
 from zugang import Identity
 
 from finos import anmeldung, zugriff
 from finos import nachfuehren as _nachfuehren
 from finos import ops as _ops  # noqa: F401 -- schliesst die Module an
 from finos.ledger import db as ledger
+from finos.web import datum, rahmen
 
 # Namen, die ausserhalb an `finos.web.server` haengen: die Tests holen sie
 # hier ab, und `finos serve` startet `finos.web.server:app`. Sie stehen
@@ -50,7 +53,6 @@ from finos.web.routen import (
     einlesen,
     einrichtung,
     energie,
-    geteilt,
     immobilien,
     kategorien,
     konten,
@@ -167,6 +169,30 @@ async def _tuer(request: Request, call_next):
         "text": text, "betrieb": zugriff.darf(identitaet, "betrieb")}, status_code=403)
 
 
+@app.middleware("http")
+async def _daten_deutsch(request: Request, call_next):
+    """Seiten und Fehlermeldungen zeigen Daten als TT.MM.JJJJ (finos/web/datum.py)."""
+    antwort = await call_next(request)
+    art = antwort.headers.get("content-type", "")
+    seite = art.startswith("text/html")
+    fehler = antwort.status_code >= 400 and art.startswith("application/json")
+    if not (seite or fehler):
+        return antwort
+    roh = b"".join([teil async for teil in antwort.body_iterator]).decode()
+    headers = {k: v for k, v in antwort.headers.items() if k.lower() != "content-length"}
+    if seite:
+        roh = datum.html_deutsch(roh)
+    else:
+        daten = json.loads(roh)
+        if isinstance(daten, dict) and isinstance(daten.get("error"), str):
+            daten["error"] = datum.meldung(daten["error"])
+            roh = json.dumps(daten, ensure_ascii=False)
+    return Response(roh, status_code=antwort.status_code, headers=headers)
+
+
+app.add_middleware(datum.Datumsformat)
+
+
 @app.exception_handler(ledger.EingabeError)
 async def _eingabefehler(request: Request, fehler: ledger.EingabeError) -> JSONResponse:
     """Eine Zahl, die der Server nicht eindeutig lesen kann: Meldung statt Raten."""
@@ -189,6 +215,8 @@ class _ZugangsSeiten:
             seiten = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
             z.add_template_globals(**TEMPLATES.env.globals)
             z._jinja.filters.update(TEMPLATES.env.filters)
+            z._jinja.loader = ChoiceLoader(
+                [z._jinja.loader, FileSystemLoader(str(rahmen.VORLAGEN))])
             z.install(seiten)
             self._apps[id(z)] = seiten
         await self._apps[id(z)](scope, receive, send)
@@ -201,7 +229,9 @@ for _pfad in ("/einrichten", "/anmeldung", "/abmelden", "/auth/login", "/auth/ca
 # Die Reihenfolge ist Lesereihenfolge, keine Bedeutung: keine zwei Routen
 # teilen sich einen Pfad, also entscheidet sie nichts.
 for _teil in (start, buchungen, konten, abos, auswertung, immobilien, kredite,
-              planung, ziele, renten, annahmen, regeln, reihen, kategorien, energie, geteilt,
+              planung, ziele, renten, annahmen, regeln, reihen, kategorien, energie,
               system, einrichtung, einlesen, vorlagen, vorschlaege, telefon, zugang):
     app.include_router(_teil.router)
+app.include_router(rahmen.router)
+app.mount("/gefuehl/static", StaticFiles(directory=rahmen.STATISCH), name="gefuehl-static")
 app.mount("/statisch", StaticFiles(directory=STATISCH), name="statisch")

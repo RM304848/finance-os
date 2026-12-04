@@ -921,7 +921,6 @@ def test_files_without_a_page_and_the_head_of_the_app_are_no_reason_to_stop(tmp_
 
 def _konstanten() -> dict[str, list[str]]:
     from finos import (
-        geteilt,
         module,
         reihen,
         strom,
@@ -937,7 +936,6 @@ def _konstanten() -> dict[str, list[str]]:
         "reihen_custom.yaml": [reihen.KOPF],
         "zinssaetze_custom.yaml": [zinssaetze.KOPF],
         "module_custom.yaml": [module.KOPF],
-        "geteilt_custom.yaml": [geteilt.KOPF],
         "prognosebasis_custom.yaml": [prognosebasis.KOPF],
         "csv_profile_custom.yaml": [zuordnung.KOPF],
         "strom.yaml": [strom.KOPF],
@@ -960,7 +958,8 @@ def test_the_heads_the_converter_knows_are_the_ones_the_code_writes():
         "forecast_custom.yaml", "taxonomy_custom.yaml", "renten_custom.yaml", "abos_custom.yaml",
         "versicherungen_custom.yaml", "loans_custom.yaml", "properties_custom.yaml",
         "balances_custom.yaml", "ziele_custom.yaml", "rules_custom.yaml", "accounts_custom.yaml",
-        "lebensplan_custom.yaml", "backup_custom.yaml", "settings_custom.yaml"}
+        "lebensplan_custom.yaml", "backup_custom.yaml", "settings_custom.yaml",
+        "geteilt_custom.yaml"}
     assert set(konstanten) <= set(KOEPFE)
     for datei, texte in konstanten.items():
         assert [t.strip("\n") for t in texte] == [t.strip("\n") for t in KOEPFE[datei]], datei

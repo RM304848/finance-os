@@ -612,7 +612,7 @@ def test_a_series_offers_the_other_series_of_its_category_to_belong_to(haushalt_
     for optionen in auswahl:
         assert "markt" not in optionen
     assert sorted("verwaltung alt" in o for o in auswahl) == [False, True]
-    assert "zuletzt 2026-08-03" in html
+    assert "zuletzt 03.08.2026" in html
 
 
 def test_the_page_proposes_nothing_for_a_salary_with_the_month_in_its_name(haushalt_seite,

@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% block n_regeln %}on{% endblock %}
+{% extends "base.html" %}
 {% block title %}Regeln{% endblock %}
 {% block body %}
 {% import "_notiz.html" as nz %}
@@ -199,7 +199,7 @@ async function vorschau(){
   if (j.eigen) teile.push(`${j.eigen} bleiben eigene Entscheidung`);
   feld('vorschau-kopf').textContent = teile.join(' · ');
   const mehr = j.treffer - j.zeilen.length;
-  feld('vorschau-zeilen').innerHTML = j.zeilen.map(b => `<tr><td class="muted">${escH(b.datum)}</td>
+  feld('vorschau-zeilen').innerHTML = j.zeilen.map(b => `<tr><td class="muted">${escH(datumDeutsch(b.datum))}</td>
       <td class="muted">${escH(b.konto)}</td><td>${escH(b.text)}</td>
       <td class="num">${centsAlsText(b.amount_cents)} €</td>
       <td class="muted">${escH(b.kategorie_jetzt || '—')}</td>

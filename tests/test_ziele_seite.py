@@ -218,7 +218,11 @@ def test_the_hochrechnung_page_offers_the_tempo_as_links_and_keeps_it_in_the_flo
     assert 'name="tempo" value="juengst"' in juengst
     assert 'href="/hochrechnung"' in juengst
     # Ein unbekannter Wert gilt als Schnitt.
-    assert client.get("/hochrechnung?tempo=x").text == schnitt
+    # Nur das Konto-Menue merkt sich die Adresse samt Abfrage.
+    def inhalt(html: str) -> str:
+        return html[html.index('id="inhalt"'):]
+
+    assert inhalt(client.get("/hochrechnung?tempo=x").text) == inhalt(schnitt)
 
 
 def _ziel_im_monatsabschluss() -> dict:
@@ -241,7 +245,7 @@ def test_the_progress_line_shows_the_same_projection_as_the_goal_on_ziele():
     html = client.get("/ziele").text
     karte = html.split(f'data-ziel="{ziel["id"]}"', 1)
     assert len(karte) == 2, "das gewaehlte Ziel steht nicht auf /ziele"
-    stichtag = re.search(r"extrapoliert zum\s*<a[^>]*>(\d{4})-\d\d-\d\d</a>.*?— (\d+) %",
+    stichtag = re.search(r"extrapoliert zum\s*<a[^>]*>\d\d\.\d\d\.(\d{4})</a>.*?— (\d+) %",
                          karte[1].split('data-ziel="', 1)[0], re.S)
     assert stichtag, "keine Hochrechnung am Ziel"
     zeile = re.search(re.escape(ziel.get("name") or ziel["id"])

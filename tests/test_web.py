@@ -14,6 +14,7 @@ import pytest
 pytest.importorskip("httpx")
 from fastapi.testclient import TestClient
 
+from finos.web.datum import deutsch, iso
 from finos.web.server import app
 
 DB = Path("data/finance.db")
@@ -1063,7 +1064,7 @@ def test_a_plan_line_on_interest_says_it_counts_nowhere():
         assert planung.count("zählt in keiner Prognose") == vorher[0] + 1
         annahmen = client.get("/annahmen").text
         assert annahmen.count("zählt in keiner Prognose") == vorher[1] + 1
-        for teil in ("pytest-tagesgeld", "Pytest Zinsen: Zins aus", "ab 2027-03, bis 2027-12"):
+        for teil in ("pytest-tagesgeld", "Pytest Zinsen: Zins aus", "ab 03.2027, bis 12.2027"):
             assert teil in annahmen, teil
         assert "Kosten dazu" not in annahmen.split("Zinssätze je Konto")[1].split("Gemessen")[0]
     finally:
@@ -1289,7 +1290,7 @@ def test_a_preview_attaches_at_the_end_of_the_fixed_rate_period():
     is already repaid by then at the old terms.
     """
     _, anschluss = _bindung_im_abschnitt()
-    assert anschluss in client.get("/kredite").text
+    assert deutsch(anschluss) in client.get("/kredite").text
 
 
 def _kredit_abschnitt(html: str, loan_id: str) -> str:
@@ -1463,7 +1464,7 @@ def test_the_heaviest_fixed_cost_block_stays_open():
     import re
 
     html = client.get("/rueckblick?ansicht=fixkosten").text
-    first = re.search(r"<details[^>]*>", html)
+    first = re.search(r"<details[^>]*>", html[html.index('id="inhalt"'):])
     assert first and "open" in first.group(0)
 
 
@@ -1832,7 +1833,7 @@ def test_the_long_horizon_says_where_measurement_ends():
     finally:
         c.close()
     hinweis = lang[lang.index('id="gemessen-bis"'):]
-    assert stichtag in hinweis[:400], "der Hinweis muss sagen, bis wann gemessen ist"
+    assert deutsch(stichtag) in hinweis[:400], "der Hinweis muss sagen, bis wann gemessen ist"
 
 
 def test_both_horizons_render():
@@ -2013,7 +2014,7 @@ def test_planung_shows_commitments_and_plans_separately():
     Wegrechnen einer Schuld zu einem Klick zu machen.
     """
     html = " ".join(client.get("/planung").text.split())
-    assert "Verpflichtungen" in html and "Pläne" in html
+    assert "Verpflichtungen" in html and "<h2>Klammern</h2>" in html
     assert "gelten in jeder Hochrechnung" in html
 
 
@@ -2028,14 +2029,13 @@ def test_the_overview_is_gone_and_its_tiles_live_in_the_monthly_close():
     assert antwort.headers["location"] == "/monatsabschluss"
 
     html = client.get("/monatsabschluss").text
-    kopf = html[html.index("<header>"):html.index("</header>")]
-    assert 'href="/"' not in kopf
-    erste = kopf[kopf.index('<span class="navgruppe">'):]
-    erste = erste[:erste.index("</span>\n  </span>")]
-    for ziel in ("/monatsabschluss", "/rueckblick", "/transactions"):
-        assert f'href="{ziel}"' in erste, ziel
+    leiste = html[html.index('<nav class="gf-leiste"'):]
+    leiste = leiste[:leiste.index("</nav>")]
+    assert 'href="/"' not in leiste
+    ziele = re.findall(r'<a class="gf-tab" href="([^"]+)"', leiste)
+    assert ziele[:2] == ["/monatsabschluss", "/rueckblick"]
 
-    koerper = html[html.index("</header>"):]
+    koerper = html[html.index('id="inhalt"'):]
     for kachel in ("Einnahmen", "Ausgaben", "Saldo", "Cashflow ohne ",
                    "Buchungen offen"):
         assert re.search(rf'<div class="k">{kachel}', koerper), kachel
@@ -2153,7 +2153,7 @@ def test_the_sum_counts_only_money_available_today_but_every_floor():
              _konto_ansicht("c", "broker", 900_000, 30_000)]
     html = str(_k._diagramm_zusammen(views))
     monat, zeilen = _tips(html)[0]
-    assert monat == "2026-01"
+    assert monat == "01.2026"
     werte = {name: wert for name, wert, _ in zeilen}
     assert werte == {"Giro + Tagesgeld": "3.000,00 €", "alle Untergrenzen": "600,00 €"}
 
@@ -2234,10 +2234,10 @@ def test_a_goal_is_projected_to_its_own_date_and_one_without_a_date_is_not():
     # Die Zeile im Schnitt; die im Tempo der letzten Monate steht daneben und
     # zaehlt nicht doppelt.
     jahre = re.findall(
-        r'extrapoliert zum <a[^>]*href="/hochrechnung#jahr-[^>]*>(\d{4})-\d\d-\d\d</a>:', html)
+        r'extrapoliert zum <a[^>]*href="/hochrechnung#jahr-[^>]*>\d\d\.\d\d\.(\d{4})</a>:', html)
     assert jahre, "keine Hochrechnung auf der Seite"
     # So viele Hochrechnungen wie Ziele MIT Stichtag, nicht wie Ziele.
-    stichtage = [d for d in re.findall(r'id="z-datum-[^"]*" value="([^"]*)"', html) if d]
+    stichtage = [iso(d) for d in re.findall(r'id="z-datum-[^"]*" value="([^"]*)"', html) if d]
     # Hoechstens so viele Hochrechnungen wie Stichtage, und weniger Stichtage
     # als Ziele: ohne Stichtag gibt es keinen Zeitpunkt, auf den man sie
     # beziehen koennte. Ein Ziel gegen einen Topf bekommt seit der Kaskade die
@@ -2665,24 +2665,6 @@ def test_setting_an_account_floor_does_not_five_hundred():
         Path("config/forecast.yaml").write_bytes(vorher)
 
 
-def test_the_open_header_lays_its_groups_out_side_by_side():
-    """Fünf schwebende Karten, die sich gegenseitig verdecken, sind keine Navigation.
-
-    Der Knopf öffnet alle Gruppen auf einmal. Solange die Menüs dabei absolut
-    positioniert blieben, lagen sie übereinander -- jedes an seinem eigenen
-    Gruppennamen ausgerichtet, aber breiter als der Abstand dazwischen.
-    Aufgeklappt stehen sie deshalb im Fluss und damit nebeneinander; nur beim
-    Hovern schwebt eines.
-    """
-    css = Path("finos/web/templates/base.html").read_text(encoding="utf-8")
-    block = css[css.index("header.alleoffen .navlinks{"):]
-    block = block[:block.index("}") + 1]
-    assert "position:static" in block
-    # Und während alles offen ist, darf das Hovern nichts mehr ausfahren --
-    # sonst steht über der stehenden Spalte noch eine schwebende.
-    assert "header.alleoffen .navgruppe:hover .navlinks" in css
-
-
 def test_saving_a_row_says_what_it_became():
     """Ein grünes Aufblitzen sagt „gespeichert", aber nicht WAS jetzt gilt.
 
@@ -2738,7 +2720,7 @@ def test_saving_a_row_says_what_it_became():
     assert f'id="src-{tid}"' in html
     marke = html[html.index(f'id="src-{tid}"') - 200:html.index(f'id="src-{tid}"')]
     assert "eigen" in marke
-    assert ".pill.eigen" in Path("finos/web/templates/base.html").read_text(encoding="utf-8")
+    assert ".pill.eigen" in Path("finos/web/templates/_stil.html").read_text(encoding="utf-8")
 
     # Und zurueck, Datei wie Zeile. Der Aufruf ergaenzt die Steuerposition aus
     # der Kategorie -- eine sinnvolle Ergaenzung, aber keine, die ein Testlauf
@@ -2856,7 +2838,7 @@ def test_goals_are_ordered_by_when_they_are_due():
     finally:
         pfad.write_bytes(gesichert)
     # Reihenfolge der Ziele am Datumsfeld ablesen: leer heisst ohne Stichtag.
-    daten = re.findall(r'id="z-datum-[^"]*" value="([^"]*)"', html)
+    daten = [iso(d) for d in re.findall(r'id="z-datum-[^"]*" value="([^"]*)"', html)]
     assert daten, "keine Ziele auf der Seite"
 
     ohne = [i for i, d in enumerate(daten) if not d]
@@ -3080,7 +3062,7 @@ def test_an_interest_rate_entered_on_the_page_is_stored_and_shown_and_can_go():
         assert (eintrag.ab, eintrag.bis, eintrag.satz) == (
             date(2031, 1, 1), date(2031, 6, 1), 0.0325)
         seite = client.get("/annahmen").text
-        assert "2031-01" in seite and "3,25 %" in seite
+        assert "01.2031" in seite and "3,25 %" in seite
         # Sich ueberschneidend, ohne Satz, fuer ein unbekanntes Konto: abgelehnt.
         for body in ({"konto": konto, "ab": "2031-03", "satz_text": "2"},
                      {"konto": konto, "ab": "2032-01", "satz_text": ""},
@@ -3190,7 +3172,7 @@ def test_the_pkv_deadline_is_computed_and_shown_a_year_early():
 
     html = client.get("/annahmen").text
     assert "PKV-Entscheidung" in html
-    assert stichtag.isoformat() in html
+    assert deutsch(stichtag.isoformat()) in html
     assert "§6 Abs. 3a SGB V" in html
     # Steht unter „Belegt", nicht bei den Stellschrauben: kein Eingabefeld.
     assert 'id="a-pkv' not in html
@@ -3265,7 +3247,7 @@ def test_the_projection_shows_its_own_inputs_year_by_year():
                                        "stichtag": f"{vorletztes + 1}-01-01"})
         html = client.get("/ziele").text
         karte = html[html.index('data-ziel="pytest-abgleich"'):]
-        betrag = re.search(r"extrapoliert zum <a[^>]*>[\d-]+</a>: <strong>([^<]+)", karte).group(1)
+        betrag = re.search(r"extrapoliert zum <a[^>]*>[\d.]+</a>: <strong>([^<]+)", karte).group(1)
         ziele = zm.aus_spec(yaml.safe_load(pfad.read_text(encoding="utf-8")))
     finally:
         pfad.write_bytes(gesichert)
@@ -3349,48 +3331,12 @@ def test_a_backup_can_be_restored_into_an_empty_directory():
             ops.restore(archiv, wieder)
 
 
-def test_the_mobile_menu_closes_after_picking_a_page():
-    """Wer eine Seite angewählt hat, will sie sehen und nicht das Menü.
-
-    Auf dem Telefon nimmt der aufgeklappte Kopf ein Fünftel des Bildschirms.
-    Bei einem Seitenwechsel fällt das nicht auf -- die neue Seite fängt
-    zugeklappt an --, bei einem Sprung INNERHALB der Seite schon: vom
-    Monatsabschluss auf eine Bestandszeile lädt nichts neu, und das Menü
-    stünde offen über dem, was man sehen wollte.
-
-    Und der gemerkte Zustand gehört dem Rechner: der Schalter schreibt auf
-    schmalen Schirmen nichts in den Speicher, sonst klappte der Kopf am
-    Rechner zu, nur weil man unterwegs einmal getippt hat.
-    """
-    js = Path("finos/web/templates/base.html").read_text(encoding="utf-8")
-    assert "function navSchmal()" in js
-
-    # Beim Laden gilt der gemerkte Zustand nur ab 700 Pixeln.
-    assert "window.innerWidth >= 700 && localStorage.getItem('nav')" in js
-    # Der Schalter merkt sich auf dem Telefon nichts.
-    laden = js[js.index("function navUmschalten"):]
-    laden = laden[:laden.index("\n}")]
-    assert "if (navSchmal()) return;" in laden
-    # Und ein Link schliesst.
-    assert "header .navlinks a" in js
-    schliesser = js[js.index("header .navlinks a"):]
-    assert "remove('alleoffen')" in schliesser[:400]
-
-
-def test_the_header_collapses_on_a_phone():
-    """Ausgeklappt nahm der Kopf 170 Pixel, bevor die Seite anfing.
-
-    Auf 812 Pixeln Höhe ist das ein Fünftel des Bildschirms für Navigation,
-    die man dreimal am Tag braucht. Unter 700 Pixeln Breite bleiben Titel und
-    Schalter; der Schalter öffnet dann eine Liste untereinander statt fünf
-    schwebender Menüs nebeneinander, für die kein Platz ist.
-    """
-    css = Path("finos/web/templates/base.html").read_text(encoding="utf-8")
+def test_wide_layouts_fold_on_a_phone():
+    """Raster und Spaltenbreiten vom Rechner gelten auf dem Telefon nicht."""
+    css = Path("finos/web/templates/_stil.html").read_text(encoding="utf-8")
     i = css.index("@media (max-width: 700px)")
     block = css[i:css.index("\n  }", i)]
 
-    assert "header > .navgruppe{display:none}" in block
-    assert "header.alleoffen > .navgruppe" in block
     # Raster mit festen Pixelspalten brechen sonst aus dem Bildschirm:
     # 150 + 140 + 1fr passen nicht in 375 Pixel.
     assert "grid-template-columns:1fr !important" in block
@@ -3511,7 +3457,7 @@ def test_each_holding_is_one_row_with_check_value_and_note():
         assert 'data-feld="wert"' not in zeile(key), key
 
     # Die angesprungene Zeile hebt sich ab: /ziele verlinkt auf eine Gruppe.
-    css = Path("finos/web/templates/base.html").read_text(encoding="utf-8")
+    css = Path("finos/web/templates/_stil.html").read_text(encoding="utf-8")
     assert "tr:target" in css
 
 
@@ -3548,7 +3494,7 @@ def test_the_planning_page_puts_the_brackets_first_and_the_basics_last():
     Verpflichtungen, Plaene, "Neue Klammer", dann der Abgleich.
     """
     html = client.get("/planung").text
-    stellen = [html.index(s) for s in ("<h2>Verpflichtungen</h2>", "<h2>Pläne</h2>",
+    stellen = [html.index(s) for s in ("<h2>Verpflichtungen</h2>", "<h2>Klammern</h2>",
                                        'id="neue-klammer"', 'id="abgleich"')]
     assert stellen == sorted(stellen)
 
@@ -3806,9 +3752,10 @@ def test_the_flow_shows_one_month_of_the_year():
 
     html = client.get("/rueckblick", params={"ansicht": "fluss", "year": monat[:4],
                                              "monat": monat}).text
-    assert f"— {monat}</span></h1>" in html
+    assert f"— {deutsch(monat)}</span></h1>" in html
     assert re.search(rf'href="[^"]*monat={monat}[^"]*" class="on"', html)
-    svg = html[html.index('<svg class="fluss"'):html.index("</svg>")]
+    ab = html.index('<svg class="fluss"')
+    svg = html[ab:html.index("</svg>", ab)]
     links = [_h.unescape(h) for h in re.findall(r'<a href="(/transactions\?[^"]+)"', svg)]
     assert links and all(f"start={monat}-01" in h for h in links)
 
@@ -3841,7 +3788,8 @@ def test_every_flow_node_leads_to_its_bookings():
     import re
 
     html = client.get("/rueckblick", params={"ansicht": "fluss"}).text
-    svg = html[html.index('<svg class="fluss"'):html.index("</svg>")]
+    ab = html.index('<svg class="fluss"')
+    svg = html[ab:html.index("</svg>", ab)]
     knoten = re.findall(r'<a href="([^"]+)">\s*<rect[^>]*class="(rein|raus) ?([a-z]*)"', svg)
     assert knoten
     for href, _seite, art in knoten:
@@ -3852,7 +3800,8 @@ def test_every_flow_node_leads_to_its_bookings():
     assert all(h.count("category=") > 1 for h in uebrig)
 
     html = client.get("/hochrechnung").text
-    svg = html[html.index('<svg class="fluss"'):html.index("</svg>")]
+    ab = html.index('<svg class="fluss"')
+    svg = html[ab:html.index("</svg>", ab)]
     assert "/transactions?block=" in _h.unescape(svg)
 
 
@@ -3874,7 +3823,7 @@ def test_an_objects_forecast_lives_on_the_object_page():
     seite = client.get(f"/immobilie/{p.id}").text
     assert 'id="prognose"' in seite and 'id="pg-miete"' in seite
     antwort = client.post(f"/api/objekt-prognose/{p.id}", json={"ab": "2026"})
-    assert antwort.status_code == 400 and "JJJJ-MM" in antwort.json()["error"]
+    assert antwort.status_code == 400 and "MM.JJJJ" in antwort.json()["error"]
 
 
 def test_teilzeit_is_planned_on_the_planning_page():
@@ -3897,7 +3846,7 @@ def test_teilzeit_is_planned_on_the_planning_page():
                                 "anteil": 0.5, "frequenz": "monatlich",
                                 "start": "2040-07"}]
         html = client.get("/planung").text
-        assert "Teilzeit · 50 %" in html and "50 % Gehalt ab 2040-07" in html
+        assert "Teilzeit · 50 %" in html and "50 % Gehalt ab 07.2040" in html
     finally:
         if vorher is None:
             pfad.unlink(missing_ok=True)
@@ -3933,10 +3882,10 @@ def test_a_line_of_the_teilzeit_bracket_without_a_date_shows_the_teilzeit_start(
     try:
         html = client.get("/planung").text
         zeile = html.split("<td>Beitrag ohne Datum</td>")[1].split("</tr>")[0]
-        assert "ab Teilzeitstart (2047-06)" in zeile
+        assert "ab Teilzeitstart (06.2047)" in zeile
         # Im Bearbeitungsfeld bleibt das Datum leer und der Teilzeitstart steht als Platzhalter.
         feld = html.split('id="e-von-teilzeit-1"')[1].split(">")[0]
-        assert 'value=""' in feld and 'placeholder="2047-06"' in feld
+        assert 'value=""' in feld and 'placeholder="06.2047"' in feld
     finally:
         pfad.write_text(vorher, encoding="utf-8") if vorher is not None else pfad.unlink()
 
@@ -4197,7 +4146,8 @@ def test_a_chip_that_would_find_nothing_is_not_a_link():
             "SELECT DISTINCT source FROM splits WHERE seq = 0 AND source IS NOT NULL")}
     finally:
         conn.close()
-    assert {c["text"] for c in _chips(html, "Quelle")[1:]} == quellen
+    namen = {"manual": "von Hand", "rule": "Regel", "default": "Standard"}
+    assert {c["text"] for c in _chips(html, "Quelle")[1:]} == {namen.get(q, q) for q in quellen}
     assert "zurücksetzen" in html
     assert "zurücksetzen" not in client.get("/transactions").text
 
@@ -4235,18 +4185,3 @@ def test_a_period_fills_from_and_to_and_counts_with_the_other_filters():
     # Von Hand eingegeben, ohne passenden Zeitraum: keiner ist gewaehlt.
     eigen = client.get("/transactions?start=2001-02-03").text
     assert not any(c["on"] for c in _chips(eigen, "Zeitraum"))
-
-
-def test_assigning_bookings_offers_the_same_periods_with_ninety_days_preset():
-    import re
-
-    def gezeigt(html: str) -> int:
-        m = re.search(r'class="muted zusatz">— (\d+)(?: von (\d+))?', html)
-        return int(m[2] or m[1])
-
-    html = client.get("/geteilt/buchungen").text
-    chips = _chips(html, "Zeitraum")
-    assert next(c for c in chips if c["on"])["text"] == "90 Tage"
-    for c in chips:
-        if c["href"]:
-            assert gezeigt(client.get(c["href"]).text) == c["zahl"], c["href"]

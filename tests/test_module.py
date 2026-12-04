@@ -238,12 +238,11 @@ def test_ausgeschaltete_seiten_verschwinden_aus_der_navigation(nur_basis):
     from finos.web.server import app
 
     client = TestClient(app)
-    kopf = client.get("/einrichtung").text
-    kopf = kopf[kopf.index("<header>"):kopf.index("</header>")]
+    kopf = client.get("/mehr").text
     assert 'href="/rueckblick"' in kopf and 'href="/regeln"' in kopf
     for weg in ("/abos", "/ziele", "/kredite", "/strom", "/projekte"):
         assert f'href="{weg}"' not in kopf, weg
-    assert "Vorausschau" not in kopf, "eine leere Gruppe zeigt keine Ueberschrift"
+    assert 'href="/planung"' not in kopf, "ein leerer Bereich faellt aus der Leiste"
 
     antwort = client.get("/abos")
     assert antwort.status_code == 404 and "ausgeschaltet" in antwort.text
@@ -256,9 +255,9 @@ def test_mit_der_basis_allein_antwortet_jede_seite(nur_basis):
     from finos.web.server import app
 
     client = TestClient(app)
-    kopf = client.get("/").text
-    kopf = kopf[kopf.index("<header>"):kopf.index("</header>")]
-    links = sorted(set(re.findall(r'href="(/[^"]*)"', kopf)))
+    kopf = client.get("/mehr").text
+    links = sorted(set(re.findall(r'href="(/[a-z][^"?]*)"', kopf)) - {"/manifest.webmanifest"})
+    links = [x for x in links if not x.startswith(("/statisch", "/gefuehl"))]
     assert links
     tot = [link for link in links if client.get(link).status_code != 200]
     assert not tot, f"Mit der Basis allein kaputt: {tot}"

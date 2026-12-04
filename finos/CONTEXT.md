@@ -54,7 +54,7 @@ Ein Stück einer Buchung mit eigener Kategorie; jede Buchung besteht aus einem o
 _Avoid_: Split, Aufteilung
 
 **Saldo**:
-Einnahmen minus Ausgaben eines Zeitraums, etwa eines Monats oder Jahres; anders als ein Stand sagt er nicht, was da ist, sondern was hinzukam oder fehlte. Bei einer Themenkasse: was ein Beteiligter beigetragen hat minus seinem Anteil.
+Einnahmen minus Ausgaben eines Zeitraums, etwa eines Monats oder Jahres; anders als ein Stand sagt er nicht, was da ist, sondern was hinzukam oder fehlte.
 _Avoid_: Überschuss, Cashflow
 
 **Gegenpartei**:
@@ -131,20 +131,12 @@ _Avoid_: Override, manuelle Korrektur
 Was ein Modell dem Haushalt vorlegt und noch nichts ändert; erst wenn der Haushalt es in der App übernimmt, wird daraus eine Handentscheidung wie jede andere.
 _Avoid_: Änderung (vor der Zusage), Auftrag
 
-**Teilung**:
-Wie eine Buchung einer Themenkasse auf ihre Beteiligten verteilt wird: wer welchen Anteil trägt.
-_Avoid_: Aufteilung (das sind die Teile einer Buchung)
-
 **Reihe**:
 Alle Buchungen derselben Gegenpartei in derselben Kategorie über die Zeit; gemeint ist sie, wenn eine Handentscheidung auf eine einzelne Buchung zeigt. Eine Reihe hat einen Takt. Steht dieselbe Zahlung unter mehreren Schreibweisen der Gegenpartei, führt der Haushalt sie für die Vorschauen zu einer Reihe zusammen, die nach der einen heißt.
 
 **Vorgang**:
 Wozu Ausgaben gehörten, über Kategorien hinweg und mit Zeitfenster, etwa ein Auto von Kauf bis Verkauf.
 _Avoid_: Gruppe, Projekt
-
-**Themenkasse**:
-Von Hand gesammelte Ausgaben zu einem Thema, etwa einer gemeinsamen Reise, meist mit Beteiligten geteilt und abgerechnet, wer wem was schuldet. Anders als ein Vorgang wird sie nicht von Regeln gefüllt, sondern Teil für Teil zugeordnet.
-_Avoid_: Budgettopf, Projekt, Topf, Geteilt, Budget
 
 ## Verträge und Dinge
 
@@ -311,7 +303,7 @@ Was am Monatsanfang zu tun ist: Auszüge einlesen, getippte Stände erneuern, of
 Was jeder Haushalt hat und nicht abschalten kann: Konten, Einlesen, Zuordnen, Rückblick, Sicherung.
 
 **Modul**:
-Ein Teil, den ein Haushalt zuschaltet, wenn er ihn braucht, etwa Verträge, Energie, Themenkassen, Kredite, Objekte, Steuer, Prognose oder Ziele.
+Ein Teil, den ein Haushalt zuschaltet, wenn er ihn braucht, etwa Verträge, Energie, Kredite, Objekte, Steuer, Prognose oder Ziele.
 _Avoid_: Feature, Plugin
 
 **Sicherung**:

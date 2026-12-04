@@ -13,6 +13,7 @@ from fastapi import APIRouter, Form, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
 from finos.ledger import db as ledger
+from finos.verteilen import groesster_rest
 from finos.web.basis import (
     TEMPLATES,
     _summe,
@@ -200,10 +201,8 @@ async def api_split_vorschau(transaction_id: int, request: Request):
     gesamt = tx["amount_cents"]
     out: dict = {}
     if body.get("gleichmaessig") and parts:
-        from finos.geteilt import _groesster_rest
-
         # Das Vorzeichen bleibt draussen: der groesste Rest kennt nur positive Summen.
-        verteilt = _groesster_rest(abs(gesamt), {str(i): 1.0 for i in range(len(parts))})
+        verteilt = groesster_rest(abs(gesamt), {str(i): 1.0 for i in range(len(parts))})
         vorzeichen = -1 if gesamt < 0 else 1
         for i, teil in enumerate(parts):
             teil["amount_cents"] = vorzeichen * verteilt[str(i)]
@@ -567,7 +566,9 @@ def transactions(request: Request, account: str = "", start: str = "", end: str 
         "konto_optionen": [("", "alle", sum(je_konto.values()))]
                           + [(a, a, je_konto.get(a, 0)) for a in accounts],
         "quelle_optionen": [("", "alle", sum(je_quelle.values()))]
-                           + [(x, x, je_quelle.get(x, 0)) for x in quellen],
+                           + [(x, {"manual": "von Hand", "rule": "Regel",
+                                   "default": "Standard"}.get(x, x), je_quelle.get(x, 0))
+                             for x in quellen],
         "zeit_optionen": zeit_optionen,
         "f": {"account": account, "start": start, "end": end, "category": chosen,
               "tax": chosen_tax, "ansicht": ansicht,

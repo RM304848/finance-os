@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% block n_ziele %}on{% endblock %}
+{% extends "base.html" %}
 {% block title %}Ziele{% endblock %}
 {% block body %}
 {% import "_notiz.html" as nz %}
@@ -7,7 +7,7 @@
 
 {% if kreuzung.bedarf > 0 %}
 <div class="card">
-  <div class="k klein" style="color:var(--muted);text-transform:uppercase;letter-spacing:.05em"
+  <div class="k klein" style="font-weight:650"
        title="Ab wann du nicht mehr arbeiten musst: laufendes Einkommen ohne Gehalt gegen laufenden Bedarf">Wendepunkt</div>
   {% if kreuzung.jahr %}
   <p style="margin:.4rem 0 0"><strong>Ab {{ kreuzung.jahr }}</strong> deckt laufendes

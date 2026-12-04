@@ -23,6 +23,7 @@ from finos import monatsabschluss as ma
 from finos.forecast import abgleich as ag
 from finos.pfade import CONFIG_DIR
 from finos.web.basis import conn, euro
+from finos.web.datum import deutsch
 from finos.web.server import app
 
 client = TestClient(app)
@@ -107,7 +108,7 @@ def test_with_a_history_the_page_shows_the_numbers_of_the_module(verlauf):
     assert '<table class="wirkung"' in seite
     assert "kein Stand zum Stichtag" not in seite
     stichtag, davor = _stichtage()
-    assert f"Stichtag {stichtag} gegen {davor}, unter den heutigen Annahmen" in seite
+    assert deutsch(f"Stichtag {stichtag} gegen {davor}, unter den heutigen Annahmen") in seite
     for z in w.zeilen:
         assert _html.escape(z.schnitt.ziel.name) in seite
         for zw in (z.schnitt, z.juengst):
@@ -146,7 +147,7 @@ def test_a_tempo_cause_lists_its_categories_with_the_months_and_their_bookings(v
     k = zw.kategorien[u.verweis][0]
     assert _html.escape(k.kategorie or "(ohne Kategorie)") in seite
     for m in (*k.heraus, *k.dazu):
-        assert f"{m.monat:%Y-%m}" in seite
+        assert f"{m.monat:%m.%Y}" in seite
     assert euro(k.vorher) in seite and euro(k.nachher) in seite
     # Die Seite deutet nichts: kein Wort darueber, ob sich ein Betrag oder ein Tag geaendert hat.
     assert "gerutscht" not in seite and "Zahlungstag" not in seite

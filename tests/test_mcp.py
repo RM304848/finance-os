@@ -454,15 +454,16 @@ def test_discarding_leaves_nothing_behind():
 
 
 def test_the_navigation_shows_the_number_of_open_proposals():
-    assert "<span class=\"zahl\">" not in _navigation(client.get("/vorschlaege").text)
+    assert "zahl-offen" not in _navigation(client.get("/vorschlaege").text)
     vs.ablegen("regel", _felder()["regel"], "", _verbindung())
     vs.ablegen("notiz", _felder()["notiz"], "", _verbindung())
-    nav = _navigation(client.get("/monatsabschluss").text)
-    assert re.search(r'href="/vorschlaege">Vorschläge\s*<span class="zahl">2</span>', nav)
+    nav = _navigation(client.get("/vorschlaege").text)
+    assert re.search(r'Vorschläge\s*<span class="zahl zahl-offen">2</span>', nav)
+    assert re.search(r'<span class="gf-marke">2</span>', client.get("/mehr").text)
 
 
 def _navigation(html: str) -> str:
-    m = re.search(r'href="/vorschlaege">Vorschläge.*?</a>', html, re.S)
+    m = re.search(r'<nav class="unter".*?</nav>', html, re.S)
     assert m
     return m.group(0)
 

@@ -137,6 +137,9 @@
   }
 
   function sortValue(cell){
+    // Daten stehen als TT.MM.JJJJ oder MM.JJJJ in der Zelle und ordnen als Jahr-Monat-Tag.
+    const d = cellText(cell).trim().match(/^(?:(\d{2})\.)?(\d{2})\.(\d{4})(?!\d)/);
+    if (d) return {n: null, s: d[3] + '-' + d[2] + '-' + (d[1] || '00')};
     const raw = cellText(cell);
     if(!raw || raw === '—') return {n: null, s: ''};
     const money = raw.replace(/[^\d,.\-]/g, '');
@@ -146,7 +149,6 @@
       const c = centsAus(money);
       if(c !== null) return {n: c / 100, s: raw.toLowerCase()};
     }
-    // ISO dates sort correctly as strings; leave them alone.
     return {n: null, s: raw.toLowerCase()};
   }
 

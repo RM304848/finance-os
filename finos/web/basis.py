@@ -13,11 +13,12 @@ from __future__ import annotations
 
 import datetime as _dtm
 import hashlib
-import re
 import sqlite3
 from pathlib import Path
 
 from fastapi.templating import Jinja2Templates
+from gefuehl import tokens as _tokens
+from jinja2 import ChoiceLoader, FileSystemLoader
 from starlette.datastructures import QueryParams
 from starlette.responses import RedirectResponse
 
@@ -27,6 +28,8 @@ from finos import notizen as _notizen
 from finos import pfade as _p
 from finos.forecast.herkunft import prozent
 from finos.ledger import db as ledger
+from finos.web import datum as _datum
+from finos.web import rahmen as _rahmen
 from finos.web import vorschlaege as _vorschlaege
 
 # Weitergereicht, nicht selbst gebildet: `server.py` haelt die alten Namen
@@ -34,6 +37,10 @@ from finos.web import vorschlaege as _vorschlaege
 CONFIG_DIR = _p.CONFIG_DIR
 DB_PATH = _p.DB_PATH
 TEMPLATES = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
+#: Die eigenen Vorlagen zuerst, dann gefuehls Shell und Bausteine (`gefuehl/...`).
+TEMPLATES.env.loader = ChoiceLoader([TEMPLATES.env.loader,
+                                     FileSystemLoader(str(_rahmen.VORLAGEN))])
+TEMPLATES.env.globals["rahmen"] = _rahmen.rahmen
 #: Symbole, Service Worker und die Seite "nicht erreichbar" (`/statisch/...`, `/sw.js`).
 STATISCH = Path(__file__).parent / "statisch"
 #: Fingerabdruck der Symbole fuer `?v=...`: ein Telefon merkt sich ein Symbol lange.
@@ -43,11 +50,9 @@ TEMPLATES.env.globals["symbol_stand"] = SYMBOL_STAND
 
 
 def grundfarbe() -> str:
-    """`--bg` des hellen Themas aus base.html: Startbild und Titelleiste der installierten
-    App, bevor die Seite geladen ist. Die Farbe steht nur dort (Konvention `farben`)."""
-    text = (Path(__file__).parent / "templates" / "base.html").read_text(encoding="utf-8")
-    hell = re.search(r":root\{ color-scheme:light dark;(.*?)\}", text, re.S)
-    return re.search(r"--bg:\s*([^;]+);", hell.group(1)).group(1).strip()
+    """gefuehls Grund im dunklen Thema (der Vorgabe): Startbild und Titelleiste der
+    installierten App, bevor die Seite geladen ist."""
+    return _tokens.MODES["Dunkel"]["grund"]
 
 
 def manifest() -> dict:
@@ -181,7 +186,7 @@ def stueck(vorlage: str, **kontext) -> str:
     das fertige Stück als `html`, das Skript setzt es ein. Die Seite bindet
     dieselbe Vorlage mit `{% include %}` ein, sodass beide gleich aussehen.
     """
-    return TEMPLATES.get_template(vorlage).render(**kontext)
+    return _datum.html_deutsch(TEMPLATES.get_template(vorlage).render(**kontext))
 
 
 def adresse(request, pfad: str | None = None, **setzen) -> str:

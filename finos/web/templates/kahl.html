@@ -1,0 +1,23 @@
+{#- Ohne Rahmen: Anmelden, Einrichten des ersten Kontos, kein Zugriff. Es gibt dort nichts,
+    wohin man navigieren duerfte. -#}
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Finance OS">
+<link rel="manifest" href="/manifest.webmanifest">
+<title>{% block title %}Finance OS{% endblock %}</title>
+<link rel="stylesheet" href="/gefuehl/static/gefuehl.css">
+<link rel="icon" href="/statisch/symbol.svg?v={{ symbol_stand }}" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/statisch/symbol-180.png?v={{ symbol_stand }}">
+{% include "_stil.html" %}
+</head>
+<body>
+{% include "_skripte.html" %}
+{% include "_betrag.html" %}
+<main class="gf-inhalt kahl">{% block body %}{% endblock %}</main>
+</body>
+</html>

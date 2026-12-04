@@ -187,13 +187,13 @@ def _monatsschritt(monate: Sequence[dt.date]) -> int:
 
 
 def _achse_x_monate(g: _Rahmen, monate: Sequence[dt.date], x: Callable[[int], float]) -> None:
-    """Monate als `26-09` (datum-iso: nur Achsen kuerzen), ausgerichtet auf Quartale und Jahre."""
+    """Monate als `09/26` (datum-deutsch: nur Achsen kuerzen), auf Quartale und Jahre."""
     schritt = _monatsschritt(monate)
     for i, m in enumerate(monate):
         if (m.year * 12 + m.month - 1) % schritt:
             continue
         g.teile.append(f'<text class="tm" x="{_f(x(i))}" y="{g.untere_kante + 6}" dy="1em" '
-                       f'text-anchor="middle">{m:%y-%m}</text>')
+                       f'text-anchor="middle">{m:%m/%y}</text>')
 
 
 def _legende(eintraege: list[tuple[str, str, str]]) -> str:
@@ -324,14 +324,14 @@ def _kappe_beschriften(g: _Rahmen, s: Linie, x: Callable[[int], float], kappe: i
 
 def _tips_linien(monate: Sequence[dt.date], serien: Sequence[Linie],
                  grenzen: Sequence[Grenze]) -> list:
-    return [[f"{m:%Y-%m}",
+    return [[f"{m:%m.%Y}",
              [[s.name, _euro(s.cents[i]), s.farbe] for s in serien if s.cents[i] is not None]
              + [[gr.name, _euro(gr.cents), gr.farbe] for gr in grenzen]]
             for i, m in enumerate(monate)]
 
 
 def _tabelle_linien(monate: Sequence[dt.date], serien: Sequence[Linie]) -> str:
-    zeilen = [[(f"{m:%Y-%m}", "")] + [(_euro(s.cents[i]), _vz(s.cents[i]) if s.richtung else "")
+    zeilen = [[(f"{m:%m.%Y}", "")] + [(_euro(s.cents[i]), _vz(s.cents[i]) if s.richtung else "")
                                        for s in serien]
               for i, m in enumerate(monate)]
     return _tabelle(["Monat"] + [s.name for s in serien], zeilen[::-1])

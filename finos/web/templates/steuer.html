@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% block n_steuer %}on{% endblock %}
+{% extends "base.html" %}
 {% block title %}Steuer{% endblock %}
 {% block body %}
 <h1>Steuer <span class="muted zusatz">— {{ year }}</span></h1>
@@ -18,8 +18,7 @@
 {% if untaxed.n %}
 <div class="note bad">
   <strong>{{ untaxed.n }} Buchungen ohne Steuerposition</strong> ({{ untaxed.cents|euro }}).
-  Die stehen im Ledger, tauchen aber in keiner Anlage auf — das ist die Fehlerart, die am
-  spätesten auffällt, weil jede Haushaltssumme trotzdem stimmt.
+  Sie fehlen in jeder Anlage.
   <a class="plain" href="/transactions?tax=__none__&start={{ year }}-01-01&end={{ year }}-12-31">
     ansehen →</a>
 </div>

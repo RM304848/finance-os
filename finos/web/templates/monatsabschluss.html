@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% block n_abschluss %}on{% endblock %}
+{% extends "base.html" %}
 {% block title %}Monatsabschluss{% endblock %}
 {% block body %}
 {% import "_notiz.html" as nz %}
@@ -21,12 +21,10 @@
   <a class="plain" href="/einrichtung">Einrichtung öffnen →</a></div>
 {% endif %}
 
-{% include "_ops.html" %}
-
 {# Die Kacheln stehen hier, weil man diese Seite am Ersten ohnehin oeffnet:
    "wie steht es" gleich neben "was ist zu tun". #}
 {% set k = kacheln %}
-{% if k.ungleich %}<div class="note bad">{{ k.ungleich }} Buchungen, deren Teile nicht ihren Betrag ergeben — das ist ein Fehler, keine Warnung.</div>{% endif %}
+{% if k.ungleich %}<div class="note bad">{{ k.ungleich }} Buchungen, deren Teile nicht ihren Betrag ergeben.</div>{% endif %}
 {% for g in k.luecken %}<div class="note bad">Lücke auf {{ g.account_id }}: {{ g.after }} → {{ g.before }},
   {{ g.delta_cents|euro }} ungeklärt. Vermutlich fehlt ein Auszug.</div>{% endfor %}
 <div class="cards">
@@ -65,6 +63,8 @@
       {%- elif naechste_frist %}nächste ab {{ naechste_frist.ab }}{% else %}nichts in Sicht{% endif %}</div></a>
   {% endif %}
 </div>
+
+{% include "_ops.html" %}
 
 {# Je Position eine Zeile: ob sie aktuell ist, ihr Wert, die Notiz. Belegt
    ist Text, getippt ein Feld -- ein Stand wird dort gepflegt, wo man
@@ -155,7 +155,7 @@
       {%- if z.ab %}<br><span class="muted fein">Bezug ab {{ z.ab }}</span>{% endif %}
       {%- if z.kosten_hoch %} <span class="neg" title="Effektivkosten über deiner Schwelle">⚠</span>{% endif %}{% endif %}</td>
     {% if feld %}
-    <td class="num"><input class="betrag" data-feld="wert" value="{{ (z.anker_cents if z.ohne_saldo else z.cents)|betrag }}"
+    <td class="num"><input class="betrag" data-feld="wert" aria-label="Stand, {{ p.name }}" value="{{ (z.anker_cents if z.ohne_saldo else z.cents)|betrag }}"
         placeholder="{{ 'Stand laut Online-Banking' if z.ohne_saldo else 'unbekannt' }}"
         {%- if z.ohne_saldo %} title="Stand laut Online-Banking an dem Tag rechts. Von dort rechnet die App mit den Buchungen vor und zurück."{% endif %}
         oninput="standGeaendert(this)" onkeydown="standTaste(event)"></td>
@@ -164,7 +164,7 @@
         value="{{ z.gewinn|betrag if z.gewinn is not none else '' }}" placeholder="Gewinn?"
         aria-label="davon Gewinn" oninput="standGeaendert(this)" onkeydown="standTaste(event)">{% endif %}</td>
     {%- endif %}
-    <td class="stand"><input data-feld="stand" value="{{ z.anker_as_of if z.ohne_saldo else z.as_of }}" placeholder="2026-01-01"
+    <td class="stand"><input data-feld="stand" aria-label="Stichtag, {{ p.name }}" value="{{ z.anker_as_of if z.ohne_saldo else z.as_of }}" placeholder="2026-01-01"
         class="{{ 'alt' if not p.erledigt }}" oninput="standGeaendert(this)"
         onkeydown="standTaste(event)"></td>
     {% else %}
@@ -175,7 +175,7 @@
     <td class="stand {{ 'neg' if not p.erledigt }}">{{ p.beleg or p.hinweis }}
       {%- if p.zusatz and g.id != 'renten' %} <span class="muted fein">· {{ p.zusatz }}</span>{% endif %}</td>
     {% endif %}
-    <td class="notiz">{% if bearbeiten and z.notiz and g.id != 'renten' %}<textarea class="still" data-feld="notiz" rows="1"
+    <td class="notiz">{% if bearbeiten and z.notiz and g.id != 'renten' %}<textarea class="still" data-feld="notiz" aria-label="Notiz, {{ p.name }}" rows="1"
         placeholder="Notiz — woher, wem gehört es?"
         oninput="standGeaendert(this)" onkeydown="standTaste(event)">{{ z.note }}</textarea>
       {%- else %}<span class="muted">{{ z.note }}</span>{% endif %}
@@ -258,7 +258,7 @@ function standZeile(el){
   return tr.classList.contains('unterzeile') ? document.getElementById('pos-' + tr.dataset.zu) : tr;
 }
 // Das oertliche Datum: toISOString waere UTC und kurz nach Mitternacht gestern.
-function standHeute(){ return new Date().toLocaleDateString('sv'); }
+function standHeute(){ return datumDeutsch(new Date().toLocaleDateString('sv')); }
 function standSagen(tr, text, art){
   const m = tr.querySelector('.meldung');
   m.textContent = text;

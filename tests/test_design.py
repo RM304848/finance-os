@@ -176,7 +176,8 @@ def test_no_input_field_offers_a_dot_as_decimal_separator(regel):
     for pfad in regel["pruefung"]["seiten"]:
         html = _seite(pfad).text
         schlimm = [v for v in re.findall(r'value="([^"]*)"', html)
-                   if re.fullmatch(r"-?\d+\.\d+", v)]
+                   if re.fullmatch(r"-?\d+\.\d+", v)
+                   and not re.fullmatch(r"(0[1-9]|1[0-2])\.(19|20|21)\d\d", v)]  # ein Monat
         assert not schlimm, f"{pfad} schreibt Punktdezimalen: {schlimm[:5]}"
 
 
@@ -218,68 +219,6 @@ def test_the_gap_between_two_blocks_comes_from_one_rule(regel):
         funde += [f"{vorlage.name}: {z[:60]}" for z in text[start:].splitlines()
                   if z.startswith("<") and re.search(p["muster"], z)]
     assert not funde, f"{regel['id']}: {funde}"
-
-
-def _leuchtdichte(hexfarbe: str) -> float:
-    """Relative Leuchtdichte nach WCAG 2.1."""
-    kanaele = [int(hexfarbe[i:i + 2], 16) / 255 for i in (1, 3, 5)]
-    r, g, b = (k / 12.92 if k <= 0.03928 else ((k + 0.055) / 1.055) ** 2.4
-               for k in kanaele)
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b
-
-
-@pytest.mark.parametrize("regel", _mit("kontrast"), ids=_ids)
-def test_contrast_holds_in_both_themes(regel):
-    """Gerechnet aus den Tokens selbst, in hellem und dunklem Thema.
-
-    Ein Blick auf den Knopf im eigenen Thema genuegt nicht: der Fehler sass
-    im anderen.
-    """
-    p = regel["pruefung"]
-    text = Path(p["datei"]).read_text(encoding="utf-8")
-    fehlend = [m for m in p.get("muss", []) if m not in text]
-    assert not fehlend, f"{regel['id']}: {fehlend}"
-
-    hell = text[text.index(":root{"):text.index("@media (prefers-color-scheme:dark)")]
-    dunkel = text[text.index("@media (prefers-color-scheme:dark)"):]
-    dunkel = dunkel[:dunkel.index("}") + 1]
-    gruende = p["grund"] if isinstance(p["grund"], list) else [p["grund"]]
-    vorne = p["vorn"] if isinstance(p["vorn"], list) else [p["vorn"]]
-    for thema, block in (("hell", hell), ("dunkel", dunkel)):
-        werte = {}
-        for token in (*vorne, *gruende):
-            treffer = re.search(re.escape(token) + r":(#[0-9a-fA-F]{3,6})\b", block)
-            assert treffer, f"{regel['id']}: {token} fehlt im Thema {thema}"
-            farbe = treffer.group(1)
-            if len(farbe) == 4:
-                farbe = "#" + "".join(c * 2 for c in farbe[1:])
-            werte[token] = _leuchtdichte(farbe)
-        for vorn in vorne:
-            for grund in gruende:
-                a, b = werte[vorn], werte[grund]
-                verhaeltnis = (max(a, b) + 0.05) / (min(a, b) + 0.05)
-                assert verhaeltnis >= p["mindestens"], (
-                    f"{regel['id']}: {vorn} {thema} auf {grund} nur {verhaeltnis:.2f}:1")
-
-
-@pytest.mark.parametrize("regel", _mit("themengleich"), ids=_ids)
-def test_the_dark_theme_is_the_same_whether_chosen_or_inherited(regel):
-    """Das dunkle Thema steht zweimal in base.html. Weicht eines ab, sieht
-    die App mit Schalter anders aus als ohne -- und niemand merkt es, weil
-    man selten beides nebeneinander hat."""
-    p = regel["pruefung"]
-    text = Path(p["datei"]).read_text(encoding="utf-8")
-
-    def tokens(anfang: str) -> dict[str, str]:
-        block = text[text.index(anfang):]
-        block = block[:block.index("}")]
-        return dict(re.findall(r"(--[a-z-]+):(#[0-9a-fA-F]{3,6})\b", block))
-
-    geerbt, gewaehlt = tokens(p["geraet"]), tokens(p["schalter"])
-    assert geerbt, f"{p['geraet']} ohne Farben"
-    assert geerbt == gewaehlt, (
-        f"{regel['id']}: nur in einem Block oder verschieden: "
-        f"{sorted(set(geerbt.items()) ^ set(gewaehlt.items()))}")
 
 
 @pytest.mark.parametrize("regel", _mit("ueberschriften"), ids=_ids)
@@ -375,11 +314,6 @@ def _einzelfaelle_aus_config() -> set[str]:
         liste = lies(datei).get(schluessel) or []
         for eintrag in liste if isinstance(liste, list) else []:
             namen.update(str(eintrag.get(f) or "").strip() for f in felder)
-    geteilt = lies("geteilt_custom")
-    for projekt in geteilt.get("projekte") or []:
-        namen.update(str(projekt.get(f) or "").strip() for f in ("id", "name"))
-    for person in geteilt.get("personen") or []:
-        namen.add(str(person.get("name") if isinstance(person, dict) else person).strip())
     glossar = Path("CONTEXT.md").read_text(encoding="utf-8").lower() \
         if Path("CONTEXT.md").exists() else \
         (Path(__file__).resolve().parent.parent / "CONTEXT.md").read_text(encoding="utf-8").lower()
@@ -690,10 +624,9 @@ def test_comments_give_a_reason_instead_of_telling_the_history(pfad):
 
 
 def _navigationslinks() -> list[str]:
-    kopf = _seite("/").text
-    kopf = kopf[kopf.index("<header>"):kopf.index("</header>")]
-    # Der Name im Kopf fuehrt auch auf eine Seite, ist aber kein Menuepunkt.
-    return re.findall(r'<a class="(?!marke)[^"]*" href="(/[^"]*)"', kopf)
+    from finos.web import rahmen
+
+    return [link["href"] for g in rahmen.gruppen() for link in g["links"]]
 
 
 def test_every_page_says_which_files_feed_it():
@@ -765,8 +698,14 @@ def test_every_page_appears_in_exactly_one_navigation_group():
     [regel] = _mit("navigation")
     links = _navigationslinks()
     assert len(links) == len(set(links)), "ein Ziel steht doppelt in der Navigation"
-    kopf = _seite("/").text
-    kopf = kopf[kopf.index("<header>"):kopf.index("</header>")]
-    assert re.findall(r'<span class="navlabel">(.*?)</span>', kopf) == regel["pruefung"]["gruppen"]
+    from finos.web import rahmen
+
+    assert [g["name"] for g in rahmen.gruppen()] == regel["pruefung"]["gruppen"]
+    # Was keinen Platz in der Leiste hat, steht unter "Mehr".
+    mehr = _seite("/mehr").text
+    for g in rahmen.gruppen():
+        if g["bereich"] == "mehr":
+            for link in g["links"]:
+                assert f'href="{link["href"]}"' in mehr, link
     for link in links:
         assert _seite(link).status_code == 200, f"{link} ist tot"

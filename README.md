@@ -5,7 +5,7 @@ auf deinem Rechner, ohne Cloud und ohne Bankzugang. Daraus entsteht jeden
 Monat ein Abschluss: wohin das Geld geht, was Fixkosten sind und was übrig
 bleibt. Und der Blick nach vorn: Kredite, Immobilien, Anschlussfinanzierungen,
 Lebensziele, große Anschaffungen und Urlaube, Rentenlücke – durchgerechnet bis
-zum Lebensende, sodass Entscheidungen auf Zahlen beruhen statt auf Gefühl.
+zum Lebensende.
 
 **Installieren:** [docs/installation.md](docs/installation.md) – die fertigen
 Pakete für Mac (`.dmg`) und Windows (`.exe`) stehen unter

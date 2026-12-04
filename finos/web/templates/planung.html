@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% block n_planung %}on{% endblock %}
+{% extends "base.html" %}
 {% block title %}Planung{% endblock %}
 {% block body %}
 {# Rüstet jede Auswahlliste mit mehr als sechs Einträgen zu einem Filterfeld
@@ -11,38 +11,79 @@
   <span class="muted zusatz">—
     {% set an = alle_klammern|selectattr('active')|list %}
     {% if an %}{{ an|length }} eingeschaltet{% else %}keine eingeschaltet{% endif %}</span></h1>
-<p class="zweck">Alles, was noch nicht im Ledger steht — als Klammern, die du ein- und ausschalten kannst.</p>
+<p class="zweck">Was noch in keinem Auszug steht, als Klammern zum Ein- und Ausschalten.</p>
 
-{# Was gerade rechnet, ganz oben. Sonst muss man es aus vier zugeklappten
-   Abschnitten zusammensuchen -- und die Frage "was ist eigentlich an" stellt
-   man jedes Mal, bevor man eine Zahl glaubt. #}
-{% set plaene = alle_klammern|rejectattr('obligation')|selectattr('active')|selectattr('summiert')|list %}
-<div style="display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;margin:.8rem 0">
-  {% for k in alle_klammern if k.active %}
-  <a class="plain klein" href="#klammer-{{ k.id }}"
-     style="border:1px solid var({{ '--muted' if k.obligation else '--accent' }});border-radius:999px;padding:.15rem .6rem;color:var({{ '--muted' if k.obligation else '--accent' }})">
-    {{ k.name }}{% if k.obligation %} · Pflicht{% endif %}</a>
+{# Zuerst das Durchspielen: auf dem Telefon die eigentliche Frage. Die Haken hier
+   rechnen nur; dauerhaft schaltet der Knopf in der Klammer. #}
+{% set schaltbar = alle_klammern|rejectattr('obligation')|list %}
+{% set plaene = schaltbar|selectattr('active')|selectattr('summiert')|list %}
+<section id="was-waere-wenn">
+  <h2>Was wäre wenn</h2>
+  {% if schaltbar %}
+  <p class="muted klein">Haken rechnen nur, gespeichert wird nichts.</p>
+  <div class="gf-liste">
+    {% for k in schaltbar %}
+    <label class="gf-zeile wenn">
+      <span class="gf-zeile-text"><b>{{ k.name }}</b></span>
+      <input type="checkbox" value="{{ k.id }}"{% if k.active %} checked{% endif %}>
+    </label>
+    {% endfor %}
+  </div>
+  <p class="zeilen-knoepfe"><button type="button" class="ghost" id="wenn-zurueck" hidden>Wie gespeichert</button>
+    <span class="muted klein" id="wenn-stand" role="status"></span></p>
+  <div id="wenn-ergebnis" aria-live="polite"></div>
   {% else %}
-  <span class="muted klein">Nichts eingeschaltet — die Prognose
-    rechnet nur mit dem, was im Ledger steht.</span>
-  {% endfor %}
-</div>
+  <p class="muted">Noch keine Klammer. Unten unter „Neue Klammer“ anlegen.</p>
+  {% endif %}
+</section>
 {% if plaene|length > 1 %}
-<div class="note">
-  <strong class="neg">{{ plaene|length }} Pläne gleichzeitig an.</strong> Die Prognose summiert
-  {{ plaene|map(attribute='name')|join(' und ') }}. Varianten derselben Entscheidung gehören
-  einzeln eingeschaltet.</div>
+<div class="note">{{ plaene|length }} Klammern an, die Prognose addiert sie:
+  {{ plaene|map(attribute='name')|join(', ') }}. Varianten derselben Entscheidung nur einzeln
+  einschalten.</div>
 {% endif %}
-{# Ein Wegfall ohne zugeordnete Buchungen spart nichts -- er wird gemessen,
-   nicht getippt. Das stand bisher nur in der Antwort des Servers und war
-   deshalb unsichtbar: die Zeile sah aus wie jede andere und wirkte nicht. #}
+{# Ein Wegfall ohne zugeordnete Buchungen spart nichts -- er wird gemessen, nicht getippt. #}
 {% if offen %}
-<div class="note">
-  <strong class="neg">{{ offen|length }} Wegfall-Zeile{{ '' if offen|length == 1 else 'n' }}
-  ohne Messung.</strong> {{ offen|join(', ') }} — solange keine Buchung zugeordnet ist,
-  zieht die Zeile nichts ab, in keiner Rechnung. Zeile aufklappen und Buchungen zuordnen.</div>
+<div class="note">{{ offen|length }} Wegfall-Zeile{{ '' if offen|length == 1 else 'n' }}
+  zieh{{ 't' if offen|length == 1 else 'en' }} noch nichts ab: {{ offen|join(', ') }}.
+  Zeile öffnen und Buchung zuordnen.</div>
 {% endif %}
-
+<style>
+  label.wenn{cursor:pointer}
+  label.wenn input{width:1.5rem;height:1.5rem;accent-color:var(--accent)}
+  #wenn-ergebnis .num{text-align:right}
+</style>
+<script>
+(function(){
+  const haken = [...document.querySelectorAll('#was-waere-wenn input[type=checkbox]')];
+  if (!haken.length) return;
+  const gespeichert = haken.map(h => h.checked);
+  const ziel = document.getElementById('wenn-ergebnis'),
+        stand = document.getElementById('wenn-stand'),
+        zurueck = document.getElementById('wenn-zurueck');
+  let nummer = 0;
+  async function rechnen(){
+    const mein = ++nummer;
+    const q = new URLSearchParams(haken.filter(h => h.checked).map(h => ['an', h.value]));
+    zurueck.hidden = haken.every((h, i) => h.checked === gespeichert[i]);
+    stand.textContent = 'Rechnet …';
+    try {
+      const r = await fetch('/planung/was-waere-wenn?' + q);
+      if (!r.ok) throw new Error(r.status);
+      const html = await r.text();
+      if (mein !== nummer) return;
+      ziel.innerHTML = html;
+      stand.textContent = zurueck.hidden ? '' : 'Variante, nicht gespeichert';
+    } catch (e) {
+      if (mein === nummer) stand.textContent = 'Nicht gerechnet. Verbindung prüfen und erneut anhaken.';
+    }
+  }
+  haken.forEach(h => h.addEventListener('change', rechnen));
+  zurueck.addEventListener('click', () => {
+    haken.forEach((h, i) => h.checked = gespeichert[i]); rechnen();
+  });
+  rechnen();
+})();
+</script>
 
 <h2>Verpflichtungen</h2>
 {# Eine Schuld wegzurechnen darf kein Klick sein -- deshalb kein Schalter. #}
@@ -56,7 +97,7 @@
 <p class="muted">Noch keine Verpflichtung. Unten unter „Neue Klammer" anlegen.</p>
 {% endif %}
 
-<h2>Pläne</h2>
+<h2>Klammern</h2>
 {% for k in scenarios %}
 {% include "_klammer.html" with context %}
 {% endfor %}
@@ -85,7 +126,7 @@
 <details class="klapp" id="abgleich">
   <summary>Abgleich
     <span class="zahl">— letzte {{ abgleich.months }} vollständige Monate,
-      {{ abgleich.von[:7] }} bis {{ abgleich.bis[:7] }}: beschreibt die Klammer dieselbe Welt wie das Ledger?</span></summary>
+      {{ abgleich.von[:7] }} bis {{ abgleich.bis[:7] }}: passt die Planung zu den Auszügen?</span></summary>
 {# Die Bloecke sind GEORDNET, der erste Treffer gewinnt, und das ist kein
    Detail: kredit/tilgung und kredit/zinsen tragen beide das fixkosten-Flag,
    eine Fixkostensumme ueber das Flag zaehlt die Kreditraten also ein zweites

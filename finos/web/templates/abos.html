@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{%- block n_vertraege %}on{% endblock %}
+
 {% block title %}Verträge{% endblock %}
 {% block body %}
 {% set wort = 'Versicherung' if art == 'versicherung' else 'Abo' %}
@@ -9,7 +9,7 @@
   .abo-form label{color:var(--muted);margin:0}
   .abo-form input,.abo-form select,.abo-form textarea{width:100%;max-width:26rem}
   .hinweis{font-size:11px;color:var(--muted);margin-left:.4rem}
-  .zr{border:1px solid var(--line);border-radius:9px;padding:.5rem .7rem;margin:.5rem 0;background:var(--panel)}
+  .zr{border:1px solid var(--line);border-radius:16px;padding:.5rem .7rem;margin:.5rem 0;background:var(--panel)}
   .zr table,.abo-teil table{border:0;background:transparent}
   .zr td,.zr th,.abo-teil td,.abo-teil th{padding:.25rem .4rem}
   .abo-teil{margin-top:1rem;padding-top:.6rem;border-top:1px solid var(--line)}
@@ -290,8 +290,8 @@ function verdrahten(box, st, info, neu){
     if(a === 'b-neu'){ st.geteilt.besetzung.push({name: '', anteil_cents: 0, aliase: [], zahlungen: []}); return neuZeichnen(); }
     if(a === 'b-weg'){ st.geteilt.besetzung.splice(+i, 1); return neuZeichnen(); }
     if(a === 'zr-neu'){
-      const letzte = [...st.geteilt.zeitraeume].sort((x, y) => y.von.localeCompare(x.von))[0];
-      const von = letzte ? letzte.bis : (st.faellig || new Date().toISOString()).slice(0, 7);
+      const letzte = [...st.geteilt.zeitraeume].sort((x, y) => datumIso(y.von).localeCompare(datumIso(x.von)))[0];
+      const von = datumIso(letzte ? letzte.bis : (st.faellig || new Date().toISOString())).slice(0, 7);
       const bis = (await vorschau({monat: von, plus: st.takt || 12})).monat || '';
       st.geteilt.zeitraeume.push({von, bis, einsammeln: von,
         personen: st.geteilt.besetzung.map(p => ({...JSON.parse(JSON.stringify(p)), zahlungen: [], seit: null}))});
@@ -340,7 +340,7 @@ async function speichern(st, msg){
   if(!st.name){ msg.textContent = 'Name fehlt.'; return; }
   for(const [f, label] of [['faellig','Nächster Termin'],['vorrat_bis','Vorrat bis'],['gekuendigt_zum','Gekündigt zum']]){
     if(f === 'faellig' && !st[f]){ msg.textContent = 'Nächster Termin fehlt.'; return; }
-    if(st[f] && !DATUM.test(st[f])){ msg.textContent = `${label} als Jahr-Monat-Tag, etwa 2027-04-13.`; return; }
+    if(st[f] && !DATUM.test(datumIso(st[f]))){ msg.textContent = `${label} als TT.MM.JJJJ, etwa 13.04.2027.`; return; }
   }
   msg.textContent = 'speichern …';
   const r = await fetch('/api/abos?art=' + ART, {method: 'POST', headers: {'Content-Type': 'application/json'},

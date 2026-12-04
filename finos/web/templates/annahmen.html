@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% block n_annahmen %}on{% endblock %}
+{% extends "base.html" %}
 {% block title %}Annahmen{% endblock %}
 {% block body %}
 {% import "_notiz.html" as nz %}
@@ -16,7 +16,7 @@
   {% for d in dreh %}
   <tr>
     <td>{{ d.label }}{{ nz.zeile(d.notiz, d.notiz_vom) }}</td>
-    <td><input id="a-{{ d.key }}" style="width:100%"
+    <td><input id="a-{{ d.key }}" aria-label="{{ d.label }}" style="width:100%"
         value="{{ d.text }}"
         {%- if d.einheit == 'monat' %} placeholder="2045-01"{% endif %}></td>
     <td class="muted klein">{{ d.wirkung }}</td>
@@ -49,12 +49,12 @@
   {# Neue Zeilen werden in einer letzten Zeile direkt eingetragen -- Muster
      `bearbeitungstabellen`. #}
   <tr>
-    <td><select id="z-konto" data-no-combo style="width:100%">
+    <td><select id="z-konto" aria-label="Konto" data-no-combo style="width:100%">
         {% for k in zinskonten %}<option value="{{ k }}">{{ k }}</option>{% endfor %}
       </select></td>
-    <td><input id="z-ab" placeholder="2026-01" style="width:100%"></td>
-    <td><input id="z-bis" placeholder="2026-12" style="width:100%"></td>
-    <td><input id="z-satz" class="betrag" placeholder="3,0" style="width:100%"></td>
+    <td><input id="z-ab" aria-label="Zinssatz gilt ab (Monat)" placeholder="2026-01" style="width:100%"></td>
+    <td><input id="z-bis" aria-label="Zinssatz gilt bis (Monat)" placeholder="2026-12" style="width:100%"></td>
+    <td><input id="z-satz" aria-label="Zinssatz in Prozent" class="betrag" placeholder="3,0" style="width:100%"></td>
     <td class="zeilen-knoepfe"><button type="button" onclick="zinssatzAnlegen(this)">Anlegen</button></td>
   </tr>
 </table></div>
@@ -74,9 +74,9 @@
     <td>Gehalts-Median</td>
     <td class="num {{ median|vz }}"><strong>{{ median|euro if median else '—' }}</strong></td>
     <td class="muted klein">
-      {% if median %}Aus dem Ledger, {{ median_monate }} vollständige Monate. Nur zum
+      {% if median %}Aus dem Hauptbuch, {{ median_monate }} vollständige Monate. Nur zum
       Vergleich: gerechnet wird mit der Gehalts-Untergrenze.
-      {% else %}Noch keine Gehaltsmonate im Ledger.{% endif %}</td>
+      {% else %}Noch keine Gehaltsmonate im Hauptbuch.{% endif %}</td>
   </tr>
 </table></div>
 

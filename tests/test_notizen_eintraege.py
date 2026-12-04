@@ -21,7 +21,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from finos import abos, geteilt, kontenregeln, module, objekte, renten, strom, zinssaetze
+from finos import abos, kontenregeln, module, objekte, renten, strom, zinssaetze
 from finos import konten as konten_register
 from finos.forecast import prognosebasis
 from finos.forecast import ziele as ziele_mod
@@ -497,26 +497,6 @@ def test_a_category_note_does_not_become_a_category(tmp_path):
     assert set(tx.load_spec(datei)["management"]["alltag"]["children"]) == {"markt"}
     with pytest.raises(ValueError, match="reserviert"):
         tx.save("management", "alltag", "notiz", "Notiz", path=datei)
-
-
-# ----------------------------------------------------------------- Projekt
-
-
-def test_a_shared_project_keeps_its_note_and_the_block(tmp_path):
-    pfad = _datei(tmp_path / "geteilt_custom.yaml", {
-        "personen": [{"id": "p", "name": "P"}],
-        "projekte": [{"id": "reise", "name": "Reise", "personen": ["p"],
-                      "notiz": "Ohne Datum"}],
-        "buchungen": [], "notizen": BEREICH})
-    daten = geteilt.laden(pfad)
-    assert daten.projekte["reise"].notiz.text == "Ohne Datum"
-    vorher = pfad.read_bytes()
-    geteilt.schreiben(daten, pfad)
-    gespeichert = _gelesen(pfad)
-    assert gespeichert["projekte"][0]["notiz"] == "Ohne Datum"
-    assert "notiz_vom" not in gespeichert["projekte"][0]
-    assert gespeichert["notizen"] == BEREICH
-    assert yaml.safe_load(vorher) == gespeichert
 
 
 # ------------------------------------------- Einstellungen, Dateien ohne Eintrag

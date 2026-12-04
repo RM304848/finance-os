@@ -19,6 +19,8 @@ Amounts follow the ledger's sign convention throughout: negative is money out.
 
 from __future__ import annotations
 
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from pathlib import Path
@@ -250,6 +252,27 @@ def _start_der_zeile(raw: dict, item: dict, kind: str) -> tuple[date | None, boo
     return ab, ab is not None
 
 
+#: Fuer "Was waere wenn": welche Klammern fuer diese eine Rechnung als eingeschaltet gelten.
+#: None heisst, was in der Datei steht.
+_ANNAHME: ContextVar[frozenset[str] | None] = ContextVar("klammern_angenommen", default=None)
+
+
+@contextmanager
+def angenommen(an: set[str]):
+    """Alles, was darin rechnet, sieht genau die Klammern `an` eingeschaltet -- ohne zu
+    speichern. Verpflichtungen gelten immer."""
+    marke = _ANNAHME.set(frozenset(an))
+    try:
+        yield
+    finally:
+        _ANNAHME.reset(marke)
+
+
+def _eingeschaltet(raw: dict) -> bool:
+    an = _ANNAHME.get()
+    return bool(raw.get("aktiv")) if an is None else str(raw.get("id")) in an
+
+
 def load(spec: dict) -> list[Scenario]:
     """Read the scenarios of szenarien.yaml into objects, skipping nothing silently."""
     out = []
@@ -291,7 +314,7 @@ def load(spec: dict) -> list[Scenario]:
             # Eine Verpflichtung ist immer aktiv, unabhängig vom gespeicherten
             # Haken -- sonst liesse sich das Abschaltverbot dadurch umgehen,
             # dass jemand die Datei von Hand bearbeitet.
-            active=True if pflicht else bool(raw.get("aktiv")),
+            active=True if pflicht else _eingeschaltet(raw),
             lines=lines,
             obligation=pflicht))
     return out

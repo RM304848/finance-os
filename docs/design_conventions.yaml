@@ -16,36 +16,25 @@ regeln:
 
   - id: datum-als-text
     regel: >
-      Datumsfelder sind Textfelder mit ISO-Platzhalter -- `2026-01-01` fuer
-      einen Tag, `2026-11` fuer einen Monat. Kein type="date", kein
-      type="month".
+      Datumsfelder sind Textfelder. Kein type="date", kein type="month". Platzhalter und
+      Werte erscheinen in der Form des Landes (siehe datum-deutsch).
     warum: >
-      Der Browser-Datepicker sieht auf jeder Plattform anders aus, zeigt das
-      Datum in der Systemsprache statt im gespeicherten Format und kam auf
-      der Abo-Seite ploetzlich vor, waehrend ihn Transaktionen, Planung und
-      Tags nicht haben.
+      Der Browser-Datepicker sieht auf jeder Plattform anders aus und zeigt das Datum in
+      der Systemsprache statt im Format der App.
     pruefung:
       art: vorlagen_verbieten
       muster: ['type="(date|month)"']
       ausnahmen: []
 
-  - id: datum-iso
+  - id: datum-deutsch
     regel: >
-      Ein Datum steht ueberall als ISO -- `2026-09-04` fuer einen Tag,
-      `2026-09` fuer einen Monat --, in Tabellen, Kacheln, Hinweisen und
-      Meldungen wie im Eingabefeld. Nur Achsen eines Diagramms kuerzen auf
-      `26-09`. Monatsnamen stehen nur in Ueberschriften und Saetzen
-      ("September 2026").
+      Wer die App benutzt, sieht und tippt `04.09.2026` fuer einen Tag und `09.2026` fuer
+      einen Monat; Diagrammachsen kuerzen auf `09/26`. Innen bleibt alles ISO (Hauptbuch,
+      config/, Adressen). Umgesetzt wird nur an der Grenze (finos/web/datum.py): Vorlagen
+      und Routen schreiben weiter ISO. Verwendungszweck und Notizen bleiben im Wortlaut.
     warum: >
-      Transaktionen, Immobilie, Vertraege, Planung und Ziele zeigten
-      `2026-09-04`, Geteilt, Salden, Energie und die Belege im
-      Monatsabschluss `04.09.2026`, die Kacheln `08/2026`. Dieselbe Angabe
-      sah auf jeder zweiten Seite anders aus als im Feld, in dem man sie
-      aendert -- und `%B` schrieb auf Englisch "October".
-    pruefung:
-      art: vorlagen_verbieten
-      muster: ["strftime\\('%d\\.", "strftime\\('%m/", "\\[8:10\\] ~ '\\.'"]
-      ausnahmen: []
+      Der Haushalt liest Daten so; und eine Stelle an der Grenze kann keine Seite
+      vergessen, hundert Formatierungen in den Vorlagen schon.
 
   - id: dezimalkomma
     regel: >
@@ -59,10 +48,10 @@ regeln:
       art: punktdezimalen
       seiten: [/planung, /ziele, /konten, /einrichtung, /monatsabschluss, /immobilien,
                /vertraege, '/vertraege?ansicht=versicherungen', /regeln,
-               /annahmen, /energie, /projekte, /geteilt/buchungen]
+               /annahmen, /energie]
 
   - id: betrag-parser-vor-main
-    regel: _betrag.html wird in base.html VOR <main> eingebunden.
+    regel: _betrag.html wird in base.html VOR dem Seiteninhalt (`block body`) eingebunden.
     warum: >
       Danach eingebunden warf `const eur = centsAus;` einen ReferenceError und
       riss den ganzen Skriptblock von /bestaende mit -- ein toter
@@ -71,7 +60,7 @@ regeln:
       art: reihenfolge
       datei: finos/web/templates/base.html
       vorher: '{% include "_betrag.html" %}'
-      nachher: '<main>{% block body %}'
+      nachher: '{% block body %}{% endblock %}'
 
   - id: richtung-als-auswahl
     regel: >
@@ -224,7 +213,7 @@ regeln:
 
   - id: farben
     regel: >
-      Nur die Farbvariablen aus base.html. Hinweiskasten ist `.note`, Status
+      Nur die Farbvariablen aus _stil.html. Hinweiskasten ist `.note`, Status
       ist `.pill` oder `.pill.eigen`, Warnung ist Text in `.neg`, Erfolg in
       `.pos`. Keine farbigen Flaechen oder Rahmen per style, auch nicht aus
       Skripten: ein fehlendes Pflichtfeld traegt die Klasse `feld-fehlt`,
@@ -258,43 +247,21 @@ regeln:
       nur negative rot -- drei Gewohnheiten statt einer Regel. Entschieden
       am 26.09.2026: immer rot und gruen.
 
-  - id: schrift-auf-akzent
+  - id: farben-aus-gefuehl
     regel: >
-      Schrift auf einer gefuellten Flaeche -- der Knopf, die rote Pill
-      `.pill.solid` -- ist `var(--on-accent)`, nie eine feste Farbe. Das
-      Token steht in beiden Themen und haelt zu Akzent und --bad mindestens
-      4,5:1.
+      Die Farben kommen aus gefuehl, dem Gestaltungssystem der Heim-Apps: Dunkel ist die
+      Vorgabe, Hell und "wie das Geraet" waehlt man im Konto-Menue. `_stil.html` gibt den
+      gefuehl-Farben nur die Namen, die die Seiten benutzen (--bg, --ink, --accent ...).
+      Gruen und rot heissen "rein" und "raus"; der Akzent steht nie fuer eine Richtung.
+      Schrift auf einer gefuellten Flaeche ist `var(--on-accent)`.
     warum: >
-      Weiss auf dem hellen Gruen des dunklen Themas stand bei 2,37:1. Jeder
-      Speichern-Knopf der App war damit schlechter lesbar als sein Umfeld,
-      ausgerechnet der Knopf, auf den es ankommt. Die Pill "unter Grenze"
-      hatte denselben Fehler andersherum: festes Schwarz auf dem dunklen Rot
-      des hellen Themas, 2,79:1 bei 10 Pixeln.
+      Eine Farbpalette je App sah in jeder App anders aus und musste je App auf Kontrast
+      geprueft werden. gefuehl prueft seine Farben selbst.
     pruefung:
-      art: kontrast
-      datei: finos/web/templates/base.html
-      vorn: --on-accent
-      grund: [--accent, --bad]
-      mindestens: 4.5
-      muss: ['color:var(--on-accent)', '.pill.solid{color:var(--on-accent)']
-
-  - id: textkontrast
-    regel: >
-      Jede Schriftfarbe -- Text, gedaempft, Akzent, Warnung, rot, gruen --
-      haelt auf Grund und Flaeche mindestens 4,5:1, in beiden Themen. Der
-      Akzent ist Petrol und steht nie fuer eine Richtung: gruen und rot heissen
-      "rein" und "raus", Bernstein heisst Warnung.
-    warum: >
-      Der Akzent war gruen und damit dieselbe Farbe wie jede Einnahme; ein
-      Knopf und ein Betrag sprachen dasselbe Wort fuer zwei Dinge. Geprueft
-      war bisher nur die Schrift AUF Flaechen, nicht die Schrift selbst --
-      gedaempfter Text und farbige Betraege, die man am meisten liest.
-    pruefung:
-      art: kontrast
-      datei: finos/web/templates/base.html
-      vorn: [--ink, --muted, --accent, --warn, --bad, --good]
-      grund: [--bg, --panel]
-      mindestens: 4.5
+      art: datei_enthaelt
+      datei: finos/web/templates/_stil.html
+      muss: ['--bg:var(--grund)', '--accent:var(--akzent)', '--on-accent:var(--akzent-text)',
+             '.pill.solid{color:var(--on-accent)']
 
   - id: fokus-und-druck
     regel: >
@@ -307,46 +274,8 @@ regeln:
       der nichts tut.
     pruefung:
       art: datei_enthaelt
-      datei: finos/web/templates/base.html
+      datei: finos/web/templates/_stil.html
       muss: [':focus-visible{outline:2px solid var(--accent)', '@media (prefers-reduced-motion:no-preference)']
-
-  - id: feldrand
-    regel: >
-      Eingabefelder, Textfelder und Auswahllisten tragen den Rand `var(--feldrand)`, der
-      sich in beiden Themen mit mindestens 3:1 vom Grund abhebt. --line
-      bleibt fuer Tabellenlinien und Kaesten, die zart sein duerfen.
-    warum: >
-      Mit --line stand der Feldrand bei 1,25:1; ein leeres Feld war von
-      einer leeren Flaeche kaum zu unterscheiden. 3:1 ist die WCAG-Grenze
-      fuer die Umrisse von Bedienelementen.
-    pruefung:
-      art: kontrast
-      datei: finos/web/templates/base.html
-      vorn: --feldrand
-      grund: [--bg, --panel]
-      mindestens: 3.0
-      muss: ['select,input,textarea{border-color:var(--feldrand)}', 'color-scheme:light dark']
-
-  - id: themen
-    regel: >
-      Hell ist warm (Papier, Creme, warmes Grau), dunkel sportlich (kuehles
-      Graphit, helles Petrol, kraeftige Signalfarben); beide teilen den
-      einen Akzent und den Akzentstrich ueber dem Kopf.
-      Hell und dunkel folgen dem Geraet, bis man im Kopf umschaltet
-      (wie das Geraet, hell, dunkel; gemerkt im Browser). Die dunklen Farben
-      stehen dafuer zweimal in base.html, unter der Media-Query und unter
-      `:root[data-theme="dark"]`, und muessen gleich sein. Seiten fragen das
-      Thema nie selbst ab, sondern nutzen die Farbvariablen.
-    warum: >
-      Ohne Schalter liess sich das Thema nur ueber die Systemeinstellung
-      wechseln, also fuer alle Programme zugleich. Und eine Farbe, die nur
-      in einem der beiden Bloecke geaendert wird, faellt erst auf, wenn man
-      den Schalter benutzt.
-    pruefung:
-      art: themengleich
-      datei: finos/web/templates/base.html
-      geraet: ':root:not([data-theme="light"]){'
-      schalter: ':root[data-theme="dark"]{'
 
   - id: konten-als-kennung
     regel: >
@@ -357,14 +286,14 @@ regeln:
 
   - id: ueberschriften
     regel: >
-      h2 und h3 sprechen mit derselben Stimme: versal, gedaempft, halbfett.
-      Keine Ueberschrift bringt einen eigenen Schriftgrad mit.
-    warum: h3 hatte keinen Stil und stach als einzige Ueberschrift heraus.
+      Ueberschriften stehen in normaler Schreibweise, h2 und h3 halbfett in Textfarbe, wie in
+      den anderen Heim-Apps. Keine Versalien, kein eigener Schriftgrad am Element.
+    warum: Versalien mit Sperrung liest man langsamer, auf dem Telefon besonders.
     pruefung:
       art: ueberschriften
-      datei: finos/web/templates/base.html
-      css_regeln: ['h2{', 'h3{']
-      css_muss: ['text-transform:uppercase', 'color:var(--muted)', 'font-weight:600']
+      datei: finos/web/templates/_stil.html
+      css_regeln: ['h2,.gf-inhalt h2{', 'h3{']
+      css_muss: ['font-weight:650']
       tags: ['<h1', '<h2', '<h3']
       im_tag_verboten: font-size
 
@@ -384,14 +313,14 @@ regeln:
 
   - id: ecken
     regel: >
-      Drei Radien: 6 px fuer Felder, Knoepfe und schwebende Listen, 9 px fuer
+      Drei Radien: 8 px fuer Felder, Knoepfe und schwebende Listen, 16 px fuer
       Tabellen, Karten und Kaesten, rund (999 px) fuer Pills und Balken.
     warum: >
       Daneben standen 3, 5, 7 und 8 Pixel -- keiner davon mit Absicht, und
       nebeneinander sieht man es.
     pruefung:
       art: vorlagen_verbieten
-      muster: ['border-radius:\s*(?!(0|6px|9px|999px)\b)\d']
+      muster: ['border-radius:\s*(?!(0|8px|16px|999px)\b)\d']
       ausnahmen: []
 
   - id: bearbeitungstabellen
@@ -458,7 +387,7 @@ regeln:
       "Aufzuteilen" -- eine Waise, die aussieht wie ein Fehler.
     pruefung:
       art: datei_enthaelt
-      datei: finos/web/templates/base.html
+      datei: finos/web/templates/_stil.html
       muss: ['repeat(auto-fit,minmax(160px,1fr))']
 
   - id: kachel-fuehrt-zur-liste
@@ -697,7 +626,7 @@ regeln:
       Inhalts abhing statt von einer Regel.
     pruefung:
       art: seitenrhythmus
-      datei: finos/web/templates/base.html
+      datei: finos/web/templates/_stil.html
       muss: ['main > .wrap', 'margin-bottom:1.1rem']
       muster: 'style="[^"]*margin-bottom'
       ausnahmen: []
@@ -904,8 +833,7 @@ regeln:
   - id: begriffe-des-glossars
     regel: >
       Fester Text spricht in den Begriffen von CONTEXT.md. Wo das Glossar ein
-      Wort fuehrt, steht dieses Wort -- Themenkasse, nicht Budgettopf oder
-      Geteilt; Buchung, nicht Transaktion; Objekt, nicht Immobilie; Takt, nicht
+      Wort fuehrt, steht dieses Wort -- Buchung, nicht Transaktion; Objekt, nicht Immobilie; Takt, nicht
       Frequenz; Klammer, nicht Szenario oder Plan; Planzeile, nicht Position;
       Stand, nicht Saldo oder Kontostand; Sicherung, nicht Backup. Die Woerter
       nach `_Avoid_` im Glossar stehen nicht in Vorlagen und nicht in den
@@ -916,7 +844,7 @@ regeln:
       ist, was der Haushalt und die App einander versprechen; ein Seitentext,
       der davon abweicht, macht die Seite zu einer Sprache fuer sich. Die
       Pruefung bleibt Handarbeit (jedes Wort hat Ausnahmen: der Stand eines
-      Kontos ist kein Saldo einer Themenkasse), darum steht hier keine
+      Kontos ist kein Saldo eines Zeitraums), darum steht hier keine
       Mustersuche, sondern der Auftrag an den, der eine Vorlage aendert.
 
   - id: fester-text-nennt-keinen-einzelfall
@@ -927,8 +855,8 @@ regeln:
       aus `config/` oder dem Hauptbuch. Ein Beispiel im Platzhalter ist
       erfunden und neutral ("Name des Kontos", "Name des Vertrags"), kein
       Anbieter. Die Pruefung liest die Kennungen und Namen der Konten,
-      Kredite, Objekte, Vertraege, Ziele, Rentenquellen, Klammern,
-      Themenkassen und Beteiligten zur Laufzeit aus `config/` und sucht sie
+      Kredite, Objekte, Vertraege, Ziele, Rentenquellen und Klammern
+      zur Laufzeit aus `config/` und sucht sie
       im Text der Vorlagen und der Routen; Betraege und Gegenparteien aus dem
       Hauptbuch sucht `tests/test_leck.py`.
     warum: >
@@ -1064,15 +992,12 @@ regeln:
       Cache auf dem Telefon.
     pruefung:
       art: datei_enthaelt
-      datei: finos/web/templates/base.html
-      muss: ['<link rel="manifest" href="/manifest.webmanifest">', 'rel="apple-touch-icon"',
-             'name="apple-mobile-web-app-capable"', 'viewport-fit=cover',
-             'env(safe-area-inset-bottom)', 'select,input,textarea{font-size:16px !important}',
-             "navigator.serviceWorker.register('/sw.js')"]
+      datei: finos/web/templates/_stil.html
+      muss: ['env(safe-area-inset', 'font-size:16px !important', 'min-height:var(--ziel)']
 
   - id: navigation
     regel: Jede Seite steht in genau einer Gruppe der Navigation.
     warum: Sechzehn gleichrangige Links zwangen dazu, den Namen einer Seite zu kennen, bevor man sie fand.
     pruefung:
       art: navigation
-      gruppen: [Überblick, Vorausschau, Objekte, Verträge, Themenkassen, Stammdaten]
+      gruppen: [Abschluss, Rückblick, Planung, Konten, Objekte, Verträge, Stammdaten]

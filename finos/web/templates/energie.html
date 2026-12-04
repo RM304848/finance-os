@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% block n_energie %}on{% endblock %}
+{% extends "base.html" %}
 {% block title %}Energie{% endblock %}
 {% import "_reiter.html" as rt %}
 {# Die Menge in der Abrechnungseinheit des Zaehlers: kWh, beim Wasser m³. #}
@@ -331,7 +331,7 @@ function ablesungSpeichern(knopf){
     datum: document.getElementById('neu-datum').value.trim(), stand}, knopf);
 }
 async function ablesungWeg(datum){
-  if (!confirm('Ablesung vom ' + datum + ' entfernen?')) return;
+  if (!confirm('Ablesung vom ' + datumDeutsch(datum) + ' entfernen?')) return;
   await fetch('/api/energie/ablesung/entfernen', {method: 'POST',
     headers: {'Content-Type': 'application/json'}, body: JSON.stringify({zaehler: ZAEHLER, datum})});
   location.reload();
@@ -400,7 +400,7 @@ async function eintragSpeichern(knopf, art){
   senden('/api/energie/vorrat/eintrag', body, knopf);
 }
 async function eintragWeg(knopf, art, datum){
-  if (!confirm((art === 'stand' ? 'Peilung' : 'Lieferung') + ' vom ' + datum + ' entfernen?')) return;
+  if (!confirm((art === 'stand' ? 'Peilung' : 'Lieferung') + ' vom ' + datumDeutsch(datum) + ' entfernen?')) return;
   const res = await fetch('/api/energie/vorrat/eintrag/entfernen', {method: 'POST',
     headers: {'Content-Type': 'application/json'}, body: JSON.stringify({vorrat: VORRAT, art, datum})});
   if (!res.ok){ const out = await res.json().catch(() => ({})); meldenNeben(knopf, out.error || 'Entfernen fehlgeschlagen', true); return; }

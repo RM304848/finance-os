@@ -113,7 +113,7 @@ def immobilie(request: Request, property_id: str):
         if prognose.get(feld):
             prognose[feld] = _objekte.als_monat(prognose[feld]).strftime("%Y-%m")
     return TEMPLATES.TemplateResponse(request, "immobilie.html",
-                                      {"p": dict(prop), "k": k, "rows": rows,
+                                      {"p": dict(prop), "kz": k, "rows": rows,
                                        "prognose": prognose,
                                        **notiz_felder(_objekte.vorhandene().get(property_id)),
                                        "verkauf": verkauf, "summe": _summe(rows),

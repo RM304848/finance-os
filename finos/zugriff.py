@@ -32,7 +32,7 @@ _REGELN: tuple[tuple[frozenset[str] | None, re.Pattern[str], str], ...] = tuple(
     (frozenset(m.split()) if m else None, re.compile(p), k) for m, p, k in (
         # Offen: nichts davon enthaelt Daten aus dem Hauptbuch.
         ("", r"/(healthz|manifest\.webmanifest|sw\.js|einrichten|anmeldung|abmelden)", "offen"),
-        ("", r"/(statisch|auth)(/.*)?", "offen"),
+        ("", r"/(statisch|auth|gefuehl)(/.*)?", "offen"),
         # Betrieb: der Server, nicht die Finanzen.
         ("", (r"/api/(update|backup(/ziel)?|wiederherstellen(-datei)?|person|module"
               r"|datenordner|beenden)"), "betrieb"),

@@ -42,9 +42,10 @@ module.setzen({m.id: True for m in module.MODULE})
 cl = TestClient(app, raise_server_exceptions=False)
 # Aus der VORLAGE, nicht aus der laufenden Startseite: genau wenn die Seite
 # abstuerzt, gibt es keinen Kopf mehr, aus dem sich die Ziele lesen liessen.
-vorlage = pathlib.Path("finos/web/templates/base.html").read_text(encoding="utf-8")
-kopf = vorlage[vorlage.index("<header>"):vorlage.index("</header>")]
-ziele = ["/"] + re.findall(r'href="(/[^"{]*)"', kopf)
+from finos.web import rahmen
+alle = {m.id for m in module.MODULE}
+ziele = ["/", "/mehr", "/handbuch", "/zugang"] + [
+    link["href"] for g in rahmen.gruppen(alle) for link in g["links"]]
 
 ergebnis = {}
 for ziel in dict.fromkeys(ziele):
@@ -170,9 +171,10 @@ if antwort.status_code == 200:
     ergebnis["importiert"] = antwort.json()["ingest"]["imported"]
 
 # Und danach, mit Daten statt mit nichts: Basis allein, dann alles.
-vorlage = pathlib.Path("finos/web/templates/base.html").read_text(encoding="utf-8")
-kopf = vorlage[vorlage.index("<header>"):vorlage.index("</header>")]
-ziele = list(dict.fromkeys(["/"] + re.findall(r'href="(/[^"{]*)"', kopf)))
+from finos.web import rahmen
+alle = {m.id for m in module.MODULE}
+ziele = ["/", "/mehr", "/handbuch", "/zugang"] + [
+    link["href"] for g in rahmen.gruppen(alle) for link in g["links"]]
 seiten, texte = {}, {}
 for name, wahl in (("basis", {m.id: False for m in module.MODULE}),
                    ("alles", {m.id: True for m in module.MODULE})):

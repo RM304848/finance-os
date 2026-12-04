@@ -1,0 +1,50 @@
+<script>
+// Die Seiten zeigen TT.MM.JJJJ und MM.JJJJ (web/datum.py); die Daten aus JSON
+// stehen als ISO. Was ein Skript selbst anzeigt oder vergleicht, geht hier durch.
+function datumDeutsch(iso){
+  return String(iso ?? '').replace(/^(\d{4})-(\d{2})(?:-(\d{2}))?$/,
+    (_, j, m, t) => (t ? t + '.' : '') + m + '.' + j);
+}
+function datumIso(text){
+  const m = String(text ?? '').trim().match(/^(?:(\d{1,2})\.)?(\d{1,2})\.(\d{4})$/);
+  if (!m) return String(text ?? '').trim();
+  return m[3] + '-' + m[2].padStart(2, '0') + (m[1] ? '-' + m[1].padStart(2, '0') : '');
+}
+async function appBeenden(){
+  await fetch('/api/beenden', {method: 'POST'}).catch(() => {});
+  const main = document.createElement('main');
+  const titel = document.createElement('h1');
+  titel.textContent = 'Finance OS ist beendet';
+  const satz = document.createElement('p');
+  satz.className = 'muted';
+  satz.textContent = 'Dieses Fenster kann zu.';
+  main.append(titel, satz);
+  document.body.replaceChildren(main);
+}
+// Die Rueckfrage vor dem Entfernen. Nimmt der Knopf einen Eintrag samt Notiz aus
+// einer Datei, traegt er `data-notiz-geht` (`geht_mit` in _notiz.html), und die
+// Frage sagt, dass die Notiz mitgeht.
+function rueckfrage(frage, knopf){
+  const satz = knopf && knopf.dataset ? knopf.dataset.notizGeht : '';
+  return confirm(satz ? frage + '\n\n' + satz : frage);
+}
+// Eine Rueckmeldung steht neben dem Knopf, der sie ausgeloest hat
+// (speichern-rueckmeldung), nie in einem Dialog. Fehlt dort ein Platz, entsteht er.
+function meldenNeben(knopf, text, fehler){
+  let m = knopf.parentElement.querySelector('.meldung');
+  if (!m){ m = document.createElement('span'); knopf.after(m); }
+  m.textContent = ' ' + text;
+  m.className = 'meldung fein ' + (fehler ? 'neg' : 'pos');
+}
+// Wie in den anderen Heim-Apps: "/" springt ins Suchfeld, "n" zum Neuanlegen.
+document.addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest('input,textarea,select,[contenteditable]')) return;
+  const ziel = e.key === '/' ? document.querySelector('#inhalt input[name="q"], #inhalt input[type="search"]')
+    : e.key === 'n' ? document.querySelector('[data-neu], #neue-klammer, #neu') : null;
+  if (!ziel) return;
+  e.preventDefault();
+  for (let d = ziel.closest('details'); d; d = d.parentElement.closest('details')) d.open = true;
+  if (ziel.tagName === 'DETAILS'){ ziel.open = true; ziel.scrollIntoView(); ziel.querySelector('input')?.focus(); }
+  else ziel.focus();
+});
+</script>

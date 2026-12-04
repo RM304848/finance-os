@@ -16,6 +16,7 @@ from markupsafe import escape
 from finos import notizen
 from finos.pfade import CONFIG_DIR
 from finos.web.basis import TEMPLATES
+from finos.web.datum import deutsch
 from finos.web.routen import annahmen as annahmen_seite
 from finos.web.server import app
 
@@ -68,7 +69,7 @@ def test_a_page_shows_the_note_of_each_entry_with_its_date(seite, datei, schlues
     for e in eintraege:
         assert _anfang(e["notiz"]) in html, f"{seite}: Notiz von {e.get('id')} fehlt"
     vom = [e.get("notiz_vom") for e in eintraege if e.get("notiz_vom")]
-    assert all(f"vom {notizen._datum(v)}" in html for v in vom)
+    assert all(deutsch(f"vom {notizen._datum(v)}") in html for v in vom)
     if len(vom) < len(eintraege):
         assert "ohne Datum" in html
 

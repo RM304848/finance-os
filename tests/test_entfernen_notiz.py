@@ -60,7 +60,6 @@ ENTFERNER = [
     ("renten.html", "renteLoeschen"),
     ("ziele.html", "loeschen"),
     ("regeln.html", "loeschen"),
-    ("projekte.html", "projektEntfernen"),
     ("_abo_editor.html", None),
 ]
 
@@ -80,6 +79,6 @@ def test_the_vertraege_ask_through_the_shared_question():
 
 
 def test_the_shared_question_adds_the_sentence_to_the_question():
-    base = (VORLAGEN / "base.html").read_text(encoding="utf-8")
+    base = (VORLAGEN / "_skripte.html").read_text(encoding="utf-8")
     assert "function rueckfrage(frage, knopf)" in base
     assert "knopf.dataset.notizGeht" in base

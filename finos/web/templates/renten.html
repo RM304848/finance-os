@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% block n_renten %}on{% endblock %}
+{% extends "base.html" %}
 {% block title %}Rentenquellen{% endblock %}
 {% block body %}
 {% import "_notiz.html" as nz %}
@@ -109,7 +109,7 @@ function renteGeaendert(el){
   // Ein neuer Betrag ist ein neues Schreiben: der Stand zieht auf heute,
   // solange er nicht selbst gesetzt wurde.
   if (el.dataset.feld === 'wert' && !geaendert.has('stand'))
-    renteFeld(tr, 'stand').value = new Date().toLocaleDateString('sv');
+    renteFeld(tr, 'stand').value = datumDeutsch(new Date().toLocaleDateString('sv'));
   tr.dataset.geaendert = [...geaendert].join(' ');
   const k = tr.querySelector('[data-knopf]');
   k.textContent = 'Speichern'; k.title = '';

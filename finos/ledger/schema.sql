@@ -8,8 +8,7 @@
 --   * Dates are TEXT in ISO-8601 (YYYY-MM-DD). SQLite has no date type and ISO
 --     strings sort correctly.
 --   * Classification uses two independent axes: management (2 levels) and
---     tax. They never collapse into one tree. Which project an expense
---     belonged to is a hand decision and lives in config/geteilt_custom.yaml.
+--     tax. They never collapse into one tree.
 
 PRAGMA foreign_keys = ON;
 
@@ -248,8 +247,8 @@ CREATE INDEX IF NOT EXISTS ix_splits_mgmt  ON splits(mgmt_category_id);
 CREATE INDEX IF NOT EXISTS ix_splits_tax   ON splits(tax_category_id);
 CREATE INDEX IF NOT EXISTS ix_splits_prop  ON splits(property_id);
 
--- Free tags were a third axis here. Projects under Geteilt replace them, so
--- an existing ledger drops the table on its next init.
+-- Free tags were a third axis here and are gone, so an existing ledger drops
+-- the table on its next init.
 DROP TABLE IF EXISTS split_tags;
 
 -- Audit trail: which rule produced which split, and when.

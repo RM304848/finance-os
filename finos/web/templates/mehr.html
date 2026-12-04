@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Mehr{% endblock %}
+{% block body %}
+<h1>Mehr</h1>
+{% for g in gruppen %}
+<h2>{{ g.name }}</h2>
+<div class="gf-liste">
+  {% for l in g.links %}
+  <a class="gf-zeile" href="{{ l.href }}"><span class="gf-zeile-text"><b>{{ l.name }}</b></span>{% if l.href == "/vorschlaege" and offene_vorschlaege() %}<span class="gf-marke">{{ offene_vorschlaege() }}</span>{% endif %}</a>
+  {% endfor %}
+</div>
+{% endfor %}
+{% endblock %}

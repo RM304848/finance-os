@@ -61,6 +61,7 @@ class Modul:
 #: Immer da, gehoert keinem Modul. Darf nur sich selbst importieren.
 KERN = ("finos/__init__.py", "finos/umgebung.py", "finos/pfade.py", "finos/dateien.py",
         "finos/notizen.py", "finos/kalender.py", "finos/module.py", "finos/ledger/",
+        "finos/verteilen.py",
         "finos/vorgaben/", "finos/migrate/", "finos/recurring/")
 
 #: Die Oberflaeche und die Ablaeufe darueber. Darf alles importieren.
@@ -71,8 +72,9 @@ APP = ("finos/cli.py", "finos/ops.py", "finos/monatsabschluss.py", "finos/friste
        "finos/mcp/", "finos/anmeldung.py", "finos/zugriff.py")
 
 #: Seiten, die keinem Modul gehoeren.
-APP_SEITEN = ("/", "/monatsabschluss", "/fristen.ics", "/einrichtung", "/vorlagen",
-              "/vorlagen/anbindung", "/vorschlaege", "/handbuch", "/healthz", "/zugang",
+APP_SEITEN = ("/", "/mehr", "/gefuehl", "/monatsabschluss", "/fristen.ics", "/einrichtung",
+              "/vorlagen", "/vorlagen/anbindung", "/vorschlaege", "/handbuch", "/healthz",
+              "/zugang",
               "/einrichten", "/anmeldung", "/abmelden", "/auth/login", "/auth/callback",
               "/manifest.webmanifest", "/sw.js")
 
@@ -99,9 +101,6 @@ MODULE: tuple[Modul, ...] = (
           "wie Heizöl hält.",
           seiten=("/energie", "/strom"), dateien=("finos/strom.py", "finos/energie/"),
           eintraege=("strom.yaml", "energie.yaml")),
-    Modul("geteilt", "Geteilte Ausgaben", "Wer bei gemeinsamen Ausgaben wem was schuldet.",
-          seiten=("/projekte", "/salden", "/geteilt"), dateien=("finos/geteilt.py",),
-          eintraege=("geteilt_custom.yaml",)),
     Modul("kredite", "Kredite", "Wie Kredite getilgt werden und was sie kosten.",
           seiten=("/kredite",), dateien=("finos/kredite.py", "finos/realestate/loan.py"),
           eintraege=("loans.yaml",)),

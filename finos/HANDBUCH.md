@@ -5,14 +5,11 @@ auf deinem Rechner, ohne Cloud und ohne Bankzugang. Daraus entsteht jeden
 Monat ein Abschluss: wohin das Geld geht, was Fixkosten sind und was übrig
 bleibt. Und der Blick nach vorn: Kredite, Objekte, Anschlussfinanzierungen,
 Lebensziele, große Anschaffungen und Urlaube, Rentenlücke – durchgerechnet bis
-zum Lebensende, sodass Entscheidungen auf Zahlen beruhen statt auf Gefühl.
+zum Lebensende.
 
 Das Werkzeug läuft vollständig ohne Sprachmodell. KI hat die Regeln *geschrieben*;
 ausgeführt werden sie von gewöhnlichem Python, deterministisch und offline. Zweimal
 laufen lassen ergibt byte-identische Teile — dafür gibt es einen Test.
-
-Dieses Dokument ist die Bedienungsanleitung für den Fall, dass nie wieder ein Modell
-beteiligt ist.
 
 Die App rechnet, sie berät nicht. Was sie zu Steuern, Renten und Anlagen sagt, sind
 Rechenhilfen ohne Gewähr, keine Steuer- oder Anlageberatung.
@@ -185,10 +182,9 @@ und deren Kommentare die Form der Datei beschreiben: `server.yaml`, `taxonomy_mi
 | `adjustments.yaml` | Korrektur eines falsch gedruckten Stands | nein |
 | `server.yaml` | Adresse (`host`, `port`); wer sich anmelden darf, steht auf der Seite „Zugang“ und im Hauptbuch (`finos nutzer`, `finos passwort`; vor dem Wechsel zu Pocket ID `finos nutzer verknuepfen`) | nein |
 
-Sechs Dateien tragen `_custom` im Namen, weil es zu ihnen keine Basisdatei gab, und
+Fünf Dateien tragen `_custom` im Namen, weil es zu ihnen keine Basisdatei gab, und
 behalten ihn: `reihen_custom.yaml` (Takt einer Reihe, einmalig gesetzte Buchungen,
-zusammengeführte Schreibweisen; /reihen), `geteilt_custom.yaml` (Themenkassen, Beteiligte, zugeordnete
-Buchungen), `zinssaetze_custom.yaml` (datierte Zinssätze je Konto, auf /annahmen) und
+zusammengeführte Schreibweisen; /reihen), `zinssaetze_custom.yaml` (datierte Zinssätze je Konto, auf /annahmen) und
 `prognosebasis_custom.yaml` (was unter Fortschreibung abgewählt ist, auf /prognosebasis),
 `module_custom.yaml` (welche Module an sind) und `csv_profile_custom.yaml` (selbst
 zugeordnete CSV-Exporte), beide in der Einrichtung. Eine Datei aus der Zeit davor, die noch
@@ -416,7 +412,7 @@ trifft auch, wenn das PDF `WEG Muster str.` gerendert hat.
 Der letzte Eintrag ohne Betrag bekommt die Differenz, damit die Teile **immer** exakt
 auf die Buchung aufgehen. Alternativ `pct:` statt `amount:`.
 
-Eine Teilung, die du im Dashboard machst, gilt nur für die eine Buchung. Eine Regel mit
+Eine Aufteilung, die du im Dashboard machst, gilt nur für die eine Buchung. Eine Regel mit
 `split:` gilt für alle — vergangene wie künftige.
 
 ### Zwei Fallen, die schon zugeschlagen haben
@@ -1170,43 +1166,3 @@ ergibt sich.
   zum Mindestbestand reicht, und was im Monat zurückzulegen ist, zum Preis der
   letzten Lieferung.
 - Strom steht in `config/strom.yaml`, alles andere in `config/energie.yaml`.
-
-### /projekte
-
-Eine Themenkasse sammelt Ausgaben, die zusammengehören: eine gemeinsame Reise, ein Umbau, ein
-Geschenk. Sie wird von Hand gefüllt, Teil für Teil, nicht von Regeln. Kategorie und Steuer
-bleiben davon unberührt; die Themenkasse ist eine eigene Achse daneben.
-
-- **Mit Beteiligten** wird geteilt, **ohne Beteiligte** sammelt sie nur die Kosten.
-- Ein zugeordneter Teil ist gleich auf alle Beteiligten und dich geteilt, bis du für
-  diese eine Buchung eine andere Teilung einstellst.
-- Aufgeklappt zeigt eine Themenkasse ihre Buchungen mit den Anteilen, die Kosten nach
-  Kategorie und nach Monat.
-- Zugeordnet und geteilt wird unter „Zuordnen".
-- **Themenkasse entfernen** nimmt sie samt Notiz aus der Datei; die Rückfrage nennt den Anfang
-  der Notiz und wie viele Buchungen ihre Zuordnung verlieren.
-
-### /salden
-
-Je Beteiligtem und Themenkasse: sein Anteil an den Ausgaben, und was davon offen ist.
-
-- **Rückzahlungen werden nicht verfolgt.** Was andere für dich ausgelegt haben, steht
-  in keinem deiner Auszüge; ein Betrag daraus wäre nur halb richtig.
-- Stattdessen gibt es je Beteiligtem und Themenkasse den Haken **„ausgeglichen"**. Er merkt sich
-  den Anteil beim Abhaken. Kommt danach eine Ausgabe dazu, ist genau die Differenz
-  wieder offen.
-- Eine Rückzahlung gehört im Ledger in dieselbe Kategorie wie die Ausgabe, positiv. So
-  zeigt die Kategorie am Ende deinen echten Anteil.
-
-### /geteilt/buchungen
-
-Die schlanke Buchungstabelle nur zum Zuordnen. Die Kategorie ist Anzeige und Filter,
-nicht änderbar; dafür gibt es /transactions.
-
-- **Eine Zeile je Teil.** Bei einer in Teile zerlegten Buchung lässt sich so nur
-  der Teil zuordnen, der zur Themenkasse gehört.
-- **Mehrere auf einmal:** Zeilen markieren, Themenkasse wählen, „Markierte zuordnen".
-- **Teilung** je Buchung: gleich, feste Beträge, Prozent, Gewichte oder nur ich. Die
-  Vorschau zeigt die Beträge, bevor gespeichert wird.
-- Alles steht in `config/geteilt_custom.yaml`, geschlüsselt über die Buchung selbst,
-  und übersteht damit einen Neuaufbau der Datenbank.

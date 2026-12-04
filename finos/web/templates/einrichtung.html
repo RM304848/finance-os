@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% block n_einrichtung %}on{% endblock %}
+{% extends "base.html" %}
 {% block title %}Einrichtung{% endblock %}
 {% block body %}
 <h1>Einrichtung</h1>
@@ -14,7 +14,7 @@ es gibt, wer plant und was die App zeigen soll.</p>
   Fixkosten sind und was übrig bleibt.</p>
   <p>Und der Blick nach vorn: Kredite, Objekte, Anschlussfinanzierungen,
   Lebensziele, große Anschaffungen und Urlaube, Rentenlücke – durchgerechnet
-  bis zum Lebensende, sodass Entscheidungen auf Zahlen beruhen statt auf Gefühl.</p>
+  bis zum Lebensende.</p>
   <p>Wie alles zusammenhängt: <a href="/handbuch">Handbuch</a>.</p>
 </div>
 
@@ -418,7 +418,7 @@ function zusammenfassung(e){
     : (e.abgestimmt ? '<span class="muted">' + e.warnungen.join(' ') + '</span>'
                     : '<span class="neg">geht nicht auf</span>');
   return '<p><strong>' + esc(e.bank) + '</strong>' + (e.konto ? ' · ' + esc(e.konto) : '')
-    + ' · ' + e.umsaetze + ' Buchungen vom ' + e.von + ' bis ' + e.bis
+    + ' · ' + e.umsaetze + ' Buchungen vom ' + datumDeutsch(e.von) + ' bis ' + datumDeutsch(e.bis)
     + (e.ohne_saldo ? '' : ' · Stand ' + euroText(e.anfang_cents) + ' → ' + euroText(e.ende_cents))
     + ' · ' + pruefung + '</p>';
 }
@@ -494,7 +494,7 @@ async function zuordnungVorschau(knopf){
   aeSagen('ae-z-meldung', '');
   const v = o.vorschau;
   document.getElementById('ae-vorschau').innerHTML = zusammenfassung(v)
-    + '<table class="detail">' + v.beispiele.map(b => '<tr><td>' + b.datum + '</td><td class="num '
+    + '<table class="detail">' + v.beispiele.map(b => '<tr><td>' + datumDeutsch(b.datum) + '</td><td class="num '
       + (b.cents < 0 ? 'neg' : 'pos') + '">' + euroText(b.cents) + '</td><td>' + esc(b.text) + '</td></tr>').join('')
     + '</table>';
 }

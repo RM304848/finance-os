@@ -233,7 +233,7 @@ def test_split_gleichmaessig_verteilt_und_speichert_nichts(seite, config):
 #: Seiten mit Formularen, die schreiben. `{objekt}` ist ein Objekt aus dem Hauptbuch.
 SEITEN = ["/annahmen", "/einrichtung", "/renten", "/kredite", "/immobilie/{objekt}", "/konten",
           "/ziele", "/planung", "/abos", "/vertraege", "/monatsabschluss", "/energie", "/regeln",
-          "/projekte", "/kategorien", "/geteilt/buchungen", "/tx/{buchung}"]
+          "/kategorien", "/tx/{buchung}"]
 SPEICHERN = r"^(Speichern|Teile speichern|Anlegen)$"
 
 
@@ -1325,7 +1325,7 @@ def test_vorlage_neu_erzeugen_nimmt_monat_und_frage(seite, config, adresse):
     expect(seite.locator("#vl-text")).to_have_value(re.compile(r"Monat: 2026-03"))
     seite.locator("#vl-monat").fill("Oktober")
     seite.get_by_role("button", name="Vorlage neu erzeugen").click()
-    expect(seite.locator(".meldung", has_text="JJJJ-MM")).to_be_visible()
+    expect(seite.locator(".meldung", has_text="MM.JJJJ")).to_be_visible()
     expect(seite.locator("#vl-text")).to_have_value(re.compile(r"Monat: 2026-03"))     # unverändert
     seite.goto(adresse + "/vorlagen?art=prognose")
     seite.locator("#vl-frage").fill("Reicht das Geld bis zur Rente?")
@@ -1437,7 +1437,7 @@ def test_vorschlag_uebernehmen_schreibt_wie_das_formular_und_verwerfen_laesst_ni
     notiz, zeile = _vorschlaege_ablegen()
     try:
         seite.goto(adresse + "/vorschlaege")
-        expect(seite.locator("header a[href='/vorschlaege'] .zahl")).to_have_text("2")
+        expect(seite.locator("nav.unter a[href='/vorschlaege'] .zahl")).to_have_text("2")
         expect(seite.locator(f"#vs-{notiz}")).to_contain_text("Probe: warum das Konto so ist.")
         assert _dateien() == config                   # ansehen schreibt nichts
 

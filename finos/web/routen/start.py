@@ -10,6 +10,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 
 from finos.ledger import db as ledger
 from finos.ledger import kontostand
+from finos.web import rahmen
 from finos.web.basis import (
     TEMPLATES,
     basis_clause,
@@ -27,6 +28,13 @@ def startseite():
     `/` bleibt als Weiterleitung: der Login und alte Lesezeichen landen hier.
     """
     return RedirectResponse("/monatsabschluss", status_code=307)
+
+
+@router.get("/mehr", response_class=HTMLResponse)
+def mehr(request: Request):
+    """Was keinen eigenen Platz in der Leiste hat."""
+    gruppen = [g for g in rahmen.gruppen() if g["bereich"] == "mehr"]
+    return TEMPLATES.TemplateResponse(request, "mehr.html", {"gruppen": gruppen})
 
 
 def _kacheln(c: sqlite3.Connection, jahr: str) -> dict:

@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% block n_immo %}on{% endblock %}
+{% extends "base.html" %}
 {% block title %}Objekte{% endblock %}
 {% block body %}
 {% import "_notiz.html" as nz %}
@@ -32,8 +32,8 @@
     <td class="num {{ (-k.afa_annual_cents)|vz }}">{{ (-k.afa_annual_cents)|euro }}</td>
     <td class="num {{ k.net_profit_cents|vz }}">
         {{ k.net_profit_cents|euro }}</td>
-    <td class="num">{% if k.yield_pct is not none %}{{ '%.1f'|format(k.yield_pct) }} %{% else %}—{% endif %}</td>
-    <td class="num">{% if k.payback_years %}{{ '%.1f'|format(k.payback_years) }} J{% else %}—{% endif %}</td>
+    <td class="num">{% if k.yield_pct is not none %}{{ '%.1f'|format(k.yield_pct)|replace('.', ',') }} %{% else %}—{% endif %}</td>
+    <td class="num">{% if k.payback_years %}{{ '%.1f'|format(k.payback_years)|replace('.', ',') }} J{% else %}—{% endif %}</td>
     <td class="zeilen-knoepfe"><button type="button" class="ghost"
         onclick="objektEntfernen(this, '{{ k.property_id }}', '{{ k.name }}')"
         {{- nz.geht_mit(o.notiz) }}>entfernen</button>
