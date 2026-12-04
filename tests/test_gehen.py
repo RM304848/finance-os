@@ -59,3 +59,19 @@ def test_der_passwortbefehl_setzt_das_passwort_des_einen_nutzers(monkeypatch, tm
     r = CliRunner().invoke(cli, ["passwort"], input=neu * 2)
     assert r.exit_code == 0, r.output
     assert anmeldung.zugang() is z
+
+
+def test_ein_nutzer_wird_vor_dem_wechsel_mit_pocket_id_verknuepft(monkeypatch, tmp_path):
+    z = zugang_einsetzen(monkeypatch, tmp_path)
+    z.set_mode("local", name="Chef", password=PASSWORT)
+    z.users.create("gast", PASSWORT, ("user",))
+    runner = CliRunner()
+    r = runner.invoke(cli, ["nutzer", "verknuepfen", "chef", " sub-chef "])
+    assert r.exit_code == 0, r.output
+    verknuepft = {u.name: u for u in z.users.list()}["Chef"]
+    assert verknuepft.external_id == "sub-chef" and verknuepft.has_password
+    assert "sub-chef" in runner.invoke(cli, ["nutzer", "liste"]).output
+    # Dasselbe Pocket-ID-Konto gehoert nur einem Nutzer, und eine leere Kennung gibt es nicht.
+    assert runner.invoke(cli, ["nutzer", "verknuepfen", "gast", "sub-chef"]).exit_code != 0
+    assert runner.invoke(cli, ["nutzer", "verknuepfen", "gast", "  "]).exit_code != 0
+    assert {u.name: u for u in z.users.list()}["gast"].external_id is None

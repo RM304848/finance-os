@@ -183,7 +183,7 @@ und deren Kommentare die Form der Datei beschreiben: `server.yaml`, `taxonomy_mi
 | `strom.yaml`, `energie.yaml` | Zähler, Ablesungen und Vorräte | ja (/energie) |
 | `groups.yaml` | Vorgänge | nein |
 | `adjustments.yaml` | Korrektur eines falsch gedruckten Stands | nein |
-| `server.yaml` | Adresse (`host`, `port`); wer sich anmelden darf, steht auf der Seite „Zugang“ und im Hauptbuch (`finos nutzer`, `finos passwort`) | nein |
+| `server.yaml` | Adresse (`host`, `port`); wer sich anmelden darf, steht auf der Seite „Zugang“ und im Hauptbuch (`finos nutzer`, `finos passwort`; vor dem Wechsel zu Pocket ID `finos nutzer verknuepfen`) | nein |
 
 Sechs Dateien tragen `_custom` im Namen, weil es zu ihnen keine Basisdatei gab, und
 behalten ihn: `reihen_custom.yaml` (Takt einer Reihe, einmalig gesetzte Buchungen,

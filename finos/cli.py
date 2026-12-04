@@ -1091,7 +1091,8 @@ def nutzer_liste() -> None:
     typer.echo(f"Anmeldung: {z.mode or 'noch nicht gewaehlt'}")
     for u in z.users.list():
         typer.echo(f"  {u.name}: {', '.join(sorted(u.roles)) or '-'}"
-                   + ("" if u.has_password else "  (ohne Passwort)"))
+                   + ("" if u.has_password else "  (ohne Passwort)")
+                   + (f"  (Pocket ID: {u.external_id})" if u.external_id else ""))
 
 
 @nutzer_app.command("anlegen")
@@ -1127,6 +1128,26 @@ def nutzer_rollen(
         raise typer.Exit(1)
     z.users.set_roles(ziel.id, neu)
     typer.secho("Gespeichert.", fg=typer.colors.GREEN)
+
+
+@nutzer_app.command("verknuepfen")
+def nutzer_verknuepfen(
+    name: str, sub: str = typer.Argument(..., help="Pocket-ID-Kennung (sub) der Person."),
+) -> None:
+    """Einen Nutzer mit seinem Pocket-ID-Konto verknuepfen, vor dem ersten Pocket-ID-Login."""
+    from zugang import ModeError
+
+    z = _zugang()
+    ziel, sub = _nutzer_finden(z, name), sub.strip()
+    if not sub:
+        typer.secho("Die Pocket-ID-Kennung fehlt.", fg=typer.colors.RED, err=True)
+        raise typer.Exit(1)
+    try:
+        z.users.link_external_id(ziel.id, sub)
+    except ModeError as fehler:
+        typer.secho(str(fehler), fg=typer.colors.RED, err=True)
+        raise typer.Exit(1) from None
+    typer.secho(f"{ziel.name} ist mit dem Pocket-ID-Konto verknuepft.", fg=typer.colors.GREEN)
 
 
 @nutzer_app.command("entfernen")

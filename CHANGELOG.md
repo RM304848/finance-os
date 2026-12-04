@@ -6,6 +6,10 @@ macht daraus beim Veröffentlichen die neue Version.
 
 ## Unveröffentlicht
 
+- **Wechsel zu Pocket ID:** `finos nutzer verknuepfen NAME KENNUNG` verbindet einen vorhandenen
+  Nutzer mit seinem Pocket-ID-Konto, bevor er sich dort zum ersten Mal anmeldet. `finos nutzer
+  liste` zeigt, wer verknüpft ist.
+
 - **Neue Anmeldung mit Rollen:** Finance OS meldet jetzt über den gemeinsamen Anmeldebaustein
   der Heim-Apps an. Es gibt drei Arten: **kein Login** (nur auf dem eigenen Rechner), **eigene
   Passwörter** und **Pocket ID** (für den Heimserver, mit Passkey). Die neue Seite **Zugang**

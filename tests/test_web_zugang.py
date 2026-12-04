@@ -141,3 +141,16 @@ def test_pocket_id_zeigt_keinen_startbildschirm(pocket, monkeypatch, tmp_path):
 
 def test_der_zugang_ist_je_hauptbuch_derselbe():
     assert anmeldung.zugang() is anmeldung.zugang()
+
+
+def test_pocket_id_verknuepfter_nutzer_wird_derselbe(pocket, monkeypatch, tmp_path):
+    """Nach `finos nutzer verknuepfen` entsteht beim ersten Pocket-ID-Login kein zweiter."""
+    alt = zugang_einsetzen(monkeypatch, tmp_path)
+    alt.set_mode("local", name="Ich", password=PASSWORT)
+    (ich,) = alt.users.list()
+    alt.users.link_external_id(ich.id, "sub-anna")
+    c = _pocket_client(monkeypatch, tmp_path)          # dieselbe Datei, jetzt mit Pocket ID
+    assert pocket.finish(c, pocket.start(c)).status_code == 303
+    assert c.get("/ziele").status_code == 200
+    (danach,) = anmeldung.zugang().users.list()
+    assert danach.id == ich.id and danach.name == "Ich" and danach.has_password
