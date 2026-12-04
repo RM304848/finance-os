@@ -24,25 +24,25 @@ def _prog(**extra) -> zm.Progress:
 
 def test_reached_from_is_the_first_year_that_holds_until_the_end():
     lauf = _lauf(50_000_00, ZIEL, 150_000_00, 200_000_00)
-    assert ueberblick.erreicht_ab(lauf, _prog()) == 2031
+    assert ueberblick.erreicht_ab(lauf, _prog(), zm.hochgerechnet) == 2031
 
 
 def test_a_single_year_above_the_target_does_not_count():
     lauf = _lauf(50_000_00, 150_000_00, 90_000_00, 120_000_00)
-    assert ueberblick.erreicht_ab(lauf, _prog()) == 2033
-    assert ueberblick.erreicht_ab(_lauf(150_000_00, 90_000_00), _prog()) is None
+    assert ueberblick.erreicht_ab(lauf, _prog(), zm.hochgerechnet) == 2033
+    assert ueberblick.erreicht_ab(_lauf(150_000_00, 90_000_00), _prog(), zm.hochgerechnet) is None
 
 
 def test_reached_from_counts_the_pots_of_the_basis():
     lauf = _lauf(200_000_00, 200_000_00)
     lauf.years[1].depot_cents = ZIEL
-    assert ueberblick.erreicht_ab(lauf, _prog(basis=("depot",))) == 2031
+    assert ueberblick.erreicht_ab(lauf, _prog(basis=("depot",)), zm.hochgerechnet) == 2031
 
 
 def test_a_basis_across_the_pots_cannot_be_answered():
     prog = _prog(basis=("ein-konto",))
-    assert not ueberblick.messbar(_lauf(ZIEL), prog)
-    assert ueberblick.erreicht_ab(_lauf(ZIEL), prog) is None
+    assert not ueberblick.messbar(_lauf(ZIEL), prog, zm.hochgerechnet)
+    assert ueberblick.erreicht_ab(_lauf(ZIEL), prog, zm.hochgerechnet) is None
 
 
 def test_only_marked_goals_and_the_pension_gap_are_listed():
@@ -57,6 +57,6 @@ def test_a_goal_without_a_date_shows_only_today():
     karte = {"name": "A", "target": ZIEL, "pct": 0.0, "due": None,
              "projiziert_pct": 0.0, "projiziert_jahr": None}
     zeile, = ueberblick.zeilen({"ziele": [{"id": "a", "fire": True}]}, [karte], [prog],
-                               _lauf(ZIEL))
+                               _lauf(ZIEL), zm.hochgerechnet)
     assert zeile["nur_heute"] and zeile["projiziert_pct"] is None
     assert not zeile["messbar"] and zeile["erreicht_ab"] is None

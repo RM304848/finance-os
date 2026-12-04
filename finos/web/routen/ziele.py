@@ -92,7 +92,8 @@ def ziele_kontext() -> dict:
                    for prog in fortschritt]
         _hochrechnung_anhaengen(targets, fortschritt, lauf, lauf_juengst,
                                 merged, _ziele.puffer_cents(goals), _zm.Lauf(c))
-        uebersicht = _ueberblick.zeilen(goals, targets, fortschritt, lauf)
+        uebersicht = _ueberblick.zeilen(goals, targets, fortschritt, lauf,
+                                        _ziele.hochgerechnet)
         # Der Crossing Point: ab wann laufendes Einkommen OHNE Gehalt den
         # laufenden Bedarf deckt.
         #
