@@ -196,8 +196,20 @@ def test_the_preview_shows_what_a_draft_would_catch_without_writing():
     r = client.post("/api/regeln/vorschau", json={
         **_form(name="pytest", text="Bundeskasse", mgmt=_eine_kategorie()), "neu": True})
     assert r.status_code == 200, r.text
-    assert {"treffer", "aendert", "verdeckt", "eigen", "verliert", "zeilen"} <= set(r.json())
+    assert {"treffer", "aendert", "verdeckt", "eigen", "verliert", "zeilen", "kategorien"} <= set(
+        r.json())
     assert engine.RULES_PATH.read_text(encoding="utf-8") == vorher
+
+
+def test_the_preview_says_which_categories_change_and_adds_up():
+    """Jede Buchung, die die Kategorie wechselt, steht genau in einer Zeile der Wirkung."""
+    r = client.post("/api/regeln/vorschau", json={
+        **_form(name="pytest", text="Bundeskasse", mgmt=_eine_kategorie()), "neu": True})
+    out = r.json()
+    assert sum(k["anzahl"] for k in out["kategorien"]) == out["aendert"]
+    for k in out["kategorien"]:
+        assert k["anzahl"] > 0 and {"von", "nach", "summe_cents"} <= set(k)
+        assert k["von"] != k["nach"]
 
 
 def test_a_rule_pointing_at_an_unknown_category_is_refused():

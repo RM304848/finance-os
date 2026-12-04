@@ -68,6 +68,7 @@
       <span id="f-meldung" class="muted"></span></p>
     <div class="buchungen" id="f-vorschau" hidden>
       <p class="muted" id="f-vorschau-kopf"></p>
+      <table class="detail" id="f-vorschau-kategorien"></table>
       <table class="detail" id="f-vorschau-zeilen"></table>
     </div>
   </td></tr>
@@ -198,6 +199,7 @@ async function vorschau(){
   if (j.verliert) teile.push(`${j.verliert} fängt diese Regel nicht mehr`);
   if (j.eigen) teile.push(`${j.eigen} bleiben eigene Entscheidung`);
   feld('vorschau-kopf').textContent = teile.join(' · ');
+  feld('vorschau-kategorien').innerHTML = j.kategorien_html;
   const mehr = j.treffer - j.zeilen.length;
   feld('vorschau-zeilen').innerHTML = j.zeilen.map(b => `<tr><td class="muted">${escH(datumDeutsch(b.datum))}</td>
       <td class="muted">${escH(b.konto)}</td><td>${escH(b.text)}</td>

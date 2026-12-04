@@ -602,6 +602,11 @@ def monatsabschluss(request: Request):
     from finos import fristen as _fr
 
     fristen = _fr.alle(heute)
+    c = conn()
+    try:
+        naechste = _fr.naechste(c, heute)
+    finally:
+        c.close()
     gruppen = [("abos", "Verträge mit Mitzahlern"), ("planung", "Planung")]
     return TEMPLATES.TemplateResponse(request, "monatsabschluss.html", {
         "posten": posten, "schritte": schritte, "gruppen": gruppen,
@@ -613,6 +618,7 @@ def monatsabschluss(request: Request):
         "fristen_bald": [f for f in fristen if f.bald(heute)],
         "naechste_frist": next((f for f in fristen if f.ab > heute), None),
         "fristen_zahl": len(fristen),
+        "naechste": naechste,
         "fristen_an": _module.seite_an("/vertraege", "/kredite"),
         "periode": periode, "jahr": jahr, "heute": heute,
         "monat_name": _MONATE[heute.month],

@@ -1,0 +1,9 @@
+{# Die Wirkung einer Regel auf die Kategorien: je Wechsel eine Zeile. Die Regel-Seite setzt
+   dieses Stueck ein (html-vom-server); es steht hier, damit Seite und Vorschau gleich aussehen. #}
+{% if kategorien %}
+<tr><th>von</th><th>nach</th><th class="num">Buchungen</th><th class="num">Summe</th></tr>
+{% for k in kategorien %}
+<tr><td class="muted">{{ k.von }}</td><td>{{ k.nach }}</td>
+  <td class="num">{{ k.anzahl }}</td><td class="num {{ k.summe_cents|vz }}">{{ k.summe_cents|euro }}</td></tr>
+{% endfor %}
+{% endif %}

@@ -150,6 +150,47 @@ def alle(heute: date) -> list[Frist]:
     return sorted(out, key=lambda f: (f.datum, f.name))
 
 
+#: Wie viele Zahlungen "Als Nächstes" zeigt, und wie weit der Blick reicht.
+NAECHSTE_ANZAHL = 5
+NAECHSTE_TAGE = 90
+
+
+def naechste(conn, heute: date) -> list[dict]:
+    """Die nächsten Zahlungen: Verträge am Tag, Reihen auf den Monat geschätzt.
+
+    Anders als `alle` zählt Monatliches mit: gefragt ist, was als Nächstes abgeht,
+    nicht, was einen Vorlauf braucht. Die Reihen kommen aus `konten.reihen_vor`, das
+    die Verträge schon herausrechnet, damit keine Zahlung zweimal steht. Eine Reihe
+    liegt auf dem ersten Tag des erwarteten Monats (`genau` ist dann False).
+    """
+    from finos import abos as _ab
+    from finos.forecast import konten as _konten
+    from finos.forecast.verfahren import add_months
+
+    bis = heute + timedelta(days=NAECHSTE_TAGE)
+    out: list[dict] = []
+    with contextlib.suppress(ValueError):
+        for a in _ab.alle_vertraege():
+            reiter = "versicherungen" if a.get("art") == "versicherung" else "abos"
+            for p in _ab.posten([a], a["konto"], ab=heute, bis=bis):
+                out.append({"datum": p["faellig"], "name": a["name"],
+                            "cents": p["betrag_cents"], "genau": True, "art": "vertrag",
+                            "ziel": f"/vertraege?ansicht={reiter}#abo-{a['id']}"})
+
+    monat = heute.replace(day=1)
+    for r in _konten.reihen_vor(conn, heute).reihen:
+        b = r.beitrag
+        if b is None or not b.laeuft or not isinstance(r.takt, int):
+            continue
+        datum = max(add_months(b.letzter_termin.replace(day=1), r.takt), monat)
+        if datum <= bis:
+            out.append({"datum": datum, "name": r.gegenpartei, "cents": b.betrag_je_termin,
+                        "genau": False, "art": "reihe", "ziel": "/reihen"})
+
+    out.sort(key=lambda z: (z["datum"], z["name"]))
+    return out[:NAECHSTE_ANZAHL]
+
+
 # ------------------------------------------------------------------ .ics
 
 def ics(fristen: list[Frist], heute: date, jetzt: datetime | None = None) -> bytes:

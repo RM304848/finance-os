@@ -620,6 +620,22 @@ function wirkungZeigen(id){
 {% endif %}
 {% endif %}
 
+{% if naechste %}
+<h2 id="naechste">Als Nächstes <span class="muted" style="font-weight:400;text-transform:none;letter-spacing:0">
+    — die nächsten {{ naechste|length }} in den kommenden 90 Tagen</span></h2>
+<div class="wrap"><table>
+  <tr><th style="width:7rem">Termin</th><th>Posten</th><th class="num">Betrag</th><th>Art</th></tr>
+  {% for z in naechste %}
+  <tr>
+    <td class="nobr">{{ 'ca. ' if not z.genau }}{{ z.datum.strftime('%m/%Y') if not z.genau else z.datum }}</td>
+    <td><a class="plain" href="{{ z.ziel }}">{{ z.name }}</a></td>
+    <td class="num {{ z.cents|vz }}">{{ z.cents|euro }}</td>
+    <td class="muted">{{ 'Vertrag, am Tag' if z.genau else 'Reihe, Monat geschätzt' }}</td>
+  </tr>
+  {% endfor %}
+</table></div>
+{% endif %}
+
 <h2>Ablauf</h2>
 <div class="wrap"><table>
   {# Eine echte Kopfzeile, sonst erklaert der Sortierer die erste Datenzeile

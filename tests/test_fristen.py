@@ -6,7 +6,7 @@ die beim Laden der Dateien prueft.
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 from finos import abos, fristen
 
@@ -85,3 +85,46 @@ def test_the_calendar_reminds_on_the_day_to_act_and_folds_long_lines():
     assert "UID:zahlung-beispiel-20300201@finctl.local" in entfaltet
     frueher = fristen.ics([f], date(2029, 12, 1), jetzt=jetzt).decode("utf-8")
     assert "DTSTART;VALUE=DATE:20300102" in frueher
+
+
+def _reihe(gegenpartei="Beispielverein", takt=3, laeuft=True, letzter=date(2029, 11, 20),
+           betrag=-4000, **felder):
+    from types import SimpleNamespace
+
+    return SimpleNamespace(gegenpartei=gegenpartei, takt=takt, **felder, beitrag=SimpleNamespace(
+        laeuft=laeuft, letzter_termin=letzter, betrag_je_termin=betrag))
+
+
+def _als_naechstes(monkeypatch, vertraege, reihen):
+    from types import SimpleNamespace
+
+    from finos.forecast import konten
+
+    monkeypatch.setattr(abos, "alle_vertraege", lambda: vertraege)
+    monkeypatch.setattr(konten, "reihen_vor", lambda conn, heute: SimpleNamespace(reihen=reihen))
+    return fristen.naechste(None, HEUTE)
+
+
+def test_next_payments_mix_contracts_on_the_day_and_series_by_month(monkeypatch):
+    liste = _als_naechstes(monkeypatch, [_vertrag(takt=1, faellig="2030-02-01")],
+                           [_reihe()])
+    # Die Reihe steht auf dem Monat, der Vertrag am Tag; danach folgen die Monatstermine.
+    assert [(z["art"], z["datum"], z["genau"]) for z in liste[:2]] == [
+        ("reihe", date(2030, 2, 1), False), ("vertrag", date(2030, 2, 1), True)]
+    assert liste[0]["name"] == "Beispielverein" and liste[0]["cents"] == -4000
+
+
+def test_a_series_that_has_ended_or_is_one_off_is_not_upcoming(monkeypatch):
+    liste = _als_naechstes(monkeypatch, [], [
+        _reihe(laeuft=False), _reihe(takt="einmalig", gegenpartei="Einmal")])
+    assert liste == []
+
+
+def test_only_the_next_five_are_shown_and_the_horizon_is_ninety_days(monkeypatch):
+    vertraege = [_vertrag(id=str(n), name=f"Vertrag {n}", takt=1, faellig=f"2030-0{n}-01")
+                 for n in range(1, 8)]
+    vertraege.append(_vertrag(id="fern", name="Fern", takt=12, faellig="2031-06-01"))
+    liste = _als_naechstes(monkeypatch, vertraege, [])
+    assert len(liste) == fristen.NAECHSTE_ANZAHL
+    assert all(z["datum"] <= HEUTE + timedelta(days=fristen.NAECHSTE_TAGE) for z in liste)
+    assert liste[0]["ziel"].startswith("/vertraege?ansicht=abos#abo-")

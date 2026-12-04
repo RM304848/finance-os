@@ -643,15 +643,26 @@ def vorschau(conn: sqlite3.Connection, rules: list[engine.Rule], rule_id: str,
 
     ziel = rule.actions.get("mgmt")
     zeilen = []
+    wechsel: dict[tuple[str | None, str | None], list[int]] = {}
     for tx, jetzt in sorted(treffer, key=lambda p: p[0].booking_date, reverse=True):
         alt = jetzt["mgmt"] if jetzt is not None else None
         zeilen.append({"datum": tx.booking_date, "konto": tx.account_id,
                        "text": " ".join(tx.raw_text.split())[:140],
                        "amount_cents": tx.amount_cents, "kategorie_jetzt": alt,
                        "aendert": alt != ziel})
+        if alt != ziel:
+            # Wirkung je Wechsel (von -> nach): Anzahl und Summe der ganzen Buchungen.
+            eintrag = wechsel.setdefault((alt, ziel), [0, 0])
+            eintrag[0] += 1
+            eintrag[1] += tx.amount_cents
+    kategorien = [{"von": von, "nach": nach, "anzahl": n, "summe_cents": s}
+                  for (von, nach), (n, s) in sorted(
+                      wechsel.items(),
+                      key=lambda p: (-p[1][0], p[0][0] or "", p[0][1] or ""))]
     return {"treffer": len(treffer), "aendert": sum(z["aendert"] for z in zeilen),
             "verdeckt": verdeckt, "eigen": eigen, "verliert": verliert,
             "summe_cents": sum(t.amount_cents for t, _ in treffer),
+            "kategorien": kategorien,
             "zeilen": zeilen[:limit]}
 
 

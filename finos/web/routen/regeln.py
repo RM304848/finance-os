@@ -168,7 +168,13 @@ async def api_regeln_vorschau(request: Request):
         c.close()
     for z in out["zeilen"]:
         z["kategorie_jetzt"] = namen.get(z["kategorie_jetzt"], z["kategorie_jetzt"])
-    return {**out, "id": e["id"]}
+    for k in out["kategorien"]:
+        k["von"] = namen.get(k["von"], k["von"]) if k["von"] else "ohne Kategorie"
+        k["nach"] = namen.get(k["nach"], k["nach"]) if k["nach"] else "—"
+    from finos.web.basis import stueck
+
+    html = stueck("_regel_wirkung.html", kategorien=out["kategorien"])
+    return {**out, "id": e["id"], "kategorien_html": html}
 
 
 @router.post("/api/regeln")
