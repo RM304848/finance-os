@@ -13,6 +13,7 @@ from finos import person as _person
 from finos.dateien import yaml_lesen, yaml_schreiben
 from finos.forecast import jahre as _jm
 from finos.forecast import rentenluecke as _rl
+from finos.forecast import ueberblick as _ueberblick
 from finos.forecast import ziel_monat as _zm
 from finos.forecast import ziele as _ziele
 from finos.web.basis import (
@@ -91,6 +92,7 @@ def ziele_kontext() -> dict:
                    for prog in fortschritt]
         _hochrechnung_anhaengen(targets, fortschritt, lauf, lauf_juengst,
                                 merged, _ziele.puffer_cents(goals), _zm.Lauf(c))
+        uebersicht = _ueberblick.zeilen(goals, targets, fortschritt, lauf)
         # Der Crossing Point: ab wann laufendes Einkommen OHNE Gehalt den
         # laufenden Bedarf deckt.
         #
@@ -117,6 +119,8 @@ def ziele_kontext() -> dict:
     _basis_beschriften(targets, merged, arten, kontenamen)
     fenster = je_tempo["schnitt"].monat.fenster
     return {"targets": targets, "kreuzung": kreuzung,
+            "uebersicht": uebersicht,
+            "uebersicht_annahmen": _annahmen_der_uebersicht(schnitt.annahmen),
             "horizont_jahr": lauf.years[-1].year,
             "basis_arten": arten,
             "tempo_schnitt": _jm.tempo_text("schnitt", fenster),
@@ -124,6 +128,13 @@ def ziele_kontext() -> dict:
             # Die Rentenluecke ist immer ein Ziel;
             # ohne Geburtsdatum sagt die Seite, was fehlt.
             "rentenluecke_fehlt": luecke is None}
+
+
+def _annahmen_der_uebersicht(a) -> dict:
+    """Die Annahmen, die die Uebersicht tragen -- aus den Eingaben ihrer Hochrechnung."""
+    return {"rendite": a.rendite_depot, "inflation": a.inflation,
+            "lebenserwartung": a.lebenserwartung,
+            "aufbrauchen": f"{round(a.aufbrauchen * 100)} %"}
 
 
 def _karte(prog, goals: dict, luecke, today: date, zweite) -> dict:

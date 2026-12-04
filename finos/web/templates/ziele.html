@@ -23,7 +23,35 @@
 </div>
 {% endif %}
 
-
+{# Die Zahlen der Karten darunter, nebeneinander; nur "erreicht ab" steht
+   allein hier. Welche Ziele, sagt `fire: true` in goals.yaml. #}
+{% if uebersicht %}
+<h2>FIRE-Übersicht</h2>
+<div class="wrap" id="uebersicht">
+  <table>
+    <thead><tr><th>Ziel</th><th class="num">Zielbetrag</th><th class="num">Heute</th>
+      <th class="num" title="Im Schnitt, wie auf der Karte">Am Stichtag</th>
+      <th title="Ab diesem Jahr hält die Jahresrechnung den Zielbetrag bis zum Ende">Erreicht ab</th></tr></thead>
+    <tbody>
+    {% for u in uebersicht %}
+    <tr data-uebersicht="{{ u.id }}">
+      <td>{{ u.name }}</td>
+      <td class="num">{{ u.target|euro }}</td>
+      <td class="num">{{ '%.0f'|format(u.pct) }} %</td>
+      <td class="num">{% if u.projiziert_pct is not none %}{{ '%.0f'|format(u.projiziert_pct) }} %
+        <span class="muted fein">{{ u.due }}</span>{% else %}—{% endif %}</td>
+      <td>{% if u.erreicht_ab %}{{ u.erreicht_ab }}
+        {%- elif u.messbar %}nicht bis {{ horizont_jahr }}
+        {%- else %}—{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+<p class="muted klein uebersicht-annahmen">Depotrendite {{ uebersicht_annahmen.rendite|prozent }} · Inflation
+  {{ uebersicht_annahmen.inflation|prozent }} · Lebenserwartung {{ uebersicht_annahmen.lebenserwartung }}
+  · Aufbrauchen {{ uebersicht_annahmen.aufbrauchen }} — <a class="plain" href="/annahmen">Annahmen</a></p>
+{% endif %}
 
 <div id="ziel-liste">
 {% if rentenluecke_fehlt %}
@@ -167,6 +195,7 @@
 {% endfor %}
 </div>
 <style>
+  .uebersicht-annahmen{margin-bottom:1.1rem}
   .griff{cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;
          color:var(--muted);padding:0 .45rem 0 0;font-weight:400}
   .ziel-karte.zieht{opacity:.55}

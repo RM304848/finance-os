@@ -785,12 +785,13 @@ ein Auszug gelesen wird und wo er liegt.
 
 ### /ziele
 
-Zwei Balken je Ziel, zwei Fragen: **oben** der Bestand, der heute wirklich da ist, ohne
-Renditeannahme; **unten** die Extrapolation auf den Stichtag, wenn Annahmen und
-eingeschaltete Pläne eintreten. Erst beide zusammen sagen, ob du ankommst.
+Zwei Balken je Ziel: **oben** der Bestand, der heute da ist, ohne Renditeannahme; **unten**
+die Extrapolation auf den Stichtag, wenn Annahmen und eingeschaltete Pläne eintreten.
 
-- Der **Wendepunkt** oben ist eine andere Frage als die Zielbeträge: ab wann du nicht
-  mehr arbeiten *musst*, statt ob du aufhören *kannst*. Gehalt und Einmalposten zählen
+- Die **FIRE-Übersicht** stellt Ziele mit `fire: true` in `goals.yaml` und die Rentenlücke
+  nebeneinander. **Erreicht ab** ist das erste Jahr, ab dem die Hochrechnung den Betrag bis
+  zum Ende hält.
+- Der **Wendepunkt**: ab wann du nicht mehr arbeiten *musst*. Gehalt und Einmalposten zählen
   dort nicht.
 - Jedes Ziel misst gegen dasselbe liquide Vermögen, außer es trägt eine eigene **Basis**.
   Nichts angehakt heißt: alles, abzüglich Verbindlichkeiten und Notgroschen.
@@ -798,12 +799,12 @@ eingeschaltete Pläne eintreten. Erst beide zusammen sagen, ob du ankommst.
   und Mieten, entnommen bis zur Lebenserwartung. Gedreht wird auf [Annahmen](#annahmen).
 - Die Extrapolation steht **zweimal** da: im Schnitt und im Tempo der letzten drei Monate.
   Liegt der Stichtag im Horizont von [/konten](#konten), steht sie **einmal** da,
-  „vorausgerechnet“ aus dem Stand der Konten mit den eingeschalteten Klammern.
+  „vorausgerechnet“ aus den Konten mit den eingeschalteten Klammern.
 - Ein Ziel **ohne Stichtag** bekommt weder Extrapolation noch zweite Rate.
-- Die Karte nennt zwei **Monatsraten**: vorn die vorsichtige **ohne Rendite**, dahinter die
-  **mit Rendite** nach den Sätzen der Hochrechnung; der **Rechenweg** zeigt sie.
-- Die **Notiz** hält fest, woher die Zahl kommt, damit niemand sie „korrigiert“.
-  **Löschen** nimmt Ziel und Notiz aus `goals.yaml`.
+- Zwei **Monatsraten**: vorsichtig **ohne Rendite**, dahinter **mit Rendite** nach der
+  Hochrechnung; der **Rechenweg** zeigt sie.
+- Die **Notiz** hält fest, woher die Zahl kommt. **Löschen** nimmt Ziel und Notiz aus
+  `goals.yaml`.
 
 ### /planung
 

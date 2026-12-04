@@ -6,6 +6,11 @@ macht daraus beim Veröffentlichen die neue Version.
 
 ## Unveröffentlicht
 
+- **FIRE-Übersicht auf Ziele:** Oben auf /ziele stehen die FIRE-Ziele und die Rentenlücke
+  nebeneinander: Zielbetrag, heute, am Stichtag und ab welchem Jahr erreicht, darunter die
+  Annahmen, die das tragen. Welche Ziele dazugehören, sagt `fire: true` am Ziel in
+  `goals.yaml`; die Rentenlücke steht immer dabei.
+
 - **Wechsel zu Pocket ID:** `finos nutzer verknuepfen NAME KENNUNG` verbindet einen vorhandenen
   Nutzer mit seinem Pocket-ID-Konto, bevor er sich dort zum ersten Mal anmeldet. `finos nutzer
   liste` zeigt, wer verknüpft ist.

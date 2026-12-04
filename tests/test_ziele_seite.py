@@ -275,3 +275,45 @@ def test_monatsabschluss_ziel_takes_the_first_marked_goal():
     assert zm.monatsabschluss_ziel(ziele)["id"] == "b"
     assert zm.monatsabschluss_ziel({"ziele": [{"id": "a"}]}) is None
     assert zm.monatsabschluss_ziel({}) is None
+
+
+def _merkmal_fire(an: bool) -> list[str]:
+    """`fire` an alle Ziele der Konfiguration, oder an keines; zurueck die Kennungen."""
+    spec = yaml.safe_load(PFAD.read_text(encoding="utf-8")) or {}
+    for ziel in spec.get("ziele") or []:
+        ziel.pop("fire", None)
+        if an:
+            ziel["fire"] = True
+    PFAD.write_text(yaml.safe_dump(spec, allow_unicode=True, sort_keys=False),
+                    encoding="utf-8")
+    return [z["id"] for z in spec.get("ziele") or [] if z.get("id")]
+
+
+def test_the_overview_shows_the_same_percentages_as_the_goal_card():
+    import re
+
+    def lauf():
+        ids = _merkmal_fire(True)
+        html = client.get("/ziele").text
+        zeilen = dict(re.findall(r'<tr data-uebersicht="([^"]+)">(.*?)</tr>', html, re.S))
+        assert zeilen, "keine Uebersicht"
+        assert set(ids) <= set(zeilen)
+        for gid, zeile in zeilen.items():
+            karte = _karte_von(html, gid)
+            heute, *am_stichtag = re.findall(r"(\d+) %", zeile)
+            balken = re.search(r"width:([\d.]+)%", karte)[1]
+            assert heute == f"{float(balken):.0f}", gid
+            auf_karte = re.search(r"</strong>\s*— (\d+) %", karte)
+            assert am_stichtag == ([auf_karte[1]] if auf_karte else []), gid
+    _gesichert(lauf)
+
+
+def test_without_a_marked_goal_and_without_the_pension_gap_there_is_no_overview(monkeypatch):
+    from finos.forecast import rentenluecke as rl
+
+    def lauf():
+        _merkmal_fire(False)
+        monkeypatch.setattr(rl, "rechnen", lambda lauf, e: None)
+        html = client.get("/ziele").text
+        assert 'id="uebersicht"' not in html and "data-uebersicht" not in html
+    _gesichert(lauf)

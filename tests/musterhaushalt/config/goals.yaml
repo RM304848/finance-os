@@ -9,6 +9,7 @@ ziele:
   notiz: Drei Monatsausgaben.
 - id: unabhaengig
   name: Unabhaengig
+  fire: true
   cents: 60000000
   stichtag: '{J+19}-01-01'
   basis:
@@ -19,6 +20,7 @@ ziele:
   notiz: Vier Prozent Entnahme auf die angesetzten Jahreskosten.
 - id: barista-fire
   name: Teilzeit-Ausstieg
+  fire: true
   cents: 20000000
   stichtag: '{J+12}-10-01'
   basis:
