@@ -5,6 +5,11 @@ management:
     children:
       gehalt:            Gehalt
       gehalt-nebentaetig: Gehalt Nebentätigkeit
+      rente:             Rente
+      betriebsrente:     Betriebsrente & Pension
+      kindergeld:        Kindergeld
+      unterhalt:         Unterhalt
+      sozialleistung:    Wohngeld & Sozialleistungen
       dividende:         Dividende
       zinsen:            Zinsen
       cashback:          Cashback & Boni
@@ -21,6 +26,13 @@ management:
       heizung:      {name: Heizung, fix: true}
       internet:     {name: Internet, fix: true}
       gez:          {name: Rundfunkbeitrag, fix: true}
+      wasser:       {name: Wasser & Abwasser, fix: true}
+      abfall:       {name: Müllgebühren, fix: true}
+      hausgeld:     {name: Hausgeld, fix: true}
+      grundsteuer:  {name: Grundsteuer, fix: true}
+      wohngebaeude: {name: Wohngebäudeversicherung, fix: true}
+      haus-garten:  Haus & Garten
+      haushaltshilfe: {name: Haushaltshilfe & Gartenpflege, tax: sonderausgaben/haushaltsnahe}
       umzug:        {name: Umzug, tax: privat/nicht-abzugsfaehig}
 
   lebensmittel:
@@ -89,6 +101,7 @@ management:
       zahnarzt:    {name: Zahnarzt,    tax: sonderausgaben/krankheitskosten}
       medikamente: {name: Medikamente, tax: sonderausgaben/krankheitskosten}
       optik:       {name: Optik,       tax: sonderausgaben/krankheitskosten}
+      therapie:    {name: Therapie & Hilfsmittel, tax: sonderausgaben/krankheitskosten}
 
   versicherung:
     name: Versicherung
@@ -104,6 +117,7 @@ management:
       rente:         Private Rentenversicherung
       reise:         Reiseversicherung
       rechtsschutz:  Rechtsschutz
+      sterbegeld:    Sterbegeld
 
   abo:
     name: Abo
@@ -143,6 +157,8 @@ management:
       sondertilgung:     Sondertilgung
       bereitstellungszins: Bereitstellungszins
       gebuehren:         Gebühren
+      dispozinsen:       Dispozinsen
+      ratenkauf:         {name: Ratenkauf, fix: true}
 
   investment:
     name: Investment
@@ -165,8 +181,27 @@ management:
       fixkosten-partner:  {name: Fixkosten Partner, fix: true}
       gemeinschaftskonto: Gemeinschaftskonto
       eltern:             Eltern
-      haustier:           Haustier
       unterstuetzung:     Unterstützung
+
+  kinder:
+    name: Kinder
+    kind: expense
+    children:
+      betreuung:   {name: Kita & Betreuung, fix: true, tax: sonderausgaben/kinderbetreuung}
+      schule:      Schule & Ausflüge
+      freizeit:    Vereine & Kurse
+      kleidung:    Kleidung
+      spielzeug:   Spielzeug
+      taschengeld: Taschengeld
+
+  haustier:
+    name: Haustier
+    kind: expense
+    children:
+      futter:       Futter & Zubehör
+      tierarzt:     Tierarzt
+      steuer:       {name: Hundesteuer, fix: true}
+      versicherung: {name: Tierversicherung, fix: true}
 
   transfer:
     name: Transfer
@@ -250,6 +285,7 @@ tax:
       haushaltsnahe:      {name: Haushaltsnahe Dienstleistungen, deductible: true}
       handwerkerleistung: {name: Handwerkerleistungen, deductible: true}
       ausbildungskosten:  {name: Ausbildungskosten (Erstausbildung), deductible: true}
+      kinderbetreuung:    {name: Kinderbetreuungskosten, deductible: true}
 
   paragraf_23:
     name: §23 EStG - Private Veräußerungsgeschäfte

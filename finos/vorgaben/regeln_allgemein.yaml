@@ -25,6 +25,48 @@ rules:
     match: {text: [Finanzamt, Finanzkasse]}
     set: {mgmt: steuern/einkommensteuer}
 
+  # Vor dem Gehalt: Banken buchen Renten mit dem Buchungstext "Gehalt/Rente".
+  - id: allg-rente
+    priority: 26
+    name: Gesetzliche Rente
+    match: {sign: "+", text: [Deutsche Rentenversicherung, Rentenzahlung, Rentenservice]}
+    set: {mgmt: einkommen/rente}
+
+  - id: allg-betriebsrente
+    priority: 26
+    name: Betriebsrente und Pension
+    match: {sign: "+", text: [Betriebsrente, Pensionskasse, Versorgungsbezüge,
+                              Versorgungsbezuege, Versorgungswerk]}
+    set: {mgmt: einkommen/betriebsrente}
+
+  # Der Kinderzuschlag kommt ebenfalls von der Familienkasse und steht deshalb davor.
+  - id: allg-kinderzuschlag
+    priority: 24
+    name: Kinderzuschlag
+    match: {sign: "+", text: [Kinderzuschlag]}
+    set: {mgmt: einkommen/sozialleistung}
+
+  - id: allg-kindergeld
+    priority: 25
+    name: Kindergeld
+    match: {sign: "+", text: [Kindergeld, Familienkasse]}
+    set: {mgmt: einkommen/kindergeld}
+
+  # "Wohngeld" ist hier die Sozialleistung, nur als Eingang: das Wohngeld einer
+  # Eigentuemergemeinschaft geht ab und heisst meist Hausgeld.
+  - id: allg-sozialleistung
+    priority: 26
+    name: Wohngeld und Sozialleistungen
+    match: {sign: "+", text: [Wohngeld, Elterngeld, Bürgergeld, Buergergeld, Jobcenter,
+                              Arbeitslosengeld, Unterhaltsvorschuss]}
+    set: {mgmt: einkommen/sozialleistung}
+
+  - id: allg-unterhalt
+    priority: 28
+    name: Unterhalt
+    match: {sign: "+", text: [Unterhalt]}
+    set: {mgmt: einkommen/unterhalt}
+
   - id: allg-gehalt
     priority: 30
     name: Gehalt
@@ -174,7 +216,8 @@ rules:
   - id: allg-kleidung
     priority: 60
     name: Kleidung
-    match: {text: [Zalando, About You, Uniqlo, Primark]}
+    match: {text: [Zalando, About You, Uniqlo, Primark, KiK Textilien, Takko, Deichmann,
+                   Ernstings family]}
     set: {mgmt: konsum/kleidung}
 
   - id: allg-elektronik
@@ -204,7 +247,8 @@ rules:
   - id: allg-reise
     priority: 60
     name: Reise
-    match: {text: [Airbnb, Booking.com, Lufthansa, Ryanair, Eurowings]}
+    match: {text: [Airbnb, Booking.com, Lufthansa, Ryanair, Eurowings, TUI Deutschland,
+                   Pauschalreise]}
     set: {mgmt: reisen/reise-privat}
 
   - id: allg-versandhandel
@@ -212,6 +256,176 @@ rules:
     name: Versandhandel
     match: {text: [AMAZON, AMZN, eBay]}
     set: {mgmt: konsum/sonstiges}
+
+  - id: allg-strom
+    priority: 50
+    name: Strom
+    match: {sign: "-", text: [Abschlag Strom, Stromabschlag, Stromlieferung, Vattenfall, EnBW,
+                              LichtBlick, Tibber, E.ON Energie]}
+    set: {mgmt: wohnen/strom}
+
+  - id: allg-heizung
+    priority: 50
+    name: Gas, Fernwärme und Heizöl
+    match: {sign: "-", text: [Abschlag Gas, Gasabschlag, Gaslieferung, Fernwärme, Fernwaerme,
+                              Heizöl, Heizoel]}
+    set: {mgmt: wohnen/heizung}
+
+  - id: allg-wasser
+    priority: 50
+    name: Wasser
+    match: {sign: "-", text: [Abschlag Wasser, Wasserabschlag, Wassergeld, Abwasser,
+                              Trinkwasser]}
+    set: {mgmt: wohnen/wasser}
+
+  - id: allg-abfall
+    priority: 50
+    name: Müllgebühren
+    match: {sign: "-", text: [Abfallgebühr, Abfallgebuehr, Müllgebühr, Muellgebuehr,
+                              Abfallentsorgung]}
+    set: {mgmt: wohnen/abfall}
+
+  - id: allg-hausgeld
+    priority: 50
+    name: Hausgeld
+    match: {sign: "-", text: [Hausgeld]}
+    set: {mgmt: wohnen/hausgeld}
+
+  - id: allg-grundsteuer
+    priority: 50
+    name: Grundsteuer
+    match: {sign: "-", text: [Grundsteuer]}
+    set: {mgmt: wohnen/grundsteuer}
+
+  - id: allg-wohngebaeude
+    priority: 50
+    name: Wohngebäudeversicherung
+    match: {text: [Wohngebäudeversicherung, Wohngebaeudeversicherung, Gebäudeversicherung,
+                   Gebaeudeversicherung]}
+    set: {mgmt: wohnen/wohngebaeude}
+
+  - id: allg-internet
+    priority: 50
+    name: Festnetz und Internet
+    match: {sign: "-", text: [Telekom Deutschland, 1&1 Telecom, Deutsche Glasfaser, Festnetz]}
+    set: {mgmt: wohnen/internet}
+
+  - id: allg-haushaltshilfe
+    priority: 55
+    name: Haushaltshilfe und Gartenpflege
+    match: {sign: "-", text: [Hausmeisterservice, Gartenpflege, Gartenservice, Haushaltshilfe,
+                              Reinigungsservice]}
+    set: {mgmt: wohnen/haushaltshilfe}
+
+  - id: allg-baumarkt
+    priority: 60
+    name: Baumarkt
+    match: {text: [Hornbach, Hagebaumarkt, Baumarkt, Bauhaus]}
+    set: {mgmt: wohnen/haus-garten}
+
+  - id: allg-kfz-versicherung
+    priority: 48
+    name: Kfz-Versicherung
+    match: {text: [Kfz-Versicherung, Kfz-Haftpflicht, Autoversicherung, Kraftfahrtversicherung,
+                   HUK-Coburg, HUK24]}
+    set: {mgmt: mobilitaet/kfz-versicherung}
+
+  - id: allg-leasing
+    priority: 50
+    name: Leasing
+    match: {sign: "-", text: [Leasingrate, Leasingvertrag]}
+    set: {mgmt: mobilitaet/kfz-finanzierung}
+
+  - id: allg-tierversicherung
+    priority: 48
+    name: Tierversicherung
+    match: {text: [Tierhalterhaftpflicht, Hundehaftpflicht, Tierkrankenversicherung,
+                   Pferdehaftpflicht]}
+    set: {mgmt: haustier/versicherung}
+
+  - id: allg-privathaftpflicht
+    priority: 52
+    name: Privathaftpflicht
+    match: {text: [Privathaftpflicht, Haftpflichtversicherung]}
+    set: {mgmt: versicherung/phv}
+
+  - id: allg-hausrat
+    priority: 50
+    name: Hausratversicherung
+    match: {text: [Hausratversicherung, Hausrat-Versicherung]}
+    set: {mgmt: versicherung/hausrat}
+
+  - id: allg-sterbegeld
+    priority: 50
+    name: Sterbegeld
+    match: {text: [Sterbekasse, Sterbegeld]}
+    set: {mgmt: versicherung/sterbegeld}
+
+  - id: allg-hundesteuer
+    priority: 50
+    name: Hundesteuer
+    match: {sign: "-", text: [Hundesteuer]}
+    set: {mgmt: haustier/steuer}
+
+  - id: allg-tierarzt
+    priority: 55
+    name: Tierarzt
+    match: {sign: "-", text: [Tierarzt, Tierärzt, Tieraerzt, Tierklinik]}
+    set: {mgmt: haustier/tierarzt}
+
+  - id: allg-tierbedarf
+    priority: 60
+    name: Tierbedarf
+    match: {text: [Fressnapf, Futterhaus, Zooplus]}
+    set: {mgmt: haustier/futter}
+
+  - id: allg-kinderbetreuung
+    priority: 50
+    name: Kita und Betreuung
+    match: {sign: "-", text: [Kindertagesstätte, Kindertagesstaette, Kindergarten, Kinderkrippe,
+                              Elternbeitrag, Hortgebühr, Hortgebuehr, Hortbeitrag, Essensgeld,
+                              Betreuungsgebühr, Betreuungsgebuehr]}
+    set: {mgmt: kinder/betreuung}
+
+  - id: allg-schule
+    priority: 55
+    name: Schule und Ausflüge
+    match: {sign: "-", text: [Klassenfahrt, Schulgeld, Schulbedarf, Schulranzen, Schulbücher,
+                              Schulbuecher, Schulessen]}
+    set: {mgmt: kinder/schule}
+
+  - id: allg-spielzeug
+    priority: 60
+    name: Spielzeug
+    match: {text: [Spielwaren, Smyths Toys, myToys]}
+    set: {mgmt: kinder/spielzeug}
+
+  - id: allg-therapie
+    priority: 58
+    name: Therapie und Hilfsmittel
+    match: {sign: "-", text: [Physiotherapie, Krankengymnastik, Ergotherapie, Logopädie,
+                              Logopaedie, Hörgerät, Hoergeraet, Hörakustik, Sanitätshaus,
+                              Sanitaetshaus]}
+    set: {mgmt: gesundheit/therapie}
+
+  - id: allg-zeitung
+    priority: 55
+    name: Zeitung
+    match: {sign: "-", text: [Tageszeitung, Zeitungsabo]}
+    set: {mgmt: abo/zeitung}
+
+  - id: allg-dispozinsen
+    priority: 50
+    name: Dispozinsen
+    match: {sign: "-", text: [Sollzinsen, Dispozinsen, Überziehungszinsen, Ueberziehungszinsen,
+                              Dispositionskredit]}
+    set: {mgmt: kredit/dispozinsen}
+
+  - id: allg-ratenkauf
+    priority: 50
+    name: Ratenkauf
+    match: {sign: "-", text: [Ratenkauf, Ratenkredit, Consors Finanz, Santander Consumer]}
+    set: {mgmt: kredit/ratenkauf}
 
   - id: allg-bargeld
     priority: 70

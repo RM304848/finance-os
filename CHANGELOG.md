@@ -8,6 +8,13 @@ macht daraus beim Veröffentlichen die neue Version.
 
 - **Seitenleiste:** Am Computer lässt sie sich mit dem Knopf oben links aus- und einblenden.
 
+- **Mehr Kategorien und Regeln für neue Einrichtungen:** Wer neu anfängt, bekommt Kategorien
+  für Rente, Betriebsrente, Kindergeld, Unterhalt und Sozialleistungen, die Bereiche Kinder und
+  Haustier, Kosten des eigenen Zuhauses (Hausgeld, Grundsteuer, Wohngebäude, Wasser, Müll) sowie
+  Dispozinsen und Ratenkauf. Die mitgelieferten Regeln ordnen das von selbst zu, ebenso
+  Strom- und Gasabschläge, Leasingraten, Kfz-, Hausrat- und Haftpflichtversicherung. Wer schon
+  eingerichtet ist, behält seine Kategorien wie bisher.
+
 - **Erster Start:** Kamen beim ersten Öffnen eines Bestands ohne Passwort mehrere Anfragen
   zugleich, konnte eine davon mit einem Fehler enden. Das ist behoben.
 

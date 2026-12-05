@@ -121,6 +121,39 @@ def test_typical_statement_lines_land_where_expected():
     assert kategorie("Normalpreis Kartenzahlung") is None
 
 
+def test_lines_of_other_households_land_where_expected():
+    """Rente, Kinder, Haustier, Eigenheim: was `tests/haushalte/` offen liess.
+
+    Die Faelle hier sind die, bei denen eine Regel eine andere verdecken koennte.
+    """
+    regeln = engine.regeln_aus(engine.grundschicht())
+
+    def kategorie(text, cents=-1_000):
+        r = engine.first_match(regeln, _tx(text, cents), {})
+        return r.actions["mgmt"] if r else None
+
+    # Banken buchen Renten als "Gehalt/Rente": die Rente muss vor dem Gehalt greifen.
+    assert kategorie("Gehalt/Rente Deutsche Rentenversicherung Rente 01/2027",
+                     100_000) == "einkommen/rente"
+    assert kategorie("Lohn/Gehalt 01.2027", 300_000) == "einkommen/gehalt"
+    assert kategorie("Familienkasse Kindergeld", 25_000) == "einkommen/kindergeld"
+    assert kategorie("Familienkasse Kinderzuschlag", 10_000) == "einkommen/sozialleistung"
+    # Wohngeld als Eingang ist die Sozialleistung, als Abgang das der Eigentuemergemeinschaft.
+    assert kategorie("Stadt Musterort Wohngeld", 10_000) == "einkommen/sozialleistung"
+    assert kategorie("WEG Musterweg Wohngeld", -30_000) != "einkommen/sozialleistung"
+    assert kategorie("Jugendamt Unterhaltsvorschuss", 20_000) == "einkommen/sozialleistung"
+    assert kategorie("Unterhalt Kind", 30_000) == "einkommen/unterhalt"
+    # Drei Haftpflichten, drei Kategorien.
+    assert kategorie("Tierhalterhaftpflichtversicherung") == "haustier/versicherung"
+    assert kategorie("Kfz-Haftpflichtversicherung") == "mobilitaet/kfz-versicherung"
+    assert kategorie("Privathaftpflichtversicherung") == "versicherung/phv"
+    assert kategorie("Abschlag Strom") == "wohnen/strom"
+    assert kategorie("Abschlag Gas") == "wohnen/heizung"
+    assert kategorie("Elternbeitrag Kita") == "kinder/betreuung"
+    assert kategorie("Sollzinsen Dispositionskredit") == "kredit/dispozinsen"
+    assert kategorie("Leasingrate Vertrag 1") == "mobilitaet/kfz-finanzierung"
+
+
 def test_switching_the_layer_keeps_the_notes_of_the_rulebook(tmp_path):
     pfad = tmp_path / "rules.yaml"
     pfad.write_text("rules:\n  - id: alpha\n    notiz: Warum diese Regel\n"
