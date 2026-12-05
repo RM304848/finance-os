@@ -6,6 +6,9 @@ macht daraus beim Veröffentlichen die neue Version.
 
 ## Unveröffentlicht
 
+- **Erster Start:** Kamen beim ersten Öffnen eines Bestands ohne Passwort mehrere Anfragen
+  zugleich, konnte eine davon mit einem Fehler enden. Das ist behoben.
+
 - **FIRE-Übersicht auf Ziele:** Oben auf /ziele stehen die FIRE-Ziele und die Rentenlücke
   nebeneinander: Zielbetrag, heute, am Stichtag und ab welchem Jahr erreicht, darunter die
   Annahmen, die das tragen. Welche Ziele dazugehören, sagt `fire: true` am Ziel in

@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import time
+from concurrent.futures import ThreadPoolExecutor
+
 import pytest
 import respx
 from fake_pocket_id import FakePocketId
@@ -154,3 +157,18 @@ def test_pocket_id_verknuepfter_nutzer_wird_derselbe(pocket, monkeypatch, tmp_pa
     assert c.get("/ziele").status_code == 200
     (danach,) = anmeldung.zugang().users.list()
     assert danach.id == ich.id and danach.name == "Ich" and danach.has_password
+
+
+def test_gleichzeitige_erste_anfragen_uebernehmen_nur_einmal(monkeypatch):
+    aufrufe = []
+
+    def langsam():
+        aufrufe.append(1)
+        time.sleep(0.05)
+        return object()
+
+    monkeypatch.setattr(anmeldung, "neu", langsam)
+    monkeypatch.setattr(anmeldung, "_ZUGAENGE", {})
+    with ThreadPoolExecutor(4) as pool:
+        ergebnisse = list(pool.map(lambda _: anmeldung.zugang(), range(4)))
+    assert len(aufrufe) == 1 and len(set(map(id, ergebnisse))) == 1

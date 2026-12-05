@@ -26,13 +26,21 @@ SEITEN = ("/monatsabschluss", "/einrichtung", "/handbuch", "/kontenregister", "/
           "/regeln", "/kategorien")
 
 
-def _holen(pfad: str, methode: str = "GET") -> tuple[int, str]:
-    anfrage = urllib.request.Request(f"http://127.0.0.1:{PORT}{pfad}", method=methode)
+def _holen(pfad: str, methode: str = "GET", daten: bytes | None = None) -> tuple[int, str]:
+    anfrage = urllib.request.Request(f"http://127.0.0.1:{PORT}{pfad}", method=methode, data=daten)
     try:
         with urllib.request.urlopen(anfrage, timeout=10) as antwort:
             return antwort.status, antwort.read().decode("utf-8", "replace")
     except urllib.error.HTTPError as fehler:
         return fehler.code, fehler.read().decode("utf-8", "replace")
+
+
+def _beenden(lauf: subprocess.Popen) -> None:
+    status, text = _holen("/api/beenden", "POST")
+    if status != 200:
+        sys.exit(f"/api/beenden: {status}: {text[:200]}")
+    if lauf.wait(timeout=30) != 0:
+        sys.exit(f"Beendet mit {lauf.returncode}")
 
 
 def main() -> None:
@@ -57,14 +65,15 @@ def main() -> None:
                 time.sleep(0.5)
             else:
                 sys.exit(f"Das Paket kam nicht hoch. Zuletzt: {zuletzt}")
+            # Ein neuer Ordner zeigt erst den Startbildschirm: ohne die Wahl kaeme jede
+            # Seite von dort, und Beenden waere gesperrt.
+            _holen("/einrichten", "POST", b"mode=none")
             for seite in SEITEN:
                 status, text = _holen(seite)
-                if status != 200 or "Finance OS" not in text:
+                if status != 200 or "Finance OS" not in text or 'action="/einrichten"' in text:
                     sys.exit(f"{seite}: {status}")
                 print(f"  {seite}: ok")
-            _holen("/api/beenden", "POST")
-            if lauf.wait(timeout=30) != 0:
-                sys.exit(f"Beendet mit {lauf.returncode}")
+            _beenden(lauf)
             print("Rauchtest bestanden.")
         finally:
             if lauf.poll() is None:

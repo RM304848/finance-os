@@ -34,7 +34,9 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
+      # zugang und gefuehl liegen nur als gebaute Pakete in vendor/, nicht auf PyPI.
       - name: Installieren
-        run: python -m pip install -e ".[dev]" build
+        shell: bash
+        run: python -m pip install vendor/*.whl -e ".[dev]" build
       - name: Tests
         run: python -m pytest -q

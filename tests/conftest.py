@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import sqlite3
 import tempfile
 from pathlib import Path
 
@@ -97,6 +98,22 @@ def _harter_link(quelle: str, ziel: str) -> None:
         shutil.copy2(quelle, ziel)
 
 
+def _ohne_login(db: Path) -> None:
+    """Die Anmeldung des Haushalts steht im Hauptbuch; in der Testkopie faellt sie weg.
+
+    Sonst verlangte jede Seite sein Passwort. Tests der Anmeldung bringen ihre eigene mit.
+    """
+    con = sqlite3.connect(db)
+    try:
+        with con:
+            for (tabelle,) in con.execute(
+                    "SELECT name FROM sqlite_master WHERE type = 'table' "
+                    "AND name LIKE 'zugang!_%' ESCAPE '!'").fetchall():
+                con.execute(f'DELETE FROM "{tabelle}"')
+    finally:
+        con.close()
+
+
 def _testwurzel_anlegen(quelle: Path) -> Path:
     projekt = Path(__file__).resolve().parent.parent
     wurzel = Path(tempfile.mkdtemp(prefix="finos-test-"))
@@ -114,6 +131,7 @@ def _testwurzel_anlegen(quelle: Path) -> Path:
             shutil.copytree(eintrag, daten / eintrag.name, copy_function=_harter_link)
         elif eintrag.suffix == ".db":
             shutil.copy2(eintrag, daten / eintrag.name)
+            _ohne_login(daten / eintrag.name)
     for eintrag in projekt.iterdir():
         if eintrag.name not in ("config", "data") and not (wurzel / eintrag.name).exists():
             (wurzel / eintrag.name).symlink_to(eintrag, target_is_directory=eintrag.is_dir())

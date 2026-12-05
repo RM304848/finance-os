@@ -262,15 +262,15 @@ ein Test fällt um, wenn jemand es kaputt macht.
 - Hinweis aufnehmen, dass das Werkzeug rechnet und keine Anlageberatung ist.
 - Festlegen, wie man Fehler meldet.
 
-## Was noch fehlt (24.09.2026)
+## Was noch fehlt (05.12.2026)
 
-Nach Aufwand geordnet, nicht nach Wichtigkeit.
+Das Repository ist öffentlich, die Lizenz gewählt, Pakete für Mac und Windows
+baut `.github/workflows/pakete.yml`. Offen:
 
-| | Phase | Größe |
-|---|---|---|
-| **Erster echter Lauf auf Windows** | 4 | klein an Arbeit, aber es braucht einen Windows-Rechner |
-| **Paketieren, Stufe 2** — `.app` und `.exe` zum Doppelklicken | 4 | groß, dazu Signatur; Stufe 1 (`pip install`) steht und ist durchgespielt |
-| **Veröffentlichen** — neues Repository, Lizenz, Fehlermeldungen | 5 | eigener Schritt, ganz am Ende |
+- **Veröffentlichte Version:** 0.5.0 und 0.6.0 stehen nur als Entwürfe unter Releases.
+- **Eigene Instanz je Person**, bevor eine zweite Person Zugang bekommt.
+- **Echter Gebrauch auf Windows** nach `docs/windows_pruefliste.md`.
+- **Signatur** der Pakete.
 
 ## Größenordnung
 

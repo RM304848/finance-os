@@ -19,6 +19,7 @@ import hashlib
 import hmac
 import shutil
 import sqlite3
+import threading
 from pathlib import Path
 
 import yaml
@@ -64,6 +65,8 @@ def personenname() -> str:
 # ------------------------------------------------------------------- zugang
 
 _ZUGAENGE: dict[str, Zugang] = {}
+#: Die ersten Anfragen kommen gleichzeitig; die Uebernahme darf nur einmal laufen.
+_SPERRE = threading.Lock()
 
 
 def neu(env: dict | None = None, store: Path | str | None = None) -> Zugang:
@@ -81,8 +84,9 @@ def neu(env: dict | None = None, store: Path | str | None = None) -> Zugang:
 def zugang() -> Zugang:
     """Das eine `Zugang` je Hauptbuch (Tests biegen `pfade.DB_PATH` um oder ersetzen dies)."""
     schluessel = str(pfade.DB_PATH)
-    if schluessel not in _ZUGAENGE:
-        _ZUGAENGE[schluessel] = neu()
+    with _SPERRE:
+        if schluessel not in _ZUGAENGE:
+            _ZUGAENGE[schluessel] = neu()
     return _ZUGAENGE[schluessel]
 
 

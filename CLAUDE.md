@@ -23,10 +23,9 @@ Start: `.venv/bin/finos serve`, dann http://127.0.0.1:8765.
 - Module bauen Pfade nicht selbst, sondern nehmen sie aus `finos/pfade.py`:
   `CONFIG_DIR`, `DATA_DIR`, `STATEMENTS_DIR`, `DB_PATH`. Dort hängt alles an
   einer Wurzel, dem Datenordner (`finos ort` sagt, welcher und warum).
-  Seit dem 27.09.2026 liegen `config/` und `data/` nicht mehr im Repository,
-  sondern unter `~/Library/Application Support/Finance OS` -- der Vorgabe des
-  Systems, wie bei jedem anderen Nutzer. `FINOS_DATEN` stellt ihn um.
-  `tests/test_pfade.py` hält die Zahl der eigenen Pfade auf null.
+  `config/` und `data/` liegen nicht im Repository. Ohne Angabe gilt die Vorgabe des
+  Systems; `FINOS_DATEN` stellt sie um. Wo der Alltag liegt, steht unter
+  „Betrieb und Datenordner“. `tests/test_pfade.py` hält die Zahl der eigenen Pfade auf null.
 - Beide Regeln gehören zum Plan, das Werkzeug später weiterzugeben:
   `docs/Generalization_plan.md`.
 
@@ -50,9 +49,11 @@ Für finos gilt seit dem 02.12.2026 (Schritt 4b, Zweig `zugang-anbindung`):
 - Das alte Haushaltspasswort wandert beim ersten Start in einen lokalen Nutzer („Ich“, alle
   Rollen) und gilt weiter; `server.yaml` behält nur `host` und `port` (Kopie:
   `server.yaml.vor-zugang`). Ein Ordner mit Daten und ohne Passwort bekommt „kein Login“.
-- **Kein Besitzer je Zeile, keine Gruppe `household`:** ein Datenordner ist ein Haushalt, wer
-  die Rolle `user` hat, sieht ihn ganz. Kommt eine Sicht je Person, wird das Datenmodell
-  gesamt umgebaut und migriert (Entscheidung Rahul, 02.12.2026).
+- **Kein Besitzer je Zeile, keine Gruppe `household`:** wer die Rolle `user` hat, sieht den
+  ganzen Datenordner. Nach `../homeserver/docs/adr/0007-finos-zeilenrechte.md` soll jede
+  Person eine eigene Instanz bekommen; das ist nicht gebaut, bis dahin hat nur eine Person
+  Zugang. Kommt eine Sicht je Person, wird das Datenmodell
+  gesamt umgebaut und migriert (Entscheidung vom 02.12.2026).
 - Die eine Zugriffsfunktion ist `finos/zugriff.py`: `lesen`/`aendern` (user, superuser),
   `verwalten` (superuser), `betrieb` (admin, nie Finanzdaten), `angemeldet`, `offen`. Eine neue
   Route ist ohne Eintrag eine Finanzseite; Pflege und Betrieb stehen dort in der Tabelle, und
@@ -60,20 +61,23 @@ Für finos gilt seit dem 02.12.2026 (Schritt 4b, Zweig `zugang-anbindung`):
 - Hinter dem Proxy zusätzlich `FINOS_ONLY_THIS_COMPUTER=1` nur, wenn der Container „kein
   Login“ hat; sonst verweigert `finos serve` 0.0.0.0 ohne Anmeldung.
 
-## Neufassung: zwei Datenordner
+## Betrieb und Datenordner
 
-Seit dem 25.10.2026 läuft der Alltag auf `main`: Der echte Datenordner ist mit
-`finos umstellen` umgestellt (Schritt 5), und `/Applications/Finance OS.app` ist
-aus `main` gebaut. Zum Nachsehen im alten Stand gibt es den Arbeitsbaum
-`~/Projects/finctl-basis` (Tag `basis`, eigenes `.venv`) mit
-`FINCTL_DATEN="$HOME/Library/Application Support/Finance OS vor Umstieg 2026-10-25"`
--- dort noch unter dem alten Namen, Befehl `finctl`.
-Er versteht den umgestellten Ordner nicht. Entwickelt wird weiter auf einer Kopie: `export FINOS_DATEN="$HOME/Library/Application
-Support/Finance OS Entwicklung"` vor jedem `finos`, `pytest` und
-`tests/referenz.py`. `finos ort` zeigt, welcher Ordner gilt. Ohne die Variable
-liest und schreibt dieser Checkout die echten Daten (`ort.txt`), und was der
-Nutzer im Alltag eintippt, verschiebt die Referenz. Die Kopie hat ihre eigene
-`data/referenz/`; sie wird nur in einem eigenen Schritt neu geschrieben.
+Seit dem 04.12.2026 läuft der Alltag als Container im Repository `homeserver`
+(`../homeserver/docker-compose.yml`, Dienst `finos`), Anmeldung über Pocket ID.
+Die echten Daten liegen in `../homeserver/data/finos`. Neuer Stand nach einem
+Merge auf `main`: dort `docker compose up -d --build finos`.
+
+Dieser Checkout findet die echten Daten nicht von selbst: Ohne `FINOS_DATEN`
+laufen die Tests auf dem Musterhaushalt, und `tests/test_leck.py` wie die
+Namensprüfung werden übersprungen. Vor einem Push deshalb einmal auf einer
+**Kopie** (nie auf dem Ordner des Containers) prüfen:
+
+```bash
+K=$(mktemp -d) && cp -R ../homeserver/data/finos/config ../homeserver/data/finos/data "$K"/ && FINOS_DATEN="$K" .venv/bin/python -m pytest -q tests/test_leck.py tests/test_namen.py; rm -rf "$K"
+```
+
+Scheitert der Test, nennt seine Ausgabe echte Werte.
 
 ## Oberfläche
 
@@ -88,6 +92,9 @@ eigenem `APIRouter`. `finos/web/server.py` hält nur noch App, Anmeldung und
 das Zusammenhängen; geteilte Bausteine stehen in `finos/web/basis.py`.
 
 ## Tests
+
+`zugang` und `gefuehl` liegen nur in `vendor/`. Frische Umgebung:
+`pip install vendor/*.whl -e ".[dev]"`.
 
 `.venv/bin/python -m pytest -q` — alle grün, vor jedem Commit. Zwischendurch
 `-m "not langsam"`: Sekunden statt Minuten. Die Tests laufen parallel und in einer

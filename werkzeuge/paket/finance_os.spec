@@ -23,6 +23,7 @@ MAC = sys.platform == "darwin"
 daten = (collect_data_files("finos", includes=["**/*.html", "**/*.yaml", "**/*.sql", "*.md",
                                                "web/statisch/*"])
          + collect_data_files("pdfminer")
+         + collect_data_files("gefuehl") + collect_data_files("zugang")
          + copy_metadata("finos"))
 # Die eigene Lizenz und die der mitgelieferten Bibliotheken reisen mit
 # (drittlizenzen.py erzeugt die zweite Datei vor dem Bau).
