@@ -23,6 +23,7 @@ import threading
 from pathlib import Path
 
 import yaml
+from filelock import FileLock
 from zugang import ModeError, Zugang
 
 from finos import pfade
@@ -77,7 +78,9 @@ def neu(env: dict | None = None, store: Path | str | None = None) -> Zugang:
     """
     z = Zugang(app=APP, roles=ROLLEN, store=store or pfade.DB_PATH, env=env,
                templates=VORLAGEN, legacy_verify=_alt_pruefen)
-    uebernehmen(z)
+    # Auch ueber Prozesse hinweg nur einmal: App, Terminal und Seitenlauf teilen das Hauptbuch.
+    with FileLock(f"{z.store.path}.anmeldung.lock", timeout=30):
+        uebernehmen(z)
     return z
 
 

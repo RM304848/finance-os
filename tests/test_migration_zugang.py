@@ -6,6 +6,8 @@ import base64
 import hashlib
 import os
 import sqlite3
+import time
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 import yaml
@@ -122,3 +124,21 @@ def test_mit_pocket_id_wird_nichts_uebernommen_und_nichts_scheitert(ordner):
     server_yaml({"passwort_hash": alter_hash(PASSWORT)})
     z = anmeldung.neu(env=POCKET, store=ordner / "finance.db")
     assert z.mode == "pocket-id" and z.users.list() == []
+
+
+def test_zwei_prozesse_legen_nur_einen_nutzer_an(ordner, monkeypatch):
+    """Zwei eigene `Zugang` auf einem Hauptbuch, wie zwei Prozesse: keine Thread-Sperre hilft."""
+    from zugang.store import Store
+
+    mit_hauptbuch(ordner / "finance.db")
+    echt = Store.add_user
+
+    def langsam(self, *a, **kw):
+        time.sleep(0.2)
+        return echt(self, *a, **kw)
+
+    monkeypatch.setattr(Store, "add_user", langsam)
+    with ThreadPoolExecutor(2) as pool:
+        beide = list(pool.map(lambda _: frisch(ordner), range(2)))
+    assert [z.mode for z in beide] == ["none", "none"]
+    assert len(beide[0].users.list()) == 1
