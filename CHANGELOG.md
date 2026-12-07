@@ -6,6 +6,8 @@ macht daraus beim Veröffentlichen die neue Version.
 
 ## Unveröffentlicht
 
+- **Seitenleiste:** Am Computer lässt sie sich mit dem Knopf oben links aus- und einblenden.
+
 - **Erster Start:** Kamen beim ersten Öffnen eines Bestands ohne Passwort mehrere Anfragen
   zugleich, konnte eine davon mit einem Fehler enden. Das ist behoben.
 
