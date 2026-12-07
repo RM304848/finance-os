@@ -87,6 +87,34 @@ def test_die_vorschau_startet_nicht_unter_einem_oeffentlichen_namen(monkeypatch)
         anmeldung.ohne_passwort_pruefen({"FINOS_OHNE_PASSWORT": "1"}, "0.0.0.0")
 
 
+@pytest.mark.parametrize("adresse", ["http://127.0.0.1", "http://[::1]"])
+def test_ohne_passwort_gibt_auf_dem_loopback_die_rollen(monkeypatch, tmp_path, adresse):
+    zugang_einsetzen(monkeypatch, tmp_path).set_mode("local", name="Anna", password=PASSWORT)
+    monkeypatch.setenv("FINOS_OHNE_PASSWORT", "1")
+    assert client(base_url=adresse).get("/ziele").status_code == 200
+
+
+@pytest.mark.parametrize("adresse", ["http://192.168.1.20", "http://0.0.0.0"])
+def test_ohne_passwort_gibt_am_netz_keine_rolle(monkeypatch, tmp_path, adresse):
+    zugang_einsetzen(monkeypatch, tmp_path).set_mode("local", name="Anna", password=PASSWORT)
+    monkeypatch.setenv("FINOS_OHNE_PASSWORT", "1")
+    netz = client(base_url=adresse)
+    assert netz.get("/ziele").status_code == 403
+    assert netz.post("/api/ziel", json={"id": "fire"}).status_code == 403
+
+
+def test_ohne_passwort_startet_mit_oeffentlichem_namen_nicht(monkeypatch, tmp_path):
+    from zugang import StartupError
+
+    from finos.web import server
+
+    zugang_einsetzen(monkeypatch, tmp_path).set_mode("local", name="Anna", password=PASSWORT)
+    monkeypatch.setenv("FINOS_OHNE_PASSWORT", "1")
+    monkeypatch.setenv("FINOS_PUBLIC_URL", "https://x.example.test")
+    with pytest.raises(StartupError, match="FINOS_PUBLIC_URL"), TestClient(server.app):
+        pass
+
+
 def test_serve_verweigert_die_vorschau_mit_oeffentlichem_namen(monkeypatch, tmp_path):
     from typer.testing import CliRunner
 

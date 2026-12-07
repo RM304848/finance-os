@@ -82,7 +82,9 @@ async def _lebensdauer(_app: FastAPI):
 
     from finos import anmeldung
 
-    anmeldung.ohne_passwort_pruefen(os.environ)   # auch bei `uvicorn` direkt: nie oeffentlich
+    # Prueft nur FINOS_PUBLIC_URL: die Bindeadresse kennt der Start hier nicht. Anfragen, die
+    # nicht am Loopback-Socket ankommen, bekommen ohne Anmeldung keine Rolle (`_tuer`).
+    anmeldung.ohne_passwort_pruefen(os.environ)
     _nachfuehren.beim_start()
     yield
 
@@ -90,20 +92,29 @@ async def _lebensdauer(_app: FastAPI):
 app = FastAPI(title="Finance OS", docs_url=None, redoc_url=None, openapi_url=None,
               lifespan=_lebensdauer)
 
-#: Die Pruefvorschau (`--ohne-passwort`, nur 127.0.0.1) ist niemand und darf alles.
+#: Die Pruefvorschau (`--ohne-passwort`) ist niemand und darf alles, aber nur am Loopback.
 _VORSCHAU = Identity("vorschau", "Vorschau", None, frozenset(), frozenset(anmeldung.ROLLEN))
+#: Ohne Anmeldung, aber nicht am Loopback: keine Rolle, also keine Seite und keine Schnittstelle.
+_OHNE_ROLLE = Identity("ohne-rolle", "Ohne Rolle", None, frozenset(), frozenset())
+_LOOPBACK = ("127.0.0.1", "::1")
 
 
 def _ohne_anmeldung() -> bool:
-    """Pruefvorschau: `finos serve --ohne-passwort`. Gilt fuer den ganzen Prozess.
+    """Pruefvorschau: `finos serve --ohne-passwort` setzt `FINOS_OHNE_PASSWORT=1`.
 
-    Ob der Prozess nur auf 127.0.0.1 hoert und keinen oeffentlichen Namen hat, prueft
-    der Start (`anmeldung.ohne_passwort_pruefen`), nicht jede Anfrage: die Herkunft
-    einer Anfrage sagt bei einem Vermittler wie Funnel nichts.
+    Der Schalter gilt fuer den ganzen Prozess; wer ihn bekommt, entscheidet `_tuer` je
+    Anfrage anhand des Serversockets (`_am_loopback`).
     """
     import os
 
     return os.environ.get("FINOS_OHNE_PASSWORT") == "1"
+
+
+def _am_loopback(request: Request) -> bool:
+    """Ob die Anfrage an einem Loopback-Socket ankam (`scope["server"]`, uvicorn: die
+    lokale Adresse der Verbindung), nicht ob sie von dort stammt. Fehlt sie: nicht lokal."""
+    server = request.scope.get("server")
+    return bool(server) and server[0] in _LOOPBACK
 
 
 @app.middleware("http")
@@ -149,7 +160,7 @@ async def _tuer(request: Request, call_next):
     if art == "offen":
         return await call_next(request)
     if _ohne_anmeldung():
-        identitaet = _VORSCHAU
+        identitaet = _VORSCHAU if _am_loopback(request) else _OHNE_ROLLE
     else:
         try:
             identitaet = anmeldung.zugang().require(request)
