@@ -64,17 +64,50 @@ def test_das_telefon_holt_manifest_und_symbole_ohne_anmeldung(monkeypatch, tmp_p
     assert c.get("/statisch/../templates/base.html").status_code != 200
 
 
-def test_die_vorschau_ueberspringt_die_anmeldung_nur_von_diesem_rechner(monkeypatch, tmp_path):
-    from types import SimpleNamespace
-
+def test_die_vorschau_schaltet_nur_der_schalter_die_anmeldung_ab(monkeypatch):
     from finos.web import server
 
     monkeypatch.setenv("FINOS_OHNE_PASSWORT", "1")
-    lokal = SimpleNamespace(client=SimpleNamespace(host="127.0.0.1"))
-    fremd = SimpleNamespace(client=SimpleNamespace(host="192.168.1.20"))
-    assert server._ohne_anmeldung(lokal) and not server._ohne_anmeldung(fremd)
+    assert server._ohne_anmeldung()
     monkeypatch.delenv("FINOS_OHNE_PASSWORT")
-    assert not server._ohne_anmeldung(lokal)
+    assert not server._ohne_anmeldung()
+
+
+def test_die_vorschau_startet_nicht_unter_einem_oeffentlichen_namen(monkeypatch):
+    from zugang import StartupError
+
+    from finos import anmeldung
+
+    anmeldung.ohne_passwort_pruefen({"FINOS_OHNE_PASSWORT": "1"}, "127.0.0.1")  # lokal: gut
+    anmeldung.ohne_passwort_pruefen({"FINOS_PUBLIC_URL": "https://x.example.test"}, "127.0.0.1")
+    with pytest.raises(StartupError, match="FINOS_PUBLIC_URL"):
+        anmeldung.ohne_passwort_pruefen(
+            {"FINOS_OHNE_PASSWORT": "1", "FINOS_PUBLIC_URL": "https://x.example.test"}, "127.0.0.1")
+    with pytest.raises(StartupError, match=r"127\.0\.0\.1"):
+        anmeldung.ohne_passwort_pruefen({"FINOS_OHNE_PASSWORT": "1"}, "0.0.0.0")
+
+
+def test_serve_verweigert_die_vorschau_mit_oeffentlichem_namen(monkeypatch, tmp_path):
+    from typer.testing import CliRunner
+
+    from finos.cli import app as cli
+
+    zugang_einsetzen(monkeypatch, tmp_path).set_mode("local", name="Anna", password=PASSWORT)
+    monkeypatch.setenv("FINOS_OHNE_PASSWORT", "0")      # Merker: `serve` setzt den Schalter selbst
+    monkeypatch.setenv("FINOS_PUBLIC_URL", "https://finos.example.test")
+    r = CliRunner().invoke(cli, ["serve", "--ohne-passwort", "--host", "127.0.0.1", "--no-reload"])
+    assert r.exit_code == 1 and "FINOS_PUBLIC_URL" in r.output
+
+
+def test_eine_anfrage_von_loopback_ohne_anmeldung_bekommt_keine_rolle(monkeypatch, tmp_path):
+    zugang_einsetzen(monkeypatch, tmp_path).set_mode("local", name="Anna", password=PASSWORT)
+    monkeypatch.delenv("FINOS_OHNE_PASSWORT", raising=False)
+    von_loopback = client(client=("127.0.0.1", 50000))
+    assert von_loopback.get("/ziele").status_code == 303
+    assert von_loopback.post("/api/ziel", json={"id": "fire"}).status_code == 401
+    # Mit Anmeldung von derselben Adresse geht es wie immer.
+    anmelden(von_loopback, "Anna")
+    assert von_loopback.get("/ziele").status_code == 200
 
 
 def test_ohne_login_verweigert_der_server_ein_offenes_netz(monkeypatch, tmp_path):

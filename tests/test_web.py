@@ -3558,19 +3558,14 @@ def test_a_sale_line_is_checked_before_it_is_written():
         pfad.write_bytes(vorher)
 
 
-def test_the_preview_server_skips_the_login_only_from_this_machine(tmp_path, monkeypatch):
-    """`finos serve --ohne-passwort`: keine Anmeldung, aber nur ueber Loopback."""
-    from types import SimpleNamespace
-
+def test_the_preview_server_skips_the_login_only_with_the_switch(tmp_path, monkeypatch):
+    """`finos serve --ohne-passwort`: keine Anmeldung; ob lokal, prueft der Start (anmeldung)."""
     from finos.web import server
 
     monkeypatch.setenv("FINOS_OHNE_PASSWORT", "1")
-    lokal = SimpleNamespace(client=SimpleNamespace(host="127.0.0.1"))
-    fremd = SimpleNamespace(client=SimpleNamespace(host="192.168.1.20"))
-    assert server._ohne_anmeldung(lokal)
-    assert not server._ohne_anmeldung(fremd)
+    assert server._ohne_anmeldung()
     monkeypatch.delenv("FINOS_OHNE_PASSWORT")
-    assert not server._ohne_anmeldung(lokal)
+    assert not server._ohne_anmeldung()
 
 
 def test_the_no_password_switch_refuses_a_network_host():

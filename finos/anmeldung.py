@@ -24,12 +24,14 @@ from pathlib import Path
 
 import yaml
 from filelock import FileLock
-from zugang import ModeError, Zugang
+from zugang import ModeError, StartupError, Zugang
 
 from finos import pfade
 from finos.web import auth
 
 APP = "finos"
+#: Adressen, an die die Pruefvorschau ohne Anmeldung gebunden sein darf (cli.py `serve`).
+_LOKAL = ("127.0.0.1", "localhost", "::1")
 #: Alle drei: `user` liest und erfasst, `superuser` pflegt (Regeln, Konten, Einlesen),
 #: `admin` betreibt (Sicherung, Update, Nutzer) und sieht nie Finanzen (zugriff.py).
 ROLLEN = ("user", "superuser", "admin")
@@ -96,6 +98,26 @@ def zugang() -> Zugang:
 def vergessen() -> None:
     """Fuer Tests."""
     _ZUGAENGE.clear()
+
+
+def ohne_passwort_pruefen(env, host: str | None = None) -> None:
+    """Die Pruefvorschau (`FINOS_OHNE_PASSWORT=1`) darf nur lokal und nie oeffentlich laufen.
+
+    Mit diesem Schalter laesst die App jede Anfrage ohne Anmeldung durch, und zwar fuer den
+    ganzen Prozess: Eine Anfrage von 127.0.0.1 belegt nichts, denn ein Vermittler wie
+    Tailscale Funnel leitet fremde Anfragen genauso von dort weiter. Deshalb verweigert der
+    Start die Kombination mit einem oeffentlichen Namen und mit einer Adresse im Netz.
+    """
+    if env.get("FINOS_OHNE_PASSWORT") != "1":
+        return
+    if (env.get("FINOS_PUBLIC_URL") or "").strip():
+        raise StartupError(
+            "FINOS_OHNE_PASSWORT=1 und FINOS_PUBLIC_URL schliessen sich aus: Die Pruefvorschau "
+            "ohne Anmeldung gibt es nur auf diesem Computer, nicht unter einem "
+            "oeffentlichen Namen.")
+    if host is not None and host not in _LOKAL:
+        raise StartupError(
+            f"FINOS_OHNE_PASSWORT=1 geht nur mit 127.0.0.1, nicht mit {host}.")
 
 
 # ----------------------------------------------------------------- Uebernahme

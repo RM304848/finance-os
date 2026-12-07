@@ -1939,9 +1939,14 @@ def serve(
     # vergessener Schalter das ganze Finanzleben offenlegt, und ein Hinweis im Handbuch haette
     # dagegen nichts ausgerichtet. (Im Container: FINOS_ONLY_THIS_COMPUTER=1 mit einem Port,
     # den compose nur auf 127.0.0.1 veroeffentlicht.)
+    import os
+
     from zugang import StartupError
 
+    from finos import anmeldung
+
     try:
+        anmeldung.ohne_passwort_pruefen(os.environ, host)
         _zugang().check_startup(host)
     except StartupError as fehler:
         typer.secho(str(fehler), fg=typer.colors.RED, err=True)

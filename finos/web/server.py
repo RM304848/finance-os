@@ -78,6 +78,11 @@ async def _lebensdauer(_app: FastAPI):
 
     Nicht beim Import: Ein Import darf keine Datei in `config/` schreiben.
     """
+    import os
+
+    from finos import anmeldung
+
+    anmeldung.ohne_passwort_pruefen(os.environ)   # auch bei `uvicorn` direkt: nie oeffentlich
     _nachfuehren.beim_start()
     yield
 
@@ -89,18 +94,16 @@ app = FastAPI(title="Finance OS", docs_url=None, redoc_url=None, openapi_url=Non
 _VORSCHAU = Identity("vorschau", "Vorschau", None, frozenset(), frozenset(anmeldung.ROLLEN))
 
 
-def _ohne_anmeldung(request: Request) -> bool:
-    """Pruefvorschau: `finos serve --ohne-passwort`, und nur von diesem Rechner.
+def _ohne_anmeldung() -> bool:
+    """Pruefvorschau: `finos serve --ohne-passwort`. Gilt fuer den ganzen Prozess.
 
-    Doppelt gesichert: der Schalter startet nur auf 127.0.0.1, und selbst wenn
-    die Umgebungsvariable anders gesetzt waere, gilt sie nur fuer Aufrufe,
-    die von der Loopback-Adresse kommen.
+    Ob der Prozess nur auf 127.0.0.1 hoert und keinen oeffentlichen Namen hat, prueft
+    der Start (`anmeldung.ohne_passwort_pruefen`), nicht jede Anfrage: die Herkunft
+    einer Anfrage sagt bei einem Vermittler wie Funnel nichts.
     """
     import os
 
-    if os.environ.get("FINOS_OHNE_PASSWORT") != "1":
-        return False
-    return bool(request.client and request.client.host in ("127.0.0.1", "::1"))
+    return os.environ.get("FINOS_OHNE_PASSWORT") == "1"
 
 
 @app.middleware("http")
@@ -145,7 +148,7 @@ async def _tuer(request: Request, call_next):
     art = zugriff.klasse(request.method, pfad)
     if art == "offen":
         return await call_next(request)
-    if _ohne_anmeldung(request):
+    if _ohne_anmeldung():
         identitaet = _VORSCHAU
     else:
         try:
