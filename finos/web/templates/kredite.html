@@ -29,7 +29,7 @@
 
 {% if l.verkauf %}
 <div class="note" style="margin:.6rem 0">Endet durch Verkauf in der Klammer
-  <a class="plain" href="/planung#klammer-{{ l.verkauf.klammer_id }}">{{ l.verkauf.klammer }}</a>
+  <a class="plain" href="{{ B }}/planung#klammer-{{ l.verkauf.klammer_id }}">{{ l.verkauf.klammer }}</a>
   ab {{ l.verkauf.ab.strftime('%Y-%m') }}: Restschuld dann
   <strong>{{ l.verkauf.restschuld_cents|euro }}</strong>
   {%- if l.verkauf.restschuld_stand %} (Stand {{ l.verkauf.restschuld_stand.strftime('%Y-%m') }},
@@ -38,7 +38,7 @@
 {% endif %}
 {% if l.szenario %}
 <div class="note" style="margin:.6rem 0">Gehört zur Klammer
-  <a class="plain" href="/planung">{{ l.szenario }}</a> und rechnet
+  <a class="plain" href="{{ B }}/planung">{{ l.szenario }}</a> und rechnet
   {% if l.szenario_an %}mit, solange sie eingeschaltet ist.
   {%- else %}<strong>nicht</strong> mit, solange sie aus ist.{% endif %}</div>
 
@@ -215,7 +215,7 @@ function vorlageKoerper(id, mitRate){
 }
 async function vorlageSenden(id, body){
   const st = document.getElementById('v-st-' + id);
-  const r = await fetch('/api/kredit-vorlage', {method:'POST',
+  const r = await fetch('{{ B }}/api/kredit-vorlage', {method:'POST',
     headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
   const j = await r.json();
   if (j.error){ st.textContent = 'Fehler: ' + j.error; st.classList.remove('muted','pos'); st.classList.add('neg'); return null; }
@@ -240,7 +240,7 @@ async function vorlageZuruecksetzen(id){
   if (await vorlageSenden(id, {id: id, entfernen: true})) setTimeout(()=>location.reload(), 400);
 }
 async function send(body, knopf){
-  const r = await fetch('/api/kredit-anschluss', {method:'POST',
+  const r = await fetch('{{ B }}/api/kredit-anschluss', {method:'POST',
     headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
   const j = await r.json();
   if (j.error) { meldenNeben(knopf, j.error, true); return; }
@@ -305,7 +305,7 @@ function neuerKredit(zeigen = true){
 }
 
 async function kreditAnlegen(){
-  const res = await fetch('/api/kredit-neu', {method:'POST',
+  const res = await fetch('{{ B }}/api/kredit-neu', {method:'POST',
     headers:{'Content-Type':'application/json'},
     body: JSON.stringify({
       id: kf_('id').value, name: kf_('name').value, lender: kf_('geber').value,
@@ -321,7 +321,7 @@ async function kreditAnlegen(){
 
 async function kreditEntfernen(knopf, id, name){
   if(!rueckfrage('Kredit „' + name + '“ entfernen? Er fällt aus jeder Prognose.', knopf)) return;
-  const res = await fetch('/api/kredit-entfernen', {method:'POST',
+  const res = await fetch('{{ B }}/api/kredit-entfernen', {method:'POST',
     headers:{'Content-Type':'application/json'}, body: JSON.stringify({id: id})});
   const o = await res.json();
   if(res.ok){ location.reload(); }

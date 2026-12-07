@@ -8,6 +8,7 @@ from datetime import date
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
+from finos import basispfad
 from finos.ledger import db as ledger
 from finos.ledger import kontostand
 from finos.web import rahmen
@@ -27,7 +28,7 @@ def startseite():
 
     `/` bleibt als Weiterleitung: der Login und alte Lesezeichen landen hier.
     """
-    return RedirectResponse("/monatsabschluss", status_code=307)
+    return RedirectResponse(basispfad.zu("/monatsabschluss"), status_code=307)
 
 
 @router.get("/mehr", response_class=HTMLResponse)

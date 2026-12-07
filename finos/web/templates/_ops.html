@@ -36,7 +36,7 @@ async function runUpdate(){
   opsBusy('btn-update', true, 'Update');
   opsSay('Auszüge werden eingelesen — das dauert bei vielen Auszügen etwas.');
   try {
-    const res = await fetch('/api/update', {method:'POST'});
+    const res = await fetch('{{ B }}/api/update', {method:'POST'});
     const out = await res.json();
     if(!res.ok){ opsSay('Fehlgeschlagen: ' + (out.error || res.status), 'bad');
                  opsBusy('btn-update', false, 'Update'); return; }
@@ -44,8 +44,8 @@ async function runUpdate(){
     let msg = `<strong>${i.imported} Auszüge importiert</strong>, ${i.skipped} bereits bekannt`;
     if(i.rejected) msg += `, <strong>${i.rejected} abgelehnt</strong>`;
     msg += `.<br>${c.matched} Buchungen zugeordnet, ${c.replayed} eigene Entscheidungen wiederhergestellt`;
-    if(c.unmatched) msg += `, <a class="plain" href="/transactions?ansicht=offen">${c.unmatched} offen →</a>`;
-    if(c.flagged)   msg += `, <a class="plain" href="/transactions?ansicht=aufteilen">${c.flagged} aufzuteilen →</a>`;
+    if(c.unmatched) msg += `, <a class="plain" href="{{ B }}/transactions?ansicht=offen">${c.unmatched} offen →</a>`;
+    if(c.flagged)   msg += `, <a class="plain" href="{{ B }}/transactions?ansicht=aufteilen">${c.flagged} aufzuteilen →</a>`;
     msg += '.';
     // Every problem is named. A rejected statement or a gap in the chain
     // invalidates numbers that otherwise look perfectly reasonable.
@@ -69,7 +69,7 @@ async function runBackup(){
   opsBusy('btn-backup', true, 'Sichern');
   opsSay('Sicherung wird geschrieben.');
   try {
-    const res = await fetch('/api/backup', {method:'POST',
+    const res = await fetch('{{ B }}/api/backup', {method:'POST',
       headers:{'Content-Type':'application/json'}, body:'{}'});
     const out = await res.json();
     if(!res.ok){ opsSay('Sicherung fehlgeschlagen: ' + (out.error || res.status), 'bad'); }

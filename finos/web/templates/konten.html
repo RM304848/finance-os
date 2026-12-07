@@ -45,8 +45,8 @@
            horizon_default if months <= horizon_default else horizon_long) }}
 {% for vk in verkauf_hinweis %}
 <div class="note">Verkauf <strong>{{ vk.name }}</strong> ab {{ vk.ab.strftime('%Y-%m') }}
-  (Klammer <a class="plain" href="/planung#klammer-{{ vk.klammer_id }}">{{ vk.klammer }}</a>) zählt
-  nur in der <a class="plain" href="/hochrechnung#jahr-{{ vk.ab.year }}">Hochrechnung</a>. Auf den
+  (Klammer <a class="plain" href="{{ B }}/planung#klammer-{{ vk.klammer_id }}">{{ vk.klammer }}</a>) zählt
+  nur in der <a class="plain" href="{{ B }}/hochrechnung#jahr-{{ vk.ab.year }}">Hochrechnung</a>. Auf den
   Konten laufen Rate, Miete und Erlös weiter wie bisher.</div>
 {% endfor %}
 {% for o in objekt_hinweis %}
@@ -221,7 +221,7 @@
     {% else %}
     <td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num">—</td>
     <td class="muted">kein Rückkaufswert{% if seite_an("/monatsabschluss") %}, <a class="plain"
-      href="/monatsabschluss#pos-{{ p.key|e }}">eintragen →</a>{% endif %}</td>
+      href="{{ B }}/monatsabschluss#pos-{{ p.key|e }}">eintragen →</a>{% endif %}</td>
     {% endif %}
   </tr>
   {% endfor %}
@@ -398,7 +398,7 @@ async function regelSpeichern(){
   if(floor === null){ meldung('Untergrenze ist keine Zahl.'); return; }
   const deckel = zahl('ceil'), budget = zahl('bud');
   if(deckel === undefined || budget === undefined){ meldung('Keine Zahl.'); return; }
-  const res = await fetch('/api/konto/' + id, {method:'POST',
+  const res = await fetch('{{ B }}/api/konto/' + id, {method:'POST',
     headers:{'Content-Type':'application/json'},
     body: JSON.stringify({
       floor_cents: floor, ceiling_cents: deckel, budget_cents: budget,

@@ -11,7 +11,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from starlette.datastructures import URL
 
-from finos import anmeldung, zugriff
+from finos import anmeldung, basispfad, zugriff
 from finos.web.basis import TEMPLATES
 
 router = APIRouter()
@@ -25,7 +25,7 @@ def _zurueck(meldung: str = "", fehler: bool = False) -> RedirectResponse:
     ziel = "/zugang"
     if meldung:
         ziel += f"?{'fehler' if fehler else 'ok'}={_kodiert(meldung)}"
-    return RedirectResponse(ziel, status_code=303)
+    return RedirectResponse(basispfad.zu(ziel), status_code=303)
 
 
 def letzter_betreiber(z, user_id: str) -> bool:

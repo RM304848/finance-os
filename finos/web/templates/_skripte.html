@@ -11,7 +11,7 @@ function datumIso(text){
   return m[3] + '-' + m[2].padStart(2, '0') + (m[1] ? '-' + m[1].padStart(2, '0') : '');
 }
 async function appBeenden(){
-  await fetch('/api/beenden', {method: 'POST'}).catch(() => {});
+  await fetch('{{ B }}/api/beenden', {method: 'POST'}).catch(() => {});
   const main = document.createElement('main');
   const titel = document.createElement('h1');
   titel.textContent = 'Finance OS ist beendet';

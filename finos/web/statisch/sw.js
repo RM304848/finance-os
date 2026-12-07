@@ -5,7 +5,8 @@
 "use strict";
 
 const HUELLE = "finctl-huelle-v1";   // nur die Seite "nicht erreichbar"; Name von vor finos, bleibt
-const OFFLINE = "/statisch/offline.html";
+// Relativ zum Worker: unter einem Basispfad (FINOS_BASE_PATH) liegt die Seite mit ihm.
+const OFFLINE = "statisch/offline.html";
 
 self.addEventListener("install", (ereignis) => {
   ereignis.waitUntil(caches.open(HUELLE).then((c) => c.add(OFFLINE)));

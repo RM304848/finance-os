@@ -30,7 +30,7 @@
      ist. #}
   {% if verkauf.plan %}
   <div class="note" style="margin:.9rem 0 0">Modelliert in der Planung: Klammer
-    <a class="plain" href="/planung#klammer-{{ verkauf.plan.klammer_id }}">{{ verkauf.plan.klammer }}</a>,
+    <a class="plain" href="{{ B }}/planung#klammer-{{ verkauf.plan.klammer_id }}">{{ verkauf.plan.klammer }}</a>,
     ab {{ verkauf.plan.ab.strftime('%Y-%m') }} für {{ verkauf.plan.erloes_cents|euro }}, netto
     {{ verkauf.plan.netto_cents|euro }}. Termin und Preis hier sind dann nur ein Vorschlag und
     wirken nicht.</div>
@@ -54,7 +54,7 @@
     </div>
     <p class="muted klein" style="margin:.6rem 0 0">
       {% if verkauf.preis_cents %}
-        Wirkt in der <a class="plain" href="/ziele">Jahresrechnung</a>.
+        Wirkt in der <a class="plain" href="{{ B }}/ziele">Jahresrechnung</a>.
       {% else %}
         <strong>Ohne erwarteten Preis wird nichts gerechnet.</strong>
         {% if verkauf.vorschlag_cents %}
@@ -84,8 +84,8 @@
   <p class="zeilen-knoepfe" style="margin:.8rem 0 0">
     <button type="button" onclick="speichernPrognose(this)">Speichern</button></p>
   {% if prognose %}<p class="muted klein" style="margin:.6rem 0 0">
-    Wirkt in beiden Prognosen: <a class="plain" href="/konten">Konten</a> und
-    <a class="plain" href="/hochrechnung">Hochrechnung</a>, statt der Messung.</p>
+    Wirkt in beiden Prognosen: <a class="plain" href="{{ B }}/konten">Konten</a> und
+    <a class="plain" href="{{ B }}/hochrechnung">Hochrechnung</a>, statt der Messung.</p>
   {% else %}<p class="muted klein" style="margin:.6rem 0 0">
     Leer: der Ertrag wird aus den Buchungen gemessen.</p>{% endif %}
 </div>
@@ -97,7 +97,7 @@ async function speichernPrognose(knopf){
     kosten_monatlich_cents_text: wert('pg-kosten'),
     ab: wert('pg-ab') || null, bis: wert('pg-bis') || null,
   };
-  const res = await fetch('/api/objekt-prognose/{{ p.id }}', {
+  const res = await fetch('{{ B }}/api/objekt-prognose/{{ p.id }}', {
     method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
   const out = await res.json().catch(() => ({}));
   if (!res.ok){ meldenNeben(knopf, out.error || 'Speichern fehlgeschlagen', true); return; }
@@ -141,7 +141,7 @@ async function speichernPrognose(knopf){
     <td class="muted nobr">{{ r.booking_date }}</td>
     <td class="muted nobr">{{ r.account_id }}</td>
     <td class="num {{ r.amount_cents|vz }}">{{ r.amount_cents|euro }}</td>
-    <td><a class="plain raw" href="/tx/{{ r.id }}" title="{{ r.raw_text }}">{{ r.raw_text }}</a>
+    <td><a class="plain raw" href="{{ B }}/tx/{{ r.id }}" title="{{ r.raw_text }}">{{ r.raw_text }}</a>
         {% if r.note %}<br><span class="pill">{{ r.note }}</span>{% endif %}</td>
     <td><input id="m-{{ r.split_id }}" class="mgmtsel" aria-label="Kategorie, {{ r.booking_date }}" style="width:100%" autocomplete="off"
                data-cur="{{ r.mgmt_category_id or '' }}" placeholder="—"></td>
@@ -167,7 +167,7 @@ document.querySelectorAll('.taxsel').forEach(i => {
 });
 async function saveSplit(sid){
   const m = document.getElementById('m-'+sid), t = document.getElementById('t-'+sid);
-  const res = await fetch('/api/split-part/'+sid, {
+  const res = await fetch('{{ B }}/api/split-part/'+sid, {
     method:'POST', headers:{'Content-Type':'application/json'},
     body: JSON.stringify({mgmt: m.dataset.id || '', tax: t.dataset.id || ''})});
   const row = document.getElementById('row-'+sid);
@@ -190,7 +190,7 @@ async function savep(){
     planned_sale_on: document.getElementById('saleon').value.trim() || null,
     sale_price_cents_text: text('saleprice'),
   };
-  const res = await fetch('/api/property/{{ p.id }}', {
+  const res = await fetch('{{ B }}/api/property/{{ p.id }}', {
     method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
   const st = document.getElementById('st');
   if(res.ok){ st.textContent='gespeichert, Seite lädt neu'; st.classList.remove('muted','neg'); st.classList.add('pos'); location.reload(); }

@@ -19,7 +19,7 @@
 <h2 id="fluss">Fluss {{ fluss_jahr }}</h2>
 {# Dieselben Posten wie der Rechenweg, nach GRUND statt nach Block: jede
    Planzeile und jeder Kredit mit Namen und Link dorthin, wo man ihn aendert. #}
-<form method="get" action="/hochrechnung#fluss" class="suchzeile">
+<form method="get" action="{{ B }}/hochrechnung#fluss" class="suchzeile">
   {% if tempo %}<input type="hidden" name="tempo" value="{{ tempo }}">{% endif %}
   <select name="fluss" aria-label="Jahr des Flusses" data-no-combo>
     {% for j in fluss_jahre %}<option value="{{ j }}" {{ 'selected' if j == fluss_jahr }}>{{ j }}</option>{% endfor %}
@@ -38,7 +38,7 @@
 {# Nur lesen: Betrag und Stand kommen mit jedem Schreiben neu und werden
    dort gepflegt, wo man jaehrlich nachsieht. #}
 <p class="muted klein" style="margin:-.3rem 0 .6rem">Betrag und Stand pflegst du unter
-  <a class="plain" href="/renten">Renten</a>.</p>
+  <a class="plain" href="{{ B }}/renten">Renten</a>.</p>
 <div class="wrap"><table>
   <tr><th>Quelle</th><th>Art</th><th>ab</th><th class="num">laut Schreiben</th>
     <th class="num" title="Mit der Inflation fortgeschrieben bis zum Beginn">zum Beginn</th><th>Stand</th></tr>

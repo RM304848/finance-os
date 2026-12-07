@@ -12,13 +12,13 @@
 {% elif modus == "local" %}<p class="muted">Anmeldung mit eigenen Passwörtern.</p>
 {% else %}<p class="muted">Ohne Anmeldung.</p>{% endif %}
 {% if modus == "local" %}
-<form method="post" action="/abmelden"><button>Abmelden</button></form>
+<form method="post" action="{{ B }}/abmelden"><button>Abmelden</button></form>
 {% endif %}
 
 {% if eigenes_passwort %}
 <details class="klapp">
   <summary>Mein Passwort ändern</summary>
-  <form method="post" action="/zugang/passwort" style="display:grid;gap:.5rem;max-width:22rem">
+  <form method="post" action="{{ B }}/zugang/passwort" style="display:grid;gap:.5rem;max-width:22rem">
     <label for="pw-alt">Aktuelles Passwort</label>
     <input id="pw-alt" type="password" name="aktuell" autocomplete="current-password" required>
     <label for="pw-neu">Neues Passwort (mindestens 8 Zeichen)</label>
@@ -38,11 +38,11 @@
     {% for n in nutzer %}
     <tr>
       <td>{{ n.name }}</td>
-      <td><form method="post" action="/zugang/nutzer/rollen" style="display:flex;gap:.6rem;align-items:center;flex-wrap:wrap">
+      <td><form method="post" action="{{ B }}/zugang/nutzer/rollen" style="display:flex;gap:.6rem;align-items:center;flex-wrap:wrap">
         <input type="hidden" name="id" value="{{ n.id }}">
         {% for r in rollen %}<label><input type="checkbox" name="rolle_{{ r }}"{% if r in n.roles %} checked{% endif %}> {{ r }}</label>{% endfor %}
         <button>Speichern</button></form></td>
-      <td><form method="post" action="/zugang/nutzer/entfernen"
+      <td><form method="post" action="{{ B }}/zugang/nutzer/entfernen"
                 onsubmit="return confirm('{{ n.name }} entfernen? Die Finanzdaten bleiben.')">
         <input type="hidden" name="id" value="{{ n.id }}"><button>Entfernen</button></form></td>
     </tr>
@@ -50,7 +50,7 @@
   </table></div>
   {% if modus == "local" %}
   <h2>Nutzer anlegen</h2>
-  <form method="post" action="/zugang/nutzer" style="display:grid;gap:.5rem;max-width:22rem">
+  <form method="post" action="{{ B }}/zugang/nutzer" style="display:grid;gap:.5rem;max-width:22rem">
     <label for="n-name">Name</label>
     <input id="n-name" name="name" autocomplete="off" required>
     <label for="n-pw">Passwort (mindestens 8 Zeichen)</label>
@@ -63,7 +63,7 @@
 
 <details class="klapp">
   <summary>Art der Anmeldung</summary>
-  <form method="post" action="/zugang/modus" style="display:grid;gap:.5rem;max-width:30rem">
+  <form method="post" action="{{ B }}/zugang/modus" style="display:grid;gap:.5rem;max-width:30rem">
     <label><input type="radio" name="modus" value="none"{% if modus == "none" %} checked{% endif %}>
       Ohne Anmeldung – geht nur mit einem einzigen Nutzer</label>
     <label><input type="radio" name="modus" value="local"{% if modus == "local" %} checked{% endif %}>

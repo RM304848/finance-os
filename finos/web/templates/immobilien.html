@@ -22,7 +22,7 @@
   {% for k in kpis %}
   <tr>
     {% set o = objekte.get(k.property_id) or {} %}
-    <td><a class="plain" href="/immobilie/{{ k.property_id }}">{{ k.name }}</a>{{ nz.zeile(o.notiz, o.notiz_vom) }}</td>
+    <td><a class="plain" href="{{ B }}/immobilie/{{ k.property_id }}">{{ k.name }}</a>{{ nz.zeile(o.notiz, o.notiz_vom) }}</td>
     {% set miete = k.rent_cents*12//(k.months_observed or 1) %}
     <td class="num {{ miete|vz }}">{{ miete|euro }}</td>
     <td class="num {{ k.capital_cents|vz }}">{{ k.capital_cents|euro }}</td>
@@ -44,7 +44,7 @@
      ein. Ohne diese Zeilen sähe der Knopf aus, als täte er nichts. #}
   {% for kennung, o in objekte.items() if kennung not in kpis|map(attribute='property_id')|list %}
   <tr>
-    <td><a class="plain" href="/immobilie/{{ kennung }}">{{ o.name }}</a>{{ nz.zeile(o.notiz, o.notiz_vom) }}</td>
+    <td><a class="plain" href="{{ B }}/immobilie/{{ kennung }}">{{ o.name }}</a>{{ nz.zeile(o.notiz, o.notiz_vom) }}</td>
     <td class="num muted" colspan="8">angelegt — Zahlen nach dem nächsten Update</td>
     <td class="zeilen-knoepfe"><button type="button" class="ghost"
         onclick="objektEntfernen(this, '{{ kennung }}', '{{ o.name }}')"
@@ -73,7 +73,7 @@
 const of_ = n => document.getElementById('o-' + n);
 
 async function objektAnlegen(){
-  const res = await fetch('/api/objekt-neu', {method:'POST',
+  const res = await fetch('{{ B }}/api/objekt-neu', {method:'POST',
     headers:{'Content-Type':'application/json'},
     body: JSON.stringify({
       id: of_('id').value, name: of_('name').value,
@@ -86,7 +86,7 @@ async function objektAnlegen(){
 
 async function objektEntfernen(knopf, id, name){
   if(!rueckfrage('Objekt „' + name + '“ entfernen? Es fällt aus jeder Rechnung.', knopf)) return;
-  const res = await fetch('/api/objekt-entfernen', {method:'POST',
+  const res = await fetch('{{ B }}/api/objekt-entfernen', {method:'POST',
     headers:{'Content-Type':'application/json'}, body: JSON.stringify({id: id})});
   const o = await res.json();
   if(res.ok){ location.reload(); }

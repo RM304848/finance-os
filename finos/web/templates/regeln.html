@@ -6,14 +6,14 @@
 <h1>Regeln</h1>
 <p class="zweck">Welche Regel welche Buchung zuordnet — mit Vorschau, bevor du speicherst.</p>
 
-<form class="suchzeile" method="get" action="/regeln">
+<form class="suchzeile" method="get" action="{{ B }}/regeln">
   <input name="q" aria-label="Regeln suchen" value="{{ q }}" placeholder="Kennung, Name oder Text">
   <select name="kategorie" aria-label="Kategorie" data-placeholder="alle Kategorien">
     <option value="">alle Kategorien</option>
     {% for c in categories %}<option value="{{ c.id }}"{% if c.id == kategorie %} selected{% endif %}>{{ c.label }}</option>{% endfor %}
   </select>
   <button type="submit" class="ghost">Filtern</button>
-  {% if q or kategorie %}<a class="plain" href="/regeln">alle zeigen</a>{% endif %}
+  {% if q or kategorie %}<a class="plain" href="{{ B }}/regeln">alle zeigen</a>{% endif %}
   <span class="luecke"></span>
   <button type="button" onclick="oeffne('')">Neue Regel</button>
 </form>
@@ -102,7 +102,7 @@ const CATS = {{ categories|tojson }};
 const TAXES = {{ tax_categories|tojson }};
 const HERKUNFT = {basis: 'aus config/rules.yaml', allgemein: 'mitgeliefert, gilt nach den eigenen'};
 async function grundschichtSpeichern(knopf){
-  const r = await fetch('/api/regeln/grundschicht', {method: 'POST',
+  const r = await fetch('{{ B }}/api/regeln/grundschicht', {method: 'POST',
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({an: document.getElementById('grundschicht').checked})});
   const j = await r.json();
@@ -191,7 +191,7 @@ async function senden(url, body){
 }
 async function vorschau(){
   meldung('rechne …');
-  const j = await senden('/api/regeln/vorschau', formular());
+  const j = await senden('{{ B }}/api/regeln/vorschau', formular());
   if (j.error){ meldung(j.error, true); return; }
   meldung('');
   const teile = [`${j.treffer} Buchungen`, `davon wechseln ${j.aendert} die Kategorie`];
@@ -211,19 +211,19 @@ async function vorschau(){
 }
 async function speichern(){
   meldung('speichere und ordne neu zu …');
-  const j = await senden('/api/regeln', formular());
+  const j = await senden('{{ B }}/api/regeln', formular());
   if (j.error){ meldung(j.error, true); return; }
   meldung(`gespeichert — ${j.queue} Buchungen noch im Review`);
   offen = j.id; merken();
   const p = new URLSearchParams(location.search); p.delete('aus');
-  setTimeout(() => { location.href = '/regeln' + (p.toString() ? '?' + p : ''); }, 600);
+  setTimeout(() => { location.href = '{{ B }}/regeln' + (p.toString() ? '?' + p : ''); }, 600);
 }
 async function loeschen(){
   if (!offen || !rueckfrage(`Regel ${offen} löschen?\n\nIhre Buchungen fallen an die nächste `
                             + `passende Regel oder zurück ins Review.`,
                             document.getElementById('r-' + offen))) return;
   meldung('lösche und ordne neu zu …');
-  const j = await senden('/api/regeln/' + encodeURIComponent(offen) + '/entfernen', {});
+  const j = await senden('{{ B }}/api/regeln/' + encodeURIComponent(offen) + '/entfernen', {});
   if (j.error){ meldung(j.error, true); return; }
   offen = null; merken(); location.reload();
 }
@@ -238,7 +238,7 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 </script>
 {# Die Vorschlaege ueber ein KI-Modell sind eine Vorlage unter /vorlagen. #}
-<p class="klein"><a href="/vorlagen?art=einordnen">Offene Buchungen mit einem KI-Modell einordnen</a>
+<p class="klein"><a href="{{ B }}/vorlagen?art=einordnen">Offene Buchungen mit einem KI-Modell einordnen</a>
   {%- if offene_texte %} <span class="zahl">— {{ offene_texte|length }} offene Texte</span>{% endif %}</p>
 
 {% import "_konfig.html" as kf %}

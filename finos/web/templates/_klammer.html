@@ -51,13 +51,13 @@
         {#- Eine Zeile der Klammer Teilzeit ohne eigenes Datum beginnt mit dem Teilzeitstart. #}
         {%- if z.kind != 'teilzeit' and k.id == 'teilzeit' and 'start' in z.aus_annahmen
           %}ab Teilzeitstart ({{ z.start.strftime('%Y-%m') }}) · {% elif z.kind != 'teilzeit' and k.id == 'teilzeit' and not z.start
-          %}<span class="neg">Beginn fehlt</span> — in den <a href="/annahmen">Annahmen</a> eintragen · {% endif %}
+          %}<span class="neg">Beginn fehlt</span> — in den <a href="{{ B }}/annahmen">Annahmen</a> eintragen · {% endif %}
         {%- if z.kind == 'verkauf' %}{% if vk %}Restschuld {{ vk.restschuld_cents|euro if vk.restschuld_cents is not none else '—' }}
           · netto <span class="{{ vk.netto_cents|vz }}">{{ vk.netto_cents|euro }}</span>
           {%- if vk.steuerfrei == false %} · <span class="neg">vor Ende der §23-Frist {{ vk.frist_ende }}</span>{% endif %}
           {%- endif %} · nur Jahresrechnung
         {%- elif z.kind == 'teilzeit' %}{% if z.start %}Gehalt ab {{ z.start.strftime('%Y-%m') }}
-          {%- else %}<span class="neg">Beginn fehlt</span> — in den <a href="/annahmen">Annahmen</a> eintragen{% endif %}
+          {%- else %}<span class="neg">Beginn fehlt</span> — in den <a href="{{ B }}/annahmen">Annahmen</a> eintragen{% endif %}
           {%- if z.end %} bis {{ z.end.strftime('%Y-%m') }}{% endif %}
           {%- if z.aus_annahmen %} · aus den Annahmen{% endif %} · nur Jahresrechnung
         {%- elif z.kind == 'erwartet' %}{% if z.buchungen %}{{ z.buchungen|length }} zugeordnet

@@ -46,19 +46,19 @@ function anAnzeigen(j, knopf, text){
 async function anSpeichern(formular){
   const knopf = formular.querySelector('button');
   const feld = id => document.getElementById(id).value;
-  const [ok, j] = await anSenden('/api/vorlagen/anbindung',
+  const [ok, j] = await anSenden('{{ B }}/api/vorlagen/anbindung',
     {adresse: feld('an-adresse'), modell: feld('an-modell'), schluessel: feld('an-schluessel')});
   if (!ok){ meldenNeben(knopf, j.error, true); return; }
   anAnzeigen(j, knopf, 'gespeichert — nichts wurde gesendet');
 }
 async function anSchluesselWeg(knopf){
   if (!confirm('Den Schlüssel entfernen?')) return;
-  const [ok, j] = await anSenden('/api/vorlagen/anbindung/schluessel-entfernen');
+  const [ok, j] = await anSenden('{{ B }}/api/vorlagen/anbindung/schluessel-entfernen');
   if (ok) anAnzeigen(j, knopf, 'Schlüssel entfernt');
 }
 async function anWeg(knopf){
   if (!confirm('Die Anbindung entfernen? Adresse, Modell und Schlüssel sind danach weg.')) return;
-  const [ok, j] = await anSenden('/api/vorlagen/anbindung/entfernen');
+  const [ok, j] = await anSenden('{{ B }}/api/vorlagen/anbindung/entfernen');
   if (ok){
     document.getElementById('an-adresse').value = '';
     document.getElementById('an-modell').value = '';

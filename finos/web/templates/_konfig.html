@@ -7,7 +7,7 @@
   <div class="wrap"><table>
     <tr><th style="width:280px">Datei</th><th>Wofür</th></tr>
     {% if handbuch %}
-    <tr><td><a class="plain" href="/handbuch#{{ handbuch }}">HANDBUCH.md#{{ handbuch }}</a></td>
+    <tr><td><a class="plain" href="{{ B }}/handbuch#{{ handbuch }}">HANDBUCH.md#{{ handbuch }}</a></td>
         <td class="muted">Was diese Seite zeigt und wie man sie liest.</td></tr>
     {% endif %}
     {% for d in dateien %}

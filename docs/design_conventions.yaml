@@ -711,7 +711,7 @@ regeln:
     pruefung:
       art: datei_enthaelt
       datei: finos/web/templates/vorlagen.html
-      muss: ['Die App sendet nichts', "'/api/vorlagen/pruefen'", 'vlUebernehmen']
+      muss: ['Die App sendet nichts', "'{{ B }}/api/vorlagen/pruefen'", 'vlUebernehmen']
 
   - id: vorschlag-wird-in-der-app-bestaetigt
     regel: >
@@ -886,7 +886,7 @@ regeln:
     pruefung:
       art: datei_enthaelt
       datei: finos/web/templates/einrichtung.html
-      muss: ['<div class="note willkommen">', 'href="/handbuch"']
+      muss: ['<div class="note willkommen">', 'href="{{ B }}/handbuch"']
 
   - id: jede-erklaerung-steht-einmal
     regel: >

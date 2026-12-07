@@ -7,9 +7,9 @@
 
 <h2>Stellschrauben</h2>
 <p class="muted klein" style="margin:-.3rem 0 .6rem">Was sie bewirken, zeigt die
-  <a class="plain" href="/hochrechnung">Hochrechnung</a>.</p>
+  <a class="plain" href="{{ B }}/hochrechnung">Hochrechnung</a>.</p>
 {% if objekte %}<p class="muted klein" style="margin:-.3rem 0 .6rem">Was ein Objekt abwirft, steht am Objekt:
-  {% for o in objekte %}<a class="plain" href="/immobilie/{{ o.id }}#prognose">{{ o.name }}</a>{{ ', ' if not loop.last }}{% endfor %}.</p>{% endif %}
+  {% for o in objekte %}<a class="plain" href="{{ B }}/immobilie/{{ o.id }}#prognose">{{ o.name }}</a>{{ ', ' if not loop.last }}{% endfor %}.</p>{% endif %}
 <div class="wrap"><table>
   <tr><th style="width:230px">Annahme</th><th style="width:150px">Wert</th>
       <th>Wirkt auf</th><th style="width:170px"></th></tr>
@@ -98,7 +98,7 @@
 <script>
 async function senden(key, text, art){
   const box = document.getElementById('m-' + key);
-  const r = await fetch('/api/setting', {method:'POST',
+  const r = await fetch('{{ B }}/api/setting', {method:'POST',
     headers:{'Content-Type':'application/json'},
     body: JSON.stringify({key: key, text: text})});
   const j = await r.json();
@@ -120,12 +120,12 @@ async function zinssatzSenden(knopf, adresse, daten){
 }
 function zinssatzAnlegen(knopf){
   const f = n => document.getElementById('z-' + n).value;
-  zinssatzSenden(knopf, '/api/zinssatz',
+  zinssatzSenden(knopf, '{{ B }}/api/zinssatz',
     {konto: f('konto'), ab: f('ab'), bis: f('bis'), satz_text: f('satz')});
 }
 function zinssatzLoeschen(konto, nr, knopf){
   if (!confirm('Zinssatz von ' + konto + ' löschen?')) return;
-  zinssatzSenden(knopf, '/api/zinssatz-loeschen', {konto: konto, nr: nr});
+  zinssatzSenden(knopf, '{{ B }}/api/zinssatz-loeschen', {konto: konto, nr: nr});
 }
 </script>
 
@@ -133,7 +133,7 @@ function zinssatzLoeschen(konto, nr, knopf){
    Treffer-Check bleibt hier: er misst die Prognose am Ist und erklaert keine Quelle. #}
 <h2 id="prognosebasis">Fortschreibung</h2>
 <p class="muted klein" style="margin:-.3rem 0 .6rem">Woraus beide Rechnungen fortschreiben:
-  <a class="plain" href="/prognosebasis">Fortschreibung je Block</a>.</p>
+  <a class="plain" href="{{ B }}/prognosebasis">Fortschreibung je Block</a>.</p>
 
 {% if treffer %}
 <details class="klapp" id="treffer">

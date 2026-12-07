@@ -23,6 +23,7 @@ from starlette.datastructures import QueryParams
 from starlette.responses import RedirectResponse
 
 import finos as _finos
+from finos import basispfad
 from finos import module as _module
 from finos import notizen as _notizen
 from finos import pfade as _p
@@ -41,6 +42,11 @@ TEMPLATES = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 TEMPLATES.env.loader = ChoiceLoader([TEMPLATES.env.loader,
                                      FileSystemLoader(str(_rahmen.VORLAGEN))])
 TEMPLATES.env.globals["rahmen"] = _rahmen.rahmen
+#: Der Basispfad hinter dem oeffentlichen Host (`FINOS_BASE_PATH`, leer am eigenen Rechner).
+#: Vorlagen setzen ihn vor jede Adresse, die der Browser braucht: `{{ B }}/monatsabschluss`.
+TEMPLATES.env.globals["B"] = basispfad.basis()
+#: Fuer Adressen aus dem Code, die keinen Vorspann haben: `{{ l.href|zu }}`.
+TEMPLATES.env.filters["zu"] = basispfad.zu
 #: Symbole, Service Worker und die Seite "nicht erreichbar" (`/statisch/...`, `/sw.js`).
 STATISCH = Path(__file__).parent / "statisch"
 #: Fingerabdruck der Symbole fuer `?v=...`: ein Telefon merkt sich ein Symbol lange.
@@ -63,11 +69,12 @@ def manifest() -> dict:
     return {
         "name": "Finance OS", "short_name": "Finance OS", "lang": "de",
         "description": "Haushaltsfinanzen, lokal.",
-        "id": "/", "start_url": "/monatsabschluss", "scope": "/", "display": "standalone",
+        "id": basispfad.zu("/"), "start_url": basispfad.zu("/monatsabschluss"),
+        "scope": basispfad.zu("/"), "display": "standalone",
         "background_color": farbe, "theme_color": farbe,
-        "icons": [{"src": f"/statisch/{name}?v={SYMBOL_STAND}", "sizes": groesse,
+        "icons": [{"src": basispfad.zu(f"/statisch/{name}?v={SYMBOL_STAND}"), "sizes": groesse,
                    "type": "image/png", "purpose": zweck} for name, groesse, zweck in symbole]
-                 + [{"src": f"/statisch/symbol.svg?v={SYMBOL_STAND}", "sizes": "any",
+                 + [{"src": basispfad.zu(f"/statisch/symbol.svg?v={SYMBOL_STAND}"), "sizes": "any",
                      "type": "image/svg+xml", "purpose": "any"}],
     }
 
@@ -198,7 +205,7 @@ def adresse(request, pfad: str | None = None, **setzen) -> str:
     params = [(k, v) for k, v in request.query_params.multi_items() if k not in setzen]
     params += [(k, str(v)) for k, v in setzen.items() if v not in (None, "")]
     pfad = request.url.path if pfad is None else pfad
-    return pfad + (f"?{QueryParams(params)}" if params else "")
+    return basispfad.zu(pfad) + (f"?{QueryParams(params)}" if params else "")
 
 
 def zeitraeume(heute: _dtm.date, alle_von: str = "") -> list[tuple[str, str, str]]:

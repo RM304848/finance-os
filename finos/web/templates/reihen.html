@@ -166,7 +166,7 @@ async function festlegen(knopf){
     body.takt = document.getElementById('t-' + id).value;
     body.notiz = document.getElementById('n-' + id).value;
   }
-  const [res, out] = await senden('/api/reihen/takt', body);
+  const [res, out] = await senden('{{ B }}/api/reihen/takt', body);
   if (!res.ok){ meldenNeben(knopf, out.error || 'fehlgeschlagen', true); return; }
   meldenNeben(knopf, out.geschrieben ? 'gespeichert — neu rechnen …' : 'unverändert', false);
   if (out.geschrieben) neuLaden(id);
@@ -177,14 +177,14 @@ async function zusammenfuehren(knopf){
                                   : (knopf.dataset.ziel || '');
   const trennen = !knopf.dataset.wahl && !knopf.dataset.ziel;
   if (knopf.dataset.wahl && !wahl){ meldenNeben(knopf, 'Bitte eine Reihe wählen.', true); return; }
-  const [res, out] = await senden('/api/reihen/zusammen',
+  const [res, out] = await senden('{{ B }}/api/reihen/zusammen',
     {schreibweise: knopf.dataset.schreibweise, ziel: trennen ? '' : wahl});
   if (!res.ok){ meldenNeben(knopf, out.error || 'fehlgeschlagen', true); return; }
   meldenNeben(knopf, out.geschrieben ? 'gespeichert — neu rechnen …' : 'unverändert', false);
   if (out.geschrieben) neuLaden(offen);
 }
 async function einmalig(knopf, an){
-  const [res, out] = await senden('/api/reihen/einmalig', {buchung: knopf.dataset.buchung, einmalig: an});
+  const [res, out] = await senden('{{ B }}/api/reihen/einmalig', {buchung: knopf.dataset.buchung, einmalig: an});
   if (!res.ok){ meldenNeben(knopf, out.error || 'fehlgeschlagen', true); return; }
   meldenNeben(knopf, an ? 'einmalig — neu rechnen …' : 'zurückgenommen — neu rechnen …', false);
   neuLaden(offen);

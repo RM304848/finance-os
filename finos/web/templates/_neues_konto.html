@@ -83,7 +83,7 @@ async function kontoAnlegen(){
   if(schwelle !== '' && centsAus(schwelle) === null){
     nf('meldung').textContent = 'Schwelle ist keine Zahl.'; return;
   }
-  const res = await fetch('/api/konto-neu', {method:'POST',
+  const res = await fetch('{{ B }}/api/konto-neu', {method:'POST',
     headers:{'Content-Type':'application/json'},
     body: JSON.stringify({
       id: nf('id').value, display_name: nf('name').value,

@@ -1,7 +1,7 @@
 {# Zwei Orte fragen nach demselben Ziel: der Sichern-Knopf und die
    Einrichtung. Eine Kopie waere nach dem ersten Umbau eine zweite Wahrheit.
 
-   Geprueft wird durch SCHREIBEN (`/api/backup/ziel`): ein Ziel einzutragen,
+   Geprueft wird durch SCHREIBEN (`{{ B }}/api/backup/ziel`): ein Ziel einzutragen,
    das sich nicht beschreiben laesst, liesse den Nutzer im Glauben, er sei
    gesichert. #}
 {# `auf` klappt den Bereich auf -- die Einrichtung setzt es fuer den
@@ -46,7 +46,7 @@ async function zielZeigen(s){
 }
 
 async function zielLaden(){
-  try { zielZeigen(await (await fetch('/api/backup/ziel')).json()); }
+  try { zielZeigen(await (await fetch('{{ B }}/api/backup/ziel')).json()); }
   catch(e){ document.getElementById('ziel-stand').textContent = 'Nicht lesbar: ' + e; }
 }
 
@@ -54,7 +54,7 @@ async function zielSpeichern(){
   const body = JSON.stringify({
     directory: document.getElementById('ziel-ordner').value,
     keep: document.getElementById('ziel-keep').value});
-  const res = await fetch('/api/backup/ziel', {method:'POST',
+  const res = await fetch('{{ B }}/api/backup/ziel', {method:'POST',
     headers:{'Content-Type':'application/json'}, body});
   const out = await res.json();
   const stand = document.getElementById('ziel-stand');

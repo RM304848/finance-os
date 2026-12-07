@@ -26,7 +26,7 @@
     <div class="k">{{ titel }}</div>
     <table style="background:transparent;border:none;margin-top:.4rem">
       {% for r in liste %}{% set d = r.jahre[neuestes].delta %}
-      <tr><td style="padding:.15rem 0"><a class="plain" href="/transactions?category={{ r.cat_id }}&start={{ neuestes }}-01-01&end={{ neuestes }}-12-31">{{ r.parent }} / {{ r.name }}</a></td>
+      <tr><td style="padding:.15rem 0"><a class="plain" href="{{ B }}/transactions?category={{ r.cat_id }}&start={{ neuestes }}-01-01&end={{ neuestes }}-12-31">{{ r.parent }} / {{ r.name }}</a></td>
           <td class="num {{ d|vz }}" style="padding:.15rem 0">{{ '+' if d > 0 }}{{ d|euro }}</td></tr>
       {% endfor %}
     </table>
@@ -63,7 +63,7 @@
   </tr>
     {% for r in g.rows %}
     <tr>
-      <td style="padding-left:1.6rem"><a class="plain" href="/transactions?category={{ r.cat_id }}">{{ r.name }}</a></td>
+      <td style="padding-left:1.6rem"><a class="plain" href="{{ B }}/transactions?category={{ r.cat_id }}">{{ r.name }}</a></td>
       {% for j in jahre %}{% set w = r.jahre[j] %}
       <td class="num {{ w.cents|vz if w.n else 'muted' }}" title="{{ w.n }} Buchungen">{{ w.cents|euro if w.n else '—' }}{{ delta(w.delta) }}</td>
       {% endfor %}
@@ -121,7 +121,7 @@
       <th title="Hat eine Kategorie aufgehört zu buchen, ist der Vertrag womöglich beendet">Letzte</th></tr>
   {% for r in g.rows %}
   <tr>
-    <td><a class="plain" href="/transactions?category={{ r.cat_id }}">{{ r.sub }}</a></td>
+    <td><a class="plain" href="{{ B }}/transactions?category={{ r.cat_id }}">{{ r.sub }}</a></td>
     <td class="num {{ r.cents|vz }}">{{ r.cents|euro }}</td>
     {# Over the whole observed window, not over the months this position
        happened to appear in. KFZ-Steuer is paid once a year; dividing it by

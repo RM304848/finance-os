@@ -8,7 +8,7 @@
 {% endmacro %}
 
 {% macro knoten(n, seite, breite, x, anker) %}
-  {% if n.href %}<a href="{{ n.href }}">{% endif %}
+  {% if n.href %}<a href="{{ n.href|zu }}">{% endif %}
   <rect x="{{ n.x }}" y="{{ n.y }}" width="{{ breite }}" height="{{ n.h }}" class="{{ seite }} {{ n.art }}">
     <title>{{ n.label }}: {{ n.text }}{% if n.teile %} — {{ n.teile|join(', ') }}{% endif %}</title></rect>
   {{ beschriftung(n, x, anker) }}
@@ -41,7 +41,7 @@
   {# Band, Balken und Beschriftung fuehren zum selben Ziel: zu den
      Buchungen hinter dem Knoten, zur Klammer oder zum Kredit. #}
   {% for b in f.baender %}
-  {% if b.href %}<a href="{{ b.href }}">{% endif %}<path d="{{ b.d }}" class="{{ b.seite }} {{ b.art }}"><title>{{ b.titel }}</title></path>{% if b.href %}</a>{% endif %}
+  {% if b.href %}<a href="{{ b.href|zu }}">{% endif %}<path d="{{ b.d }}" class="{{ b.seite }} {{ b.art }}"><title>{{ b.titel }}</title></path>{% if b.href %}</a>{% endif %}
   {% endfor %}
   {% for n in f.links %}{{ knoten(n, 'rein', f.knoten, n.x - 8, 'end') }}{% endfor %}
   {% set m = f.mitte %}
@@ -57,7 +57,7 @@
   <h{{ ebene }}>{{ titel }}</h{{ ebene }}>
   {% for n in seite %}
   <div class="klein" style="display:flex;justify-content:space-between;gap:.6rem">
-    <span>{% if n.href %}<a class="plain" href="{{ n.href }}">{{ n.label }}</a>{% else %}{{ n.label }}{% endif %}</span>
+    <span>{% if n.href %}<a class="plain" href="{{ n.href|zu }}">{{ n.label }}</a>{% else %}{{ n.label }}{% endif %}</span>
     <span class="nobr">{{ n.text }} · {{ n.pct }} %</span></div>
   <div class="balken" style="width:{{ [n.pct, 2]|max }}%;background:var(--{{ 'accent' if n.art == 'rest' and klasse == 'bad' else ('warn' if n.art == 'rest' else klasse) }})"></div>
   {% endfor %}

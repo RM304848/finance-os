@@ -3,7 +3,7 @@
 {% block body %}
 <h1>{{ modul.name }}</h1>
 <p class="zweck">Dieses Modul ist ausgeschaltet.</p>
-<p><a class="plain" href="/einrichtung#module">In der Einrichtung einschalten →</a></p>
+<p><a class="plain" href="{{ B }}/einrichtung#module">In der Einrichtung einschalten →</a></p>
 {% import "_konfig.html" as kf %}
 {{ kf.fuss([
   ('config/module_custom.yaml', 'Welche Module eingeschaltet sind.'),

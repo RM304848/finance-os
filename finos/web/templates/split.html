@@ -59,7 +59,7 @@ function addRow(p){
     <td><input class="mgmt" style="width:100%" autocomplete="off" placeholder="tippen zum Filtern…"></td>
     <td><input class="tax" style="width:100%" autocomplete="off" placeholder="tippen zum Filtern…"></td>
     <td><select class="prop" style="width:100%">${opts(PROPS, p.property_id, '—')}</select></td>
-    <td><input class="note" style="width:100%" value="${p.note? String(p.note).replace(/"/g,'&quot;') : ''}"></td>
+    <td><input class="note" style="width:100%" value="${p.note? String(p.note).replace(/"{{ B }}/g,'&quot;') : ''}"></td>
     <td><button class="ghost" onclick="this.closest('tr').remove();recalc()" aria-label="Teil entfernen">×</button></td>`;
   tb.appendChild(tr);
 
@@ -88,7 +88,7 @@ let vorschauStand = 0;
 function teile(){ return rows().map(r => ({amount: r.querySelector('.amt').value})); }
 async function vorschau(gleichmaessig){
   const mein = ++vorschauStand;
-  const res = await fetch('/api/split/' + TXID + '/vorschau', {
+  const res = await fetch('{{ B }}/api/split/' + TXID + '/vorschau', {
     method:'POST', headers:{'Content-Type':'application/json'},
     body: JSON.stringify({parts: teile(), gleichmaessig: !!gleichmaessig})});
   const out = await res.json();
@@ -115,7 +115,7 @@ async function save(){
     property: r.querySelector('.prop').value,
     note: r.querySelector('.note').value,
   }));
-  const res = await fetch('/api/split/'+TXID, {
+  const res = await fetch('{{ B }}/api/split/'+TXID, {
     method:'POST', headers:{'Content-Type':'application/json'},
     body: JSON.stringify({parts})});
   const out = await res.json();

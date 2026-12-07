@@ -72,7 +72,7 @@
     zurueck.hidden = haken.every((h, i) => h.checked === gespeichert[i]);
     stand.textContent = 'Rechnet …';
     try {
-      const r = await fetch('/planung/was-waere-wenn?' + q);
+      const r = await fetch('{{ B }}/planung/was-waere-wenn?' + q);
       if (!r.ok) throw new Error(r.status);
       const html = await r.text();
       if (mein !== nummer) return;
@@ -147,7 +147,7 @@
   <tr>
     <td>{{ r.block.label }}</td>
     <td class="num">{{ r.planned_cents|euro }}</td>
-    <td class="num"><a class="plain" href="/transactions?block={{ r.block.id }}&amp;start={{ abgleich.von }}&amp;end={{ abgleich.bis }}&amp;limit=500"
+    <td class="num"><a class="plain" href="{{ B }}/transactions?block={{ r.block.id }}&amp;start={{ abgleich.von }}&amp;end={{ abgleich.bis }}&amp;limit=500"
       title="Die Buchungen hinter dieser Zahl, mit derselben Blockdefinition. Eine Buchung, deren Teile in zwei Blöcke fallen, erscheint in beiden -- die Summe dort kann deshalb um ein paar Euro abweichen."
       >{{ r.measured_cents|euro }}</a></td>
     <td class="num {{ 'neg' if r.delta_cents|abs > 5000 else 'muted' }}">{{ r.delta_cents|euro }}</td>
@@ -191,7 +191,7 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 function buchungenSetzen(zid, hashes){
   const z = ZUORDNUNG[zid];
-  post('/api/szenario-zeile-buchungen', {szenario: z.szenario, index: z.index, buchungen: hashes},
+  post('{{ B }}/api/szenario-zeile-buchungen', {szenario: z.szenario, index: z.index, buchungen: hashes},
        true, 'meldung-' + zid);
 }
 function buchungZu(zid, h){ buchungenSetzen(zid, [...new Set([...ZUORDNUNG[zid].hashes, h])]); }
@@ -216,7 +216,7 @@ async function buchungSuchen(zid){
   // selbst und den Satz darueber liefert er fertig.
   const frage = new URLSearchParams({q, kategorie: kat, zid});
   ZUORDNUNG[zid].hashes.forEach(h => frage.append('ausser', h));
-  const j = await (await fetch('/api/buchungen/suche?' + frage)).json();
+  const j = await (await fetch('{{ B }}/api/buchungen/suche?' + frage)).json();
   document.getElementById('bt-' + zid).outerHTML = j.html;
   if (j.kopf === null) return;
   ZUORDNUNG[zid].kandidaten = j.rows.map(b => b.dedup_hash);
@@ -239,27 +239,27 @@ async function post(url, body, reload=true, ort=null){
   return true;
 }
 function neueKlammer(){
-  post('/api/szenario', {neu: true, name: document.getElementById('nk-name').value.trim(),
+  post('{{ B }}/api/szenario', {neu: true, name: document.getElementById('nk-name').value.trim(),
                          pflicht: document.getElementById('nk-art').value === 'pflicht'},
        true, 'meldung-neue-klammer');
 }
 async function floorSpeichern(){
-  const r = await fetch('/api/setting', {method:'POST',
+  const r = await fetch('{{ B }}/api/setting', {method:'POST',
     headers:{'Content-Type':'application/json'},
     body: JSON.stringify({key:'salary_floor_cents', value: eur(document.getElementById('floor').value)})});
   const j = await r.json();
   st.textContent = j.error ? ('Fehler: '+j.error) : 'gespeichert';
   if (!j.error) setTimeout(()=>location.reload(), 300);
 }
-function toggle(id, on){ post('/api/szenario', {id:id, aktiv:on}, true, 'meldung-' + id); }
+function toggle(id, on){ post('{{ B }}/api/szenario', {id:id, aktiv:on}, true, 'meldung-' + id); }
 function umbenennen(id){
   const name = document.getElementById('n-'+id).value.trim();
   if (!name){ const m = document.getElementById('meldung-' + id); m.textContent = 'Fehler: Titel fehlt'; m.className = 'neg'; return; }
-  post('/api/szenario', {id:id, name:name}, true, 'meldung-' + id);
+  post('{{ B }}/api/szenario', {id:id, name:name}, true, 'meldung-' + id);
 }
 function entfernen(id, name){
   if (confirm('Klammer "'+name+'" endgültig löschen? Zum Parken reicht der Haken.'))
-    post('/api/szenario', {id:id, loeschen:true}, true, 'meldung-' + id);
+    post('{{ B }}/api/szenario', {id:id, loeschen:true}, true, 'meldung-' + id);
 }
 // Ein Wegfall hat keinen Betrag, keine Frequenz und keine Richtung -- alles
 // ergibt sich aus der Messung. Die Felder zu sperren statt sie zu ignorieren
@@ -292,13 +292,13 @@ function artWechsel(zid){
 // "70" oder "70 %" heisst 0,7 -- das liest der Server (`anteil_text`).
 function saveTeilzeit(id, i, zid){
   const g = s => document.getElementById(s + '-' + zid);
-  post('/api/szenario-zeile', {szenario:id, index:i, ersetzen:true, art:'teilzeit',
+  post('{{ B }}/api/szenario-zeile', {szenario:id, index:i, ersetzen:true, art:'teilzeit',
     label: g('e-label').value, anteil_text: g('e-anteil').value,
     start: g('e-von').value, ende: g('e-bis').value}, true, 'meldung-' + zid);
 }
 function saveVerkauf(id, i, zid){
   const g = s => document.getElementById(s + '-' + zid);
-  post('/api/szenario-zeile', {szenario:id, index:i, ersetzen:true, art:'verkauf',
+  post('{{ B }}/api/szenario-zeile', {szenario:id, index:i, ersetzen:true, art:'verkauf',
     label: g('e-label').value, objekt: g('e-objekt').value, start: g('e-von').value,
     amount_cents: eur(g('e-amt').value), verkaufskosten_cents: eur(g('e-kosten').value || '0')},
     true, 'meldung-' + zid);
@@ -321,14 +321,14 @@ function neueZeile(kid){
   const g = s => document.getElementById(s + '-' + zid);
   const art = g('e-art').value;
   if (art === 'verkauf') {
-    post('/api/szenario-zeile', {szenario: kid, art: art, label: g('e-label').value,
+    post('{{ B }}/api/szenario-zeile', {szenario: kid, art: art, label: g('e-label').value,
       objekt: g('e-objekt').value, start: g('e-von').value,
       amount_cents: eur(g('e-amt').value), verkaufskosten_cents: eur(g('e-kosten').value || '0')},
       true, 'meldung-' + zid);
     return;
   }
   if (art === 'teilzeit') {
-    post('/api/szenario-zeile', {szenario: kid, art: art, label: g('e-label').value,
+    post('{{ B }}/api/szenario-zeile', {szenario: kid, art: art, label: g('e-label').value,
       anteil_text: g('e-anteil').value, start: g('e-von').value, ende: g('e-bis').value},
       true, 'meldung-' + zid);
     return;
@@ -339,10 +339,10 @@ function neueZeile(kid){
     amount_cents: art === 'wegfall' ? null : betragMitRichtung('e-amt-' + zid, 'e-richtung-' + zid),
     nur_kontoprognose: art === 'wegfall' && g('e-nurkonto').checked};
   try { sessionStorage.setItem('planung-offen', ''); } catch(e) {}
-  post('/api/szenario-zeile', body, true, 'meldung-' + zid);
+  post('{{ B }}/api/szenario-zeile', body, true, 'meldung-' + zid);
 }
 function delZeile(id, i){
-  post('/api/szenario-zeile', {szenario:id, index:i, loeschen:true}, true, 'meldung-' + id + '-' + i);
+  post('{{ B }}/api/szenario-zeile', {szenario:id, index:i, loeschen:true}, true, 'meldung-' + id + '-' + i);
 }
 // Bearbeiten statt löschen und neu anlegen: eine Annahme zu korrigieren darf
 // nicht heissen, die Zeile samt ihrer Stellung in der Klammer zu verlieren.
@@ -360,7 +360,7 @@ function saveZeile(id, i, zid, art){
   } else {
     body.nur_kontoprognose = g('e-nurkonto').checked;
   }
-  post('/api/szenario-zeile', body, true, 'meldung-' + zid);
+  post('{{ B }}/api/szenario-zeile', body, true, 'meldung-' + zid);
 }
 
 </script>

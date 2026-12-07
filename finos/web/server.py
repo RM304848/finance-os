@@ -25,7 +25,7 @@ from fastapi.staticfiles import StaticFiles
 from jinja2 import ChoiceLoader, FileSystemLoader
 from zugang import Identity
 
-from finos import anmeldung, zugriff
+from finos import anmeldung, basispfad, zugriff
 from finos import nachfuehren as _nachfuehren
 from finos import ops as _ops  # noqa: F401 -- schliesst die Module an
 from finos.ledger import db as ledger
@@ -160,7 +160,7 @@ async def _tuer(request: Request, call_next):
     if zugriff.darf(identitaet, art):
         return await call_next(request)
     if pfad == "/" and zugriff.darf(identitaet, "betrieb"):
-        return RedirectResponse("/einrichtung", status_code=303)
+        return RedirectResponse(basispfad.zu("/einrichtung"), status_code=303)
     if pfad.startswith("/api/"):
         return JSONResponse({"error": "keine Berechtigung"}, status_code=403)
     text = ("Dafür fehlt deiner Rolle das Recht." if identitaet.roles

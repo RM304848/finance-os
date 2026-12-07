@@ -51,7 +51,7 @@ def test_service_worker_cacht_nur_die_offline_seite():
     assert antwort.headers["cache-control"] == "no-cache"
     sw = antwort.text
     assert re.findall(r"\.add(?:All)?\(([^)]*)\)", sw) == ["OFFLINE"]
-    assert 'const OFFLINE = "/statisch/offline.html";' in sw
+    assert 'const OFFLINE = "statisch/offline.html";' in sw
     assert 'if (ereignis.request.mode !== "navigate") return;' in sw
     assert ".put(" not in sw
     assert "nicht erreichbar" in client.get("/statisch/offline.html").text

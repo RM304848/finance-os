@@ -327,16 +327,16 @@ async function senden(pfad, body, knopf){
 function ablesungSpeichern(knopf){
   const stand = kwhAus(document.getElementById('neu-stand').value);
   if (stand === null){ document.getElementById('neu-stand').classList.add('feld-fehlt'); return; }
-  senden('/api/energie/ablesung', {zaehler: ZAEHLER,
+  senden('{{ B }}/api/energie/ablesung', {zaehler: ZAEHLER,
     datum: document.getElementById('neu-datum').value.trim(), stand}, knopf);
 }
 async function ablesungWeg(datum){
   if (!confirm('Ablesung vom ' + datumDeutsch(datum) + ' entfernen?')) return;
-  await fetch('/api/energie/ablesung/entfernen', {method: 'POST',
+  await fetch('{{ B }}/api/energie/ablesung/entfernen', {method: 'POST',
     headers: {'Content-Type': 'application/json'}, body: JSON.stringify({zaehler: ZAEHLER, datum})});
   location.reload();
 }
-function zeitraumNeu(knopf){ senden('/api/energie/zeitraum/neu', {zaehler: ZAEHLER}, knopf); }
+function zeitraumNeu(knopf){ senden('{{ B }}/api/energie/zeitraum/neu', {zaehler: ZAEHLER}, knopf); }
 
 function oeffne(nr){
   document.querySelectorAll('tr.panel').forEach(p => { p.hidden = p.id !== 'panel-' + nr || !p.hidden; });
@@ -381,7 +381,7 @@ function vertragSpeichern(knopf){
     zeitraum.endabrechnung_cents = haken.checked && cents !== null
       ? Math.abs(cents) * Number(feld('.v-richtung').value) : null;
   }
-  senden('/api/energie/zeitraum', {zaehler: ZAEHLER, nr, zeitraum}, knopf);
+  senden('{{ B }}/api/energie/zeitraum', {zaehler: ZAEHLER, nr, zeitraum}, knopf);
 }
 
 // ------------------------------------------------ Vorraete und Einstellungen
@@ -397,11 +397,11 @@ async function eintragSpeichern(knopf, art){
     if (cents === null){ document.getElementById('lf-cents').classList.add('feld-fehlt'); return; }
     body.cents = Math.abs(cents);
   }
-  senden('/api/energie/vorrat/eintrag', body, knopf);
+  senden('{{ B }}/api/energie/vorrat/eintrag', body, knopf);
 }
 async function eintragWeg(knopf, art, datum){
   if (!confirm((art === 'stand' ? 'Peilung' : 'Lieferung') + ' vom ' + datumDeutsch(datum) + ' entfernen?')) return;
-  const res = await fetch('/api/energie/vorrat/eintrag/entfernen', {method: 'POST',
+  const res = await fetch('{{ B }}/api/energie/vorrat/eintrag/entfernen', {method: 'POST',
     headers: {'Content-Type': 'application/json'}, body: JSON.stringify({vorrat: VORRAT, art, datum})});
   if (!res.ok){ const out = await res.json().catch(() => ({})); meldenNeben(knopf, out.error || 'Entfernen fehlgeschlagen', true); return; }
   location.reload();
@@ -423,27 +423,27 @@ async function anlegenOderSpeichern(knopf, pfad, body){
   const out = await res.json().catch(() => ({}));
   if (!res.ok){ melden(knopf, out.error || 'Speichern fehlgeschlagen', true); return; }
   melden(knopf, 'gespeichert', false);
-  location.href = '/energie?ansicht=' + encodeURIComponent(out.id);
+  location.href = '{{ B }}/energie?ansicht=' + encodeURIComponent(out.id);
 }
 function zaehlerSpeichern(knopf){
   const e = knopf.closest('.einstellung'), f = k => e.querySelector(k);
-  anlegenOderSpeichern(knopf, '/api/energie/zaehler', {
+  anlegenOderSpeichern(knopf, '{{ B }}/api/energie/zaehler', {
     id: e.dataset.id || null, art: f('.e-art').value, name: f('.e-name').value.trim(),
     profil: f('.e-profil').value, grundlast: prozent(f('.e-grundlast')),
     brennwert: kwhAus(f('.e-brennwert').value), zustandszahl: kwhAus(f('.e-zustand').value)});
 }
 function vorratSpeichern(knopf){
   const e = knopf.closest('.einstellung'), f = k => e.querySelector(k);
-  anlegenOderSpeichern(knopf, '/api/energie/vorrat', {
+  anlegenOderSpeichern(knopf, '{{ B }}/api/energie/vorrat', {
     id: e.dataset.id || null, art: f('.e-art').value, name: f('.e-name').value.trim(),
     kapazitaet: kwhAus(f('.e-kapazitaet').value), mindestbestand: kwhAus(f('.e-mindest').value) || 0,
     profil: f('.e-profil').value, grundlast: prozent(f('.e-grundlast'))});
 }
 async function energieEntfernen(id, name){
   if (!confirm(name + ' mit allen Einträgen entfernen?')) return;
-  const res = await fetch('/api/energie/entfernen', {method: 'POST',
+  const res = await fetch('{{ B }}/api/energie/entfernen', {method: 'POST',
     headers: {'Content-Type': 'application/json'}, body: JSON.stringify({id})});
-  if (res.ok) location.href = '/energie';
+  if (res.ok) location.href = '{{ B }}/energie';
 }
 
 // Ein neuer Zeitraum faengt mit je einer leeren Tarif- und Abschlagszeile an.

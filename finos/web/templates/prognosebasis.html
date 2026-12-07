@@ -22,7 +22,7 @@
       {%- endif %}</td>
     <td class="num {{ 'muted' if z.monat_cents is none else z.monat_cents|vz }}">{{ z.monat_cents|euro if z.monat_cents is not none else '—' }}</td>
     <td class="num {{ 'muted' if z.jahr_cents is none else z.jahr_cents|vz }}">{{ z.jahr_cents|euro if z.jahr_cents is not none else '—' }}</td>
-    <td><a class="plain" href="{{ z.href }}">{{ z.ort }}</a></td>
+    <td><a class="plain" href="{{ z.href|zu }}">{{ z.ort }}</a></td>
   </tr>
   {% endfor %}
 </table></div>
@@ -107,7 +107,7 @@ function basisVorschau(){
 async function basisSpeichern(){
   const box = document.getElementById('basis-meldung');
   for (const k of basisGeaendert()){
-    const r = await fetch('/api/prognosebasis', {method:'POST',
+    const r = await fetch('{{ B }}/api/prognosebasis', {method:'POST',
       headers:{'Content-Type':'application/json'},
       body: JSON.stringify({kategorie: k.dataset.kategorie, fortschreiben: k.checked})});
     const j = await r.json();

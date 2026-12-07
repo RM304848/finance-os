@@ -4,6 +4,6 @@
 <div style="width:min(460px,100%);margin:18vh auto 0">
   <h1>Kein Zugriff</h1>
   <p class="zweck">{{ text }}</p>
-  <p>{% if betrieb %}<a href="/einrichtung">Einrichtung</a> · {% endif %}<a href="/zugang">Zugang</a></p>
+  <p>{% if betrieb %}<a href="{{ B }}/einrichtung">Einrichtung</a> · {% endif %}<a href="{{ B }}/zugang">Zugang</a></p>
 </div>
 {% endblock %}

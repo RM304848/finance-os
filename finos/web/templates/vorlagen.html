@@ -37,7 +37,7 @@
   {% else %}
   <span class="klein muted">Die App sendet nichts.</span>
   {% endif %}</p>
-{% if not anbindung %}<p class="klein"><a class="plain" href="/vorlagen/anbindung">Anbindung einrichten</a></p>{% endif %}
+{% if not anbindung %}<p class="klein"><a class="plain" href="{{ B }}/vorlagen/anbindung">Anbindung einrichten</a></p>{% endif %}
 {% if anbindung %}<div id="vl-hinaus" hidden></div>{% endif %}
 
 <h2>2 — Antwort einfügen</h2>
@@ -70,7 +70,7 @@ function vlKontext(){
 }
 async function vlNeu(formular){
   const knopf = formular.querySelector('button');
-  const [ok, j] = await vlSenden('/api/vorlagen/vorlage', vlKontext());
+  const [ok, j] = await vlSenden('{{ B }}/api/vorlagen/vorlage', vlKontext());
   if (!ok){ meldenNeben(knopf, j.error, true); return; }
   document.getElementById('vl-text').value = j.text;
   meldenNeben(knopf, 'neu erzeugt');
@@ -81,7 +81,7 @@ async function vlKopieren(knopf){
   catch (e) { feld.select(); meldenNeben(knopf, 'markiert — mit Cmd/Strg+C kopieren'); }
 }
 async function vlPruefen(knopf){
-  const [ok, j] = await vlSenden('/api/vorlagen/pruefen',
+  const [ok, j] = await vlSenden('{{ B }}/api/vorlagen/pruefen',
                                  {...vlKontext(), antwort: document.getElementById('vl-antwort').value});
   const ziel = document.getElementById('vl-ergebnis');
   if (!ok){ ziel.hidden = true; meldenNeben(knopf, j.error, true); return; }
@@ -90,7 +90,7 @@ async function vlPruefen(knopf){
 }
 {% if anbindung %}
 async function vlHinaus(knopf){
-  const [ok, j] = await vlSenden('/api/vorlagen/hinaus', vlKontext());
+  const [ok, j] = await vlSenden('{{ B }}/api/vorlagen/hinaus', vlKontext());
   const ziel = document.getElementById('vl-hinaus');
   if (!ok){ ziel.hidden = true; meldenNeben(knopf, j.error, true); return; }
   ziel.innerHTML = j.html; ziel.hidden = false;
@@ -106,7 +106,7 @@ async function vlAbsenden(knopf){
   knopf.disabled = true;
   vlHinausZu();
   meldenNeben(haupt, 'gesendet — wartet auf die Antwort …');
-  const [ok, j] = await vlSenden('/api/vorlagen/senden', {stichwort});
+  const [ok, j] = await vlSenden('{{ B }}/api/vorlagen/senden', {stichwort});
   if (!ok){ meldenNeben(haupt, j.error, true); return; }
   document.getElementById('vl-antwort').value = j.antwort;
   await vlPruefen(haupt);
@@ -116,7 +116,7 @@ async function vlUebernehmen(knopf){
   const zeilen = [...document.querySelectorAll('.vl-nehmen:checked')]
     .map(k => ({text: k.dataset.text, kategorie: k.dataset.kategorie}));
   if (!zeilen.length){ meldenNeben(knopf, 'nichts angehakt', true); return; }
-  const [ok, j] = await vlSenden('/api/regeln/vorschlaege/uebernehmen', {zeilen});
+  const [ok, j] = await vlSenden('{{ B }}/api/regeln/vorschlaege/uebernehmen', {zeilen});
   if (!ok){ meldenNeben(knopf, j.error, true); return; }
   meldenNeben(knopf, `${j.ids.length} Regeln angelegt — ${j.queue} noch offen`);
 }

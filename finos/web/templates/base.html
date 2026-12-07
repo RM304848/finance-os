@@ -6,8 +6,8 @@
 {% set title = self.title()|trim %}
 
 {% block kopf %}
-<link rel="icon" href="/statisch/symbol.svg?v={{ symbol_stand }}" type="image/svg+xml">
-<link rel="apple-touch-icon" href="/statisch/symbol-180.png?v={{ symbol_stand }}">
+<link rel="icon" href="{{ B }}/statisch/symbol.svg?v={{ symbol_stand }}" type="image/svg+xml">
+<link rel="apple-touch-icon" href="{{ B }}/statisch/symbol-180.png?v={{ symbol_stand }}">
 {% include "_stil.html" %}
 {% include "_skripte.html" %}
 {% endblock %}
@@ -16,15 +16,15 @@
 <details class="gf-konto">
   <summary class="gf-rund" aria-label="{{ gf.t('shell.konto') }}">{{ k.symbol('konto') }}</summary>
   <div class="gf-konto-feld">
-    <form method="post" action="/gefuehl/praeferenz">
+    <form method="post" action="{{ B }}/gefuehl/praeferenz">
       <input type="hidden" name="weiter" value="{{ gf.weiter }}">
       <p class="gf-konto-titel">{{ gf.t('shell.darstellung') }}</p>
       {%- for m in gf.modi %}
       <button class="gf-konto-punkt" type="submit" name="modus" value="{{ m }}" aria-pressed="{{ 'true' if m == gf.modus else 'false' }}">{{ gf.t('modus.' ~ m) }}</button>
       {%- endfor %}
     </form>
-    <a class="gf-konto-punkt" href="/handbuch">Handbuch</a>
-    <a class="gf-konto-punkt" href="/zugang">Zugang</a>
+    <a class="gf-konto-punkt" href="{{ B }}/handbuch">Handbuch</a>
+    <a class="gf-konto-punkt" href="{{ B }}/zugang">Zugang</a>
     {# Sagt, ob der Server im Netz haengt. #}
     <p class="konto-text">{{ bindung_text() }}</p>
     {# Nur in der App zum Doppelklicken: dort gibt es kein Terminal, in dem man sie beendet. #}
@@ -36,7 +36,7 @@
 {% block kopfzeile %}
 {% if seitenrahmen.unter %}
 <nav class="unter" aria-label="Seiten des Bereichs">
-  {% for l in seitenrahmen.unter %}<a href="{{ l.href }}"{% if l.href == seitenrahmen.hier %} aria-current="page"{% endif %}>{{ l.name }}{% if l.href == "/vorschlaege" and offene_vorschlaege() %} <span class="zahl zahl-offen">{{ offene_vorschlaege() }}</span>{% endif %}</a>{% endfor %}
+  {% for l in seitenrahmen.unter %}<a href="{{ l.href|zu }}"{% if l.href == seitenrahmen.hier %} aria-current="page"{% endif %}>{{ l.name }}{% if l.href == "/vorschlaege" and offene_vorschlaege() %} <span class="zahl zahl-offen">{{ offene_vorschlaege() }}</span>{% endif %}</a>{% endfor %}
 </nav>
 {% endif %}
 {% endblock %}

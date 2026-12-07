@@ -19,7 +19,7 @@
 <div class="note bad">
   <strong>{{ untaxed.n }} Buchungen ohne Steuerposition</strong> ({{ untaxed.cents|euro }}).
   Sie fehlen in jeder Anlage.
-  <a class="plain" href="/transactions?tax=__none__&start={{ year }}-01-01&end={{ year }}-12-31">
+  <a class="plain" href="{{ B }}/transactions?tax=__none__&start={{ year }}-01-01&end={{ year }}-12-31">
     ansehen →</a>
 </div>
 {% endif %}
@@ -38,7 +38,7 @@
     <td class="num muted">{{ r.n }}</td>
     <td class="num {{ r.cents|vz }}">{{ r.cents|euro }}</td>
     <td class="muted">{{ 'ja' if r.deductible else 'nein' }}</td>
-    <td><a class="plain" href="/transactions?tax={{ r.pos_id }}&start={{ year }}-01-01&end={{ year }}-12-31">Belege →</a></td>
+    <td><a class="plain" href="{{ B }}/transactions?tax={{ r.pos_id }}&start={{ year }}-01-01&end={{ year }}-12-31">Belege →</a></td>
   </tr>
   {% endfor %}
   <tr style="border-top:2px solid var(--line)">

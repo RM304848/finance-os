@@ -15,7 +15,7 @@ es gibt, wer plant und was die App zeigen soll.</p>
   <p>Und der Blick nach vorn: Kredite, Objekte, Anschlussfinanzierungen,
   Lebensziele, große Anschaffungen und Urlaube, Rentenlücke – durchgerechnet
   bis zum Lebensende.</p>
-  <p>Wie alles zusammenhängt: <a href="/handbuch">Handbuch</a>.</p>
+  <p>Wie alles zusammenhängt: <a href="{{ B }}/handbuch">Handbuch</a>.</p>
 </div>
 
 {# Der Stand kommt aus den Daten, nicht aus einem Haken: ein anklickbarer
@@ -41,7 +41,7 @@ es gibt, wer plant und was die App zeigen soll.</p>
 
 {% if annahmen_unveraendert %}
 <div class="note">Die Annahmen sind noch die mitgelieferten Schätzungen. Jede
-Prognose rechnet damit – geh sie einmal auf <a href="/annahmen">Annahmen</a> durch.</div>
+Prognose rechnet damit – geh sie einmal auf <a href="{{ B }}/annahmen">Annahmen</a> durch.</div>
 {% endif %}
 
 {# Die Nummer steht in der Klappleiste und nicht als eigene Ueberschrift
@@ -246,7 +246,7 @@ Prognose rechnet damit – geh sie einmal auf <a href="/annahmen">Annahmen</a> d
   <div class="wrap"><table>
     <tr><th>Was</th><th style="width:260px">Datei</th><th style="width:260px">Stand</th></tr>
     {% for e in eigene %}
-    <tr><td><a class="plain" href="{{ e.wo }}">{{ e.was }}</a></td>
+    <tr><td><a class="plain" href="{{ e.wo|zu }}">{{ e.was }}</a></td>
       <td><code class="muted">{{ e.datei }}</code></td>
       <td class="muted klein">{{ e.stand }}</td></tr>
     {% endfor %}
@@ -257,7 +257,7 @@ Prognose rechnet damit – geh sie einmal auf <a href="/annahmen">Annahmen</a> d
 <script>
 async function schritteLaden(){
   try {
-    const d = await (await fetch('/api/datenordner')).json();
+    const d = await (await fetch('{{ B }}/api/datenordner')).json();
     document.getElementById('stand-datenordner').textContent =
       d.ordner + ' — ' + d.grund;
     /* Das Feld steht auf dem Ordner, der GERADE gilt. Wer die Vorgabe des
@@ -273,7 +273,7 @@ async function schritteLaden(){
 
 async function ordnerSpeichern(){
   const stand = document.getElementById('d-stand');
-  const res = await fetch('/api/datenordner', {method:'POST',
+  const res = await fetch('{{ B }}/api/datenordner', {method:'POST',
     headers:{'Content-Type':'application/json'},
     body: JSON.stringify({ordner: document.getElementById('d-ordner').value})});
   const o = await res.json();
@@ -292,7 +292,7 @@ async function wiederherstellenMit(knopf, res){
   const knopfNeu = document.createElement('button');
   knopfNeu.textContent = 'Diesen Stand verwenden';
   knopfNeu.onclick = async () => {
-    const r = await fetch('/api/datenordner', {method:'POST',
+    const r = await fetch('{{ B }}/api/datenordner', {method:'POST',
       headers:{'Content-Type':'application/json'}, body: JSON.stringify({ordner: o.ziel})});
     const a = await r.json();
     meldenNeben(knopfNeu, r.ok ? a.hinweis : (a.error || r.status), !r.ok);
@@ -301,7 +301,7 @@ async function wiederherstellenMit(knopf, res){
 }
 
 async function wiederherstellen(knopf, name){
-  await wiederherstellenMit(knopf, await fetch('/api/wiederherstellen', {method:'POST',
+  await wiederherstellenMit(knopf, await fetch('{{ B }}/api/wiederherstellen', {method:'POST',
     headers:{'Content-Type':'application/json'}, body: JSON.stringify({name})}));
 }
 
@@ -310,7 +310,7 @@ async function wiederherstellenDatei(knopf){
   if(!datei){ meldenNeben(knopf, 'Erst eine Datei wählen.', true); return; }
   const form = new FormData();
   form.append('datei', datei);
-  await wiederherstellenMit(knopf, await fetch('/api/wiederherstellen-datei',
+  await wiederherstellenMit(knopf, await fetch('{{ B }}/api/wiederherstellen-datei',
     {method:'POST', body: form}));
 }
 
@@ -348,7 +348,7 @@ function kontoOeffnen(id){
   ke('panel').hidden = false; kontoOffen = id;
 }
 async function kontoSpeichern(knopf){
-  const res = await fetch('/api/konto-stammdaten/' + encodeURIComponent(kontoOffen), {
+  const res = await fetch('{{ B }}/api/konto-stammdaten/' + encodeURIComponent(kontoOffen), {
     method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({
       display_name: ke('name').value, institution: ke('institut').value,
       account_type: ke('art').value, ingest_mode: ke('modus').value,
@@ -362,7 +362,7 @@ async function kontoSpeichern(knopf){
 }
 
 async function personSpeichern(knopf){
-  const res = await fetch('/api/person', {method:'POST',
+  const res = await fetch('{{ B }}/api/person', {method:'POST',
     headers:{'Content-Type':'application/json'}, body: JSON.stringify({
       geburtsdatum: document.getElementById('p-geburt').value.trim(),
       krankenversicherung: document.getElementById('p-kv').value,
@@ -377,7 +377,7 @@ async function moduleSpeichern(){
   const stand = document.getElementById('m-stand');
   const wahl = {};
   document.querySelectorAll('input.modul').forEach(k => { wahl[k.dataset.id] = k.checked; });
-  const res = await fetch('/api/module', {method:'POST',
+  const res = await fetch('{{ B }}/api/module', {method:'POST',
     headers:{'Content-Type':'application/json'}, body: JSON.stringify({wahl})});
   const o = await res.json();
   if(!res.ok){ stand.textContent = 'Nicht gespeichert: ' + (o.error || res.status); return; }
@@ -402,7 +402,7 @@ async function auszugErkennen(knopf){
   if(!datei()){ document.getElementById('ae-datei').classList.add('feld-fehlt'); return; }
   aeSagen('ae-meldung', 'wird gelesen …');
   const form = new FormData(); form.append('datei', datei());
-  const res = await fetch('/api/einlesen/erkennen', {method: 'POST', body: form});
+  const res = await fetch('{{ B }}/api/einlesen/erkennen', {method: 'POST', body: form});
   const o = await res.json().catch(() => ({}));
   document.getElementById('ae-ergebnis').hidden = true;
   document.getElementById('ae-zuordnung').hidden = true;
@@ -450,12 +450,12 @@ function kontoVorbelegen(e){
   // Nach dem Anlegen wandert die gewaehlte Datei in den neuen Auszugsordner.
   window.nachKontoAnlegen = async konto => {
     const form = new FormData(); form.append('datei', datei()); form.append('konto', konto.id);
-    await fetch('/api/einlesen/ablegen', {method: 'POST', body: form});
+    await fetch('{{ B }}/api/einlesen/ablegen', {method: 'POST', body: form});
   };
 }
 async function ablegen(knopf, konto){
   const form = new FormData(); form.append('datei', datei()); form.append('konto', konto);
-  const res = await fetch('/api/einlesen/ablegen', {method: 'POST', body: form});
+  const res = await fetch('{{ B }}/api/einlesen/ablegen', {method: 'POST', body: form});
   const o = await res.json().catch(() => ({}));
   const m = knopf.parentElement.querySelector('.meldung');
   m.textContent = res.ok ? 'abgelegt — mit Update im Monatsabschluss einlesen' : (o.error || 'fehlgeschlagen');
@@ -488,7 +488,7 @@ function zuordnung(){
 async function zuordnungVorschau(knopf){
   const form = new FormData(); form.append('datei', datei());
   form.append('zuordnung', JSON.stringify({zuordnung: zuordnung(), spalten: analyse.spalten}));
-  const res = await fetch('/api/einlesen/vorschau', {method: 'POST', body: form});
+  const res = await fetch('{{ B }}/api/einlesen/vorschau', {method: 'POST', body: form});
   const o = await res.json().catch(() => ({}));
   if(!res.ok){ aeSagen('ae-z-meldung', o.error || 'nicht lesbar', true); return; }
   aeSagen('ae-z-meldung', '');
@@ -501,7 +501,7 @@ async function zuordnungVorschau(knopf){
 async function zuordnungSpeichern(knopf){
   const kennung = document.getElementById('ae-kennung').value.trim();
   if(!kennung){ document.getElementById('ae-kennung').classList.add('feld-fehlt'); return; }
-  const res = await fetch('/api/einlesen/profil', {method: 'POST', headers: {'Content-Type': 'application/json'},
+  const res = await fetch('{{ B }}/api/einlesen/profil', {method: 'POST', headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({kennung, zuordnung: zuordnung(), spalten: analyse.spalten})});
   const o = await res.json().catch(() => ({}));
   if(!res.ok){ aeSagen('ae-z-meldung', o.error || 'nicht gespeichert', true); return; }

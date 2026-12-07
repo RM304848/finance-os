@@ -74,7 +74,7 @@
   </div>
   <p style="margin:.7rem 0 0"><button>Filtern</button>
      {%- if f.account or f.start or f.end or f.category or f.tax or f.source or f.q or request.query_params.get('block') %}
-     <a class="plain" href="/transactions{{ '?ansicht=' ~ f.ansicht if f.ansicht }}" style="margin-left:.6rem">zurücksetzen</a>
+     <a class="plain" href="{{ B }}/transactions{{ '?ansicht=' ~ f.ansicht if f.ansicht }}" style="margin-left:.6rem">zurücksetzen</a>
      {%- endif %}</p>
 </form>
 </details>
@@ -127,7 +127,7 @@
     <td class="kat">
       {% if r.n_parts > 1 %}
         <span class="pill">{{ r.n_parts }} Teile</span>
-        <a class="plain" href="/tx/{{ r.id }}">bearbeiten →</a>
+        <a class="plain" href="{{ B }}/tx/{{ r.id }}">bearbeiten →</a>
       {% else %}
         <input id="cat-{{ r.id }}" class="catsel" style="width:100%" placeholder="—" aria-label="Kategorie, {{ r.booking_date }}, {{ r.amount_cents|euro }}"
                value="{{ cat_label.get(r.mgmt_category_id, r.mgmt_category_id or '') }}"
@@ -151,8 +151,8 @@
           {{ 'selected' if r.property_id==p.id }}>{{ p.name }}</option>{% endfor %}
         </select></td>
     <td class="row-actions tun">
-      <a class="plain" href="/tx/{{ r.id }}">aufteilen</a>
-      <a class="plain" href="/regeln?aus={{ r.id }}" title="Neue Regel aus dieser Buchung">Regel</a>
+      <a class="plain" href="{{ B }}/tx/{{ r.id }}">aufteilen</a>
+      <a class="plain" href="{{ B }}/regeln?aus={{ r.id }}" title="Neue Regel aus dieser Buchung">Regel</a>
       {# Die Rueckmeldung steht in der Zeile, die gerade gespeichert hat. #}
       <div id="msg-{{ r.id }}" class="muted fein" style="margin-top:.2rem"></div>
     </td>
@@ -171,7 +171,7 @@ async function repoint(knopf, rule, category){
   if(!confirm(`Regel "${rule}" künftig auf ${category} setzen?\n\n`
       + `Ändert config/rules.yaml und gilt ab dem nächsten categorize für alle `
       + `Buchungen, vergangene wie künftige.`)) return;
-  const res = await fetch('/api/rule-repoint', {method:'POST',
+  const res = await fetch('{{ B }}/api/rule-repoint', {method:'POST',
     headers:{'Content-Type':'application/json'},
     body: JSON.stringify({rule, category})});
   const out = await res.json();
@@ -291,7 +291,7 @@ async function save(id, leise){
   const body = new FormData();
   if(catChanged) body.append('mgmt', sel.dataset.id);
   if(propChanged) body.append('property', prop.value);
-  const res = await fetch('/api/categorize/'+id, {method:'POST', body})
+  const res = await fetch('{{ B }}/api/categorize/'+id, {method:'POST', body})
     .finally(() => { delete row.dataset.laeuft; });
   const ok = res.ok;
   const antwort = await res.json().catch(() => null);

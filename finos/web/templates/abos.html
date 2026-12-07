@@ -112,9 +112,9 @@ function oeffne(id){
   if(d){ d.open = true; d.scrollIntoView({block:'start'}); }
 }
 
-// Termine und Kennungen rechnet der Server (`/api/abos/vorschau`).
+// Termine und Kennungen rechnet der Server (`{{ B }}/api/abos/vorschau`).
 async function vorschau(frage){
-  const r = await fetch('/api/abos/vorschau', {method: 'POST',
+  const r = await fetch('{{ B }}/api/abos/vorschau', {method: 'POST',
     headers: {'Content-Type': 'application/json'}, body: JSON.stringify(frage)});
   return r.ok ? r.json() : {};
 }
@@ -127,7 +127,7 @@ async function vorschau(frage){
 async function editor(box, st, info, neu){
   for(;;){
     box._getippt = false;
-    const r = await fetch('/api/abos/editor?art=' + ART, {method: 'POST',
+    const r = await fetch('{{ B }}/api/abos/editor?art=' + ART, {method: 'POST',
       headers: {'Content-Type': 'application/json'}, body: JSON.stringify({st, info, neu})});
     const html = (await r.json()).html;
     if(box._getippt){ lesen(box, st); continue; }
@@ -213,7 +213,7 @@ function zuordnen(st, info, b){
 // Nach jedem Zuordnen neu holen: die Gegenpartei der ersten Buchung sagt
 // erst, welche früheren es überhaupt gibt.
 async function frueherHolen(st, info){
-  const r = await fetch('/api/abos/fruehere', {method: 'POST',
+  const r = await fetch('{{ B }}/api/abos/fruehere', {method: 'POST',
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({kategorie: st.kategorie, buchungen: st.buchungen,
                           ignoriert: st.ignoriert || []})});
@@ -236,7 +236,7 @@ function verdrahten(box, st, info, neu){
     // Was dem Vertrag schon zugeordnet ist, fehlt in der Liste; sie kommt fertig.
     const frage = new URLSearchParams({q});
     st.buchungen.forEach(h => frage.append('ausser', h));
-    const out = await (await fetch('/api/abos/buchungen?' + frage)).json();
+    const out = await (await fetch('{{ B }}/api/abos/buchungen?' + frage)).json();
     info.treffer = out.rows;
     ziel.innerHTML = out.html;
   });
@@ -247,7 +247,7 @@ function verdrahten(box, st, info, neu){
     lesen(box, st);
     const q = zsuche.querySelector('[data-zq]').value.trim();
     if(q.length < 2){ msg.textContent = 'Mindestens zwei Zeichen.'; return; }
-    const r = await fetch('/api/abos/eingaenge?q=' + encodeURIComponent(q));
+    const r = await fetch('{{ B }}/api/abos/eingaenge?q=' + encodeURIComponent(q));
     info.zahlTreffer = (await r.json()).rows;
     info.zahlGesucht = true;
     await neuZeichnen();
@@ -340,7 +340,7 @@ function verdrahten(box, st, info, neu){
     if(a === 'abbrechen'){ document.getElementById('neu').replaceChildren(); return; }
     if(a === 'entfernen'){
       if(!rueckfrage('Löschen?', btn)) return;
-      const r = await fetch(`/api/abos/${encodeURIComponent(st.id)}/entfernen?art=${ART}`, {method: 'POST'});
+      const r = await fetch(`{{ B }}/api/abos/${encodeURIComponent(st.id)}/entfernen?art=${ART}`, {method: 'POST'});
       if(r.ok) location.reload(); else msg.textContent = 'fehlgeschlagen';
     }
   });
@@ -353,7 +353,7 @@ async function speichern(st, msg){
     if(st[f] && !DATUM.test(datumIso(st[f]))){ msg.textContent = `${label} als TT.MM.JJJJ, etwa 13.04.2027.`; return; }
   }
   msg.textContent = 'speichern …';
-  const r = await fetch('/api/abos?art=' + ART, {method: 'POST', headers: {'Content-Type': 'application/json'},
+  const r = await fetch('{{ B }}/api/abos?art=' + ART, {method: 'POST', headers: {'Content-Type': 'application/json'},
     body: JSON.stringify(st)});
   const out = await r.json();
   if(!r.ok){ msg.textContent = out.error || 'fehlgeschlagen'; return; }
@@ -366,7 +366,7 @@ async function speichern(st, msg){
 // und Termin vor. Ein ganz neues Abo ohne Buchung wird direkt eingetragen.
 async function neuesAbo(){
   const box = document.getElementById('neu');
-  const j = await (await fetch('/api/abos/neu?art=' + ART, {method: 'POST'})).json();
+  const j = await (await fetch('{{ B }}/api/abos/neu?art=' + ART, {method: 'POST'})).json();
   box.innerHTML = j.html;
   const st = j.st, info = j.info;
   const editorBox = document.getElementById('neu-editor');

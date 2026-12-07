@@ -5,7 +5,7 @@
   form.anmeldung{width:min(420px,100%);margin:12vh auto 0;display:grid;gap:.5rem}
   form.anmeldung input[type=text],form.anmeldung input[type=password],form.anmeldung button{width:100%;padding:.6rem;font-size:16px}
 </style>
-<form class="anmeldung" method="post" action="/einrichten">
+<form class="anmeldung" method="post" action="{{ B }}/einrichten">
   <h1>Willkommen bei Finance OS</h1>
   <p class="zweck">Wie soll Finance OS geöffnet werden? Das lässt sich später auf „Zugang“ ändern.</p>
   {% if error %}<p class="neg" role="alert">{{ error }}</p>{% endif %}

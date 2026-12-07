@@ -18,7 +18,7 @@
 {% if einrichtung_offen %}
 <div class="note">Die Einrichtung ist noch nicht fertig —
   {{ einrichtung_offen }} von {{ einrichtung_von }} Fragen offen.
-  <a class="plain" href="/einrichtung">Einrichtung öffnen →</a></div>
+  <a class="plain" href="{{ B }}/einrichtung">Einrichtung öffnen →</a></div>
 {% endif %}
 
 {# Die Kacheln stehen hier, weil man diese Seite am Ersten ohnehin oeffnet:
@@ -31,8 +31,8 @@
   {# Zwei Listen, zwei Links: die Kachel selbst fuehrt nirgends hin. #}
   <div class="card"><div class="k">Buchungen offen</div>
     <div class="v">{{ k.review + k.flagged }}</div>
-    <div class="muted klein zwei-links"><a class="plain" href="/transactions?ansicht=offen">{{ k.review }} zuordnen →</a>
-      <a class="plain" href="/transactions?ansicht=aufteilen">{{ k.flagged }} aufteilen →</a></div></div>
+    <div class="muted klein zwei-links"><a class="plain" href="{{ B }}/transactions?ansicht=offen">{{ k.review }} zuordnen →</a>
+      <a class="plain" href="{{ B }}/transactions?ansicht=aufteilen">{{ k.flagged }} aufteilen →</a></div></div>
   {% if fristen_an %}
   <a class="card" href="#fristen"><div class="k">Bald fällig</div>
     <div class="v {{ 'neg' if fristen_bald }}">{{ fristen_bald|length }}</div>
@@ -41,7 +41,7 @@
   {% endif %}
   {# Jede Kachel fuehrt zur Liste, aus der ihre Zahl besteht, und dort steht
      dieselbe Zahl (kachel-fuehrt-zur-liste). #}
-  {% set vorjahr = '/rueckblick?ansicht=vorjahr#' %}
+  {% set vorjahr = B ~ '/rueckblick?ansicht=vorjahr#' %}
   <a class="card" href="{{ vorjahr }}einnahmen"><div class="k">Einnahmen {{ k.jahr }}</div>
     <div class="v pos">{{ k.einnahmen|euro }}</div>
     <div class="muted klein">davon Gehalt <span class="{{ k.gehalt|vz }}">{{ k.gehalt|euro }}</span>
@@ -56,7 +56,7 @@
     <div class="muted klein">ohne Investments und einmalige Objektkosten</div></a>
   {% if 'prognose' in aktive_module() %}
   {% set ob = ohne_objekt %}
-  <a class="card" href="/konten#ohne-objekt"><div class="k">Cashflow ohne {{ ob.label }}{% if ob.letzter %} · {{ ob.letzter.monat.strftime('%Y-%m') }}{% endif %}</div>
+  <a class="card" href="{{ B }}/konten#ohne-objekt"><div class="k">Cashflow ohne {{ ob.label }}{% if ob.letzter %} · {{ ob.letzter.monat.strftime('%Y-%m') }}{% endif %}</div>
     {% if ob.letzter %}
     <div class="v {{ 'pos' if ob.letzter.cents >= ob.ziel_cents else 'neg' }}">{{ ob.letzter.cents|euro }}</div>
     {% else %}<div class="v muted">—</div>{% endif %}
@@ -180,7 +180,7 @@
         oninput="standGeaendert(this)" onkeydown="standTaste(event)">{{ z.note }}</textarea>
       {%- else %}<span class="muted">{{ z.note }}</span>{% endif %}
       {%- if z.note %}<div class="muted fein">Notiz {{ nz.stand(z.notiz_vom) }}</div>{% endif %}</td>
-    <td class="tun">{% if g.id == 'renten' %}{% if seite_an("/renten") %}<a class="plain" href="/renten#rente-{{ z.key|e }}">pflegen →</a>{% endif %}
+    <td class="tun">{% if g.id == 'renten' %}{% if seite_an("/renten") %}<a class="plain" href="{{ B }}/renten#rente-{{ z.key|e }}">pflegen →</a>{% endif %}
       {%- elif bearbeiten or z.ohne_saldo %}
       <button class="ghost" data-knopf onclick="standAblegen(this)"
         {%- if z.auszug or p.erledigt or z.cents is none %} hidden{% endif %}
@@ -230,7 +230,7 @@
   <p class="zeilen-knoepfe"><button onclick="positionAnlegen(this)">Anlegen</button></p>
   {% else %}
   <div class="note">Jede Position gehört zu einem Konto ohne Auszug. Lege das Konto zuerst
-    <a class="plain" href="/einrichtung#konten">in der Einrichtung</a> an.</div>
+    <a class="plain" href="{{ B }}/einrichtung#konten">in der Einrichtung</a> an.</div>
   {% endif %}
 </details>
 {% endif %}
@@ -327,7 +327,7 @@ function standKoerper(tr){
 }
 async function standPost(tr, body){
   try {
-    const r = await fetch(tr.dataset.api || '/api/bestand', {method: 'POST',
+    const r = await fetch(tr.dataset.api || '{{ B }}/api/bestand', {method: 'POST',
       headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
     const j = await r.json();
     if (j.error){ standSagen(tr, 'Fehler: ' + j.error, 'bad'); return; }
@@ -344,7 +344,7 @@ function standAblegen(knopf){
 }
 async function positionAnlegen(knopf){
   const g = id => document.getElementById(id);
-  const r = await fetch('/api/bestand-neu', {method: 'POST', headers: {'Content-Type': 'application/json'},
+  const r = await fetch('{{ B }}/api/bestand-neu', {method: 'POST', headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({konto: g('pn-konto').value, art: g('pn-art').value,
                           cents_text: g('pn-betrag').value, as_of: g('pn-stand').value.trim(),
                           note: g('pn-notiz').value})});
@@ -358,7 +358,7 @@ async function positionEntfernen(knopf){
   const tr = knopf.closest('tr');
   if (!rueckfrage('Position „' + tr.dataset.key + '“ entfernen? Sie fällt aus jeder Rechnung, '
                   + 'ihr Verlauf geht mit.', knopf)) return;
-  const r = await fetch('/api/bestand-entfernen', {method: 'POST',
+  const r = await fetch('{{ B }}/api/bestand-entfernen', {method: 'POST',
     headers: {'Content-Type': 'application/json'}, body: JSON.stringify({key: tr.dataset.key})});
   const j = await r.json();
   if (j.error){ meldenNeben(knopf, j.error, true); return; }
@@ -367,7 +367,7 @@ async function positionEntfernen(knopf){
 async function verbindlichkeitStreichen(kennung, name){
   if (!confirm(name + ' aus dem Vermögen streichen? Die Notiz geht mit.')) return;
   const box = document.getElementById('vm-streichen');
-  const r = await fetch('/api/verpflichtung', {method:'POST',
+  const r = await fetch('{{ B }}/api/verpflichtung', {method:'POST',
     headers:{'Content-Type':'application/json'},
     body: JSON.stringify({kennung: kennung, remove: true})});
   const j = await r.json();
@@ -387,7 +387,7 @@ async function verbindlichkeitStreichen(kennung, name){
   {% for p in zeilen %}
   <tr>
     <td style="text-align:center;font-size:15px"><span class="neg">○</span></td>
-    <td>{% if p.ziel %}<a class="plain" href="{{ p.ziel }}">{{ p.name }}</a>
+    <td>{% if p.ziel %}<a class="plain" href="{{ p.ziel|zu }}">{{ p.name }}</a>
         {%- else %}{{ p.name }}{% endif %}</td>
     <td class="muted">{{ p.hinweis }}</td>
   </tr>
@@ -466,7 +466,7 @@ async function verbindlichkeitStreichen(kennung, name){
       <div style="position:sticky;left:0;width:min(100%, calc(100vw - 4rem))">
       {% if z.schnitt.im_monatsmodell %}
       <div class="note">Das Monatsmodell misst dieses Ziel: Sein Stichdatum liegt in der Prognose von
-        <a class="plain" href="/konten">Konten</a>. Dort steht, wie Klammern und Buchungen es bewegen. Eine Zerlegung
+        <a class="plain" href="{{ B }}/konten">Konten</a>. Dort steht, wie Klammern und Buchungen es bewegen. Eine Zerlegung
         nach Ursachen gibt es nur für die Jahresrechnung.</div>
       {% else %}
       {% for zw in [z.schnitt, z.juengst] %}
@@ -582,7 +582,7 @@ function wirkungZeigen(id){
 <h2 id="fristen">Bald fällig
   <span class="muted" style="font-weight:400;text-transform:none;letter-spacing:0">
     — {{ fristen_bald|length }} von {{ fristen_zahl }}
-    {%- if fristen_zahl %} · <a class="plain" href="/fristen.ics" download
+    {%- if fristen_zahl %} · <a class="plain" href="{{ B }}/fristen.ics" download
       title="Je Frist ein Termin am Tag, ab dem sie bald fällig ist">alle in den Kalender</a>{% endif %}</span></h2>
 {% if fristen_bald %}
 <style>
@@ -606,11 +606,11 @@ function wirkungZeigen(id){
   <tr>
     <td class="haken"><span class="neg">○</span></td>
     <td class="datum nobr">{{ f.datum }}</td>
-    <td class="posten"><a class="plain" href="{{ f.ziel }}">{{ f.name }}</a></td>
+    <td class="posten"><a class="plain" href="{{ f.ziel|zu }}">{{ f.name }}</a></td>
     <td class="num {{ f.cents|vz }}">{{ f.cents|euro if f.cents is not none else '—' }}</td>
     <td class="tun muted">{{ f.tun }}</td>
     <td class="ab nobr muted">{{ f.ab }}</td>
-    <td class="kal nobr"><a class="plain" href="/fristen.ics?nur={{ f.uid|urlencode }}" download>Kalender</a></td>
+    <td class="kal nobr"><a class="plain" href="{{ B }}/fristen.ics?nur={{ f.uid|urlencode }}" download>Kalender</a></td>
   </tr>
   {% endfor %}
 </table></div>
@@ -628,7 +628,7 @@ function wirkungZeigen(id){
   {% for z in naechste %}
   <tr>
     <td class="nobr">{{ 'ca. ' if not z.genau }}{{ z.datum.strftime('%m/%Y') if not z.genau else z.datum }}</td>
-    <td><a class="plain" href="{{ z.ziel }}">{{ z.name }}</a></td>
+    <td><a class="plain" href="{{ z.ziel|zu }}">{{ z.name }}</a></td>
     <td class="num {{ z.cents|vz }}">{{ z.cents|euro }}</td>
     <td class="muted">{{ 'Vertrag, am Tag' if z.genau else 'Reihe, Monat geschätzt' }}</td>
   </tr>
@@ -645,7 +645,7 @@ function wirkungZeigen(id){
   <tr>
     <td style="width:34px;text-align:center;font-size:15px">
       {% if s.warnung %}<span class="neg">!</span>{% else %}<span class="muted">·</span>{% endif %}</td>
-    <td style="width:130px"><a class="plain" href="{{ s.ziel }}">{{ s.titel }}</a></td>
+    <td style="width:130px"><a class="plain" href="{{ s.ziel|zu }}">{{ s.titel }}</a></td>
     <td class="{{ 'neg' if s.warnung }}">{{ s.text }}
       {%- if s.cents is not none %} <strong>{{ s.cents|euro }}</strong>{% endif %}
       {%- if s.warnhinweis %} <span class="muted">— {{ s.warnhinweis }}</span>{% endif %}</td>

@@ -116,7 +116,7 @@ function renteGeaendert(el){
 }
 function feldMarkieren(el){ if (el) el.classList.add('feld-fehlt'); }
 async function renteSenden(knopf, body){
-  const r = await fetch('/api/rente', {method: 'POST',
+  const r = await fetch('{{ B }}/api/rente', {method: 'POST',
     headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
   const j = await r.json();
   if (j.error){
@@ -152,7 +152,7 @@ function renteLoeschen(knopf){
 }
 async function renteAnlegen(knopf){
   const g = id => document.getElementById(id);
-  const r = await fetch('/api/rente-neu', {method: 'POST', headers: {'Content-Type': 'application/json'},
+  const r = await fetch('{{ B }}/api/rente-neu', {method: 'POST', headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({name: g('rn-name').value, art: g('rn-art').value,
                           cents_text: g('rn-betrag').value, ab: g('rn-ab').value.trim(),
                           kosten_pa_text: g('rn-kosten').value})});

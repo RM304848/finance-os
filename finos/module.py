@@ -60,6 +60,7 @@ class Modul:
 
 #: Immer da, gehoert keinem Modul. Darf nur sich selbst importieren.
 KERN = ("finos/__init__.py", "finos/umgebung.py", "finos/pfade.py", "finos/dateien.py",
+        "finos/basispfad.py",
         "finos/notizen.py", "finos/kalender.py", "finos/module.py", "finos/ledger/",
         "finos/verteilen.py",
         "finos/vorgaben/", "finos/migrate/", "finos/recurring/")

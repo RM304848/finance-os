@@ -18,6 +18,8 @@ import html
 import re
 from pathlib import Path
 
+from finos import basispfad
+
 #: Das Handbuch gehoert zum CODE, nicht zu den Daten -- deshalb neben dem
 #: Paket gesucht und nicht im Arbeitsverzeichnis. Als `Path("HANDBUCH.md")`
 #: fand es sich nur von der Projektwurzel aus; eine installierte App haette
@@ -75,7 +77,8 @@ def _inline(text: str) -> str:
     text = re.sub(r"(?<![*\w])\*([^*\n]+)\*(?!\*)", r"<em>\1</em>", text)
     # Nur Ziele innerhalb des Werkzeugs; eine Adresse im Netz waere genau die
     # Abhaengigkeit, die dieses Werkzeug nicht hat.
-    return re.sub(r"\[([^\]]+)\]\((/[^)]*|#[^)]*)\)", r'<a class="plain" href="\2">\1</a>',
+    return re.sub(r"\[([^\]]+)\]\((/[^)]*|#[^)]*)\)",
+                  lambda m: f'<a class="plain" href="{basispfad.zu(m.group(2))}">{m.group(1)}</a>',
                   text)
 
 

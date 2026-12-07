@@ -50,11 +50,11 @@ async function vsUebernehmen(knopf, id){
   const s = VS_SENDEN[id];
   const [ok, j] = await vsPost(s.route, s.body);
   if (!ok){ meldenNeben(knopf, j.error || 'nicht übernommen', true); return; }
-  await vsPost('/api/vorschlaege/' + id + '/verwerfen', {});
+  await vsPost('{{ B }}/api/vorschlaege/' + id + '/verwerfen', {});
   location.reload();
 }
 async function vsVerwerfen(knopf, id){
-  const [ok, j] = await vsPost('/api/vorschlaege/' + id + '/verwerfen', {});
+  const [ok, j] = await vsPost('{{ B }}/api/vorschlaege/' + id + '/verwerfen', {});
   if (!ok){ meldenNeben(knopf, j.error || 'nicht verworfen', true); return; }
   location.reload();
 }

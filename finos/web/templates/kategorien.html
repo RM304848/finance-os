@@ -53,7 +53,7 @@
     <td>{{ r.name }}{% if not r.active %} <span class="pill">stillgelegt</span>{% endif %}</td>
     <td class="num {{ '' if r.n else 'muted' }}">{{ r.n }}</td>
     <td class="muted klein">
-      {% for x in r.rules %}<a class="plain" href="/regeln?q={{ x }}" onclick="event.stopPropagation()"><code>{{ x }}</code></a>{% if not loop.last %}, {% endif %}{% endfor %}
+      {% for x in r.rules %}<a class="plain" href="{{ B }}/regeln?q={{ x }}" onclick="event.stopPropagation()"><code>{{ x }}</code></a>{% if not loop.last %}, {% endif %}{% endfor %}
       {% if not r.rules %}—{% endif %}</td>
     <td class="aktionen"><button type="button" class="ghost"
       onclick="event.stopPropagation();oeffne('{{ r.id }}')">Öffnen</button></td>
@@ -109,7 +109,7 @@ function oeffne(id){
   feld('name').focus({preventScroll: true});
 }
 async function call(body){
-  const res = await fetch('/api/category', {method:'POST',
+  const res = await fetch('{{ B }}/api/category', {method:'POST',
     headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
   return [res, await res.json().catch(() => ({}))];
 }

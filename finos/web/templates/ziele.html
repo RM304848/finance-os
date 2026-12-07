@@ -49,7 +49,7 @@
 </div>
 <p class="muted klein uebersicht-annahmen">Depotrendite {{ uebersicht_annahmen.rendite|prozent }} · Inflation
   {{ uebersicht_annahmen.inflation|prozent }} · Lebenserwartung {{ uebersicht_annahmen.lebenserwartung }}
-  · Aufbrauchen {{ uebersicht_annahmen.aufbrauchen }} — <a class="plain" href="/annahmen">Annahmen</a></p>
+  · Aufbrauchen {{ uebersicht_annahmen.aufbrauchen }} — <a class="plain" href="{{ B }}/annahmen">Annahmen</a></p>
 {% endif %}
 
 <div id="ziel-liste">
@@ -57,7 +57,7 @@
 <div class="card ziel-karte" data-ziel="rentenluecke">
   <strong>Rentenlücke <span class="pill">gerechnet</span></strong>
   <div class="note">Die App rechnet sie selbst, sobald dein Geburtsdatum bekannt ist:
-    <a href="/einrichtung#person">Einrichtung → Wer plant</a>.</div>
+    <a href="{{ B }}/einrichtung#person">Einrichtung → Wer plant</a>.</div>
 </div>
 {% endif %}
 {% for t in targets %}
@@ -94,7 +94,7 @@
     {%- if t.due and not t.projiziert_jahr %}, daher ohne Extrapolation{% endif %}.
     {%- if t.ohne_wert %}
     <span class="neg">Ohne Stand, nicht mitgezählt: {{ t.ohne_wert|join(', ') }}</span> —
-    <a class="plain" href="/monatsabschluss#vermoegen">eintragen</a>.{% endif %}</div>
+    <a class="plain" href="{{ B }}/monatsabschluss#vermoegen">eintragen</a>.{% endif %}</div>
   {% endif %}
   {% if t.projiziert_jahr %}
   {# Beide Tempi nebeneinander: dieselbe Rechnung, nur die Basis wird anders
@@ -111,9 +111,9 @@
       </div>
       <div class="muted fein" style="margin-bottom:.5rem">
         {% if t.modell == 'monat' -%}
-        vorausgerechnet zum <a class="plain" href="/konten?months=60">{{ t.due }}</a>:
+        vorausgerechnet zum <a class="plain" href="{{ B }}/konten?months=60">{{ t.due }}</a>:
         {%- else -%}
-        extrapoliert zum <a class="plain" href="/hochrechnung#jahr-{{ t.due[:4] }}">{{ t.due }}</a>:
+        extrapoliert zum <a class="plain" href="{{ B }}/hochrechnung#jahr-{{ t.due[:4] }}">{{ t.due }}</a>:
         {%- endif %} <strong>{{ t.projiziert|euro }}</strong>
         — {{ '%.0f'|format(t.projiziert_pct) }} %
         {%- if t.projiziert_pct >= 100 %} <span class="pos">reicht</span>
@@ -129,7 +129,7 @@
                     height:6px;width:{{ [t.juengst.pct, 100]|min }}%"></div>
       </div>
       <div class="muted fein" style="margin-bottom:.5rem">
-        extrapoliert zum <a class="plain" href="/hochrechnung?tempo=juengst#jahr-{{ t.due[:4] }}">{{ t.due }}</a>: <strong>{{ t.juengst.projiziert|euro }}</strong>
+        extrapoliert zum <a class="plain" href="{{ B }}/hochrechnung?tempo=juengst#jahr-{{ t.due[:4] }}">{{ t.due }}</a>: <strong>{{ t.juengst.projiziert|euro }}</strong>
         — {{ '%.0f'|format(t.juengst.pct) }} %
         {%- if t.juengst.pct >= 100 %} <span class="pos">reicht</span>
         {%- else %} <span class="neg">{{ (t.target - t.juengst.projiziert)|euro }} zu wenig</span>{% endif %}
@@ -154,8 +154,8 @@
     {% if t.fest %}<p class="muted klein">Rate mit Rendite</p>{% endif %}
     <ul class="klein muted">{% for z in t.mit_rendite_herleitung %}<li>{{ z }}</li>{% endfor %}</ul>
     {% endif %}
-    {% if t.fest %}<p class="muted klein">Gedreht wird auf <a class="plain" href="/annahmen">Annahmen</a>,
-      die Renten unter <a class="plain" href="/renten">Renten</a>.</p>{% endif %}
+    {% if t.fest %}<p class="muted klein">Gedreht wird auf <a class="plain" href="{{ B }}/annahmen">Annahmen</a>,
+      die Renten unter <a class="plain" href="{{ B }}/renten">Renten</a>.</p>{% endif %}
   </details>
   {% endif %}
   {% if not t.fest %}
@@ -259,7 +259,7 @@ function zielOeffnen(id){
   if (!f.hidden) document.getElementById('z-name-'+id).focus({preventScroll: true});
 }
 async function speichern(id){
-  const r = await fetch('/api/ziel', {method:'POST',
+  const r = await fetch('{{ B }}/api/ziel', {method:'POST',
     headers:{'Content-Type':'application/json'},
     body: JSON.stringify({id:id,
       name: document.getElementById('z-name-'+id).value.trim(),
@@ -274,7 +274,7 @@ async function speichern(id){
 }
 async function anlegen(){
   const m = document.getElementById('n-meldung');
-  const r = await fetch('/api/ziel', {method:'POST',
+  const r = await fetch('{{ B }}/api/ziel', {method:'POST',
     headers:{'Content-Type':'application/json'},
     body: JSON.stringify({neu: true,
       name: document.getElementById('n-name').value.trim(),
@@ -316,7 +316,7 @@ async function anlegen(){
     karte = null;
     gezogen.classList.remove('zieht');
     const ids = [...liste.querySelectorAll('.ziel-karte')].map(k => k.dataset.ziel);
-    const r = await fetch('/api/ziele/reihenfolge', {method:'POST',
+    const r = await fetch('{{ B }}/api/ziele/reihenfolge', {method:'POST',
       headers:{'Content-Type':'application/json'}, body: JSON.stringify({ids})});
     const j = await r.json();
     if (j.error) { zielSagen(gezogen.dataset.ziel, j.error); return; }
@@ -328,7 +328,7 @@ async function anlegen(){
 })();
 async function loeschen(knopf, id, name){
   if (!rueckfrage(`Ziel „${name}“ löschen?`, knopf)) return;
-  const r = await fetch('/api/ziel', {method:'POST',
+  const r = await fetch('{{ B }}/api/ziel', {method:'POST',
     headers:{'Content-Type':'application/json'},
     body: JSON.stringify({id: id, loeschen: true})});
   const j = await r.json();

@@ -20,6 +20,7 @@ from fastapi import APIRouter, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, JSONResponse
 
+from finos import basispfad
 from finos.rules import vorschlaege as vs
 from finos.web import anbindung as _an
 from finos.web import vorlagen as _vl
@@ -53,7 +54,7 @@ def vorlagen(request: Request, art: str = "einordnen", monat: str = "", frage: s
     finally:
         c.close()
     return TEMPLATES.TemplateResponse(request, "vorlagen.html", {
-        "reiter": [{"id": a, "label": _vl.ARTEN[a][0], "href": f"/vorlagen?art={a}"}
+        "reiter": [{"id": a, "label": _vl.ARTEN[a][0], "href": basispfad.zu(f"/vorlagen?art={a}")}
                    for a in arten],
         "art": art, "titel": _vl.ARTEN[art][0], "vorlage": vorlage, "fehler": fehler,
         "texte": texte, "monat": monat or _vl.vormonat(date.today()), "frage": frage,
