@@ -19,7 +19,7 @@ dependencies = [
     "jinja2>=3.1",
     "python-multipart>=0.0.9",   # FastAPI form posts
     "filelock>=3.13",            # Sperre beim Schreiben, auch auf Windows
-    "zugang==0.3.2",             # Anmeldung; gebautes Paket in vendor/
+    "zugang==0.3.3",             # Anmeldung; gebautes Paket in vendor/
     "gefuehl==0.8.0",            # Oberflaeche; gebautes Paket in vendor/
     "pyobjc-framework-Cocoa>=10; sys_platform == 'darwin'",  # Symbol in der Menueleiste
 ]
