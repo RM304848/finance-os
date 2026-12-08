@@ -25,6 +25,9 @@
     </form>
     <a class="gf-konto-punkt" href="{{ B }}/handbuch">Handbuch</a>
     <a class="gf-konto-punkt" href="{{ B }}/zugang">Zugang</a>
+    {% if seitenrahmen.angemeldet %}
+    <form method="post" action="{{ B }}/abmelden"><button class="gf-konto-punkt" type="submit">Abmelden</button></form>
+    {% endif %}
     {# Sagt, ob der Server im Netz haengt. #}
     <p class="konto-text">{{ bindung_text() }}</p>
     {# Nur in der App zum Doppelklicken: dort gibt es kein Terminal, in dem man sie beendet. #}

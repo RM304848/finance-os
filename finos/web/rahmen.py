@@ -107,7 +107,15 @@ def rahmen(request: Request, titel: str) -> dict:
     gf = _gefuehl(_hosted(), basispfad.basis()).context(
         request, title=titel, active=bereich, sections=sections)["gf"]
     unter = gruppe["links"] if gruppe and len(gruppe["links"]) > 1 else []
-    return {"gf": gf, "unter": unter, "hier": link}
+    return {"gf": gf, "unter": unter, "hier": link, "angemeldet": _angemeldet()}
+
+
+def _angemeldet() -> bool:
+    """Ob jemand angemeldet ist (Pocket ID oder eigene Passwoerter). Ohne Anmeldung gibt es
+    nichts abzumelden, also fehlt der Punkt im Konto-Menue."""
+    from finos import anmeldung
+
+    return anmeldung.zugang().mode in ("local", "pocket-id")
 
 
 router = APIRouter()

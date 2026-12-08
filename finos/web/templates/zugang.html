@@ -11,9 +11,6 @@
 {% if modus == "pocket-id" %}<p class="muted">Anmeldung über Pocket ID; Nutzer verwaltet der Server.</p>
 {% elif modus == "local" %}<p class="muted">Anmeldung mit eigenen Passwörtern.</p>
 {% else %}<p class="muted">Ohne Anmeldung.</p>{% endif %}
-{% if modus in ("local", "pocket-id") %}
-<form method="post" action="{{ B }}/abmelden"><button>Abmelden</button></form>
-{% endif %}
 
 {% if eigenes_passwort %}
 <details class="klapp">

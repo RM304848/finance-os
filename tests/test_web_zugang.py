@@ -233,3 +233,29 @@ def test_gleichzeitige_erste_anfragen_uebernehmen_nur_einmal(monkeypatch):
     with ThreadPoolExecutor(4) as pool:
         ergebnisse = list(pool.map(lambda _: anmeldung.zugang(), range(4)))
     assert len(aufrufe) == 1 and len(set(map(id, ergebnisse))) == 1
+
+
+def _konto_menue(html: str) -> str:
+    """Der Abschnitt des Konto-Menues (desktop und Telefon nehmen denselben)."""
+    return html.split('class="gf-konto-feld"', 1)[1].split("</details>", 1)[0]
+
+
+def test_konto_menue_hat_abmelden_mit_eigenen_passwoertern(monkeypatch, tmp_path):
+    zugang_einsetzen(monkeypatch, tmp_path).set_mode("local", name="Anna", password=PASSWORT)
+    c = client()
+    anmelden(c, "Anna")
+    assert 'action="/abmelden"' in _konto_menue(c.get("/ziele").text)
+    # Die Seite Zugang hat keinen eigenen Punkt mehr: genau einer im ganzen Text.
+    assert c.get("/zugang").text.count('action="/abmelden"') == 1
+
+
+def test_konto_menue_hat_abmelden_mit_pocket_id(pocket, monkeypatch, tmp_path):
+    c = _pocket_client(monkeypatch, tmp_path)
+    assert pocket.finish(c, pocket.start(c)).status_code == 303
+    assert 'action="/abmelden"' in _konto_menue(c.get("/ziele").text)
+
+
+def test_konto_menue_ohne_anmeldung_hat_kein_abmelden(monkeypatch, tmp_path):
+    zugang_einsetzen(monkeypatch, tmp_path).set_mode("none", name="Anna")
+    menue = _konto_menue(client().get("/ziele").text)
+    assert "Zugang" in menue and 'action="/abmelden"' not in menue
