@@ -3199,11 +3199,16 @@ def test_the_projection_shows_its_own_inputs_year_by_year():
     block = block[:block.index("</table></div>")]
     assert "Sparrate" not in client.get("/ziele").text
 
-    # Die Summen stehen in der Zeile, die Bloecke im aufklappbaren Rechenweg.
+    # Die Summen stehen in der Zeile, die Bloecke im aufklappbaren Rechenweg, den die
+    # Seite je Jahr erst beim Aufklappen holt (/hochrechnung/rechenweg/JJJJ).
+    jahre_auf_seite = re.findall(r'<tr class="klappbar" id="jahr-(\d{4})"', block)
+    rechenwege = "".join(client.get(f"/hochrechnung/rechenweg/{j}").text
+                         for j in jahre_auf_seite)
     for label in ("laufend rein", "laufend raus", "einmalig rein", "einmalig raus",
-                  "Saldo", "Endkapital", "Gehalt", "Mieteinnahmen", "Kreditraten",
-                  "Fixkosten"):
+                  "Saldo", "Endkapital"):
         assert label in block, label
+    for label in ("Gehalt", "Mieteinnahmen", "Kreditraten", "Fixkosten"):
+        assert label in rechenwege, label
 
     # Die Zeilen decken den ganzen Horizont ab -- und die letzte Zeile nennt
     # DIESELBE Zahl wie der Balken auf /ziele. Zwei Zahlen fuer eine Rechnung
@@ -3500,18 +3505,33 @@ def test_the_planning_page_puts_the_brackets_first_and_the_basics_last():
 
 def test_every_projected_year_opens_to_its_derivation():
     """Eine Jahreszahl ohne Herleitung war nicht pruefbar -- jetzt hat jedes
-    Jahr darunter seinen Rechenweg, mit Quelle je Posten."""
+    Jahr darunter seinen Rechenweg, mit Quelle je Posten. Er kommt beim Aufklappen."""
     import re
 
     html = client.get("/hochrechnung").text
     jahre = re.findall(r'<tr class="klappbar" id="jahr-(\d{4})"', html)
     panels = re.findall(r'<tr class="panel rechenweg" id="rw-(\d{4})"', html)
     assert jahre and jahre == panels
-    erstes = html[html.index(f'id="rw-{jahre[0]}"'):]
-    erstes = erstes[:erstes.index('id="jahr-')]
+    erstes = client.get(f"/hochrechnung/rechenweg/{jahre[0]}").text
     assert "gemessen" in erstes and "vertrag" in erstes
     assert '_klappzustand' not in html  # eingebunden, nicht als Text
     assert "klapp:" in html
+
+
+def test_the_projection_page_is_small_and_the_derivation_comes_on_expand():
+    """Die Seite trug alle Posten aller Jahre mit; jetzt liegt der Rechenweg hinter
+    einer eigenen Adresse, und der Anker springt weiter auf das aufgeklappte Jahr."""
+    import re
+
+    html = client.get("/hochrechnung").text
+    assert 'class="detail"' not in html
+    jahre = re.findall(r'<tr class="klappbar" id="jahr-(\d{4})"', html)
+    assert jahre
+    assert "Anfangsbestand" not in html
+    stueck = client.get(f"/hochrechnung/rechenweg/{jahre[0]}").text
+    assert 'class="detail"' in stueck and "Anfangsbestand" in stueck
+    assert client.get("/hochrechnung/rechenweg/1900").status_code == 404
+    assert "jahrAusAnker" in html  # Anker wie #jahr-2030 oeffnet das Jahr weiter
 
 
 def test_the_forecast_basis_has_its_own_page_and_the_assumptions_point_to_it():

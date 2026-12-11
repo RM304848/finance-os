@@ -1455,3 +1455,75 @@ def test_vorschlag_uebernehmen_schreibt_wie_das_formular_und_verwerfen_laesst_ni
     finally:
         for v in vs.alle():
             vs.verwerfen(v.id)
+
+
+def _anfragen(seite: Page) -> list[str]:
+    """Die Adressen, die der Browser von jetzt an anfragt."""
+    gesehen: list[str] = []
+    seite.on("request", lambda r: gesehen.append(r.url))
+    return gesehen
+
+
+def test_planung_rechnet_beim_laden_nichts_und_erst_nach_einem_haken(seite, adresse):
+    anfragen = _anfragen(seite)
+    seite.goto(adresse + "/planung")
+    haken = seite.locator("#was-waere-wenn input[type=checkbox]")
+    if not haken.count():
+        pytest.skip("keine Klammer zum Anhaken")
+    assert not [u for u in anfragen if "was-waere-wenn" in u]
+    expect(seite.locator("#wenn-ergebnis")).to_be_empty()
+    haken.first.click()
+    expect(seite.locator("#wenn-ergebnis")).not_to_be_empty()
+    assert any("was-waere-wenn" in u for u in anfragen)
+
+
+def test_zurueck_navigieren_zeigt_den_hinweis_passend_zu_den_haken(seite, adresse):
+    """Stellt der Browser die geaenderten Haken aus dem Verlauf wieder her, bleibt der
+    Hinweis ``Variante`` stehen -- stellt er sie nicht her, ist der Hinweis leer. Beides
+    darf nie zu den Haken im Widerspruch stehen."""
+    seite.goto(adresse + "/planung")
+    haken = seite.locator("#was-waere-wenn input[type=checkbox]")
+    if not haken.count():
+        pytest.skip("keine Klammer zum Anhaken")
+    haken.first.click()
+    expect(seite.locator("#wenn-stand")).to_have_text("Variante, nicht gespeichert")
+    seite.goto(adresse + "/konten")
+    seite.go_back()
+    geaendert = seite.evaluate(
+        "[...document.querySelectorAll('#was-waere-wenn input[type=checkbox]')]"
+        ".some(h => h.checked !== h.defaultChecked)")
+    if geaendert:
+        expect(seite.locator("#wenn-stand")).to_have_text("Variante, nicht gespeichert")
+    else:
+        expect(seite.locator("#wenn-stand")).to_have_text("")
+
+
+def test_ein_klick_auf_eine_seite_zeigt_sofort_das_ladezeichen(seite, adresse):
+    seite.goto(adresse + "/planung")
+    if not seite.locator('a[href$="/konten"]').count():
+        pytest.skip("kein Link auf /konten")
+    # Der Klick selbst: Die Klasse steht schon, bevor der Browser die neue Seite holt.
+    klasse, deckung = seite.evaluate("""() => {
+        document.querySelector('a[href$="/konten"]').click();
+        return [document.body.classList.contains('wartet'),
+                getComputedStyle(document.querySelector('.lade-balken')).opacity];
+    }""")
+    assert klasse is True and deckung == "1", (klasse, deckung)
+    expect(seite.locator("h1").first).to_contain_text("Konten")
+    seite.go_back()
+    expect(seite.locator("body")).not_to_have_class(re.compile(r"\bwartet\b"))
+
+
+def test_der_rechenweg_kommt_erst_beim_aufklappen_und_der_anker_oeffnet_ihn(seite, adresse):
+    anfragen = _anfragen(seite)
+    seite.goto(adresse + "/hochrechnung")
+    zeile = seite.locator("tr.klappbar").first
+    if not zeile.count():
+        pytest.skip("keine Jahre auf der Hochrechnung")
+    jahr = zeile.get_attribute("id")[len("jahr-"):]
+    assert not [u for u in anfragen if "/hochrechnung/rechenweg/" in u]
+    zeile.click()
+    expect(seite.locator(f"#rw-{jahr} table.detail")).to_be_visible()
+    assert any(f"/hochrechnung/rechenweg/{jahr}" in u for u in anfragen)
+    seite.goto(adresse + f"/hochrechnung#jahr-{jahr}")
+    expect(seite.locator(f"#rw-{jahr} table.detail")).to_be_visible()
