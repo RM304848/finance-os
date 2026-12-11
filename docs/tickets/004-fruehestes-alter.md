@@ -1,6 +1,6 @@
 # 004: Fruehestes moegliches Aufhoeralter
 
-Status: **offen** (11.12.2026)
+Status: **umgesetzt** (11.12.2026)
 
 ## Ziel
 Das erste Alter zeigen, in dem das hochgerechnete Kapital das Zielkapital erreicht. Haengt an 002 und 003.

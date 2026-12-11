@@ -168,17 +168,23 @@ def _fruehestes_alter_text(ergebnis: dict) -> dict:
         spalten.append({
             "titel": prozent(s["satz"]),
             "wie": titel,
-            "ohne": _fruehe_zelle(s["ohne"]),
-            "mit": _fruehe_zelle(s["mit"], vergleich=s["ohne"]),
+            "ohne": _fruehe_zelle(s["ohne"], vorbei=ergebnis["vorbei"]),
+            "mit": _fruehe_zelle(s["mit"], vergleich=s["ohne"], vorbei=ergebnis["vorbei"]),
             "weg": _fruehe_weg(s["ohne"]),
         })
+    hinweise = [{"text": "Das Tagesgeld wird zum Jahresende geprüft, nicht je Monat.",
+                 "warn": False}]
+    if ergebnis["kv_fehlt"]:
+        hinweise.insert(0, {"text": "Die Krankenversicherung ohne Arbeit ist nicht enthalten: "
+                                    "weder die Annahmen noch eine gemessene Versicherung geben "
+                                    "eine Zahl dafür.", "warn": True})
     return {"fehlt": False, "rentenbeginn": monat(beginn), "sparen": eur(_fa.MEHR_SPAREN_CENTS),
-            "spalten": spalten}
+            "spalten": spalten, "hinweise": hinweise}
 
 
-def _fruehe_zelle(p, vergleich=None) -> str:
+def _fruehe_zelle(p, vergleich=None, vorbei: bool = False) -> str:
     if p is None:
-        return "nicht bis zum Rentenbeginn"
+        return "Rentenbeginn schon erreicht" if vorbei else "nicht bis zum Rentenbeginn"
     text = f"{p.alter} Jahre · {monat(p.aufhoer)}"
     if vergleich is not None:
         frueher = vergleich.alter - p.alter

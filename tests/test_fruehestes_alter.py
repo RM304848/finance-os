@@ -165,3 +165,98 @@ def test_the_page_fragment_loads_on_demand_and_the_page_itself_does_not_compute(
     assert "Rentenbeginn" in fragment.text
     seite = client.get("/ziele").text
     assert 'id="fa-ergebnis"' in seite and "Mit 100 € mehr im Monat" not in seite
+
+
+# ------------------------------------------------ Prueferbefunde (zweite Runde)
+
+
+def _seite(conn):
+    """Die Eingaben, wie `/ziele` sie liest: mit Kontoständen und Zielen des Musterhaushalts."""
+    from finos import bestaende
+    from finos.forecast import ziele as zl
+    from finos.web.routen import ziele as seite
+
+    goals = zl.aus_spec(seite._lesen(seite.DATEI))
+    merged = bestaende.zusammenfuehren(conn, seite._lesen("balances.yaml"))
+    return seite._eingaben_je_tempo(conn, goals, merged)["schnitt"]
+
+
+def _ohne_rente(conn, **annahmen):
+    e = _seite(conn)
+    a = dataclasses.replace(e.annahmen, **annahmen) if annahmen else e.annahmen
+    return dataclasses.replace(e, rentenquellen=(), annahmen=a)
+
+
+@pytest.mark.langsam
+def test_cash_must_last_until_life_expectancy_not_only_to_pension_start(conn):
+    """Ohne Rente: Alter 51 hat am Rentenbeginn Kapital, aber das Tagesgeld fehlt spaeter
+    (Lebenserwartung). Der Befund vergibt diesen Termin nicht."""
+    e = _ohne_rente(conn)
+    aufhoer = dict(fa.kandidaten(e, HEUTE))[51]
+    p = fa.pruefen(fa._variante(e, aufhoer, _rendite(e), 0), 51, aufhoer, end_year=ENDE)
+    assert p is not None and p.kapital_cents >= p.ziel_cents
+    assert p.tiefster_tagesgeld_cents < 0
+    assert not p.haelt
+
+
+@pytest.mark.langsam
+def test_the_earliest_age_is_the_first_that_lasts_to_life_expectancy(conn):
+    gefunden = fa.frueheste(_ohne_rente(conn), rendite=_rendite(_seite(conn)),
+                            mehr_sparen=0, end_year=ENDE, heute=HEUTE)
+    assert gefunden is not None and gefunden.alter == 53
+    assert gefunden.tiefster_tagesgeld_cents >= 0
+
+
+@pytest.mark.langsam
+def test_a_zero_return_with_nothing_kept_is_never_reached_and_gives_no_earlier_age(conn):
+    e = _ohne_rente(conn, aufbrauchen=0.0)
+    null = fa.frueheste(e, rendite=0.0, mehr_sparen=0, end_year=ENDE, heute=HEUTE)
+    sechs = fa.frueheste(e, rendite=0.06, mehr_sparen=0, end_year=ENDE, heute=HEUTE)
+    assert null is None
+    assert sechs is None or sechs.alter <= 67
+
+
+def test_an_annuitized_policy_is_counted_once_in_the_capital():
+    """Das Guthaben, das im Rentenjahr verrentet wird, steht am Jahresende davor noch im Topf und
+    danach im Tagesgeld, und seine Rente kuerzt die Luecke schon. Im Kapital zaehlt es nicht."""
+    from finos.forecast.herkunft import Posten
+
+    beginn = date(2055, 8, 1)
+    rente = [Posten(label="Police: Guthaben verrentet", cents=-5_000_00, quelle="regel",
+                    verweis="rente:police", einmalig=True, herleitung="verrentet")]
+    vorher = jm.Year(year=2054, opening_cents=10_000_00)
+    dann = jm.Year(year=2055, opening_cents=12_000_00, posten={jm.RENTE: rente})
+    lauf = jm.Projection(years=[vorher, dann], base_year=2054)
+    anteil = (beginn - date(2055, 1, 1)).days / 365
+    erwartet = round(5_000_00 + 2_000_00 * anteil)
+    assert fa._kapital_am_beginn(lauf, beginn) == erwartet
+
+
+def test_a_missing_health_insurance_assumption_without_a_measured_premium_warns(conn):
+    e = _eingaben(conn)
+    ohne = dataclasses.replace(e.annahmen, krankenversicherung_cents=None)
+    keine_messung = {b: {k: v for k, v in kat.items() if k != jm.KV_KATEGORIE}
+                     for b, kat in e.base.items()}
+    assert fa.kv_fehlt(dataclasses.replace(e, annahmen=ohne, base=keine_messung))
+    assert not fa.kv_fehlt(dataclasses.replace(
+        e, annahmen=dataclasses.replace(ohne, krankenversicherung_cents=30_000)))
+
+
+def test_past_pension_age_says_so_instead_of_not_before_pension(conn):
+    from finos.web.routen.ziele import _fruehestes_alter_text
+
+    e = _eingaben(conn)
+    spaeter = date(e.rentenbeginn.year + 1, 1, 1)
+    erg = fa.rechnen_alle(e, rendite=_rendite(e), end_year=ENDE, heute=spaeter)
+    assert erg["vorbei"] is True
+    text = _fruehestes_alter_text(erg)
+    assert all(s["ohne"] == "Rentenbeginn schon erreicht" for s in text["spalten"])
+    assert all("nicht bis" not in s["ohne"] for s in text["spalten"])
+
+
+@pytest.mark.langsam
+def test_the_page_says_the_cash_check_looks_at_year_ends(conn):
+    from finos.web.server import app
+
+    text = TestClient(app).get("/ziele/fruehestes-alter").text
+    assert "zum Jahresende" in text

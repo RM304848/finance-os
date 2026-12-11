@@ -38,16 +38,19 @@ class Pruefung:
 
     alter: int
     aufhoer: date
-    #: Das Kapital zum Rentenbeginn, ohne Notgroschen (wie das Ziel `/ziele` misst).
+    #: Das Kapital zum Rentenbeginn, ohne Notgroschen und ohne das verrentete Guthaben (das
+    #: zaehlt die Rente, `_kapital_am_beginn`).
     kapital_cents: int
-    #: Die Rentenluecke, mit diesem Aufhoeren gerechnet.
-    ziel_cents: int
-    #: Der kleinste Jahresendstand des Tagesgelds von Aufhoeren bis Rentenbeginn.
+    #: Die Rentenluecke, mit diesem Aufhoeren gerechnet. None: nie erreichbar (keine Kapitalsumme
+    #: deckt sie, weil nichts vom Kapital bleiben darf und die Rendite nicht ueber null liegt).
+    ziel_cents: int | None
+    #: Der kleinste Jahresendstand des Tagesgelds von Aufhoeren bis zur Lebenserwartung.
     tiefster_tagesgeld_cents: int
 
     @property
     def haelt(self) -> bool:
-        return self.kapital_cents >= self.ziel_cents and self.tiefster_tagesgeld_cents >= 0
+        return (self.ziel_cents is not None and self.kapital_cents >= self.ziel_cents
+                and self.tiefster_tagesgeld_cents >= 0)
 
 
 def _variante(e: jm.Eingaben, aufhoer: date, rendite: float,
@@ -62,18 +65,50 @@ def _variante(e: jm.Eingaben, aufhoer: date, rendite: float,
                                mehr_sparen_cents=mehr_sparen)
 
 
+def _kapital_am_beginn(lauf: jm.Projection, beginn: date) -> int:
+    """Das Kapital zum Rentenbeginn, interpoliert wie `/ziele` es misst, ohne das verrentete
+    Guthaben.
+
+    Verrentet wird ein Guthaben im Rentenjahr: am Jahresende davor steht es noch im Topf, danach
+    im Tagesgeld. Seine Rente kuerzt die Luecke aber schon. Also wird es in beiden Jahresenden
+    abgezogen, damit es nur einmal zaehlt.
+    """
+    verrentet = -sum(p.cents for p in lauf.year(beginn.year).posten.get(jm.RENTE, [])
+                     if p.einmalig and p.cents < 0 and (p.verweis or "").startswith("rente:"))
+
+    def wert(zeile: jm.Year) -> int:
+        abzug = verrentet if zeile.year in (beginn.year - 1, beginn.year) else 0
+        return zeile.frei_cents - abzug
+
+    return lauf.zum(beginn, wert)
+
+
+def kv_fehlt(e: jm.Eingaben) -> bool:
+    """Ohne Arbeit fehlt die Krankenversicherung, wenn weder die Annahmen noch eine gemessene
+    Versicherung eine Zahl dafuer geben."""
+    if e.annahmen.krankenversicherung_cents is not None:
+        return False
+    gemessen = any(k == jm.KV_KATEGORIE and v for kat in e.base.values() for k, v in kat.items())
+    return not gemessen
+
+
 def pruefen(e: jm.Eingaben, alter: int, aufhoer: date, *, end_year: int) -> Pruefung | None:
-    """Rechnet ein Aufhoeren neu, mit Rente und Rentenluecke. None ohne Rentenbeginn."""
-    lauf = jm.rechnen(e, end_year=end_year)
+    """Rechnet ein Aufhoeren neu, mit Rente und Rentenluecke. None ohne Rentenbeginn.
+
+    Das Tagesgeld wird bis zur Lebenserwartung geprueft, nicht nur bis zum Rentenbeginn: nach dem
+    Rentenbeginn zehrt die Rente das Kapital weiter auf.
+    """
+    bis = e.geburtsdatum.year + e.annahmen.lebenserwartung
+    lauf = jm.rechnen(e, end_year=max(end_year, bis))
     luecke = rl.rechnen(lauf, e)
     if luecke is None:
         return None
-    beginn = e.rentenbeginn
-    kapital = lauf.zum(beginn, lambda zeile: zeile.frei_cents)
     tiefster = min(zeile.tagesgeld_cents for zeile in lauf.years
-                   if aufhoer.year <= zeile.year <= beginn.year)
-    return Pruefung(alter=alter, aufhoer=aufhoer, kapital_cents=kapital,
-                    ziel_cents=luecke.kapital_cents, tiefster_tagesgeld_cents=tiefster)
+                   if aufhoer.year <= zeile.year <= bis)
+    ziel = None if rl.unerreichbar(luecke) else luecke.kapital_cents
+    return Pruefung(alter=alter, aufhoer=aufhoer,
+                    kapital_cents=_kapital_am_beginn(lauf, e.rentenbeginn),
+                    ziel_cents=ziel, tiefster_tagesgeld_cents=tiefster)
 
 
 def kandidaten(e: jm.Eingaben, heute: date) -> list[tuple[int, date]]:
@@ -111,6 +146,7 @@ def rechnen_alle(e: jm.Eingaben, *, rendite: float, end_year: int, heute: date) 
     """
     if e.rentenbeginn is None or e.geburtsdatum is None:
         return {"fehlt": True}
+    vorbei = e.rentenbeginn <= heute
     spalten = []
     for abzug in SCHRITTE:
         satz = rendite - abzug
@@ -118,4 +154,5 @@ def rechnen_alle(e: jm.Eingaben, *, rendite: float, end_year: int, heute: date) 
         mit = frueheste(e, rendite=satz, mehr_sparen=MEHR_SPAREN_CENTS, end_year=end_year,
                         heute=heute)
         spalten.append({"satz": satz, "abzug": abzug, "ohne": ohne, "mit": mit})
-    return {"fehlt": False, "rentenbeginn": e.rentenbeginn, "spalten": spalten}
+    return {"fehlt": False, "rentenbeginn": e.rentenbeginn, "vorbei": vorbei,
+            "kv_fehlt": kv_fehlt(e), "spalten": spalten}

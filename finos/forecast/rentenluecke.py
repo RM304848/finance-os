@@ -75,6 +75,16 @@ def kapitalbedarf(luecke: int, jahre: int, rendite: float, inflation: float,
     return round(barwert / (1 - rest)) if rest < 1 else 0
 
 
+def unerreichbar(luecke: Luecke) -> bool:
+    """Ob keine Kapitalsumme die Luecke deckt: sie waechst mit der Inflation, und was nicht
+    aufgebraucht werden soll, wird nie kleiner als das Kapital selbst (der Rest ist mindestens
+    eins). `kapitalbedarf` gibt dafuer 0 zurueck -- das Gegenteil; ohne Pruefung hier liesse sich
+    so jeder Termin mit Rendite null oder darunter als erreicht lesen.
+    """
+    return (luecke.bedarf_cents - luecke.einnahmen_cents > 0
+            and (1 - luecke.aufbrauchen) / (1 + luecke.rendite) ** luecke.jahre >= 1)
+
+
 def rechnen(lauf, e: Eingaben) -> Luecke | None:
     """Aus einer Hochrechnung, die mindestens das erste volle Rentenjahr
     enthaelt, und den Eingaben, aus denen sie gerechnet ist. None ohne

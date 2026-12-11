@@ -12,6 +12,7 @@
   </table>
 </div>
 <p class="muted fein">Rentenbeginn {{ rentenbeginn }}</p>
+{% for h in hinweise %}<p class="{{ 'neg' if h.warn else 'muted' }} fein">{{ h.text }}</p>{% endfor %}
 <details class="rechenweg-ziel">
   <summary class="muted klein">Rechenweg je Rendite</summary>
   <ul class="klein muted">{% for s in spalten %}{% if s.weg %}<li>{{ s.titel }}: {{ s.weg }}</li>{% endif %}{% endfor %}</ul>
