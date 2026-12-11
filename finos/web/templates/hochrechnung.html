@@ -81,42 +81,31 @@
     <td class="num {{ r.schluss|vz }}"><strong>{{ r.schluss|euro }}</strong></td></tr>
   <tr class="panel rechenweg" id="rw-{{ r.jahr }}" hidden>
     <td colspan="11">
-      {# Feste Spaltenbreiten: sonst zieht die laengste Herleitung die ganze
-         Jahrestabelle in die Breite, und die Betraege landen ausserhalb. #}
-      <div style="position:sticky;left:0;width:min(100%, calc(100vw - 4rem))">
-      <table class="detail" style="table-layout:fixed;width:100%">
-        <colgroup><col style="width:28%"><col style="width:7.5rem"><col>
-          <col style="width:7.5rem"></colgroup>
-        {% for g in r.gruppen %}
-        <tr><td colspan="3" style="padding-top:.5rem"><strong>{{ g.label }}</strong></td>
-            <td class="num {{ g.summe|vz }}"><strong>{{ g.summe|euro }}</strong></td></tr>
-        {% for p in g.posten %}
-        <tr>
-          <td style="overflow-wrap:anywhere">{{ p.label }}
-            {%- if p.verweis and p.verweis|lower != p.label|lower %}<br><code class="muted">{{ p.verweis }}</code>{% endif %}</td>
-          <td style="white-space:nowrap"><span class="pill{{ ' eigen' if p.quelle == 'plan' }}" title="{{ quellen[p.quelle] }}">{{ p.quelle }}</span>
-            {%- if p.einmalig %} <span class="pill">einmalig</span>{% endif %}</td>
-          <td class="muted" style="white-space:normal">{{ p.herleitung }}</td>
-          <td class="num {{ 'neg' if p.cents < 0 else ('pos' if p.cents > 0 else 'muted') }}">{{ p.cents|euro }}</td>
-        </tr>
-        {% endfor %}
-        {% endfor %}
-        <tr><td colspan="3" style="padding-top:.5rem" class="muted">
-            Anfangsbestand {{ r.anfang|euro }} + Rendite + Saldo{% if r.in_policen %} + Beiträge in die Policen {{ r.in_policen|euro }}{% endif %}{% if r.abzug %} − Abzug auf die Auszahlung {{ r.abzug|euro }}{% endif %} = Endkapital, davon Policen
-            {{ r.policen|euro }}</td>
-            <td class="num {{ r.schluss|vz }}"><strong>{{ r.schluss|euro }}</strong></td></tr>
-      </table>
-      </div>
+      <p class="muted klein">Lädt …</p>
     </td>
   </tr>
   {% endfor %}
 </table></div>
 <script>
-function jahrZeigen(jahr, offen){
+const TEMPO = {{ tempo|tojson }};
+// Der Rechenweg kommt beim ersten Aufklappen vom Server; danach bleibt er da.
+async function jahrZeigen(jahr, offen){
   const zeile = document.getElementById('rw-' + jahr);
   if (!zeile) return;
   zeile.hidden = offen === undefined ? !zeile.hidden : !offen;
   document.getElementById('p-' + jahr).textContent = zeile.hidden ? '▸' : '▾';
+  const feld = zeile.querySelector('td');
+  if (zeile.hidden || feld.dataset.geholt) return;
+  feld.dataset.geholt = '1';
+  const frage = TEMPO ? '?tempo=' + encodeURIComponent(TEMPO) : '';
+  try {
+    const r = await fetch('{{ B }}/hochrechnung/rechenweg/' + jahr + frage);
+    if (!r.ok) throw new Error(r.status);
+    feld.innerHTML = await r.text();
+  } catch (e) {
+    delete feld.dataset.geholt;
+    feld.textContent = 'Rechenweg nicht geladen. Zeile erneut anklicken.';
+  }
 }
 // Ein Link wie /hochrechnung#jahr-2027 kommt mit dem aufgeklappten Jahr an.
 // Auch ein Klick im Fluss ("gespart", "übrige") springt so auf den Rechenweg.

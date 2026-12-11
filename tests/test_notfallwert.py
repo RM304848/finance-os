@@ -365,6 +365,7 @@ def test_renten_shows_the_check_value_exactly_as_the_hochrechnung_derives_it(sei
     """Eine Stelle rechnet den Vergleich (`jahre.pruefvergleiche`); /renten und die
     Herleitung der Auszahlung auf /hochrechnung nennen denselben Satz."""
     import html
+    import re
 
     from finos import renten
     from finos.forecast import jahre as jm
@@ -377,7 +378,11 @@ def test_renten_shows_the_check_value_exactly_as_the_hochrechnung_derives_it(sei
         pytest.skip("keine Rentenquelle mit Pruefwert")
     saetze = jm.pruefvergleiche(eingaben_der_hochrechnung())
     seite_renten = html.unescape(client.get("/renten").text)
-    seite_hochrechnung = html.unescape(client.get("/hochrechnung").text)
+    # Die Herleitung steht im Rechenweg, den die Seite je Jahr beim Aufklappen holt.
+    hoch = client.get("/hochrechnung").text
+    jahre = re.findall(r'id="jahr-(\d{4})"', hoch)
+    seite_hochrechnung = html.unescape(
+        hoch + "".join(client.get(f"/hochrechnung/rechenweg/{j}").text for j in jahre))
     for q in mit:
         satz = saetze[q.id]
         assert format_eur(q.pruefwert.cents) in satz or "nicht vergleichbar" in satz

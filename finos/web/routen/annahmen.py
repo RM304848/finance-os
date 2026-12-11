@@ -19,6 +19,7 @@ from finos.web.basis import (
     TEMPLATES,
     conn,
     lies_texte,
+    stueck,
 )
 
 router = APIRouter()
@@ -324,6 +325,23 @@ def hochrechnung(request: Request, fluss: str = "", tempo: str = ""):
         "tempi": [("", _jm.tempo_text("schnitt", fenster)),
                   ("juengst", _jm.tempo_text("juengst", fenster))],
     })
+
+
+@router.get("/hochrechnung/rechenweg/{jahr}", response_class=HTMLResponse)
+def hochrechnung_rechenweg(jahr: int, tempo: str = ""):
+    """Der Rechenweg eines Jahres, den /hochrechnung beim Aufklappen holt.
+
+    Dieselbe Rechnung und dieselbe Vorlage wie auf der Seite, nur ohne den Rest:
+    die Seite selbst bliebe sonst bei Tausenden Posten.
+    """
+    from finos.forecast.herkunft import QUELLEN as _QUELLEN
+
+    tempo = "juengst" if tempo == "juengst" else "schnitt"
+    _lauf, tabelle, _namen, _fenster = _jahresrechnung(tempo)
+    zeile = next((r for r in tabelle if r["jahr"] == jahr), None)
+    if zeile is None:
+        return HTMLResponse("", status_code=404)
+    return HTMLResponse(stueck("_rechenweg.html", r=zeile, quellen=_QUELLEN))
 
 
 def _ruhestand() -> dict:

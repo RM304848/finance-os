@@ -61,7 +61,9 @@
 (function(){
   const haken = [...document.querySelectorAll('#was-waere-wenn input[type=checkbox]')];
   if (!haken.length) return;
-  const gespeichert = haken.map(h => h.checked);
+  // Der gespeicherte Stand steht im Markup (checked-Attribut); h.checked dagegen stellt der
+  // Browser beim Zurueck-Navigieren aus dem Verlauf wieder her und wuerde Abweichungen verdecken.
+  const gespeichert = haken.map(h => h.defaultChecked);
   const ziel = document.getElementById('wenn-ergebnis'),
         stand = document.getElementById('wenn-stand'),
         zurueck = document.getElementById('wenn-zurueck');
@@ -86,7 +88,12 @@
   zurueck.addEventListener('click', () => {
     haken.forEach((h, i) => h.checked = gespeichert[i]); rechnen();
   });
-  rechnen();
+  // Beim Laden nur rechnen, wenn ein Haken vom gespeicherten Stand abweicht: sonst kostet jede
+  // Planungsseite eine Prognose, die niemand angefragt hat. Der Browser stellt geaenderte Haken
+  // beim Zurueck-Navigieren manchmal erst nach dem Skript wieder her; pageshow prueft darum noch einmal.
+  const abweichend = () => haken.some((h, i) => h.checked !== gespeichert[i]);
+  if (abweichend()) rechnen();
+  window.addEventListener('pageshow', () => { if (abweichend()) rechnen(); });
 })();
 </script>
 
