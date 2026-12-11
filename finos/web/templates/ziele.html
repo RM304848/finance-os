@@ -162,7 +162,10 @@
     <ul class="klein muted">{% for z in t.mit_rendite_herleitung %}<li>{{ z }}</li>{% endfor %}</ul>
     {% endif %}
     {% if t.fest %}<p class="muted klein">Gedreht wird auf <a class="plain" href="{{ B }}/annahmen">Annahmen</a>,
-      die Renten unter <a class="plain" href="{{ B }}/renten">Renten</a>.</p>{% endif %}
+      die Renten unter <a class="plain" href="{{ B }}/renten">Renten</a>.
+      {%- if t.id == 'rentenluecke' %}
+      <a class="plain" href="{{ B }}/annahmen#a-krankenversicherung_pa_cents">KV ohne Arbeit</a>,
+      <a class="plain" href="{{ B }}/annahmen#a-entnahmesteuer">Entnahmesteuer</a>.{% endif %}</p>{% endif %}
   </details>
   {% endif %}
   {% if not t.fest %}

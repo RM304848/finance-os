@@ -64,6 +64,8 @@ UEBERSCHREIBBAR: dict[str, tuple[str, ...]] = {
     "lebenserwartung": ("ruhestand", "lebenserwartung"),
     "abzug_renten": ("ruhestand", "abzug_renten"),
     "aufbrauchen": ("ruhestand", "aufbrauchen"),
+    "krankenversicherung_pa_cents": ("ruhestand", "krankenversicherung_pa_cents"),
+    "entnahmesteuer": ("ruhestand", "entnahmesteuer"),
 }
 
 
@@ -204,9 +206,11 @@ SPARERPAUSCHBETRAG_VORGABE = 100_000
 VORGABEN: dict[str, float] = {"kostenschwelle_pa": KOSTENSCHWELLE_VORGABE,
                               "sparerpauschbetrag_cents": SPARERPAUSCHBETRAG_VORGABE}
 
-#: Stellschrauben, die die Datei auch ohne Eintrag verkraftet: die mit einem Wert im Code und die
-#: Teilzeit, die nur rechnet, wo sie steht. Bei jeder anderen bricht die Rechnung ohne Wert ab.
-OPTIONAL = frozenset({*VORGABEN, "teilzeit_anteil", "teilzeit_ab"})
+#: Stellschrauben, die die Datei auch ohne Eintrag verkraftet: die mit einem Wert im Code, die
+#: Teilzeit, die nur rechnet, wo sie steht, und der Ruhestand, der ohne Eintrag nicht rechnet
+#: (Ticket 010). Bei jeder anderen bricht die Rechnung ohne Wert ab.
+OPTIONAL = frozenset({*VORGABEN, "teilzeit_anteil", "teilzeit_ab",
+                      "krankenversicherung_pa_cents", "entnahmesteuer"})
 
 
 def kostenschwelle_pa(path: Path | str = PATH) -> float:

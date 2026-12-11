@@ -1267,7 +1267,12 @@ def _vertragsende_posten(enden: list[dict], year: int, after_month: int,
         woher = (f"auf die Vertragsrate begrenzt; gemessen waren {eur(e['cents'])} "
                  f"in {e['monate']} Monaten, darin steckt Einmaliges"
                  if e["gedeckelt"] else _gemessen_vertrag_text(e))
-        if e.get("police"):
+        if e.get("aufhoer"):
+            label = f"{e['name']} ruht ab Aufhören"
+            grund = (f"Beiträge ruhen ab {monat(e['aufhoer'])}, weil nicht mehr gearbeitet wird"
+                     + (f"; {e['police']} zahlt {monat(e['auszahlung'])} aus"
+                        if e.get("police") else ""))
+        elif e.get("police"):
             label = f"{e['name']} endet mit der Auszahlung"
             grund = (f"letzter Beitrag {monat(e['ende'])}, {e['police']} zahlt "
                      f"{monat(e['auszahlung'])} aus")
@@ -2499,6 +2504,34 @@ def _kaskadeposten(k: dict, grenze: int | None) -> list[Posten]:
                     f"Grenze {eur(grenze or 0)}"))]
 
 
+def _beitraege_ruhen(e: Eingaben) -> Eingaben:
+    """Ab dem Aufhoeren zahlt niemand mehr in eine Police, die eine Rentenquelle speist.
+
+    Der letzte Beitragsmonat ist der Monat vor dem Aufhoeren. Die Beitraege fallen dann als Ausgabe
+    weg (das Ende des Vertrags, `_vertragsende_posten`) und fliessen nicht mehr in die Police; die
+    Police zahlt zum Rentenbeginn mit dem Stand aus, den sie dann hat. Ist der Vertrag frueher zu
+    Ende (Kuendigung, Auszahlung), bleibt es dabei.
+
+    Das gilt je Rechnung, nicht beim Lesen: die Suche nach dem fruehesten Aufhoeren setzt `aufhoer`
+    per `replace`. Ohne Aufhoeren kommt `e` unveraendert zurueck.
+    """
+    if e.aufhoer is None:
+        return e
+    ruhen = _vf.add_months(e.aufhoer, -1)
+    policen = {}
+    for konto, p in e.policen.items():
+        if p.beitrag is not None and (p.beitrag.ende is None or ruhen < p.beitrag.ende):
+            p = replace(p, beitrag=replace(p.beitrag, ende=ruhen))
+        policen[konto] = p
+    speisen = {p.beitrag.vertrag for p in policen.values() if p.beitrag is not None}
+    enden = tuple(
+        {**z, "ende": ruhen, "aufhoer": e.aufhoer}
+        if z["id"] in speisen and ruhen < z["ende"] else z
+        for z in e.planzeilen.enden)
+    return replace(e, policen=policen,
+                   planzeilen=replace(e.planzeilen, enden=enden))
+
+
 def rechnen(e: Eingaben, *, end_year: int = 2045,
             target_cents: int = 0) -> Projection:
     """Jahr fuer Jahr bis zum Stichtag, aus fertig gelesenen Eingaben.
@@ -2506,6 +2539,7 @@ def rechnen(e: Eingaben, *, end_year: int = 2045,
     Fasst weder die Datenbank noch `config/` an (`tests/test_jahre.py` haelt das
     fest): Wer die Rechnung mehrfach braucht, soll sie nicht mehrfach lesen.
     """
+    e = _beitraege_ruhen(e)
     m, a = e.monat, e.annahmen
     f, base_year = m.fenster, m.base_year
     tg, dp, po, einstand = m.tagesgeld, m.depot, m.policen, m.einstand

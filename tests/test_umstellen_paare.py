@@ -2219,7 +2219,7 @@ def test_settings_the_twelve_values_go_to_the_path_the_loader_gave_them():
              "sparerpauschbetrag_cents": 200_000, "kostenschwelle_pa": 0.01,
              "gehalt_steigerung_pa": 0.03, "salary_floor_cents": 400_000, "teilzeit_anteil": 0.8,
              "teilzeit_ab": "2040-01", "lebenserwartung": 92, "abzug_renten": 0.3,
-             "aufbrauchen": 0.9}
+             "aufbrauchen": 0.9, "krankenversicherung_pa_cents": 120_000, "entnahmesteuer": 0.25}
     # Die zwei Annahmen seit 8c1 (Steuersatz, Basiszins) gab es in der alten Tabelle nie.
     alt = {k: p for k, p in ann.UEBERSCHREIBBAR.items()
            if k not in ("steuersatz_kapital", "basiszins_pa")}

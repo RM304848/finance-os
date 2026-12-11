@@ -62,7 +62,15 @@ STELLSCHRAUBEN = (
       "ohne die Schichten zu unterscheiden.")),
     ("aufbrauchen", "Vermögen aufbrauchen bis dahin", "prozent",
      "Ziel Rentenlücke: 100 % heißt, das Kapital endet bei null."),
+    ("krankenversicherung_pa_cents", "Krankenversicherung ohne Arbeit, je Jahr", "euro",
+     ("Rentenlücke und Hochrechnung: was die Versicherung zwischen Aufhören und Rente kostet, "
+      "zu heutigen Preisen. Leer: die gemessene Versicherung bleibt.")),
+    ("entnahmesteuer", "Steuer auf Entnahmen im Ruhestand", "prozent",
+     ("Rentenlücke: pauschal auf jede Entnahme aus dem Kapital. Leer: ohne Steuer gerechnet.")),
 )
+
+#: Stellschrauben ohne Vorgabe: leer heißt nicht gesetzt, nie null (Ticket 010).
+OHNE_VORGABE = ("krankenversicherung_pa_cents", "entnahmesteuer")
 
 
 def _renten() -> list[tuple]:
@@ -95,6 +103,8 @@ def _feldtext(einheit: str, wert) -> str:
     """
     from finos.web.basis import betrag
 
+    if wert in ("", None):
+        return ""
     if einheit == "prozent":
         prozent = float(wert) * 100
         text = f"{prozent:.2f}"
@@ -123,7 +133,8 @@ def annahmen(request: Request):
     dreh = []
     for key, label, einheit, wirkung in STELLSCHRAUBEN:
         wert = _ann.get(*_ann.UEBERSCHREIBBAR[key],
-                        default=_ann.VORGABEN.get(key, "" if einheit == "monat" else 0))
+                        default=_ann.VORGABEN.get(key, "" if einheit == "monat"
+                                                  or key in OHNE_VORGABE else 0))
         notiz = notizen.get(".".join(_ann.UEBERSCHREIBBAR[key]), _notizen.Notiz())
         dreh.append({"key": key, "label": label, "einheit": einheit,
                      "wirkung": wirkung, "wert": wert, "text": _feldtext(einheit, wert),
@@ -545,6 +556,10 @@ def _setting_pruefen(key: str, value) -> str | None:
     if einheit == "jahre" and not 60 <= float(value) <= 120:
         return "Alter zwischen 60 und 120"
     if key == "teilzeit_anteil" and not 0 < float(value) < 1:
+        return "Anteil zwischen 0 und 100 %"
+    if key == "krankenversicherung_pa_cents" and float(value) < 0:
+        return "Betrag nicht negativ"
+    if key == "entnahmesteuer" and not 0 <= float(value) < 1:
         return "Anteil zwischen 0 und 100 %"
     if einheit == "monat" and not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", str(value)):
         return "Monat als JJJJ-MM"

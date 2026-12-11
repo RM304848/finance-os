@@ -15,6 +15,7 @@ import yaml
 from finos import person
 from finos import renten as rn
 from finos.forecast import jahre as jm
+from finos.forecast import policen as pol
 
 RENTE = "rente"
 BEGINN = date(2047, 8, 1)      # Rentenbeginn: Geburt 1980-07-15, Rentenalter 67
@@ -330,8 +331,9 @@ def test_the_withdrawal_tax_reads_only_a_share_below_one(tmp_path, wert, erwarte
     assert ann.entnahmesteuer(datei) == erwartet
 
 
-def test_neither_assumption_has_a_default_or_a_form_field(tmp_path):
-    """Keine Vorgabe im Code und keine Stellschraube: sie stehen nur in der Datei, nie gesetzt."""
+def test_neither_assumption_has_a_default_and_both_may_stay_empty(tmp_path):
+    """Keine Vorgabe im Code: nicht gesetzt ist nicht null. Beide stehen auf /annahmen (010),
+    und leer lassen oder leeren ist erlaubt."""
     from finos import assumptions as ann
 
     datei = tmp_path / "assumptions.yaml"
@@ -340,8 +342,9 @@ def test_neither_assumption_has_a_default_or_a_form_field(tmp_path):
     assert ann.entnahmesteuer(datei) is None
     assert "krankenversicherung_pa_cents" not in ann.VORGABEN
     assert "entnahmesteuer" not in ann.VORGABEN
-    assert "krankenversicherung_pa_cents" not in ann.UEBERSCHREIBBAR
-    assert "entnahmesteuer" not in ann.UEBERSCHREIBBAR
+    assert "krankenversicherung_pa_cents" in ann.UEBERSCHREIBBAR
+    assert "entnahmesteuer" in ann.UEBERSCHREIBBAR
+    assert {"krankenversicherung_pa_cents", "entnahmesteuer"} <= ann.OPTIONAL
 
 
 def _mit_pkv(e, cents=-600_000):
@@ -413,3 +416,114 @@ def test_the_withdrawal_tax_refuses_quoted_and_non_finite_values(tmp_path, wert)
     datei = tmp_path / "assumptions.yaml"
     datei.write_text(yaml.safe_dump({"ruhestand": {"entnahmesteuer": wert}}), encoding="utf-8")
     assert ann.entnahmesteuer(datei) is None
+
+
+# ---------------------------------------------- Beitraege in Policen ruhen mit dem Aufhoeren
+
+VERTRAG = "vertrag-x"
+POLICE = "police-x"
+#: 300 Euro im Monat, 3.600 Euro im Jahr, nominal.
+BEITRAG_JAHR = 360_000
+
+
+def _policenhaus(conn, *, aufhoer, pausen=()):
+    """Eine Police, aus einem Vertrag mit 300 Euro im Monat gespeist, zahlt zum Rentenbeginn aus.
+    Keine Inflation, damit die Zahlen rund bleiben; Rente und Police sind die einzigen Quellen.
+    """
+    e0 = jm.eingaben(conn, base_year=2026)
+    police = pol.Police(
+        konto=POLICE, quelle=POLICE, name="Police X", kosten_pa=0.0, kosten_bekannt=True,
+        beginn=BEGINN, beitrag=pol.Beitrag(vertrag=VERTRAG, name="Vertrag X", cents=30_000,
+                                           takt=1, termin=date(2030, 1, 1), pausen=pausen))
+    quelle = rn.Quelle(id=POLICE, name="Police X", art="kapital", cents=1, kaufkraft="nominal",
+                       konto=POLICE, ab=BEGINN, kosten_pa=0.0, beitrag=VERTRAG)
+    ende = date(2047, 7, 1)            # letzter Beitragsmonat vor der Auszahlung
+    planzeilen = dataclasses.replace(
+        e0.planzeilen, verkaeufe=(), messungen={},
+        beitraege=({"id": VERTRAG, "name": "Vertrag X", "police": "Police X",
+                    "block": "fixkosten", "jahr": BEITRAG_JAHR},),
+        enden=({"id": VERTRAG, "name": "Vertrag X", "block": "fixkosten", "ende": ende,
+                "cents": BEITRAG_JAHR, "police": "Police X", "auszahlung": BEGINN,
+                "nominal": True, "pausen": pausen, "jahr": BEITRAG_JAHR, "gedeckelt": False,
+                "monate": 12, "buchungen": 12, "rest": 0, "takt": []},))
+    return dataclasses.replace(
+        e0, geburtsdatum=date(1980, 7, 15), rentenbeginn=BEGINN, aufhoer=aufhoer,
+        rentenquellen=(quelle,), rentenbeginne={POLICE: BEGINN},
+        policen={POLICE: police}, planzeilen=planzeilen,
+        base={"fixkosten": {"versicherung/rente": -BEITRAG_JAHR}},
+        base_monate={}, base_reihen={},
+        annahmen=dataclasses.replace(e0.annahmen, inflation=0.0),
+        monat=dataclasses.replace(e0.monat, policen=10_000_00,
+                                  policen_je_konto={POLICE: 10_000_00}))
+
+
+def _vertrag_ausgabe(lauf, year):
+    """Die Ausgabe des Vertrags X im Jahr: seine Kategorie in der Basis und ihr Ende (ruht)."""
+    return sum(p.cents for p in _jahr(lauf, year).posten["fixkosten"]
+               if p.label in ("versicherung/rente", "Vertrag X ruht ab Aufhören"))
+
+
+def _beitrag_in_police(lauf, year):
+    return sum(p.cents for p in _jahr(lauf, year).posten.get("policen_beitrag", []))
+
+
+def _ruht(lauf, year):
+    return [p for p in _jahr(lauf, year).posten["fixkosten"] if "ruht" in p.label]
+
+
+def test_contributions_into_the_police_stop_with_the_work(conn):
+    ohne = jm.rechnen(_policenhaus(conn, aufhoer=None), end_year=2048)
+    mit = jm.rechnen(_policenhaus(conn, aufhoer=AUFHOEREN), end_year=2048)
+    assert _beitrag_in_police(ohne, 2040) == BEITRAG_JAHR
+    # Bis Juli zahlt er noch, ab August nicht mehr: sieben Monate.
+    assert _beitrag_in_police(mit, 2040) == 7 * 30_000
+    assert _beitrag_in_police(mit, 2041) == 0
+    assert _beitrag_in_police(mit, 2046) == 0
+    # Die Police zahlt trotzdem zum Rentenbeginn aus: bis 2046 da, 2047 weg.
+    assert _jahr(mit, 2046).policen_cents < _jahr(ohne, 2046).policen_cents
+    assert _jahr(mit, 2046).policen_cents > 0 == _jahr(mit, 2047).policen_cents
+
+
+def test_the_expense_for_the_contribution_stops_in_the_stop_month(conn):
+    ohne = jm.rechnen(_policenhaus(conn, aufhoer=None), end_year=2048)
+    mit = jm.rechnen(_policenhaus(conn, aufhoer=AUFHOEREN), end_year=2048)
+    assert _vertrag_ausgabe(ohne, 2040) == -BEITRAG_JAHR
+    # Aug bis Dez zaehlen nicht mehr als Ausgabe: 5/12 kommen zurueck.
+    assert _vertrag_ausgabe(mit, 2040) == -BEITRAG_JAHR + 150_000
+    assert _vertrag_ausgabe(mit, 2041) == 0
+    assert _vertrag_ausgabe(mit, 2046) == 0
+    # Ohne Aufhoeren bleibt die Ausgabe bis zur Auszahlung, wie sie war.
+    assert _vertrag_ausgabe(ohne, 2041) == -BEITRAG_JAHR
+
+
+def test_the_rechenweg_says_from_which_month_the_contributions_pause(conn):
+    mit = jm.rechnen(_policenhaus(conn, aufhoer=AUFHOEREN), end_year=2048)
+    [post] = _ruht(mit, 2040)
+    assert post.label == "Vertrag X ruht ab Aufhören"
+    assert "Beiträge ruhen ab 08/2040" in post.herleitung
+    assert "Police X zahlt 08/2047 aus" in post.herleitung
+
+
+def test_without_a_stop_date_nothing_is_paused(conn):
+    e = _policenhaus(conn, aufhoer=None)
+    assert jm._beitraege_ruhen(e) is e
+    lauf = jm.rechnen(e, end_year=2048)
+    assert _ruht(lauf, 2040) == [] and _ruht(lauf, 2041) == []
+    assert _vertrag_ausgabe(lauf, 2041) == -BEITRAG_JAHR
+
+
+def test_the_stop_is_applied_when_the_stop_date_is_varied_afterwards(conn):
+    """Die Suche nach dem fruehesten Aufhoeren setzt `aufhoer` per replace: dieselbe Rechnung."""
+    e = _policenhaus(conn, aufhoer=None)
+    gesetzt = jm.rechnen(dataclasses.replace(e, aufhoer=AUFHOEREN), end_year=2048)
+    direkt = jm.rechnen(_policenhaus(conn, aufhoer=AUFHOEREN), end_year=2048)
+    assert _beitrag_in_police(gesetzt, 2041) == _beitrag_in_police(direkt, 2041) == 0
+    assert _vertrag_ausgabe(gesetzt, 2041) == _vertrag_ausgabe(direkt, 2041) == 0
+
+
+def test_a_wegfall_that_already_pauses_the_contribution_is_not_subtracted_twice(conn):
+    """Eine Wegfall-Zeile setzt den Beitrag schon aus: der Abzug kommt von dort, nur einmal."""
+    e = _policenhaus(conn, aufhoer=AUFHOEREN, pausen=((date(2030, 1, 1), None),))
+    lauf = jm.rechnen(e, end_year=2048)
+    assert _ruht(lauf, 2040) == [] and _ruht(lauf, 2041) == []
+    assert _beitrag_in_police(lauf, 2040) == 0

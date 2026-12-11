@@ -177,7 +177,9 @@ def _fruehestes_alter_text(ergebnis: dict) -> dict:
     if ergebnis["kv_fehlt"]:
         hinweise.insert(0, {"text": "Die Krankenversicherung ohne Arbeit ist nicht enthalten: "
                                     "weder die Annahmen noch eine gemessene Versicherung geben "
-                                    "eine Zahl dafür.", "warn": True})
+                                    "eine Zahl dafür.", "warn": True,
+                            "link": "Annahmen",
+                            "href": "/annahmen#a-krankenversicherung_pa_cents"})
     return {"fehlt": False, "rentenbeginn": monat(beginn), "sparen": eur(_fa.MEHR_SPAREN_CENTS),
             "spalten": spalten, "hinweise": hinweise}
 
