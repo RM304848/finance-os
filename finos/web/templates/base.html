@@ -45,29 +45,6 @@
 {% endblock %}
 
 {% block inhalt %}
-{# Ladezeichen beim Seitenwechsel: der Balken erscheint beim Klick auf einen Link, bevor der
-   Server antwortet (auf dem Telefon oft Sekunden). Zurueck aus dem Verlauf raeumt ihn weg,
-   auch wenn die Seite aus dem Zwischenspeicher kommt (pageshow). #}
-<style>
-  .lade-balken{position:fixed;top:0;left:0;height:3px;width:0;opacity:0;background:var(--accent);
-    z-index:1000;pointer-events:none}
-  body.wartet .lade-balken{opacity:1;width:90%;transition:width 6s cubic-bezier(.1,.5,.3,1)}
-  @media (prefers-reduced-motion: reduce){body.wartet .lade-balken{transition:none}}
-</style>
-<div class="lade-balken" aria-hidden="true"></div>
-<script>
-document.addEventListener('click', e => {
-  const a = e.target.closest ? e.target.closest('a[href]') : null;
-  if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-  if (a.target || a.hasAttribute('download')) return;
-  const u = new URL(a.href, location.href);
-  if (u.origin !== location.origin) return;
-  // Ein Anker auf derselben Seite laedt nichts neu.
-  if (u.pathname === location.pathname && u.search === location.search) return;
-  document.body.classList.add('wartet');
-});
-window.addEventListener('pageshow', () => document.body.classList.remove('wartet'));
-</script>
 {# VOR dem Inhalt: die Seitenskripte stehen in `block body` und brauchen den Betragsleser. #}
 {% include "_betrag.html" %}
 {% block body %}{% endblock %}

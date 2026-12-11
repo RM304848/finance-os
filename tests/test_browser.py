@@ -1502,16 +1502,18 @@ def test_ein_klick_auf_eine_seite_zeigt_sofort_das_ladezeichen(seite, adresse):
     seite.goto(adresse + "/planung")
     if not seite.locator('a[href$="/konten"]').count():
         pytest.skip("kein Link auf /konten")
-    # Der Klick selbst: Die Klasse steht schon, bevor der Browser die neue Seite holt.
-    klasse, deckung = seite.evaluate("""() => {
+    # Der Klick selbst: Die Klasse steht schon, bevor der Browser die neue Seite holt. Den
+    # Balken liefert gefuehl; finos hat nur noch diesen einen (kein eigener `.lade-balken`).
+    klasse, balken, alt = seite.evaluate("""() => {
         document.querySelector('a[href$="/konten"]').click();
-        return [document.body.classList.contains('wartet'),
-                getComputedStyle(document.querySelector('.lade-balken')).opacity];
+        return [document.body.classList.contains('gf-wartet'),
+                document.querySelectorAll('.gf-ladebalken').length,
+                document.querySelectorAll('.lade-balken').length];
     }""")
-    assert klasse is True and deckung == "1", (klasse, deckung)
+    assert klasse is True and balken == 1 and alt == 0, (klasse, balken, alt)
     expect(seite.locator("h1").first).to_contain_text("Konten")
     seite.go_back()
-    expect(seite.locator("body")).not_to_have_class(re.compile(r"\bwartet\b"))
+    expect(seite.locator("body")).not_to_have_class(re.compile(r"\bgf-wartet\b"))
 
 
 def test_der_rechenweg_kommt_erst_beim_aufklappen_und_der_anker_oeffnet_ihn(seite, adresse):

@@ -459,16 +459,17 @@ regeln:
 
   - id: ladezeichen-beim-seitenwechsel
     regel: >
-      Ein Klick auf einen Link zeigt sofort den Balken `.lade-balken` oben (base.html),
-      noch bevor der Server antwortet. Zurueck aus dem Verlauf raeumt ihn weg, auch
-      aus dem Zwischenspeicher des Browsers (`pageshow`).
+      Ein Klick auf einen Link zeigt sofort den Balken `.gf-ladebalken` oben, noch bevor
+      der Server antwortet. Den liefert gefuehl (gefuehl/base.html, gefuehl-shell.js); finos
+      baut keinen eigenen, damit es genau einen gibt. Zurueck aus dem Verlauf raeumt ihn weg,
+      auch aus dem Zwischenspeicher des Browsers (`pageshow`).
     warum: >
       Auf dem Telefon zeigte nach einem Tipp auf eine Seite nichts, dass geladen wird.
       Bei mehreren Sekunden Wartezeit wirkte der Tipp wie verloren und wurde wiederholt.
     pruefung:
       art: datei_enthaelt
       datei: finos/web/templates/base.html
-      muss: ['lade-balken', 'pageshow']
+      muss: ['gefuehl/base.html']
 
   - id: klappbare-abschnitte
     regel: >
