@@ -1906,6 +1906,12 @@ class Annahmen:
     #: Rentenluecke liest sie hier, statt die Datei selbst zu oeffnen.
     lebenserwartung: int
     aufbrauchen: float
+    #: Krankenversicherung zwischen Aufhoeren und Rente, je Jahr in Cent zu den Preisen des
+    #: Messjahres. None: nicht gerechnet (keine Vorgabe). Gebucht in `rechnen`, ab Aufhoeren.
+    krankenversicherung_cents: int | None = None
+    #: Pauschale Steuer auf Entnahmen im Ruhestand, als Anteil. None: nicht gerechnet. Nur die
+    #: Rentenluecke rechnet sie; die Jahresrechnung hat die Kapitalertragsteuer schon.
+    entnahmesteuer: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -2194,7 +2200,9 @@ def _eingaben(conn: sqlite3.Connection, tempi: tuple[Tempo, ...], *,
             rentenabzug=ann.abzug_renten(assumptions),
             pauschbetrag=ann.sparerpauschbetrag_cents(assumptions),
             lebenserwartung=ann.lebenserwartung(assumptions),
-            aufbrauchen=ann.aufbrauchen(assumptions)),
+            aufbrauchen=ann.aufbrauchen(assumptions),
+            krankenversicherung_cents=ann.krankenversicherung_pa_cents(assumptions),
+            entnahmesteuer=ann.entnahmesteuer(assumptions)),
         zinssaetze=_zs.lesen(),
         grenze=max(int(puffer_cents), 0) if puffer_cents is not None else None,
         depotkonten=depotkonten,
@@ -2229,6 +2237,31 @@ def _wegfall_zeilen(conn: sqlite3.Connection, geladen: list, vertraege: Mapping,
             if vertraege and line.kind == "wegfall" and line.start
             and line.frequency != "einmalig" and not line.nur_kontoprognose
             and zaehlt_in_prognose(line)]
+
+
+def _krankenversicherung_posten(e: Eingaben, year: int, nach: int,
+                                seit: float) -> list[Posten]:
+    """Die Krankenversicherung ohne Arbeit: je Monat von Aufhoeren bis Rentenbeginn.
+
+    Im Ruhestand traegt sie der Abzug auf die Renten (`rentenabzug`), darum endet der Posten
+    mit dem Rentenbeginn. Ohne Aufhoeren gibt es keine Lücke, und ohne Betrag nichts zu buchen.
+    """
+    kv, aufhoer, rente_ab = e.annahmen.krankenversicherung_cents, e.aufhoer, e.rentenbeginn
+    if not kv or aufhoer is None:
+        return []
+    monate = sum(1 for mm in range(nach + 1, 13)
+                 if date(year, mm, 1) >= aufhoer
+                 and (rente_ab is None or date(year, mm, 1) < rente_ab))
+    if not monate:
+        return []
+    jahr = ann.grow(kv, seit, e.annahmen.inflation)
+    bis = monat(rente_ab) if rente_ab else "offen"
+    return [Posten(
+        label="Krankenversicherung ohne Arbeit", cents=-round(jahr * monate / 12),
+        quelle="regel",
+        herleitung=(f"{eur(kv)} je Jahr" + (f" × {faktor((1.0 + e.annahmen.inflation) ** seit)}"
+                                            " Inflation" if seit else "")
+                    + f" × {monate}/12 Monate, {monat(aufhoer)} bis {bis}"))]
 
 
 def _beitrags_wegfaelle(conn: sqlite3.Connection, quellen: tuple, geladen: list,
@@ -2506,6 +2539,7 @@ def rechnen(e: Eingaben, *, end_year: int = 2045,
         posten[ag.OBJEKT] = _objektposten(
             e.objektprognosen, year, base_year, nach, a.inflation,
             {v.property_id: v.ab for v in verkauft})
+        posten["fixkosten"].extend(_krankenversicherung_posten(e, year, nach, seit_messung(year)))
 
         # Ein verkauftes Objekt hoert auf, Miete zu bringen und Kosten zu
         # machen, und sein Erloes kommt einmal. Die Rate verschwindet schon in

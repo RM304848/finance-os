@@ -51,6 +51,8 @@ class Luecke:
     aufbrauchen: float
     kapital_cents: int
     rechenweg: list[str] = field(default_factory=list)
+    #: Die Steuer auf Entnahmen, als Anteil; None: keine. Die Lücke ist dann brutto gerechnet.
+    entnahmesteuer: float | None = None
 
     @property
     def luecke_cents(self) -> int:
@@ -90,11 +92,14 @@ def rechnen(lauf, e: Eingaben) -> Luecke | None:
     a = e.annahmen
     bis_jahr = geburtstag.year + a.lebenserwartung
     rendite, inflation, aufbrauchen = a.rendite_depot, a.inflation, a.aufbrauchen
-    kapital = kapitalbedarf(bedarf - einnahmen, bis_jahr - jahr + 1, rendite,
-                            inflation, aufbrauchen)
+    steuer = a.entnahmesteuer
+    # Die Entnahme ist brutto: was netto fehlt, muss um die Steuer darauf mehr sein. Ohne Steuer
+    # bleibt die Zahl, wie sie war.
+    entnahme = round((bedarf - einnahmen) / (1 - steuer)) if steuer else bedarf - einnahmen
+    kapital = kapitalbedarf(entnahme, bis_jahr - jahr + 1, rendite, inflation, aufbrauchen)
     luecke = Luecke(beginn=beginn, jahr=jahr, bis_jahr=bis_jahr, bedarf_cents=bedarf,
                einnahmen_cents=einnahmen, rendite=rendite, inflation=inflation,
-               aufbrauchen=aufbrauchen, kapital_cents=kapital)
+               aufbrauchen=aufbrauchen, kapital_cents=kapital, entnahmesteuer=steuer)
     luecke.rechenweg = [
         (f"Laufende Ausgaben {jahr}: {eur(bedarf)} — heutiger Konsum und was dann "
          "noch läuft, mit der Inflation fortgeschrieben"),
@@ -109,6 +114,15 @@ def rechnen(lauf, e: Eingaben) -> Luecke | None:
         luecke.rechenweg.append(
             f"Ziel ist das Kapital zum Rentenbeginn; die Jahre vom Aufhören {monat(e.aufhoer)} "
             "bis zum Rentenbeginn sind darin nicht enthalten")
+        if a.krankenversicherung_cents:
+            luecke.rechenweg.append(
+                f"Krankenversicherung von {monat(e.aufhoer)} bis {monat(beginn)}: "
+                f"{eur(a.krankenversicherung_cents)} je Jahr, in der Hochrechnung gebucht und "
+                "nicht im Ziel; ab Rente deckt der Abzug auf die Renten sie")
+    if steuer and luecke.luecke_cents:
+        luecke.rechenweg.append(
+            f"Entnahmesteuer {prozent(steuer)} pauschal auf die Entnahme: brutto "
+            f"{eur(entnahme)} im Jahr statt {eur(bedarf - einnahmen)} netto")
     return luecke
 
 

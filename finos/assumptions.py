@@ -282,3 +282,38 @@ def aufbrauchen(path: Path | str = PATH) -> float:
 def abzug_renten(path: Path | str = PATH) -> float:
     """Anteil einer Rente, der fuer Steuer und Krankenversicherung abgeht."""
     return float(get("ruhestand", "abzug_renten", path=path, default=0.25))
+
+
+def krankenversicherung_pa_cents(path: Path | str = PATH) -> int | None:
+    """Was die Krankenversicherung zwischen Aufhoeren und Rente kostet: je Jahr, in Cent, zu
+    den Preisen des Messjahres (wie `miete` der Objekte) und mit der Inflation fortgeschrieben.
+
+    Keine Vorgabe: steht nichts in der Datei, gibt es None, und nichts wird gebucht. Ein
+    Wert, der keine ganze Zahl von null oder mehr ist, zaehlt wie nicht gesetzt.
+    """
+    wert = get("ruhestand", "krankenversicherung_pa_cents", path=path, default="")
+    if wert in ("", None) or isinstance(wert, bool):
+        return None
+    try:
+        cents = int(wert)
+    except (TypeError, ValueError):
+        return None
+    return cents if cents >= 0 and cents == wert else None
+
+
+def entnahmesteuer(path: Path | str = PATH) -> float | None:
+    """Pauschale Steuer auf eine Entnahme aus dem Kapital, als Anteil (0,2 fuer 20 %) -- oder None.
+
+    Keine Vorgabe. Gilt in der Rentenluecke fuer die Entnahmen im Ruhestand. Die Jahresrechnung
+    braucht sie nicht: Verkaufsgewinne aus dem Depot tragen dort schon die Kapitalertragsteuer
+    (`steuersatz_kapital`), eine zweite Pauschale darauf zaehlte sie doppelt. Ein Wert von null
+    oder mehr und unter eins; alles andere zaehlt wie nicht gesetzt.
+    """
+    wert = get("ruhestand", "entnahmesteuer", path=path, default="")
+    if wert in ("", None) or isinstance(wert, bool):
+        return None
+    try:
+        satz = float(wert)
+    except (TypeError, ValueError):
+        return None
+    return satz if 0.0 <= satz < 1.0 else None

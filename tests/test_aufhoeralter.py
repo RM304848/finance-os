@@ -222,3 +222,123 @@ def test_the_luecke_text_says_the_target_leaves_out_the_years_before_the_pension
     weg_ohne = rl.rechnen(jm.rechnen(ohne, end_year=2070), ohne)
     assert any("Aufhören" in z and "nicht enthalten" in z for z in weg_mit.rechenweg)
     assert not any("nicht enthalten" in z for z in weg_ohne.rechenweg)
+
+
+# --- Krankenversicherung und Entnahmesteuer (Ticket 003). Erfundene, runde Zahlen. ---
+
+def _mit(e, **annahmen):
+    return dataclasses.replace(e, annahmen=dataclasses.replace(e.annahmen, **annahmen))
+
+
+def _kv_posten(lauf, year):
+    return [p for p in _jahr(lauf, year).posten["fixkosten"]
+            if p.label.startswith("Krankenversicherung")]
+
+
+def test_without_the_two_assumptions_no_number_changes(conn):
+    e = _eingaben(conn, aufhoer=AUFHOEREN)
+    ohne = jm.rechnen(e, end_year=2050)
+    leer = jm.rechnen(_mit(e, krankenversicherung_cents=0, entnahmesteuer=None), end_year=2050)
+    assert [y.closing_cents for y in ohne.years] == [y.closing_cents for y in leer.years]
+    assert not any(_kv_posten(ohne, y.year) for y in ohne.years)
+
+
+def test_the_insurance_is_booked_by_the_month_from_the_stop_to_the_pension(conn):
+    e = _mit(_eingaben(conn, aufhoer=AUFHOEREN), inflation=0.0,
+             krankenversicherung_cents=1_200_000)
+    lauf = jm.rechnen(e, end_year=2050)
+
+    def kv(year):
+        return sum(p.cents for p in _kv_posten(lauf, year))
+
+    assert kv(2039) == 0
+    assert kv(2040) == -500_000      # Aug bis Dez: 5/12 von 1.200.000
+    assert kv(2041) == -1_200_000
+    assert kv(2047) == -700_000      # Jan bis Jul bis zum Rentenbeginn: 7/12
+    assert kv(2048) == 0
+
+
+def test_the_insurance_follows_inflation_from_the_measuring_year(conn):
+    e = _mit(_eingaben(conn, aufhoer=AUFHOEREN), inflation=0.02,
+             krankenversicherung_cents=1_200_000)
+    lauf = jm.rechnen(e, end_year=2050)
+    spaet = sum(p.cents for p in _kv_posten(lauf, 2041))
+    # 2041 liegt rund fuenfzehn Jahre nach dem Messjahr: mehr als nominal, aber nicht beliebig.
+    assert -1_200_000 * 1.02 ** 16 < spaet < -1_200_000 * 1.02 ** 14
+
+
+def test_without_a_stop_there_is_no_work_gap_to_insure(conn):
+    e = _mit(_eingaben(conn, aufhoer=None), krankenversicherung_cents=1_200_000)
+    lauf = jm.rechnen(e, end_year=2050)
+    assert not any(_kv_posten(lauf, y.year) for y in lauf.years)
+
+
+def test_the_withdrawal_tax_does_not_change_the_yearly_projection(conn):
+    """Verkaufsgewinne tragen die Kapitalertragsteuer schon; die Pauschale zaehlte sie doppelt."""
+    e = _eingaben(conn, aufhoer=AUFHOEREN)
+    ohne = jm.rechnen(e, end_year=2050)
+    mit = jm.rechnen(_mit(e, entnahmesteuer=0.25), end_year=2050)
+    assert [y.closing_cents for y in ohne.years] == [y.closing_cents for y in mit.years]
+
+
+def test_the_pension_gap_grosses_the_withdrawal_up_and_names_both_costs(conn):
+    from finos.forecast import rentenluecke as rl
+
+    e = _mit(_eingaben(conn, aufhoer=AUFHOEREN), krankenversicherung_cents=1_200_000)
+    lauf = jm.rechnen(e, end_year=2050)
+    ohne = rl.rechnen(lauf, _mit(e, entnahmesteuer=None, krankenversicherung_cents=None))
+    mit = rl.rechnen(lauf, _mit(e, entnahmesteuer=0.25))
+    netto = mit.bedarf_cents - mit.einnahmen_cents
+    assert netto > 0, "die Rechnung braucht eine Lücke, sonst prueft sie nichts"
+    assert mit.kapital_cents == rl.kapitalbedarf(round(netto / 0.75), mit.jahre, mit.rendite,
+                                                 mit.inflation, mit.aufbrauchen)
+    assert mit.kapital_cents > ohne.kapital_cents
+    text = "\n".join(mit.rechenweg)
+    assert "Entnahmesteuer 25,00 %" in text
+    assert "Krankenversicherung von" in text
+    assert "Krankenversicherung" not in "\n".join(ohne.rechenweg)
+
+
+def test_the_gap_costs_are_not_counted_twice_in_the_pension_years(conn):
+    """Ab Rentenbeginn deckt der Abzug auf die Renten die KV; die Buchung endet."""
+    e = _mit(_eingaben(conn, aufhoer=AUFHOEREN), inflation=0.0,
+             krankenversicherung_cents=1_200_000)
+    lauf = jm.rechnen(e, end_year=2050)
+    assert all(not _kv_posten(lauf, y) for y in range(2048, 2051))
+
+
+@pytest.mark.parametrize("wert, erwartet", [
+    (None, None), ("", None), (True, None), (12.5, None), (-5, None), ("viel", None),
+    (0, 0), (1_200_000, 1_200_000)])
+def test_the_insurance_reads_only_whole_non_negative_amounts(tmp_path, wert, erwartet):
+    from finos import assumptions as ann
+
+    datei = tmp_path / "assumptions.yaml"
+    datei.write_text(yaml.safe_dump({"ruhestand": {"krankenversicherung_pa_cents": wert}}),
+                     encoding="utf-8")
+    assert ann.krankenversicherung_pa_cents(datei) == erwartet
+
+
+@pytest.mark.parametrize("wert, erwartet", [
+    (None, None), (True, None), (-0.1, None), (1.0, None), ("x", None),
+    (0.0, 0.0), (0.25, 0.25)])
+def test_the_withdrawal_tax_reads_only_a_share_below_one(tmp_path, wert, erwartet):
+    from finos import assumptions as ann
+
+    datei = tmp_path / "assumptions.yaml"
+    datei.write_text(yaml.safe_dump({"ruhestand": {"entnahmesteuer": wert}}), encoding="utf-8")
+    assert ann.entnahmesteuer(datei) == erwartet
+
+
+def test_neither_assumption_has_a_default_or_a_form_field(tmp_path):
+    """Keine Vorgabe im Code und keine Stellschraube: sie stehen nur in der Datei, nie gesetzt."""
+    from finos import assumptions as ann
+
+    datei = tmp_path / "assumptions.yaml"
+    datei.write_text("ruhestand: {}\n", encoding="utf-8")
+    assert ann.krankenversicherung_pa_cents(datei) is None
+    assert ann.entnahmesteuer(datei) is None
+    assert "krankenversicherung_pa_cents" not in ann.VORGABEN
+    assert "entnahmesteuer" not in ann.VORGABEN
+    assert "krankenversicherung_pa_cents" not in ann.UEBERSCHREIBBAR
+    assert "entnahmesteuer" not in ann.UEBERSCHREIBBAR
