@@ -1617,7 +1617,7 @@ def _policenjahr(e: Eingaben, year: int, nach: int, share: float, anteile: dict[
         beitraege=_policenbeitraege(e, fort, share))
 
 
-def _arbeitsende(rente_ab: date | None, aufhoer: date | None) -> date | None:
+def arbeitsende(rente_ab: date | None, aufhoer: date | None) -> date | None:
     """Das Ende der Arbeit: das Aufhoeren, wenn es vor dem Rentenbeginn liegt."""
     if aufhoer is None:
         return rente_ab
@@ -1659,7 +1659,7 @@ def _modelltext(q, beginn: date) -> str:
 
 
 def _kapitalposten(q, beginn: date, year: int, inflation: float, abzug: float,
-                   teilzeit: tuple, arbeit_ende: date | None) -> Posten:
+                   teilzeit: tuple, gehalt_bis: date | None) -> Posten:
     """Ein Kapital ohne Police, einmal ausgezahlt, ohne Abzug versteuert.
 
     Eine betriebliche Altersvorsorge mit Modell nennt ihren Satz immer. Bei
@@ -1667,12 +1667,16 @@ def _kapitalposten(q, beginn: date, year: int, inflation: float, abzug: float,
     (`renten.auszahlung_cents`).
     """
     schreiben = _renten.nominal_cents(q, year, inflation)
-    cents = (_renten.auszahlung_cents(q, beginn, _anteil_im_monat(teilzeit), arbeit_ende)
-             if q.hat_modell and teilzeit else schreiben)
+    cents = (_renten.auszahlung_cents(q, beginn, _anteil_im_monat(teilzeit), gehalt_bis)
+             if q.hat_modell and (teilzeit or gehalt_bis is not None) else schreiben)
     netto = round(cents * (1 - abzug))
     abzug_text = f"{monat(beginn)} − {round(abzug * 100)} % Steuer und KV"
     modell = q.hat_modell and _renten.satz(q, beginn) is not None
-    if cents != schreiben:
+    if cents != schreiben and not teilzeit:
+        herleitung = (f"Kapital {eur(cents)} statt {eur(schreiben)} laut Schreiben: der "
+                      f"Beitrag des Arbeitgebers endet mit dem Gehalt am {monat(gehalt_bis)} "
+                      f"({_modelltext(q, beginn)}), {abzug_text}")
+    elif cents != schreiben:
         herleitung = (f"Kapital {eur(cents)} statt {eur(schreiben)} laut Schreiben: der "
                       "Beitrag des Arbeitgebers sinkt mit der Teilzeit "
                       f"({_modelltext(q, beginn)}), {abzug_text}")
@@ -1687,7 +1691,7 @@ def _kapitalposten(q, beginn: date, year: int, inflation: float, abzug: float,
 
 def _rentenposten(quellen: list, year: int, after_month: int, inflation: float,
                   abzug: float, beginn_von=_renten.beginn, teilzeit: tuple = (),
-                  arbeit_ende: date | None = None, fehlend: float = 0.0) -> list[Posten]:
+                  gehalt_bis: date | None = None, fehlend: float = 0.0) -> list[Posten]:
     """Je Rente ein Posten: der Betrag des Schreibens, nominal und nach Abzug.
 
     Heutige Kaufkraft waechst mit der Inflation -- Rentenanpassungen sind
@@ -1696,11 +1700,11 @@ def _rentenposten(quellen: list, year: int, after_month: int, inflation: float,
 
     `beginn_von` sagt, ab wann eine Quelle zahlt. Ohne eigenes Datum fragt
     `renten.beginn` die Einrichtung, und das darf `rechnen` nicht je Jahr tun.
-    `teilzeit` sind die Teilzeitzeilen eingeschalteter Klammern, `arbeit_ende` das
-    Ende des Gehalts: beides trifft nur eine betriebliche Altersvorsorge mit Modell.
+    `teilzeit` sind die Teilzeitzeilen eingeschalteter Klammern, `gehalt_bis` das Ende
+    der Arbeitgeberbeitraege: beides trifft nur eine betriebliche Altersvorsorge mit Modell.
     `fehlend` sind die Beitragsjahre ohne Beitrag bis zum Rentenbeginn: Die gesetzliche
-    Rente mindert sich um den Anteil je Jahr, den `kuerzung_je_fehlendem_jahr` nennt; ohne
-    diese Angabe bleibt sie, wie das Schreiben sie nennt, und die Herleitung sagt das.
+    Rente mindert sich um den Anteil je Jahr, den `kuerzung_je_fehlendem_jahr` nennt, und
+    hoechstens um das Ganze. Ohne diese Angabe bleibt sie, wie das Schreiben sie nennt.
     """
     out = []
     for q in quellen:
@@ -1711,7 +1715,7 @@ def _rentenposten(quellen: list, year: int, after_month: int, inflation: float,
         if q.art == "kapital":
             if q.konto is None and beginn.year == year and beginn.month > after_month:
                 out.append(_kapitalposten(q, beginn, year, inflation, abzug, teilzeit,
-                                          arbeit_ende))
+                                          gehalt_bis))
             continue
         n = sum(1 for mm in range(after_month + 1, 13) if date(year, mm, 1) >= beginn)
         if not n:
@@ -1719,12 +1723,9 @@ def _rentenposten(quellen: list, year: int, after_month: int, inflation: float,
         schreiben_monat = _renten.nominal_cents(q, year, inflation)
         je_monat, kuerzung = schreiben_monat, ""
         if fehlend and q.kuerzung_je_fehlendem_jahr is not None:
-            anteil = q.kuerzung_je_fehlendem_jahr * fehlend
+            anteil = min(1.0, q.kuerzung_je_fehlendem_jahr * fehlend)
             je_monat = round(schreiben_monat * (1 - anteil))
             kuerzung = f" − {prozent(anteil)} für {_jahre(fehlend)} fehlende Beitragsjahre"
-        elif fehlend and q.art == "rente":
-            kuerzung = (f" (ohne Kürzung für {_jahre(fehlend)} fehlende Beitragsjahre: "
-                        "kuerzung_je_fehlendem_jahr in renten.yaml nicht eingetragen)")
         netto = round(je_monat * (1 - abzug))
         out.append(Posten(
             label=q.name, cents=netto * n, quelle="vertrag", verweis=verweis,
@@ -2444,9 +2445,12 @@ def rechnen(e: Eingaben, *, end_year: int = 2045,
     kredit_endet = {v.loan_id: v.ab for v in verkauft if v.loan_id}
     rente_ab = e.rentenbeginn
     # Gehalt und Sparen enden beim Aufhoeren, die Renten bleiben beim Rentenbeginn.
-    arbeit_ende = _arbeitsende(rente_ab, e.aufhoer)
+    arbeit_ende = arbeitsende(rente_ab, e.aufhoer)
     ende_wort = "Rentenbeginn" if arbeit_ende == rente_ab else "Aufhören"
     fehlend = _fehlende_jahre(e.aufhoer, rente_ab)
+    # Die Betriebsrente zahlt bis zum Ende der Arbeit, wenn es ein Aufhoeren gibt oder eine
+    # Teilzeit laeuft; ohne beides bleibt es bei dem, was das Schreiben nennt.
+    bav_ende = arbeit_ende if e.teilzeit or arbeit_ende != rente_ab else None
 
     def beginn_von(q) -> date | None:
         return e.rentenbeginne[q.id]
@@ -2483,7 +2487,7 @@ def rechnen(e: Eingaben, *, end_year: int = 2045,
         posten["policen"], posten["policen_beitrag"] = pj.umgeschichtet, pj.beitraege
         posten[RENTE] = _rentenposten(e.rentenquellen, year, nach, a.inflation,
                                       a.rentenabzug, beginn_von, e.teilzeit,
-                                      arbeit_ende, fehlend) + pj.verrentet
+                                      bav_ende, fehlend) + pj.verrentet
 
         # Kredite und datierte Posten tragen ihr eigenes Datum, sie brauchen
         # keinen Anteil -- aber im Basisjahr zaehlen nur die Monate, die noch

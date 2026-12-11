@@ -58,12 +58,17 @@ def aus_spec(roh: dict) -> dict:
             "krankenversicherung": str(person.get("krankenversicherung") or ""),
             "rente_ab_alter": int((roh.get("schwellen") or {}).get("grv_ab_alter")
                                   or RENTE_AB_ALTER),
-            "aufhoeren_ab_alter": _alter((roh.get("schwellen") or {}).get("aufhoeren_ab_alter"))}
+            "aufhoeren_ab_alter": _aufhoeren(
+                (roh.get("schwellen") or {}).get("aufhoeren_ab_alter"))}
 
 
-def _alter(wert) -> int | None:
-    """Ein Alter aus der Datei; leer heisst: kein eigenes Aufhoeralter."""
-    return None if wert in (None, "") else int(wert)
+def _aufhoeren(wert) -> int | None:
+    """Das Aufhoeralter aus der Datei: eine ganze Zahl von 18 bis 100. Alles andere, auch
+    `true`, 60,9 oder Text, gilt als nicht gesetzt -- so beendet ein falscher Wert kein Gehalt
+    und bricht keine Seite ab."""
+    if isinstance(wert, bool) or not isinstance(wert, int) or not 18 <= wert <= 100:
+        return None
+    return wert
 
 
 def angaben(config_dir: Path | None = None) -> dict:

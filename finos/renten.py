@@ -275,10 +275,11 @@ def _endwert(q: Quelle, beginn: date, satz: float,
     monat = date(q.stand_wert.year, q.stand_wert.month, 1)
     while monat < beginn:
         beitrag = je_monat
-        if anteil_im_monat is not None:
+        if gehalt_bis is not None and monat >= gehalt_bis:
+            beitrag = 0.0
+        elif anteil_im_monat is not None:
             anteil = anteil_im_monat(monat)
-            beitrag = 0.0 if gehalt_bis is not None and monat >= gehalt_bis \
-                else je_monat * (1.0 if anteil is None else anteil)
+            beitrag = je_monat * (1.0 if anteil is None else anteil)
         wert = wert * monatlich + beitrag
         monat = date(monat.year + monat.month // 12, monat.month % 12 + 1, 1)
     return wert
@@ -333,12 +334,12 @@ def auszahlung_cents(q: Quelle, beginn: date,
                      gehalt_bis: date | None = None) -> int:
     """Was die Quelle zu `beginn` auszahlt, nominal und vor Abzug.
 
-    Ohne Modell, ohne Teilzeit (`anteil_im_monat` None) oder ohne Monate zum
-    Verzinsen ist es `cents`, wie im Schreiben. Mit Teilzeit rechnet derselbe
-    Satz mit dem Beitrag, der noch fliesst (`_endwert`).
+    Ohne Modell, oder ohne Teilzeit und ohne Ende des Gehalts (`gehalt_bis` None), ist es
+    `cents`, wie im Schreiben. Sonst rechnet derselbe Satz mit dem Beitrag, der noch
+    fliesst (`_endwert`): Teilzeit senkt ihn, ein Ende des Gehalts stoppt ihn ganz.
     """
     s = satz(q, beginn)
-    if s is None or anteil_im_monat is None:
+    if s is None or (anteil_im_monat is None and gehalt_bis is None):
         return q.cents
     return round(_endwert(q, beginn, s, anteil_im_monat, gehalt_bis))
 

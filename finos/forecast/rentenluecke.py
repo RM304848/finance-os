@@ -30,7 +30,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import TYPE_CHECKING
 
-from finos.forecast.herkunft import eur, prozent
+from finos.forecast.herkunft import eur, monat, prozent
 
 if TYPE_CHECKING:
     from finos.forecast.jahre import Eingaben
@@ -105,6 +105,10 @@ def rechnen(lauf, e: Eingaben) -> Luecke | None:
          f"mit {prozent(rendite)}, {round(aufbrauchen * 100)} % aufgebraucht"),
         f"Kapital zum Rentenbeginn {beginn.strftime('%Y-%m')}: {eur(kapital)}",
     ]
+    if e.aufhoer is not None and e.aufhoer < beginn:
+        luecke.rechenweg.append(
+            f"Ziel ist das Kapital zum Rentenbeginn; die Jahre vom Aufhören {monat(e.aufhoer)} "
+            "bis zum Rentenbeginn sind darin nicht enthalten")
     return luecke
 
 

@@ -18,7 +18,8 @@ from finos.web.basis import TEMPLATES
 router = APIRouter()
 
 
-def _modellzeilen(quellen, rentenbeginn: date | None, jm) -> dict[str, str]:
+def _modellzeilen(quellen, rentenbeginn: date | None, jm,
+                  arbeit_ende: date | None) -> dict[str, str]:
     """Je betrieblicher Altersvorsorge mit Modell, was sie auszahlt und woraus.
 
     Die Teilzeit kommt aus den Annahmen, ob die Klammer an ist oder nicht: Die
@@ -37,7 +38,7 @@ def _modellzeilen(quellen, rentenbeginn: date | None, jm) -> dict[str, str]:
         if beginn is None:
             continue
         try:
-            aus[q.id] = jm.modellzeile(q, beginn, teilzeit, rentenbeginn)
+            aus[q.id] = jm.modellzeile(q, beginn, teilzeit, arbeit_ende)
         except ValueError as fehler:
             aus[q.id] = str(fehler)
     return aus
@@ -54,12 +55,14 @@ def renten(request: Request):
 
     heute = date.today()
     schwelle = _ann.kostenschwelle_pa()
-    beginn = _person.rentenbeginn()
+    angaben = _person.angaben()
+    beginn = _person.rentenbeginn_aus(angaben)
+    aufhoer = _person.aufhoerbeginn_aus(angaben)
     quellen = _renten.quellen()
     # Der Vergleich rechnet die Hochrechnung; ohne sie und ohne Pruefwert gibt es keinen.
     pruef = (_jm.pruefvergleiche(eingaben_der_hochrechnung())
              if _module.seite_an("/hochrechnung") and any(q.pruefwert for q in quellen) else {})
-    modell = _modellzeilen(quellen, beginn, _jm)
+    modell = _modellzeilen(quellen, beginn, _jm, _jm.arbeitsende(beginn, aufhoer))
     zeilen = [{
         "pruefung": pruef.get(q.id, ""), "modell": modell.get(q.id, ""),
         "q": q, "aktuell": q.aktuell(heute),
