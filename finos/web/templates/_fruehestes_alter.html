@@ -1,0 +1,19 @@
+{# Stueck der Karte Rentenluecke, von /ziele/fruehestes-alter eingesetzt. Die Rechnung steht in der Route. #}
+{% if fehlt %}
+<p class="muted klein">Ohne Geburtsdatum gibt es nichts zu rechnen.</p>
+{% else %}
+<div class="wrap">
+  <table>
+    <thead><tr><th></th>{% for s in spalten %}<th class="num">{{ s.titel }}<br><span class="fein muted">{{ s.wie }}</span></th>{% endfor %}</tr></thead>
+    <tbody>
+      <tr><td>Frühestes Aufhören</td>{% for s in spalten %}<td class="num">{{ s.ohne }}</td>{% endfor %}</tr>
+      <tr><td>Mit {{ sparen }} mehr im Monat</td>{% for s in spalten %}<td class="num">{{ s.mit }}</td>{% endfor %}</tr>
+    </tbody>
+  </table>
+</div>
+<p class="muted fein">Rentenbeginn {{ rentenbeginn }}</p>
+<details class="rechenweg-ziel">
+  <summary class="muted klein">Rechenweg je Rendite</summary>
+  <ul class="klein muted">{% for s in spalten %}{% if s.weg %}<li>{{ s.titel }}: {{ s.weg }}</li>{% endif %}{% endfor %}</ul>
+</details>
+{% endif %}

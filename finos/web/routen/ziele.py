@@ -11,17 +11,20 @@ from finos import bestaende
 from finos import notizen as _notizen
 from finos import person as _person
 from finos.dateien import yaml_lesen, yaml_schreiben
+from finos.forecast import fruehestes_alter as _fa
 from finos.forecast import jahre as _jm
 from finos.forecast import rentenluecke as _rl
 from finos.forecast import ueberblick as _ueberblick
 from finos.forecast import ziel_monat as _zm
 from finos.forecast import ziele as _ziele
+from finos.forecast.herkunft import eur, monat, prozent
 from finos.web.basis import (
     CONFIG_DIR,
     TEMPLATES,
     _slug,
     conn,
     notiz_felder,
+    stueck,
 )
 
 router = APIRouter()
@@ -67,19 +70,7 @@ def ziele_kontext() -> dict:
     c = conn()
     try:
         merged = bestaende.zusammenfuehren(c, _lesen("balances.yaml"))
-        # Der Horizont folgt dem spaetesten Stichtag, statt die Ziele auf ihn
-        # zurechtzustutzen -- und reicht bis ins erste volle Rentenjahr, aus
-        # dem die Rentenluecke ihren Bedarf nimmt.
-        #
-        # Beide Tempi aus EINEM Einlesen: sie unterscheiden sich nur in der
-        # Basis, und jedes weitere Lesen kostete ein Vielfaches einer Rechnung.
-        je_tempo = _jm.eingaben_je_tempo(
-            c, opening_cents=_ziele.liquid_cents(merged),
-            toepfe=_ziele.toepfe(merged),
-            depot_gewinn_cents=_ziele.depot_gewinn(merged),
-            puffer_cents=_ziele.puffer_cents(goals),
-            policen_je_konto=_ziele.policen_je_konto(merged),
-            tagesgeld_je_konto=_ziele.tagesgeld_je_konto(merged))
+        je_tempo = _eingaben_je_tempo(c, goals, merged)
         ende = max([2045, *_ziel_jahre(goals), *_rentenjahr()])
         lauf = _jm.rechnen(je_tempo["schnitt"], end_year=ende)
         lauf_juengst = _jm.rechnen(je_tempo["juengst"], end_year=ende)
@@ -129,6 +120,80 @@ def ziele_kontext() -> dict:
             # Die Rentenluecke ist immer ein Ziel;
             # ohne Geburtsdatum sagt die Seite, was fehlt.
             "rentenluecke_fehlt": luecke is None}
+
+
+def _eingaben_je_tempo(c, goals: dict, merged: dict) -> dict:
+    """Die Eingaben beider Tempi aus Ziel und Bestand. Der Horizont folgt dem spaetesten
+    Stichtag, statt die Ziele auf ihn zurechtzustutzen (`ziele_kontext`).
+
+    Beide Tempi aus EINEM Einlesen: sie unterscheiden sich nur in der Basis, und jedes weitere
+    Lesen kostete ein Vielfaches einer Rechnung.
+    """
+    return _jm.eingaben_je_tempo(
+        c, opening_cents=_ziele.liquid_cents(merged),
+        toepfe=_ziele.toepfe(merged),
+        depot_gewinn_cents=_ziele.depot_gewinn(merged),
+        puffer_cents=_ziele.puffer_cents(goals),
+        policen_je_konto=_ziele.policen_je_konto(merged),
+        tagesgeld_je_konto=_ziele.tagesgeld_je_konto(merged))
+
+
+@router.get("/ziele/fruehestes-alter", response_class=HTMLResponse)
+def fruehestes_alter():
+    """Das fruehestmoegliche Aufhoeralter, auf Anfrage gerechnet, nicht bei jedem Laden.
+
+    Ein Stueck Seite, das die Karte der Rentenluecke einsetzt. Nichts wird gespeichert.
+    """
+    goals = _ziele.aus_spec(_lesen(DATEI))
+    c = conn()
+    try:
+        merged = bestaende.zusammenfuehren(c, _lesen("balances.yaml"))
+        schnitt = _eingaben_je_tempo(c, goals, merged)["schnitt"]
+        ende = max([2045, *_ziel_jahre(goals), *_rentenjahr()])
+        ergebnis = _fa.rechnen_alle(schnitt, rendite=schnitt.annahmen.rendite_depot,
+                                    end_year=ende, heute=date.today())
+    finally:
+        c.close()
+    return HTMLResponse(stueck("_fruehestes_alter.html", **_fruehestes_alter_text(ergebnis)))
+
+
+def _fruehestes_alter_text(ergebnis: dict) -> dict:
+    """Die Zahlen der Tabelle als Text, wie die Seite sie zeigt. Die Vorlage hat keine Rechnung."""
+    if ergebnis["fehlt"]:
+        return {"fehlt": True}
+    beginn = ergebnis["rentenbeginn"]
+    spalten = []
+    for s in ergebnis["spalten"]:
+        titel = _fa.TITEL[s["abzug"]]
+        spalten.append({
+            "titel": prozent(s["satz"]),
+            "wie": titel,
+            "ohne": _fruehe_zelle(s["ohne"]),
+            "mit": _fruehe_zelle(s["mit"], vergleich=s["ohne"]),
+            "weg": _fruehe_weg(s["ohne"]),
+        })
+    return {"fehlt": False, "rentenbeginn": monat(beginn), "sparen": eur(_fa.MEHR_SPAREN_CENTS),
+            "spalten": spalten}
+
+
+def _fruehe_zelle(p, vergleich=None) -> str:
+    if p is None:
+        return "nicht bis zum Rentenbeginn"
+    text = f"{p.alter} Jahre · {monat(p.aufhoer)}"
+    if vergleich is not None:
+        frueher = vergleich.alter - p.alter
+        if frueher > 0:
+            text += f" · {frueher} {'Jahr' if frueher == 1 else 'Jahre'} früher"
+        elif frueher == 0:
+            text += " · wie ohne"
+    return text
+
+
+def _fruehe_weg(p) -> str:
+    if p is None:
+        return ""
+    return (f"Kapital am Rentenbeginn {eur(p.kapital_cents)}, Rentenlücke "
+            f"{eur(p.ziel_cents)}, kleinster Tagesgeld-Stand {eur(p.tiefster_tagesgeld_cents)}")
 
 
 def _annahmen_der_uebersicht(a) -> dict:

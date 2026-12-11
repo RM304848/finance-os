@@ -1410,6 +1410,21 @@ def _gehaltsposten(year: int, base_year: int, nach: int, share: float,
                    herleitung=text, verweis="einkommen/gehalt")]
 
 
+def _mehr_sparen_posten(e: Eingaben, year: int, nach: int,
+                        arbeit_ende: date | None) -> list[Posten]:
+    """Das zusaetzliche Sparen je Monat (`Eingaben.mehr_sparen_cents`), bis die Arbeit endet.
+
+    Im Gehaltsblock, weil es aus der Arbeit kommt und mit ihr endet. Die Rentenluecke zaehlt den
+    Gehaltsblock nicht zu den Einnahmen, ihr Ziel bleibt also gleich.
+    """
+    monate = _arbeitsmonate(year, nach, arbeit_ende)
+    if not e.mehr_sparen_cents or not monate:
+        return []
+    return [Posten(label="Mehr sparen", cents=e.mehr_sparen_cents * monate, quelle="annahme",
+                   herleitung=f"{eur(e.mehr_sparen_cents)} je Monat × {monate} Monate, "
+                              "solange gearbeitet wird")]
+
+
 @dataclass(frozen=True, slots=True)
 class _Policenjahr:
     """Was die Policen in einem Jahr tun, damit `rechnen` es nur einsetzt."""
@@ -2048,6 +2063,9 @@ class Eingaben:
     #: None heisst: bis zum Rentenbeginn. Gehalt, Teilzeit und die Entnahme aus dem Depot
     #: richten sich danach; die Renten bleiben beim Rentenbeginn.
     aufhoer: date | None = None
+    #: Zusaetzlich gespartes Geld je Monat, solange gearbeitet wird (Gehaltsblock). 0: nichts.
+    #: Nur die Suche nach dem fruehesten Aufhoeralter (`fruehestes_alter`) setzt es.
+    mehr_sparen_cents: int = 0
 
 
 def eingaben(conn: sqlite3.Connection, *, base_year: int | None = None,
@@ -2535,7 +2553,8 @@ def rechnen(e: Eingaben, *, end_year: int = 2045,
 
         posten["gehalt"] = _gehaltsposten(
             year, base_year, nach, share, a, arbeit_ende, ende_wort) + _teilzeitposten(
-                e.teilzeit, year, nach, _salary(year, base_year, a), arbeit_ende)
+                e.teilzeit, year, nach, _salary(year, base_year, a), arbeit_ende) + (
+                _mehr_sparen_posten(e, year, nach, arbeit_ende))
         pj = _policenjahr(e, year, nach, share, anteile, po, start, beginn_von, anteil_text)
         posten["policen"], posten["policen_beitrag"] = pj.umgeschichtet, pj.beitraege
         posten[RENTE] = _rentenposten(e.rentenquellen, year, nach, a.inflation,

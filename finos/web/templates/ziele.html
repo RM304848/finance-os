@@ -145,6 +145,13 @@
   {# Der Rechenweg gehört zu jeder Karte, die eine Rate mit Rendite zeigt, und
      zur gerechneten Rentenlücke. Gedreht wird dort auf /annahmen und
      /einrichtung, die Renten im Monatsabschluss. #}
+  {% if t.fest %}
+  <div class="fruehestes-alter" style="margin-top:.4rem">
+    <button onclick="fruehestesAlter(this)"
+      title="Jedes Lebensjahr bis zum Rentenalter gegen Kapital und Tagesgeld geprüft">Frühestes Aufhören rechnen</button>
+    <div id="fa-ergebnis" style="margin-top:.5rem"></div>
+  </div>
+  {% endif %}
   {% if t.fest or t.mit_rendite_herleitung %}
   <details class="rechenweg-ziel">
     <summary class="muted klein">
@@ -326,6 +333,16 @@ async function anlegen(){
   liste.addEventListener('pointerup', fertig);
   liste.addEventListener('pointercancel', fertig);
 })();
+// Das früheste Aufhören wird erst auf Knopfdruck gerechnet und eingesetzt.
+async function fruehestesAlter(knopf){
+  const ziel = document.getElementById('fa-ergebnis');
+  knopf.disabled = true;
+  ziel.textContent = 'Rechnet …';
+  const r = await fetch('{{ B }}/ziele/fruehestes-alter');
+  ziel.innerHTML = r.ok ? await r.text() : '';
+  if (!r.ok) { ziel.textContent = 'Die Rechnung ist fehlgeschlagen.'; ziel.className = 'neg fein'; }
+  knopf.disabled = false;
+}
 async function loeschen(knopf, id, name){
   if (!rueckfrage(`Ziel „${name}“ löschen?`, knopf)) return;
   const r = await fetch('{{ B }}/api/ziel', {method:'POST',
