@@ -1891,7 +1891,8 @@ def test_lebensplan_every_reader_of_person_angaben_reads_what_it_read_before():
 
     neu, _ = _legen(LEBEN_PAAR, LEBEN, LEBEN_SEITE)
     assert person.aus_spec(neu) == {"geburtsdatum": date(1981, 8, 16),
-                                    "krankenversicherung": "privat", "rente_ab_alter": 65}
+                                    "krankenversicherung": "privat", "rente_ab_alter": 65,
+                                    "aufhoeren_ab_alter": None}
     assert person.rentenbeginn_aus(person.aus_spec(neu)) == date(2046, 9, 1)
 
 
@@ -2157,7 +2158,7 @@ def test_the_readers_and_writers_of_rules_accounts_and_lebensplan_know_only_the_
     assert [k["id"] for k in konten.laden(config)] == ["giro-a", "tag-a", "alt-a"]
     assert person.angaben(config) == {"geburtsdatum": date(1980, 7, 15),
                                       "krankenversicherung": "gesetzlich",
-                                      "rente_ab_alter": 67}
+                                      "rente_ab_alter": 67, "aufhoeren_ab_alter": None}
 
     # Die Schreiber lassen die Seitendateien liegen.
     e, _ = rw.entwurf({**rw.formwerte(rw.laden(config / "rules.yaml")[0]), "id": "alpha",

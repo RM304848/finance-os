@@ -67,6 +67,10 @@ class Quelle:
     #: Kennung des Vertrags (abos*.yaml, versicherungen*.yaml), der die Police
     #: speist: Betrag und Takt stehen dort, nicht noch einmal hier.
     beitrag: str | None = None
+    #: Anteil der Rente, den jedes Beitragsjahr ohne Beitrag kostet, 0,02 fuer 2 %, nur bei
+    #: der gesetzlichen Rente. Ein Aufhoeralter vor dem Rentenbeginn fehlt so viel Beitragsjahre;
+    #: die Rentenauskunft nennt die Punkte, nicht diesen Anteil. None: keine Kuerzung.
+    kuerzung_je_fehlendem_jahr: float | None = None
     #: Eine Spalte der Mitteilung als Gegenprobe zum Modell; nur bei Kapital.
     pruefwert: Pruefwert | None = None
     #: Betriebliche Altersvorsorge, die nur der Arbeitgeber zahlt: Wert laut
@@ -133,6 +137,7 @@ def aus_spec(spec: dict) -> list[Quelle]:
             konto=roh.get("konto") or None, stand=_datum(roh.get("stand")),
             notiz=notiz.text, notiz_vom=notiz.vom,
             kosten_pa=_zahl(roh.get("kosten_pa")),
+            kuerzung_je_fehlendem_jahr=_kuerzung(roh.get("kuerzung_je_fehlendem_jahr"), kennung),
             beitrag=str(roh.get("beitrag") or "").strip() or None,
             pruefwert=_pruefwert(roh.get("pruefwert"), kennung),
             **_modell({f: roh.get(f) for f in MODELLFELDER}, roh, art, kaufkraft,
@@ -207,6 +212,14 @@ def _vertraege_pruefen(quellen_: list[Quelle], config_dir: Path) -> None:
 
 def _zahl(wert) -> float | None:
     return None if wert in (None, "") else float(wert)
+
+
+def _kuerzung(wert, kennung: str) -> float | None:
+    """Der Anteil je fehlendem Beitragsjahr, 0 bis 10 %. Leer: keine Kuerzung eingetragen."""
+    kuerzung = _zahl(wert)
+    if kuerzung is not None and not 0 <= kuerzung <= 0.1:
+        raise ValueError(f"renten.yaml, {kennung}: kuerzung_je_fehlendem_jahr zwischen 0 und 10 %")
+    return kuerzung
 
 
 _UNGELESEN: Any = object()

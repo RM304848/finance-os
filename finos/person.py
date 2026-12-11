@@ -1,11 +1,12 @@
 """Wer plant: Geburtstag, Krankenversicherung, Rentenbeginn.
 
-Drei Angaben, aus denen jede Altersschwelle eine Jahreszahl wird. Sie stehen in
-`config/lebensplan.yaml` (`person.birth_date`, `person.krankenversicherung`,
+Drei Angaben, aus denen jede Altersschwelle eine Jahreszahl wird, und ein optionales
+Aufhoeralter (`schwellen.aufhoeren_ab_alter`): ohne es hoert man am Rentenalter auf.
+Sie stehen in `config/lebensplan.yaml` (`person.birth_date`, `person.krankenversicherung`,
 `schwellen.grv_ab_alter`, mit ihrer Notiz unter `notizen:`) und lassen sich auf
-/einrichtung setzen; die Seite schreibt die Datei ganz (Schritt 5, N.3e; vorher stand, was
-sie setzte, in einer zweiten Datei unter anderen Namen). Wer das Werkzeug uebernimmt,
-traegt hier seine eigenen ein.
+/einrichtung setzen (das Aufhoeralter nur in der Datei); die Seite schreibt die Datei
+ganz (Schritt 5, N.3e; vorher stand, was sie setzte, in einer zweiten Datei unter anderen
+Namen). Wer das Werkzeug uebernimmt, traegt hier seine eigenen ein.
 
 Die Fristen sind Gesetz, keine Annahme, und stehen deshalb hier und nicht in
 einer Datei: wer 55 ist und die letzten fuenf Jahre nicht gesetzlich
@@ -56,7 +57,13 @@ def aus_spec(roh: dict) -> dict:
     return {"geburtsdatum": _datum(person.get("birth_date")),
             "krankenversicherung": str(person.get("krankenversicherung") or ""),
             "rente_ab_alter": int((roh.get("schwellen") or {}).get("grv_ab_alter")
-                                  or RENTE_AB_ALTER)}
+                                  or RENTE_AB_ALTER),
+            "aufhoeren_ab_alter": _alter((roh.get("schwellen") or {}).get("aufhoeren_ab_alter"))}
+
+
+def _alter(wert) -> int | None:
+    """Ein Alter aus der Datei; leer heisst: kein eigenes Aufhoeralter."""
+    return None if wert in (None, "") else int(wert)
 
 
 def angaben(config_dir: Path | None = None) -> dict:
@@ -87,7 +94,18 @@ def rentenbeginn_aus(a: dict) -> date | None:
     Rentenbeginn braucht, liest die zwei Dateien einmal."""
     if a["geburtsdatum"] is None:
         return None
-    tag = _mit_alter(a["geburtsdatum"], a["rente_ab_alter"])
+    return _monat_nach(_mit_alter(a["geburtsdatum"], a["rente_ab_alter"]))
+
+
+def aufhoerbeginn_aus(a: dict) -> date | None:
+    """Ab wann nicht mehr gearbeitet wird, wenn ein Aufhoeralter angegeben ist.
+    Dieselbe Regel wie der Rentenbeginn. None: kein Aufhoeralter oder kein Geburtsdatum."""
+    if a["geburtsdatum"] is None or a.get("aufhoeren_ab_alter") is None:
+        return None
+    return _monat_nach(_mit_alter(a["geburtsdatum"], a["aufhoeren_ab_alter"]))
+
+
+def _monat_nach(tag: date) -> date:
     return date(tag.year + tag.month // 12, tag.month % 12 + 1, 1)
 
 

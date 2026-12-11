@@ -58,7 +58,8 @@ def test_the_setup_writes_the_one_file_whole_and_keeps_its_notes(tmp_path):
     assert roh["schwellen"] == {"grv_ab_alter": 65}
     assert roh["notizen"]["person.birth_date"]["notiz"].startswith("Die Herleitung")
     assert person.angaben(cfg) == {"geburtsdatum": date(1981, 8, 16),
-                                   "krankenversicherung": "privat", "rente_ab_alter": 65}
+                                   "krankenversicherung": "privat", "rente_ab_alter": 65,
+                                   "aufhoeren_ab_alter": None}
     assert not (cfg / "lebensplan_custom.yaml").exists()
 
 
@@ -81,7 +82,7 @@ def test_an_empty_value_takes_the_angabe_out_of_the_file(tmp_path):
     roh = yaml.safe_load((cfg / "lebensplan.yaml").read_text(encoding="utf-8"))
     assert roh["person"] == {}
     assert person.angaben(cfg) == {"geburtsdatum": None, "krankenversicherung": "",
-                                   "rente_ab_alter": 67}
+                                   "rente_ab_alter": 67, "aufhoeren_ab_alter": None}
 
 
 def test_a_folder_without_the_file_gets_none_from_saving_nothing(tmp_path):

@@ -158,9 +158,9 @@ def test_the_contribution_ends_with_the_salary_while_part_time_runs():
     q = _bav()
     zeilen = _teilzeitzeilen(0.5, date(2041, 1, 1))
     [bis_zum_bezug] = jm._rentenposten([q], 2056, 0, 0.0, 0.0, teilzeit=zeilen,
-                                       rente_ab=date(2056, 1, 1))
+                                       arbeit_ende=date(2056, 1, 1))
     [fruehes_ende] = jm._rentenposten([q], 2056, 0, 0.0, 0.0, teilzeit=zeilen,
-                                      rente_ab=date(2050, 1, 1))
+                                      arbeit_ende=date(2050, 1, 1))
     assert fruehes_ende.cents < bis_zum_bezug.cents
 
 
