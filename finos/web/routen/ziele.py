@@ -154,6 +154,10 @@ def fruehestes_alter():
                                     end_year=ende, heute=date.today())
     finally:
         c.close()
+    if not ergebnis["fehlt"]:
+        # Die Simulation nur fuer das fruehestmoegliche Aufhoeren zu der eingestellten Rendite.
+        wie_eingestellt = ergebnis["spalten"][0]
+        ergebnis["erfolg"] = _fa.erfolgsquote(wie_eingestellt["ohne"], wie_eingestellt["satz"])
     return HTMLResponse(stueck("_fruehestes_alter.html", **_fruehestes_alter_text(ergebnis)))
 
 
@@ -181,7 +185,20 @@ def _fruehestes_alter_text(ergebnis: dict) -> dict:
                             "link": "Annahmen",
                             "href": "/annahmen#a-krankenversicherung_pa_cents"})
     return {"fehlt": False, "rentenbeginn": monat(beginn), "sparen": eur(_fa.MEHR_SPAREN_CENTS),
-            "spalten": spalten, "hinweise": hinweise}
+            "spalten": spalten, "hinweise": hinweise,
+            "simulation": _simulation_text(ergebnis.get("erfolg"))}
+
+
+def _simulation_text(erfolg) -> str | None:
+    """Die eine Zeile der Simulation, oder None, wenn es kein haltendes Aufhoeren gibt."""
+    if erfolg is None:
+        return None
+    wert = lambda zahl: f"{zahl:,}".replace(",", ".")  # noqa: E731 -- deutsche Tausender
+    treffer = round(erfolg.ohne_ruin * erfolg.pfade)
+    schwankung = round(_fa.SIM_VOLATILITAET * 100)
+    return (f"Simuliert ab Rentenbeginn mit {schwankung} % Schwankung je Jahr: In "
+            f"{wert(treffer)} von {wert(erfolg.pfade)} Marktverläufen reicht das Geld bis zur "
+            "Lebenserwartung. Die Jahre zwischen Aufhören und Rentenbeginn sind nicht simuliert.")
 
 
 def _fruehe_zelle(p, vergleich=None, vorbei: bool = False) -> str:

@@ -23,11 +23,18 @@ from datetime import date
 from finos import person as _person
 from finos.forecast import jahre as jm
 from finos.forecast import rentenluecke as rl
+from finos.forecast import simulation as sim
 
 #: Die Depotrenditen: die eingestellte, ein Punkt und zwei Punkte weniger.
 SCHRITTE = (0.0, 0.01, 0.02)
 #: Das zusaetzliche Sparen je Monat, das die zweite Zeile rechnet.
 MEHR_SPAREN_CENTS = 10_000
+#: Die Schwankung der Jahresrendite fuer die Simulation, fest. Ein fester Seed macht die Zahl
+#: stabil.
+SIM_VOLATILITAET = 0.15
+SIM_SEED = 1
+#: Die Simulation laeuft mit so vielen Pfaden, wie das Simulationsmodul mindestens verlangt.
+SIM_PFADE = sim.MINDEST_PFADE
 #: Wie die Spalte je Schritt heisst.
 TITEL = {0.0: "wie eingestellt", 0.01: "ein Punkt weniger", 0.02: "zwei Punkte weniger"}
 
@@ -46,6 +53,8 @@ class Pruefung:
     ziel_cents: int | None
     #: Der kleinste Jahresendstand des Tagesgelds von Aufhoeren bis zur Lebenserwartung.
     tiefster_tagesgeld_cents: int
+    #: Die Rentenluecke, aus der das Ziel stammt: Bedarf, Einnahmen und Steuer fuer die Simulation.
+    luecke: rl.Luecke | None = None
 
     @property
     def haelt(self) -> bool:
@@ -108,7 +117,7 @@ def pruefen(e: jm.Eingaben, alter: int, aufhoer: date, *, end_year: int) -> Prue
     ziel = None if rl.unerreichbar(luecke) else luecke.kapital_cents
     return Pruefung(alter=alter, aufhoer=aufhoer,
                     kapital_cents=_kapital_am_beginn(lauf, e.rentenbeginn),
-                    ziel_cents=ziel, tiefster_tagesgeld_cents=tiefster)
+                    ziel_cents=ziel, tiefster_tagesgeld_cents=tiefster, luecke=luecke)
 
 
 def kandidaten(e: jm.Eingaben, heute: date) -> list[tuple[int, date]]:
@@ -156,3 +165,23 @@ def rechnen_alle(e: jm.Eingaben, *, rendite: float, end_year: int, heute: date) 
         spalten.append({"satz": satz, "abzug": abzug, "ohne": ohne, "mit": mit})
     return {"fehlt": False, "rentenbeginn": e.rentenbeginn, "vorbei": vorbei,
             "kv_fehlt": kv_fehlt(e), "spalten": spalten}
+
+
+def erfolgsquote(p: Pruefung | None, rendite: float) -> sim.Simulation | None:
+    """Wie oft das Kapital am Rentenbeginn bis zur Lebenserwartung reicht, in Marktverlaeufen.
+
+    Ab Rentenbeginn, nicht ab dem Aufhoeren: die Jahre dazwischen sind nicht simuliert. Die
+    Entnahme ist die brutto gerechnete Luecke, wie `rentenluecke.rechnen` sie ansetzt. Ist sie
+    null oder negativ, reicht das Geld in jedem Pfad, und es wird nichts gezogen. None, wenn es kein
+    haltendes Aufhoeren gibt.
+    """
+    if p is None or p.luecke is None or not p.haelt:
+        return None
+    lu = p.luecke
+    netto = lu.bedarf_cents - lu.einnahmen_cents
+    brutto = round(netto / (1 - lu.entnahmesteuer)) if lu.entnahmesteuer else netto
+    if brutto <= 0:
+        return sim.Simulation(pfade=SIM_PFADE, ohne_ruin=1.0, restwert_erreicht=1.0,
+                              endwert_median_cents=p.kapital_cents)
+    return sim.simulieren(p.kapital_cents, brutto, lu.jahre, rendite, lu.inflation, lu.aufbrauchen,
+                          volatilitaet=SIM_VOLATILITAET, pfade=SIM_PFADE, seed=SIM_SEED)

@@ -12,6 +12,7 @@
   </table>
 </div>
 <p class="muted fein">Rentenbeginn {{ rentenbeginn }}</p>
+{% if simulation %}<p class="muted fein">{{ simulation }}</p>{% endif %}
 {% for h in hinweise %}<p class="{{ 'neg' if h.warn else 'muted' }} fein">{{ h.text }}{% if h.href %} <a class="plain" href="{{ B }}{{ h.href }}">{{ h.link }}</a>{% endif %}</p>{% endfor %}
 <details class="rechenweg-ziel">
   <summary class="muted klein">Rechenweg je Rendite</summary>

@@ -10,11 +10,10 @@ import re
 from datetime import date
 
 import pytest
+import yaml
 
 pytest.importorskip("httpx")
 from fastapi.testclient import TestClient
-
-import yaml
 
 from finos import assumptions as ann
 from finos.web.basis import stueck
@@ -116,7 +115,7 @@ def test_a_text_in_a_number_field_of_the_file_shows_as_unset(datei):
 
 def test_a_400_digit_amount_is_refused_not_a_server_error(datei):
     vorher = datei.read_bytes()
-    antwort = client.post("/api/setting", content='{"key": "%s", "value": %s}' % (KV, "9" * 400),
+    antwort = client.post("/api/setting", content=f'{{"key": "{KV}", "value": {"9" * 400}}}',
                           headers={"content-type": "application/json"})
     assert antwort.status_code == 400
     assert datei.read_bytes() == vorher
