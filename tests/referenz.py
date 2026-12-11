@@ -285,7 +285,8 @@ def _hauptbuch(conn) -> dict[str, list]:
 # ob der Cloud-Ordner gerade erreichbar ist, wann zuletzt gesichert wurde, wo
 # das System seine Daten ablegt. Sie aenderten sich mit jeder Sicherung und
 # mit jedem Rechner, ohne dass sich an einer Zahl etwas geaendert haette.
-RECHNERSACHE = {"/api/backup/ziel", "/api/datenordner"}
+# Der VAPID-Schluessel ist je Datenordner zufaellig; kein Geld, aber jede Lauf-Ausgabe anders.
+RECHNERSACHE = {"/api/backup/ziel", "/api/datenordner", "/api/push/schluessel"}
 # Das Handbuch ist Text ueber die App, keine Ausgabe der App. Jede
 # Formulierung darin schluege hier an und verdeckte, worum es geht.
 NUR_TEXT = {"/handbuch"}
