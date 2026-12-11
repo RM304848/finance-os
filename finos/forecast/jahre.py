@@ -2239,6 +2239,22 @@ def _wegfall_zeilen(conn: sqlite3.Connection, geladen: list, vertraege: Mapping,
             and zaehlt_in_prognose(line)]
 
 
+#: Die gemessene Krankenversicherung (Kategorie der Versicherung). Ohne Arbeit laeuft sie nicht
+#: weiter: in der Luecke zaehlt nur die Zahl aus den Annahmen, und sie steht nicht doppelt.
+KV_KATEGORIE = "versicherung/pkv"
+
+
+def _luecke_monate(e: Eingaben, year: int, nach: int) -> int:
+    """Die Monate des Jahres nach `nach`, in denen keine Arbeit mehr ist, aber noch keine Rente:
+    von Aufhoeren bis Rentenbeginn. Ohne Aufhoeren: keine."""
+    if e.aufhoer is None:
+        return 0
+    rente_ab = e.rentenbeginn
+    return sum(1 for mm in range(nach + 1, 13)
+               if date(year, mm, 1) >= e.aufhoer
+               and (rente_ab is None or date(year, mm, 1) < rente_ab))
+
+
 def _krankenversicherung_posten(e: Eingaben, year: int, nach: int,
                                 seit: float) -> list[Posten]:
     """Die Krankenversicherung ohne Arbeit: je Monat von Aufhoeren bis Rentenbeginn.
@@ -2249,9 +2265,7 @@ def _krankenversicherung_posten(e: Eingaben, year: int, nach: int,
     kv, aufhoer, rente_ab = e.annahmen.krankenversicherung_cents, e.aufhoer, e.rentenbeginn
     if not kv or aufhoer is None:
         return []
-    monate = sum(1 for mm in range(nach + 1, 13)
-                 if date(year, mm, 1) >= aufhoer
-                 and (rente_ab is None or date(year, mm, 1) < rente_ab))
+    monate = _luecke_monate(e, year, nach)
     if not monate:
         return []
     jahr = ann.grow(kv, seit, e.annahmen.inflation)
@@ -2336,10 +2350,14 @@ def _jahresposten_gemessen(e: Eingaben, year: int, share: float, anteil_text: st
         liste.extend(vertrag.get(block_id, ()))
         for kategorie, jahr_cents in sorted(e.base.get(block_id, {}).items()):
             grown = ann.grow(jahr_cents, seit, a.inflation)
+            # Ohne Arbeit zaehlt die Krankenversicherung aus den Annahmen, nicht die gemessene.
+            luecke = (_luecke_monate(e, year, nach)
+                      if kategorie == KV_KATEGORIE and a.krankenversicherung_cents is not None
+                      else 0)
             # Auch ein Posten mit null bekommt seine Zeile: im Tempo der letzten
             # Monate ist gerade die Null die Nachricht ("zuletzt nichts gebucht"),
             # und beide Tempi zeigen dieselbe Menge Posten.
-            cents = round(grown * share)
+            cents = round(grown * (12 - nach - luecke) / 12) if luecke else round(grown * share)
             letzte = e.base_monate.get(block_id, {}).get(kategorie)
             if letzte:
                 zeitraum = _letzte_monate_text(f, letzte)
@@ -2355,7 +2373,9 @@ def _jahresposten_gemessen(e: Eingaben, year: int, share: float, anteil_text: st
             liste.append(Posten(
                 label=kategorie or "(ohne Kategorie)", cents=cents,
                 quelle="gemessen", verweis=kategorie or None,
-                herleitung=f"{gemessen} × {faktor(fakt)} Inflation{anteil_text}"))
+                herleitung=f"{gemessen} × {faktor(fakt)} Inflation{anteil_text}"
+                + (f", {luecke} Monate ohne Arbeit abgezogen: dort zählt die Krankenversicherung "
+                   "ohne Arbeit" if luecke else "")))
     return posten
 
 

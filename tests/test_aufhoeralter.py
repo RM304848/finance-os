@@ -238,7 +238,7 @@ def _kv_posten(lauf, year):
 def test_without_the_two_assumptions_no_number_changes(conn):
     e = _eingaben(conn, aufhoer=AUFHOEREN)
     ohne = jm.rechnen(e, end_year=2050)
-    leer = jm.rechnen(_mit(e, krankenversicherung_cents=0, entnahmesteuer=None), end_year=2050)
+    leer = jm.rechnen(_mit(e, entnahmesteuer=0.0), end_year=2050)
     assert [y.closing_cents for y in ohne.years] == [y.closing_cents for y in leer.years]
     assert not any(_kv_posten(ohne, y.year) for y in ohne.years)
 
@@ -342,3 +342,74 @@ def test_neither_assumption_has_a_default_or_a_form_field(tmp_path):
     assert "entnahmesteuer" not in ann.VORGABEN
     assert "krankenversicherung_pa_cents" not in ann.UEBERSCHREIBBAR
     assert "entnahmesteuer" not in ann.UEBERSCHREIBBAR
+
+
+def _mit_pkv(e, cents=-600_000):
+    """Die gemessene Krankenversicherung (`versicherung/pkv`) im Basisblock, je Jahr."""
+    basis = {**e.base, "fixkosten": {**e.base.get("fixkosten", {}), "versicherung/pkv": cents}}
+    return dataclasses.replace(e, base=basis)
+
+
+def _pkv(lauf, year):
+    return sum(p.cents for p in _jahr(lauf, year).posten["fixkosten"]
+               if p.label == "versicherung/pkv")
+
+
+def test_the_measured_premium_stops_in_the_gap_and_returns_at_the_pension(conn):
+    """Mit Krankenversicherung ohne Arbeit zahlt die Gap-Zeit nur diese Zahl, nicht zusaetzlich
+    die gemessene Praemie. Vor dem Aufhoeren und ab Rentenbeginn bleibt die Messung wie sie war."""
+    e = _mit_pkv(_mit(_eingaben(conn, aufhoer=AUFHOEREN), inflation=0.0,
+                      krankenversicherung_cents=1_200_000))
+    lauf = jm.rechnen(e, end_year=2050)
+    assert _pkv(lauf, 2039) == -600_000
+    assert _pkv(lauf, 2040) == -350_000     # Aug bis Dez gehen weg: 7/12 bleiben
+    assert _pkv(lauf, 2041) == 0
+    assert _pkv(lauf, 2046) == 0
+    assert _pkv(lauf, 2047) == -250_000     # Jan bis Jul gehen weg: 5/12 bleiben
+    assert _pkv(lauf, 2048) == -600_000
+
+
+def test_an_entered_zero_premium_leaves_no_measured_premium_in_the_gap(conn):
+    """Eine eingetragene Null sagt: in der Luecke kostet die Krankenversicherung nichts."""
+    e = _mit_pkv(_mit(_eingaben(conn, aufhoer=AUFHOEREN), inflation=0.0,
+                      krankenversicherung_cents=0))
+    lauf = jm.rechnen(e, end_year=2050)
+    assert _pkv(lauf, 2041) == 0
+    assert _pkv(lauf, 2040) == -350_000     # Jan bis Jul vor dem Aufhoeren bleiben
+    assert not any(_kv_posten(lauf, y.year) for y in lauf.years)
+
+
+def test_without_the_insurance_assumption_the_measured_premium_is_unchanged(conn):
+    e = _mit_pkv(_mit(_eingaben(conn, aufhoer=AUFHOEREN), inflation=0.0))
+    lauf = jm.rechnen(e, end_year=2050)
+    assert all(_pkv(lauf, y) == -600_000 for y in (2040, 2041, 2046, 2047))
+
+
+def test_the_rechenweg_says_the_measured_premium_is_replaced_in_the_gap(conn):
+    from finos.forecast import rentenluecke as rl
+
+    e = _mit_pkv(_mit(_eingaben(conn, aufhoer=AUFHOEREN),
+                      krankenversicherung_cents=1_200_000))
+    lauf = jm.rechnen(e, end_year=2050)
+    text = "\n".join(rl.rechnen(lauf, e).rechenweg)
+    assert "gemessenen Krankenversicherung" in text
+    assert "versicherung/pkv" in text
+
+
+@pytest.mark.parametrize("wert", [float("inf"), float("-inf"), float("nan"), "1200000", 12.5])
+def test_the_insurance_refuses_non_finite_and_non_whole_values(tmp_path, wert):
+    from finos import assumptions as ann
+
+    datei = tmp_path / "assumptions.yaml"
+    datei.write_text(yaml.safe_dump({"ruhestand": {"krankenversicherung_pa_cents": wert}}),
+                     encoding="utf-8")
+    assert ann.krankenversicherung_pa_cents(datei) is None
+
+
+@pytest.mark.parametrize("wert", ["0.25", float("inf"), float("nan")])
+def test_the_withdrawal_tax_refuses_quoted_and_non_finite_values(tmp_path, wert):
+    from finos import assumptions as ann
+
+    datei = tmp_path / "assumptions.yaml"
+    datei.write_text(yaml.safe_dump({"ruhestand": {"entnahmesteuer": wert}}), encoding="utf-8")
+    assert ann.entnahmesteuer(datei) is None

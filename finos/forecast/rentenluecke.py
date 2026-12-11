@@ -114,11 +114,12 @@ def rechnen(lauf, e: Eingaben) -> Luecke | None:
         luecke.rechenweg.append(
             f"Ziel ist das Kapital zum Rentenbeginn; die Jahre vom Aufhören {monat(e.aufhoer)} "
             "bis zum Rentenbeginn sind darin nicht enthalten")
-        if a.krankenversicherung_cents:
+        if a.krankenversicherung_cents is not None:
             luecke.rechenweg.append(
                 f"Krankenversicherung von {monat(e.aufhoer)} bis {monat(beginn)}: "
-                f"{eur(a.krankenversicherung_cents)} je Jahr, in der Hochrechnung gebucht und "
-                "nicht im Ziel; ab Rente deckt der Abzug auf die Renten sie")
+                f"{eur(a.krankenversicherung_cents)} je Jahr statt der gemessenen "
+                "Krankenversicherung (versicherung/pkv), in der Hochrechnung gebucht, nicht im "
+                "Ziel; ab Rente deckt der Abzug auf die Renten sie")
     if steuer and luecke.luecke_cents:
         luecke.rechenweg.append(
             f"Entnahmesteuer {prozent(steuer)} pauschal auf die Entnahme: brutto "

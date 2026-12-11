@@ -20,6 +20,7 @@ drifted apart.
 from __future__ import annotations
 
 import copy
+import math
 from datetime import date
 from functools import lru_cache
 from pathlib import Path
@@ -284,21 +285,26 @@ def abzug_renten(path: Path | str = PATH) -> float:
     return float(get("ruhestand", "abzug_renten", path=path, default=0.25))
 
 
+def _endliche_zahl(wert) -> float | int | None:
+    """Eine Zahl aus der Datei, sonst None: keine Zeichenkette, kein Wahrheitswert, kein inf/nan."""
+    if isinstance(wert, bool) or not isinstance(wert, (int, float)):
+        return None
+    if isinstance(wert, float) and not math.isfinite(wert):
+        return None
+    return wert
+
+
 def krankenversicherung_pa_cents(path: Path | str = PATH) -> int | None:
     """Was die Krankenversicherung zwischen Aufhoeren und Rente kostet: je Jahr, in Cent, zu
     den Preisen des Messjahres (wie `miete` der Objekte) und mit der Inflation fortgeschrieben.
 
-    Keine Vorgabe: steht nichts in der Datei, gibt es None, und nichts wird gebucht. Ein
-    Wert, der keine ganze Zahl von null oder mehr ist, zaehlt wie nicht gesetzt.
+    Keine Vorgabe: steht nichts in der Datei, gibt es None, und nichts wird gebucht. Ein Wert,
+    der keine ganze Zahl von null oder mehr ist, zaehlt wie nicht gesetzt.
     """
-    wert = get("ruhestand", "krankenversicherung_pa_cents", path=path, default="")
-    if wert in ("", None) or isinstance(wert, bool):
+    zahl = _endliche_zahl(get("ruhestand", "krankenversicherung_pa_cents", path=path, default=""))
+    if zahl is None or zahl < 0 or zahl != int(zahl):
         return None
-    try:
-        cents = int(wert)
-    except (TypeError, ValueError):
-        return None
-    return cents if cents >= 0 and cents == wert else None
+    return int(zahl)
 
 
 def entnahmesteuer(path: Path | str = PATH) -> float | None:
@@ -309,11 +315,7 @@ def entnahmesteuer(path: Path | str = PATH) -> float | None:
     (`steuersatz_kapital`), eine zweite Pauschale darauf zaehlte sie doppelt. Ein Wert von null
     oder mehr und unter eins; alles andere zaehlt wie nicht gesetzt.
     """
-    wert = get("ruhestand", "entnahmesteuer", path=path, default="")
-    if wert in ("", None) or isinstance(wert, bool):
+    zahl = _endliche_zahl(get("ruhestand", "entnahmesteuer", path=path, default=""))
+    if zahl is None or not 0 <= zahl < 1:
         return None
-    try:
-        satz = float(wert)
-    except (TypeError, ValueError):
-        return None
-    return satz if 0.0 <= satz < 1.0 else None
+    return float(zahl)
