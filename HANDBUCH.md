@@ -693,6 +693,27 @@ letzten drei Monate.
 - **Fehlt ein Stand von damals**, nennt der Abschnitt ihn und sagt, ab wann es einen Vergleich
   gibt. Das gilt auch für einen Stand, der im Monat nicht neu abgelegt wurde, obwohl er galt.
 
+### /monatsabschluss, Erinnerung aufs Telefon
+
+Am 5. eines Monats kann sich dein Gerät melden, wenn der Monatsabschluss des Vormonats noch
+offene Positionen zeigt. Die Mitteilung nennt nur Anzahlen, zuerst die fehlenden Kontoauszüge,
+etwa „2 Kontoauszüge fehlen, dazu 1 weiterer Stand.“ Tippst du darauf, öffnet sich der
+Monatsabschluss. Beträge, Konten und Namen stehen nicht darin.
+
+- **Einschalten:** Unten auf der Seite Monatsabschluss, im Abschnitt „Erinnerung“, auf
+  „Erinnerung einschalten“ tippen und die Erlaubnis des Browsers bestätigen. Das gilt nur für
+  dieses Gerät und diesen Browser; auf jedem Gerät einzeln.
+- **Ausschalten** entfernt das Abo dieses Geräts. „Test senden“ schickt eine Testmeldung an alle
+  deine Geräte und sagt, wie viele sie angenommen haben.
+- Die Erinnerung kommt höchstens einmal im Monat, am 5. ab 9 Uhr. War der Server an diesem Tag
+  aus, kommt sie nicht nach.
+- Auf dem Telefon braucht die Erinnerung eine Adresse mit `https`.
+- Die Mitteilung läuft über den Push-Dienst deines Browsers (Apple, Google oder Mozilla). Dieser
+  Dienst sieht, dass eine Mitteilung ankam, nicht ihren Text. Warum die App das darf, steht in
+  `docs/adr/0003-push-erinnerung-zum-monatsabschluss.md`.
+- Der Server legt im Datenordner eine Datei `push.schluessel` an, beim ersten Einschalten. Sie
+  gehört zum Datenordner und kommt mit der Sicherung.
+
 ### /konten
 
 Je Konto der **Tiefpunkt innerhalb des Monats** („nach Kosten"): Kosten kommen am

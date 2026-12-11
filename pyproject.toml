@@ -18,6 +18,7 @@ dependencies = [
     "uvicorn>=0.30",
     "jinja2>=3.1",
     "python-multipart>=0.0.9",   # FastAPI form posts
+    "pywebpush>=2.0",            # Push-Erinnerung zum Monatsabschluss (ADR 0003), VAPID
     "filelock>=3.13",            # Sperre beim Schreiben, auch auf Windows
     "zugang==0.3.3",             # Anmeldung; gebautes Paket in vendor/
     "gefuehl==0.11.0",            # Oberflaeche; gebautes Paket in vendor/

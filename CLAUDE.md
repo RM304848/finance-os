@@ -11,7 +11,8 @@ Start: `.venv/bin/finos serve`, dann http://127.0.0.1:8765.
   des Haushalts (ADR 0002): Er fügt eine Vorlage selbst in ein Modell ein oder
   bindet `finos mcp` an ein Modell seiner Wahl. Die App selbst sendet nichts.
   Was ein Modell schreiben will, ist ein Vorschlag, den der Haushalt in der App
-  übernimmt.
+  übernimmt. Eine Ausnahme ist die Erinnerung zum Monatsabschluss: sie schickt nur einen
+  generischen Text, ohne Beträge und Namen, über den Push-Dienst des Browserherstellers (ADR 0003).
 - Parser und Betrieb laufen ohne KI. KI schreibt nur Regeln und Code.
 - Geld in Cent, negativ = raus, positiv = rein.
 - Handentscheidungen leben in `config/*_custom.yaml` und `config/overrides.yaml`,
@@ -67,6 +68,10 @@ Seit dem 04.12.2026 läuft der Alltag als Container im Repository `homeserver`
 (`../homeserver/docker-compose.yml`, Dienst `finos`), Anmeldung über Pocket ID.
 Die echten Daten liegen in `../homeserver/data/finos`. Neuer Stand nach einem
 Merge auf `main`: dort `docker compose up -d --build finos`.
+
+Die Push-Erinnerung liest zwei Umgebungsvariablen: `FINOS_PUSH_KONTAKT` setzt den Kontakt im
+VAPID-Schlüssel (Vorgabe `mailto:finos@localhost`), `FINOS_ERINNERUNG=0` schaltet die Schleife
+aus, etwa für Tests und eine zweite Instanz.
 
 Dieser Checkout findet die echten Daten nicht von selbst: Ohne `FINOS_DATEN`
 laufen die Tests auf dem Musterhaushalt, und `tests/test_leck.py` wie die

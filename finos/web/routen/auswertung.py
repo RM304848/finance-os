@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import calendar as _calendar
-import contextlib
 import datetime as _dtm
 import sqlite3
 from itertools import pairwise
@@ -554,24 +553,12 @@ def monatsabschluss(request: Request):
     bal = yaml_lesen(CONFIG_DIR / "balances.yaml") or {}
     c = conn()
     try:
-        balances = _best.zusammenfuehren(c, bal)["balances"]
         freie_konten = _best.freie_konten(c, bal)
         geparst = {r[0] for r in c.execute(
             "SELECT id FROM accounts WHERE ingest_mode = 'parsed'")}
-        posten = (_ma.konten(c, heute, periode, balances)
-                  + _ma.bestaende(balances, heute, periode, jahr, geparst))
-        # Renten rechnen nur in der Prognose; ohne sie gibt es nichts zu pflegen.
-        from finos import module as _mod
-
-        if _mod.seite_an("/hochrechnung"):
-            posten += _ma.renten(heute, jahr)
+        # Dieselben Positionen wie die Erinnerung (ADR 0003): ein Weg, eine Zahl.
+        posten = _ma.abschluss(c, heute).posten
         auszug = _best.auszugsstaende(c, sorted(geparst))
-        posten += _ma.planung_offen(c, heute, periode)
-        posten += _ma.planung_doppelt(c, periode)
-        # Eine kaputte abos.yaml soll den Monatsabschluss nicht mitreissen;
-        # /abos zeigt den Fehler an der Stelle, wo er zu beheben ist.
-        with contextlib.suppress(ValueError):
-            posten += _ma.abos_offen(c, heute, periode)
         from finos import ops as _ops
         from finos.forecast import ohne_objekt as _ob
 

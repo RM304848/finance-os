@@ -25,7 +25,7 @@ from fastapi.staticfiles import StaticFiles
 from jinja2 import ChoiceLoader, FileSystemLoader
 from zugang import Identity
 
-from finos import anmeldung, basispfad, zugriff
+from finos import anmeldung, basispfad, erinnerung, zugriff
 from finos import nachfuehren as _nachfuehren
 from finos import ops as _ops  # noqa: F401 -- schliesst die Module an
 from finos.ledger import db as ledger
@@ -58,6 +58,7 @@ from finos.web.routen import (
     konten,
     kredite,
     planung,
+    push,
     regeln,
     reihen,
     renten,
@@ -86,7 +87,9 @@ async def _lebensdauer(_app: FastAPI):
     # nicht am Loopback-Socket ankommen, bekommen ohne Anmeldung keine Rolle (`_tuer`).
     anmeldung.ohne_passwort_pruefen(os.environ)
     _nachfuehren.beim_start()
-    yield
+    # Erinnerung zum Monatsabschluss (ADR 0003): Schleife im Hintergrund bis zum Ende des Servers.
+    async with erinnerung.laufen():
+        yield
 
 
 app = FastAPI(title="Finance OS", docs_url=None, redoc_url=None, openapi_url=None,
@@ -244,7 +247,7 @@ for _pfad in ("/einrichten", "/anmeldung", "/abmelden", "/auth/login", "/auth/ca
 # teilen sich einen Pfad, also entscheidet sie nichts.
 for _teil in (start, buchungen, konten, abos, auswertung, immobilien, kredite,
               planung, ziele, renten, annahmen, regeln, reihen, kategorien, energie,
-              system, einrichtung, einlesen, vorlagen, vorschlaege, telefon, zugang):
+              system, einrichtung, einlesen, vorlagen, vorschlaege, telefon, zugang, push):
     app.include_router(_teil.router)
 app.include_router(rahmen.router)
 app.mount("/gefuehl/static", StaticFiles(directory=rahmen.STATISCH), name="gefuehl-static")

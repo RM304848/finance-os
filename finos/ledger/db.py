@@ -36,6 +36,7 @@ def connect(db_path: Path | str = DEFAULT_DB) -> sqlite3.Connection:
     # nennt, die dieses Hauptbuch noch nicht hat, scheitert sonst an "no such
     # column", bis jemand `finos init` ruft (4.3 fuehrte `einmalig` ein).
     _add_missing_columns(conn)
+    _add_missing_tables(conn)
     return conn
 
 
@@ -60,6 +61,30 @@ _ADDED_COLUMNS: tuple[tuple[str, str, str], ...] = (
     # Bestellung.
     ("transactions", "group_id", "TEXT"),
 )
+
+
+# Tabellen, die einem bestehenden Hauptbuch nachtraeglich fehlen (ADR 0003). Wie die Spalten
+# bei jedem connect() angelegt: `IF NOT EXISTS` ist dann ein Nichts, und ein Hauptbuch aelteren
+# Standes bekommt sie ohne `finos init`. Ein Schema, das sie auch fuehrt, gibt es nicht.
+_ADDED_TABLES: tuple[str, ...] = (
+    """CREATE TABLE IF NOT EXISTS push_abo (
+        id                INTEGER PRIMARY KEY,
+        nutzer_id         TEXT NOT NULL REFERENCES zugang_user (id) ON DELETE CASCADE,
+        endpunkt          TEXT NOT NULL UNIQUE,
+        schluessel_p256dh TEXT NOT NULL,
+        schluessel_auth   TEXT NOT NULL
+    )""",
+    # Je Monat hoechstens eine Erinnerung; der Eintrag ist der Anspruch (erinnerung.py).
+    """CREATE TABLE IF NOT EXISTS push_erinnerung (
+        monat          TEXT PRIMARY KEY,
+        beansprucht_am TEXT NOT NULL
+    )""",
+)
+
+
+def _add_missing_tables(conn: sqlite3.Connection) -> None:
+    for ddl in _ADDED_TABLES:
+        conn.execute(ddl)
 
 
 def _add_missing_columns(conn: sqlite3.Connection) -> None:

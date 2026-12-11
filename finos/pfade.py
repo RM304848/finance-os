@@ -138,6 +138,10 @@ VORSCHLAEGE_DIR = DATA_DIR / "vorschlaege"
 #: Menschen geteilt, ein Schluessel nicht. Eine Datei, nur fuer den Nutzer lesbar.
 SCHLUESSEL_PATH = DATEN / "anbindung.schluessel"
 
+#: Die VAPID-Schluessel der Push-Erinnerung (ADR 0003, `push.py`). Dasselbe Prinzip wie der
+#: Schluessel der Anbindung: ein Geheimnis, kein Stammdatum, also nicht in `config/`.
+PUSH_SCHLUESSEL_PATH = DATEN / "push.schluessel"
+
 
 def aus_umgebung(programm: str) -> str:
     """Wie ein Programm der virtuellen Umgebung aufgerufen wird.

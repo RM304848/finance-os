@@ -1,0 +1,121 @@
+{# Die Erinnerung aufs Geraet (ADR 0003). Was auf diesem Geraet gilt, weiss nur der Browser:
+   ob die Erlaubnis da ist und ob ein Abo besteht. Der Server merkt sich nur, wohin er senden
+   darf. Die Mitteilung nennt die Anzahl offener Positionen und sonst nichts. #}
+<h2 id="erinnerung">Erinnerung</h2>
+<div class="card" id="push-block">
+  <p class="muted klein">Am 5. eines Monats: nur die Zahl fehlender Auszüge und offener Stände.</p>
+  <div style="display:flex;gap:.8rem;align-items:center;flex-wrap:wrap">
+    <span id="push-status" class="muted">…</span>
+    <span style="flex:1"></span>
+    <button id="btn-push-an" onclick="pushAn()" style="display:none">Erinnerung einschalten</button>
+    <button id="btn-push-aus" class="ghost" onclick="pushAus()" style="display:none">Ausschalten</button>
+    <button id="btn-push-test" class="ghost" onclick="pushTest()" style="display:none">Test senden</button>
+    <div id="push-msg" class="note" style="flex-basis:100%;margin:0;display:none"></div>
+  </div>
+</div>
+
+<script>
+const pushBasis = '{{ B }}';
+const pushMoeglich = 'serviceWorker' in navigator && 'PushManager' in window
+  && 'Notification' in window;
+
+function pushSchluessel(text){
+  const roh = atob((text + '='.repeat((4 - text.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from(roh, (c) => c.charCodeAt(0));
+}
+function pushSagen(text, kind){
+  const box = document.getElementById('push-msg');
+  box.className = kind ? 'note ' + kind : 'note';
+  box.textContent = text;
+  box.style.display = '';
+}
+function pushKnopf(id, an){
+  document.getElementById(id).style.display = an ? '' : 'none';
+}
+async function pushSenden(adresse, methode, koerper){
+  return fetch(adresse, {method: methode, credentials: 'same-origin',
+    headers: {'Content-Type': 'application/json'},
+    body: koerper === undefined ? undefined : JSON.stringify(koerper)});
+}
+async function pushAbo(){
+  const reg = await navigator.serviceWorker.getRegistration(pushBasis + '/');
+  return reg ? reg.pushManager.getSubscription() : null;
+}
+
+const pushTexte = {
+  nicht_unterstuetzt: 'Dieser Browser kann keine Mitteilungen.',
+  verweigert: 'Mitteilungen sind für diese Seite im Browser verboten.',
+  offen: 'Auf diesem Gerät ist die Erinnerung noch nicht erlaubt.',
+  ohne_abo: 'Auf diesem Gerät ist die Erinnerung aus.',
+  aktiv: 'Auf diesem Gerät ist die Erinnerung an.'};
+
+async function pushAnzeigen(){
+  let zustand = 'nicht_unterstuetzt';
+  if (pushMoeglich) {
+    if (Notification.permission === 'denied') zustand = 'verweigert';
+    else if (Notification.permission === 'default') zustand = 'offen';
+    else zustand = (await pushAbo()) ? 'aktiv' : 'ohne_abo';
+  }
+  document.getElementById('push-status').textContent = pushTexte[zustand];
+  pushKnopf('btn-push-an', zustand === 'offen' || zustand === 'ohne_abo');
+  pushKnopf('btn-push-aus', zustand === 'aktiv');
+  pushKnopf('btn-push-test', zustand === 'aktiv');
+}
+
+async function pushAn(){
+  try {
+    if ((await Notification.requestPermission()) !== 'granted') {
+      throw new Error('verweigert');
+    }
+    const reg = await navigator.serviceWorker.register(pushBasis + '/sw.js')
+      .then(() => navigator.serviceWorker.ready);
+    const schl = await (await pushSenden(pushBasis + '/api/push/schluessel', 'GET')).json();
+    const alt = await reg.pushManager.getSubscription();
+    if (alt) {
+      await pushSenden(pushBasis + '/api/push/abo', 'DELETE', {endpoint: alt.endpoint}).catch(() => {});
+      await alt.unsubscribe();
+    }
+    const abo = await reg.pushManager.subscribe({userVisibleOnly: true,
+      applicationServerKey: pushSchluessel(schl.schluessel)});
+    const antwort = await pushSenden(pushBasis + '/api/push/abo', 'POST', abo.toJSON());
+    if (!antwort.ok) {
+      await abo.unsubscribe();
+      throw new Error('abgelehnt');
+    }
+    pushSagen('Die Erinnerung ist auf diesem Gerät eingeschaltet.', 'ok');
+  } catch (fehler) {
+    pushSagen(fehler.message === 'verweigert'
+      ? 'Ohne die Erlaubnis im Browser gibt es keine Erinnerung.'
+      : 'Das hat nicht geklappt: ' + fehler.message, 'bad');
+  }
+  pushAnzeigen();
+}
+
+async function pushAus(){
+  const abo = await pushAbo();
+  if (abo) {
+    await pushSenden(pushBasis + '/api/push/abo', 'DELETE', {endpoint: abo.endpoint}).catch(() => {});
+    await abo.unsubscribe();
+  }
+  pushSagen('Die Erinnerung ist auf diesem Gerät ausgeschaltet.', 'ok');
+  pushAnzeigen();
+}
+
+async function pushTest(){
+  try {
+    const antwort = await pushSenden(pushBasis + '/api/push/test', 'POST', {});
+    const out = await antwort.json();
+    if (!antwort.ok) throw new Error(out.error || antwort.status);
+    if (out.abos === 0) {
+      pushSagen('Auf diesem Gerät ist keine Erinnerung eingeschaltet.', 'bad');
+    } else {
+      pushSagen(`Testmeldung an ${out.gesendet} von ${out.abos} Geräten gesendet.`,
+        out.gesendet === out.abos ? 'ok' : 'bad');
+    }
+  } catch (fehler) {
+    pushSagen('Das hat nicht geklappt: ' + fehler.message, 'bad');
+  }
+}
+
+pushAnzeigen();
+</script>

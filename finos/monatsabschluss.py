@@ -23,6 +23,7 @@ nur behauptet haette.
 
 from __future__ import annotations
 
+import contextlib
 import sqlite3
 from dataclasses import dataclass, field
 from datetime import date, timedelta
@@ -69,6 +70,33 @@ class Abschluss:
     @property
     def erledigt(self) -> int:
         return sum(1 for p in self.posten if p.erledigt)
+
+
+def abschluss(conn: sqlite3.Connection, heute: date) -> Abschluss:
+    """Alle Positionen, wie die Seite sie am Tag `heute` zeigt -- derselbe Weg fuer beide.
+
+    Die Seite `/monatsabschluss` und die Erinnerung (`erinnerung.py`) rufen dies auf, damit eine
+    Zahl im Push dieselbe ist wie die Zahl auf der Seite. Am 5. ist der letzte vollstaendige
+    Monat der Vormonat: die Konten pruefen, ob ein Auszug bis dorthin reicht (`konten`).
+    """
+    from finos import bestaende as _best
+    from finos import module as _mod
+
+    periode, jahr = f"{heute:%Y-%m}", f"{heute:%Y}"
+    bal = yaml_lesen(CONFIG_DIR / "balances.yaml") or {}
+    balances = _best.zusammenfuehren(conn, bal)["balances"]
+    geparst = {r[0] for r in conn.execute("SELECT id FROM accounts WHERE ingest_mode = 'parsed'")}
+    posten = konten(conn, heute, periode, balances) + bestaende(balances, heute, periode, jahr,
+                                                               geparst)
+    # Renten rechnen nur in der Prognose; ohne sie gibt es nichts zu pflegen.
+    if _mod.seite_an("/hochrechnung"):
+        posten += renten(heute, jahr)
+    posten += planung_offen(conn, heute, periode)
+    posten += planung_doppelt(conn, periode)
+    # Eine kaputte abos.yaml soll den Abschluss nicht mitreissen; /abos zeigt den Fehler.
+    with contextlib.suppress(ValueError):
+        posten += abos_offen(conn, heute, periode)
+    return Abschluss(periode, jahr, posten)
 
 
 def _vormonat(heute: date) -> date:

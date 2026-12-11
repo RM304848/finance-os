@@ -18,7 +18,8 @@ PAKET = WURZEL / "finos"
 
 #: Was ein Netz ansprechen kann. `urllib.parse` und `uvicorn` (der Server) stehen nicht hier.
 NETZ = ("urllib.request", "urllib2", "urllib3", "http.client", "socket", "requests", "httpx",
-        "aiohttp", "smtplib", "ftplib", "telnetlib", "websocket", "websockets", "xmlrpc.client")
+        "aiohttp", "smtplib", "ftplib", "telnetlib", "websocket", "websockets", "xmlrpc.client",
+        "pywebpush")
 
 #: Die eine Datei, die ein Modell ansprechen darf.
 ANBINDUNG = "finos/web/anbindung.py"
@@ -26,6 +27,11 @@ ANBINDUNG = "finos/web/anbindung.py"
 #: Wer sonst Netz einbindet, mit Grund. Der Starter fragt nur den eigenen Rechner, ob die
 #: App schon laeuft, und sucht einen freien Port; er verbindet sich mit nichts anderem.
 NUR_DIESER_RECHNER = {"finos/starter.py": "Gesundheitsprobe und freier Port auf 127.0.0.1"}
+
+#: Die eine Ausnahme nach ADR 0003: die Erinnerung zum Monatsabschluss geht an den Push-Dienst des
+#: Browserherstellers, mit einem generischen Text (Anzahl, kein Betrag, kein Konto). Nur dieser
+#: Weg; `erinnerung.py` ruft `push.senden` und importiert selbst kein Netz.
+PUSH_DIENST = {"finos/push.py": "Web-Push an den Push-Dienst des Browsers (ADR 0003)"}
 
 
 def _quellen() -> list[tuple[str, ast.Module]]:
@@ -63,7 +69,8 @@ def _eingebunden(baum: ast.Module) -> set[str]:
 
 def test_only_the_connection_module_may_use_the_network():
     fremd = {rel: sorted(_eingebunden(baum)) for rel, baum in _quellen()
-             if rel != ANBINDUNG and rel not in NUR_DIESER_RECHNER and _eingebunden(baum)}
+             if rel != ANBINDUNG and rel not in NUR_DIESER_RECHNER and rel not in PUSH_DIENST
+             and _eingebunden(baum)}
     assert not fremd, (f"Netz ausserhalb von {ANBINDUNG}: {fremd}. Wer Daten senden will, "
                        "geht ueber die Anbindung (ADR 0002): Zeigen, bestaetigen, senden.")
 
@@ -78,7 +85,7 @@ def test_the_exceptions_stay_few_and_local():
     """Der Starter fragt `127.0.0.1` und nichts sonst."""
     baeume = dict(_quellen())
     mit_netz = {r for r in baeume if r != ANBINDUNG and _eingebunden(baeume[r])}
-    assert set(NUR_DIESER_RECHNER) == mit_netz
+    assert set(NUR_DIESER_RECHNER) | set(PUSH_DIENST) == mit_netz
     starter = (WURZEL / "finos/starter.py").read_text(encoding="utf-8")
     assert 'HOST = "127.0.0.1"' in starter
     # Jede Adresse, die er aufruft, beginnt mit dem eigenen Rechner.
