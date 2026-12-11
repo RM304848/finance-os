@@ -426,16 +426,17 @@ POLICE = "police-x"
 BEITRAG_JAHR = 360_000
 
 
-def _policenhaus(conn, *, aufhoer, pausen=()):
+def _policenhaus(conn, *, aufhoer, pausen=(), art="kapital"):
     """Eine Police, aus einem Vertrag mit 300 Euro im Monat gespeist, zahlt zum Rentenbeginn aus.
     Keine Inflation, damit die Zahlen rund bleiben; Rente und Police sind die einzigen Quellen.
+    `art="rente"` macht aus derselben Police eine Rente mit festem Betrag (Schreiben).
     """
     e0 = jm.eingaben(conn, base_year=2026)
     police = pol.Police(
         konto=POLICE, quelle=POLICE, name="Police X", kosten_pa=0.0, kosten_bekannt=True,
         beginn=BEGINN, beitrag=pol.Beitrag(vertrag=VERTRAG, name="Vertrag X", cents=30_000,
                                            takt=1, termin=date(2030, 1, 1), pausen=pausen))
-    quelle = rn.Quelle(id=POLICE, name="Police X", art="kapital", cents=1, kaufkraft="nominal",
+    quelle = rn.Quelle(id=POLICE, name="Police X", art=art, cents=1, kaufkraft="nominal",
                        konto=POLICE, ab=BEGINN, kosten_pa=0.0, beitrag=VERTRAG)
     ende = date(2047, 7, 1)            # letzter Beitragsmonat vor der Auszahlung
     planzeilen = dataclasses.replace(
@@ -502,6 +503,19 @@ def test_the_rechenweg_says_from_which_month_the_contributions_pause(conn):
     assert post.label == "Vertrag X ruht ab Aufhören"
     assert "Beiträge ruhen ab 08/2040" in post.herleitung
     assert "Police X zahlt 08/2047 aus" in post.herleitung
+
+
+def test_a_fixed_pension_from_a_letter_keeps_paying_its_contributions(conn):
+    """Eine Rente mit festem Betrag aus einem Schreiben: Pausieren spart Beitraege ohne Kosten,
+    also ruhen nur Kapitalquellen. Die Rente zahlt ihre Beitraege bis zum Rentenbeginn weiter.
+    """
+    e = _policenhaus(conn, aufhoer=AUFHOEREN, art="rente")
+    assert jm._beitraege_ruhen(e).policen == e.policen
+    assert jm._beitraege_ruhen(e).planzeilen.enden == e.planzeilen.enden
+    mit = jm.rechnen(e, end_year=2048)
+    assert _beitrag_in_police(mit, 2040) == BEITRAG_JAHR
+    assert _beitrag_in_police(mit, 2041) == BEITRAG_JAHR
+    assert _ruht(mit, 2040) == []
 
 
 def test_without_a_stop_date_nothing_is_paused(conn):

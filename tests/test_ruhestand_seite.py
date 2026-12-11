@@ -14,8 +14,11 @@ import pytest
 pytest.importorskip("httpx")
 from fastapi.testclient import TestClient
 
+import yaml
+
 from finos import assumptions as ann
 from finos.web.basis import stueck
+from finos.web.routen import annahmen as seite
 from finos.web.routen.ziele import _fruehestes_alter_text
 from finos.web.server import app
 
@@ -93,6 +96,29 @@ def test_a_withdrawal_tax_is_stored_as_a_share_and_refuses_out_of_range(datei):
 def test_a_negative_insurance_amount_is_refused(datei):
     vorher = datei.read_bytes()
     assert _setzen(KV, "-100").status_code == 400
+    assert datei.read_bytes() == vorher
+
+
+def test_a_text_in_a_number_field_of_the_file_shows_as_unset(datei):
+    """Die Datei von Hand mit Text in den Zahlen: die Seite zeigt leer, wie die Loader es lesen,
+    und stuerzt nicht ab."""
+    from finos.dateien import yaml_lesen
+    spec = yaml_lesen(datei)
+    spec.setdefault("ruhestand", {}).update({ENTNAHME: "0,2", KV: "abc"})
+    datei.write_text(yaml.safe_dump(spec, allow_unicode=True), encoding="utf-8")
+    ann.reset_cache()
+    antwort = client.get("/annahmen")
+    assert antwort.status_code == 200
+    assert seite._feldtext("prozent", "0,2") == ""
+    assert seite._feldtext("euro", "abc") == ""
+    assert ann.entnahmesteuer(datei) is None and ann.krankenversicherung_pa_cents(datei) is None
+
+
+def test_a_400_digit_amount_is_refused_not_a_server_error(datei):
+    vorher = datei.read_bytes()
+    antwort = client.post("/api/setting", content='{"key": "%s", "value": %s}' % (KV, "9" * 400),
+                          headers={"content-type": "application/json"})
+    assert antwort.status_code == 400
     assert datei.read_bytes() == vorher
 
 

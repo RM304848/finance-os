@@ -101,9 +101,13 @@ def _feldtext(einheit: str, wert) -> str:
     zwei Stellen rundet, schriebe beim Speichern einen anderen Satz in die Datei, auch ohne dass
     jemand etwas getippt hat.
     """
+    from finos import assumptions as _ann
     from finos.web.basis import betrag
 
     if wert in ("", None):
+        return ""
+    # Text in einer Zahlenzeile der Datei zaehlt wie nicht gesetzt, so wie die Loader es lesen.
+    if einheit in ("prozent", "euro") and _ann._endliche_zahl(wert) is None:
         return ""
     if einheit == "prozent":
         prozent = float(wert) * 100
@@ -551,6 +555,8 @@ def _setting_pruefen(key: str, value) -> str | None:
     if einheit in ("prozent", "euro", "jahre"):
         try:
             float(value)
+        except OverflowError:
+            return "Zahl zu groß"
         except (TypeError, ValueError):
             return "keine Zahl"
     if einheit == "jahre" and not 60 <= float(value) <= 120:

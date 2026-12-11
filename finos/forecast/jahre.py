@@ -2512,18 +2512,23 @@ def _beitraege_ruhen(e: Eingaben) -> Eingaben:
     Police zahlt zum Rentenbeginn mit dem Stand aus, den sie dann hat. Ist der Vertrag frueher zu
     Ende (Kuendigung, Auszahlung), bleibt es dabei.
 
+    Nur Kapitalquellen ruhen. Eine Rente mit festem Betrag aus einem Schreiben zahlt ihren
+    Betrag, egal ob ihre Police weiter Beitraege bekommt; ihre Beitraege zu pausieren spart
+    Praemien ohne Kosten und machte das fruehestmoegliche Aufhoeren zu guenstig.
+
     Das gilt je Rechnung, nicht beim Lesen: die Suche nach dem fruehesten Aufhoeren setzt `aufhoer`
     per `replace`. Ohne Aufhoeren kommt `e` unveraendert zurueck.
     """
     if e.aufhoer is None:
         return e
     ruhen = _vf.add_months(e.aufhoer, -1)
+    speisen = {q.beitrag for q in e.rentenquellen if q.art == "kapital" and q.beitrag}
     policen = {}
     for konto, p in e.policen.items():
-        if p.beitrag is not None and (p.beitrag.ende is None or ruhen < p.beitrag.ende):
+        if (p.beitrag is not None and p.beitrag.vertrag in speisen
+                and (p.beitrag.ende is None or ruhen < p.beitrag.ende)):
             p = replace(p, beitrag=replace(p.beitrag, ende=ruhen))
         policen[konto] = p
-    speisen = {p.beitrag.vertrag for p in policen.values() if p.beitrag is not None}
     enden = tuple(
         {**z, "ende": ruhen, "aufhoer": e.aufhoer}
         if z["id"] in speisen and ruhen < z["ende"] else z

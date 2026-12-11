@@ -864,7 +864,7 @@ Rechnungen.
   langfristigen Satz, ein Girokonto nichts. /konten und die Hochrechnung rechnen damit Zinsen und
   Steuer selbst (ein Freibetrag für den Haushalt); eine Planzeile darauf zählt in keiner Prognose.
 - Was ein Objekt abwirft, steht am Objekt ([/immobilie](#immobilie), Prognose).
-- **Krankenversicherung ohne Arbeit** (je Jahr) und **Entnahmesteuer** (Prozent) wirken auf die Rentenlücke; leer heißt nicht gesetzt. Policen-Beiträge ruhen ab dem Aufhören. Feste Renten aus Schreiben bleiben.
+- **Krankenversicherung ohne Arbeit** (je Jahr) und **Entnahmesteuer** (Prozent) wirken auf die Rentenlücke; leer heißt nicht gesetzt. Beiträge in Policen mit Kapitalauszahlung ruhen ab dem Aufhören. Renten mit festem Betrag aus Schreiben zahlen ihre Beiträge weiter.
 - Woraus Monatsmodell und Jahresrechnung fortschreiben, steht auf [/prognosebasis](#prognosebasis).
 
 ### /prognosebasis
