@@ -29,9 +29,13 @@ die der Haushalt eingeschaltet hat.
 ## Umsetzung
 - `finos/erinnerung.py`: `tick(con, jetzt)` mit dem Anspruch in `push_erinnerung`, dazu die
   Schleife, die `finos/web/server.py` beim Start mitlaufen lässt.
-- `finos/push.py`: VAPID-Schlüssel, Abos in `push_abo`, Senden über `pywebpush`.
+- `finos/push.py`: die dünne Schicht über `melden` (vendor/): Schlüsseldatei, Kontakt, Texte des
+  Blocks, Tabelle `push_abo`. VAPID-Schlüssel, Abos, Senden und der Block kommen aus `melden`.
 - `finos/monatsabschluss.py`: `abschluss(conn, heute)` ist der eine Weg zu den Positionen, für die
   Seite und für die Erinnerung.
-- `finos/web/routen/push.py`: Schlüssel, Abo an und ab, Testmeldung.
-- `finos/web/statisch/sw-push.js`: Anzeige und Tipp auf die Mitteilung; `/sw.js` hängt ihn an.
-- `finos/web/templates/_erinnerung.html`: der Block, eingebunden von `einstellungen.html`; `finos/web/routen/einstellungen.py`: die Seite.
+- `finos/web/routen/push.py`: der Router von `melden` unter `/api/push`: Schlüssel, Abo an und ab,
+  Testmeldung.
+- Anzeige und Tipp auf die Mitteilung: der Push-Teil des Service Workers aus `melden`
+  (`sw_push_text()`); `/sw.js` hängt ihn an (`finos/web/routen/telefon.py`).
+- `finos/web/templates/_erinnerung.html`: der Block von `melden` mit den deutschen Texten aus
+  `finos/push.py`, eingebunden von `einstellungen.html`; `finos/web/routen/einstellungen.py`: die Seite.

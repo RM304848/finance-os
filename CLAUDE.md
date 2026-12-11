@@ -70,8 +70,9 @@ Die echten Daten liegen in `../homeserver/data/finos`. Neuer Stand nach einem
 Merge auf `main`: dort `docker compose up -d --build finos`.
 
 Die Push-Erinnerung liest zwei Umgebungsvariablen: `FINOS_PUSH_KONTAKT` setzt den Kontakt im
-VAPID-Schlüssel (Vorgabe `mailto:finos@localhost`), `FINOS_ERINNERUNG=0` schaltet die Schleife
-aus, etwa für Tests und eine zweite Instanz.
+VAPID-Schlüssel, sonst gilt `FINOS_PUBLIC_URL`; ohne eines von beiden wird nichts gesendet
+(nie an localhost). `FINOS_ERINNERUNG=0` schaltet die Schleife aus, etwa für Tests und eine
+zweite Instanz. Schlüssel, Abos und der Block kommen aus dem Paket `melden` (ADR 0003).
 
 Dieser Checkout findet die echten Daten nicht von selbst: Ohne `FINOS_DATEN`
 laufen die Tests auf dem Musterhaushalt, und `tests/test_leck.py` wie die
@@ -98,7 +99,7 @@ das Zusammenhängen; geteilte Bausteine stehen in `finos/web/basis.py`.
 
 ## Tests
 
-`zugang` und `gefuehl` liegen nur in `vendor/`. Frische Umgebung:
+`zugang`, `gefuehl` und `melden` liegen nur in `vendor/`. Frische Umgebung:
 `pip install vendor/*.whl -e ".[dev]"`.
 
 `.venv/bin/python -m pytest -q` — alle grün, vor jedem Commit. Zwischendurch

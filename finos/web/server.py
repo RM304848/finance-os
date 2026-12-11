@@ -23,6 +23,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from jinja2 import ChoiceLoader, FileSystemLoader
+from melden import STATISCH as MELDEN_STATISCH
 from zugang import Identity
 
 from finos import anmeldung, basispfad, erinnerung, zugriff
@@ -253,4 +254,6 @@ for _teil in (start, buchungen, konten, abos, auswertung, immobilien, kredite,
     app.include_router(_teil.router)
 app.include_router(rahmen.router)
 app.mount("/gefuehl/static", StaticFiles(directory=rahmen.STATISCH), name="gefuehl-static")
+# Vor dem Ordner `statisch`: das Skript von melden liegt unter `/statisch/melden/`.
+app.mount("/statisch/melden", StaticFiles(directory=str(MELDEN_STATISCH)), name="melden")
 app.mount("/statisch", StaticFiles(directory=STATISCH), name="statisch")

@@ -709,6 +709,9 @@ Monatsabschluss. Beträge, Konten und Namen stehen nicht darin.
 - Die Erinnerung kommt höchstens einmal im Monat, am 5. ab 9 Uhr. War der Server an diesem Tag
   aus, kommt sie nicht nach.
 - Auf dem Telefon braucht die Erinnerung eine Adresse mit `https`.
+- Der Server sendet nur, wenn er eine öffentliche Adresse kennt (`FINOS_PUBLIC_URL`) oder einen
+  Kontakt (`FINOS_PUSH_KONTAKT`). Ohne eines von beiden kommt keine Mitteilung; „Test senden“
+  sagt dir, warum.
 - Die Mitteilung läuft über den Push-Dienst deines Browsers (Apple, Google oder Mozilla). Dieser
   Dienst sieht, dass eine Mitteilung ankam, nicht ihren Text. Warum die App das darf, steht in
   `docs/adr/0003-push-erinnerung-zum-monatsabschluss.md`.

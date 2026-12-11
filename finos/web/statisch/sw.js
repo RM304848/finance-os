@@ -1,6 +1,6 @@
 // Finance OS: der Service Worker. Er kann eines: Antwortet der Server nicht, zeigt er
 // statt der Fehlerseite des Browsers die Seite "nicht erreichbar" (offline.html). Dahinter
-// haengt /sw.js den Push-Teil (sw-push.js), die Erinnerung zum Monatsabschluss (ADR 0003).
+// haengt /sw.js den Push-Teil von melden an, die Erinnerung zum Monatsabschluss (ADR 0003).
 // Kein Betrag, keine Buchung und keine Seite der App liegt je in einem Cache auf dem
 // Telefon -- die Daten bleiben auf dem Rechner, der sie haelt (CLAUDE.md, feste Rahmen).
 "use strict";

@@ -27,11 +27,15 @@ Einschalten auf der Seite Einstellungen (Mitteilungen), von Mehr aus erreichbar.
   Text steht.
 - Web Push verschlüsselt die Nutzlast gegenüber dem Gerät. Der Dienst sieht, dass eine Mitteilung
   zugestellt wurde, ihre Größe und ihren Zeitpunkt, nicht den Text.
-- Gesendet wird nur aus `finos/push.py`, und nur die Erinnerung ruft es auf. `tests/test_netz.py`
-  hält beides fest: jeder andere Netzweg fällt im Test.
+- Gesendet wird nur aus `finos/push.py`, das `melden.senden` aufruft (Paket `melden`, in `vendor/`),
+  und nur die Erinnerung ruft `finos/push.py` auf. `tests/test_netz.py` hält beides fest: jeder
+  andere Netzweg fällt im Test. `pywebpush` importiert finos nicht mehr selbst.
+- Schlüssel, Abos und der Einstellungsblock liegen im Paket `melden`. Die Schlüsseldatei und die
+  Tabelle `push_abo` bleiben, wo sie waren; `melden` legt die Tabelle nur an, wenn es sie nicht gibt.
 - Die Abos sind dem Nutzer zugeordnet, der sie angelegt hat. Gesendet wird nur an Nutzer, die den
   Monatsabschluss sehen dürfen (Rollen `user` und `superuser`, `finos/zugriff.py`).
 - Die Schlüssel des Servers liegen im Datenordner, nicht in `config/`.
-- Schalter: `FINOS_ERINNERUNG=0` schaltet die Schleife aus, `FINOS_PUSH_KONTAKT` setzt den
-  Kontakt im Schlüssel.
+- Schalter: `FINOS_ERINNERUNG=0` schaltet die Schleife aus. Der Kontakt im Schlüssel kommt aus
+  `FINOS_PUSH_KONTAKT`, sonst aus `FINOS_PUBLIC_URL`; ohne eines von beiden wird nichts gesendet,
+  nie an `localhost`.
 - ADR 0002 bleibt gültig. `CLAUDE.md` verweist hier.

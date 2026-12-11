@@ -19,6 +19,8 @@ from pathlib import Path
 from fastapi.templating import Jinja2Templates
 from gefuehl import tokens as _tokens
 from jinja2 import ChoiceLoader, FileSystemLoader
+from melden import STATISCH as MELDEN_STATISCH
+from melden import VORLAGEN as MELDEN_VORLAGEN
 from starlette.datastructures import QueryParams
 from starlette.responses import RedirectResponse
 
@@ -27,6 +29,7 @@ from finos import basispfad
 from finos import module as _module
 from finos import notizen as _notizen
 from finos import pfade as _p
+from finos import push as _push
 from finos.forecast.herkunft import prozent
 from finos.ledger import db as ledger
 from finos.web import datum as _datum
@@ -40,7 +43,8 @@ DB_PATH = _p.DB_PATH
 TEMPLATES = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 #: Die eigenen Vorlagen zuerst, dann gefuehls Shell und Bausteine (`gefuehl/...`).
 TEMPLATES.env.loader = ChoiceLoader([TEMPLATES.env.loader,
-                                     FileSystemLoader(str(_rahmen.VORLAGEN))])
+                                     FileSystemLoader(str(_rahmen.VORLAGEN)),
+                                     FileSystemLoader(str(MELDEN_VORLAGEN))])
 TEMPLATES.env.globals["rahmen"] = _rahmen.rahmen
 #: Der Basispfad hinter dem oeffentlichen Host (`FINOS_BASE_PATH`, leer am eigenen Rechner).
 #: Vorlagen setzen ihn vor jede Adresse, die der Browser braucht: `{{ B }}/monatsabschluss`.
@@ -49,10 +53,22 @@ TEMPLATES.env.globals["B"] = basispfad.basis()
 TEMPLATES.env.filters["zu"] = basispfad.zu
 #: Symbole, Service Worker und die Seite "nicht erreichbar" (`/statisch/...`, `/sw.js`).
 STATISCH = Path(__file__).parent / "statisch"
+#: Die Texte des Einstellungsblocks von melden, auf Deutsch (finos/push.py).
+TEMPLATES.env.globals["melden_texte"] = _push.TEXTE
 #: Fingerabdruck der Symbole fuer `?v=...`: ein Telefon merkt sich ein Symbol lange.
 SYMBOL_STAND = hashlib.sha256(b"".join(
     p.read_bytes() for p in sorted(STATISCH.glob("symbol*.png")))).hexdigest()[:8]
 TEMPLATES.env.globals["symbol_stand"] = SYMBOL_STAND
+
+
+def melden_skript() -> str:
+    """Das Skript des Einstellungsblocks (melden), mit Fingerabdruck. server.py liefert es unter
+    `/statisch/melden/` aus; der Fingerabdruck laesst ein Telefon eine neue Fassung holen."""
+    stand = hashlib.sha256((MELDEN_STATISCH / "melden.js").read_bytes()).hexdigest()[:10]
+    return basispfad.zu(f"/statisch/melden/melden.js?v={stand}")
+
+
+TEMPLATES.env.globals["melden_skript"] = melden_skript
 
 
 def grundfarbe() -> str:

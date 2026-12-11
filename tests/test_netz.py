@@ -17,9 +17,11 @@ WURZEL = Path(__file__).resolve().parent.parent
 PAKET = WURZEL / "finos"
 
 #: Was ein Netz ansprechen kann. `urllib.parse` und `uvicorn` (der Server) stehen nicht hier.
+#: `melden.senden` ist der Versand an den Push-Dienst: wer es einbindet, schickt etwas hinaus.
+#: Die Bibliothek selbst (`melden.router`, Schluessel, Abos) ruft kein Netz; das tut nur senden.
 NETZ = ("urllib.request", "urllib2", "urllib3", "http.client", "socket", "requests", "httpx",
         "aiohttp", "smtplib", "ftplib", "telnetlib", "websocket", "websockets", "xmlrpc.client",
-        "pywebpush")
+        "pywebpush", "melden.senden")
 
 #: Die eine Datei, die ein Modell ansprechen darf.
 ANBINDUNG = "finos/web/anbindung.py"
@@ -30,8 +32,9 @@ NUR_DIESER_RECHNER = {"finos/starter.py": "Gesundheitsprobe und freier Port auf 
 
 #: Die eine Ausnahme nach ADR 0003: die Erinnerung zum Monatsabschluss geht an den Push-Dienst des
 #: Browserherstellers, mit einem generischen Text (Anzahl, kein Betrag, kein Konto). Nur dieser
-#: Weg; `erinnerung.py` ruft `push.senden` und importiert selbst kein Netz.
-PUSH_DIENST = {"finos/push.py": "Web-Push an den Push-Dienst des Browsers (ADR 0003)"}
+#: Weg: `finos/push.py` ruft `melden.senden` auf; `erinnerung.py` ruft `push.senden` und
+#: importiert selbst nichts davon.
+PUSH_DIENST = {"finos/push.py": "ruft melden.senden: Web-Push an den Push-Dienst (ADR 0003)"}
 
 
 def _quellen() -> list[tuple[str, ast.Module]]:

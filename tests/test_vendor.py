@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 
 import gefuehl
+import melden
 import zugang
 
 VENDOR = Path(__file__).resolve().parent.parent / "vendor"
@@ -32,3 +33,11 @@ def test_gefuehl_liegt_genau_einmal_dort_und_ist_die_installierte():
     assert re.match(r"gefuehl-(.+?)-py3", pakete[0].name).group(1) == gefuehl.__version__
     pyproject = (VENDOR.parent / "pyproject.toml").read_text(encoding="utf-8")
     assert f'"gefuehl=={gefuehl.__version__}"' in pyproject
+
+
+def test_melden_liegt_genau_einmal_dort_und_ist_die_installierte():
+    pakete = sorted(VENDOR.glob("melden-*.whl"))
+    assert len(pakete) == 1
+    assert re.match(r"melden-(.+?)-py3", pakete[0].name).group(1) == melden.__version__
+    pyproject = (VENDOR.parent / "pyproject.toml").read_text(encoding="utf-8")
+    assert f'"melden=={melden.__version__}"' in pyproject

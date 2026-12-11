@@ -336,8 +336,9 @@ def test_nothing_in_the_runtime_reaches_the_network_or_a_model():
     # und urllib -- und darf nirgendwo sonst hin.
     # Die Anbindung (web/anbindung.py) ist die eine Datei, die ein Modell ansprechen darf,
     # nur hinter dem Knopf nach dem Zeigen des Textes; tests/test_netz.py haelt das fest.
-    # finos/push.py: `urllib.parse` nur zum Pruefen des Endpunkts; senden darf es (ADR 0003).
-    nur_lokal = {"finos/starter.py", "finos/web/anbindung.py", "finos/push.py"}
+    # finos/push.py ruft melden.senden (tests/test_netz.py, PUSH_DIENST); es importiert kein
+    # Netzmodul selbst.
+    nur_lokal = {"finos/starter.py", "finos/web/anbindung.py"}
     offenders = []
     for path in pathlib.Path("finos").rglob("*.py"):
         if path.as_posix() in nur_lokal:

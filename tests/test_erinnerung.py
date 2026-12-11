@@ -15,6 +15,7 @@ import sqlite3
 from zoneinfo import ZoneInfo
 
 import pytest
+from melden import abos as melden_abos
 
 from finos import anmeldung, erinnerung, push
 from finos import monatsabschluss as ma
@@ -22,7 +23,7 @@ from finos.ledger import db as ledger
 from finos.web import basis
 
 BERLIN = ZoneInfo("Europe/Berlin")
-ENDPUNKT = "https://push.example.test/v1/geraet-{}"
+ENDPUNKT = "https://push.example.org/v1/geraet-{}"
 
 
 def um(lokal: str) -> dt.datetime:
@@ -68,7 +69,7 @@ def _nutzer(h, name: str, *rollen: str) -> str:
 
 
 def _abo(h, nutzer_id: str, nummer: int) -> None:
-    push.abo_speichern(h["con"], nutzer_id, ENDPUNKT.format(nummer), "AAAA", "BBBB")
+    melden_abos.speichern(h["con"], nutzer_id, ENDPUNKT.format(nummer), "AAAA", "BBBB")
 
 
 def _claims(h) -> int:

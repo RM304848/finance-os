@@ -14,6 +14,8 @@ from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
+from melden import abos as melden_abos
+
 from finos import pfade as _p
 
 SCHEMA_PATH = Path(__file__).with_name("schema.sql")
@@ -66,14 +68,8 @@ _ADDED_COLUMNS: tuple[tuple[str, str, str], ...] = (
 # Tabellen, die einem bestehenden Hauptbuch nachtraeglich fehlen (ADR 0003). Wie die Spalten
 # bei jedem connect() angelegt: `IF NOT EXISTS` ist dann ein Nichts, und ein Hauptbuch aelteren
 # Standes bekommt sie ohne `finos init`. Ein Schema, das sie auch fuehrt, gibt es nicht.
+# `push_abo` gehoert dem Paket melden und steht in `_add_missing_tables`, nicht hier.
 _ADDED_TABLES: tuple[str, ...] = (
-    """CREATE TABLE IF NOT EXISTS push_abo (
-        id                INTEGER PRIMARY KEY,
-        nutzer_id         TEXT NOT NULL REFERENCES zugang_user (id) ON DELETE CASCADE,
-        endpunkt          TEXT NOT NULL UNIQUE,
-        schluessel_p256dh TEXT NOT NULL,
-        schluessel_auth   TEXT NOT NULL
-    )""",
     # Je Monat hoechstens eine Erinnerung; der Eintrag ist der Anspruch (erinnerung.py).
     """CREATE TABLE IF NOT EXISTS push_erinnerung (
         monat          TEXT PRIMARY KEY,
@@ -85,6 +81,8 @@ _ADDED_TABLES: tuple[str, ...] = (
 def _add_missing_tables(conn: sqlite3.Connection) -> None:
     for ddl in _ADDED_TABLES:
         conn.execute(ddl)
+    # Die Abos (`push_abo`) legt melden an; eine bestehende Tabelle bleibt unberuehrt.
+    melden_abos.anlegen_tabelle(conn)
 
 
 def _add_missing_columns(conn: sqlite3.Connection) -> None:

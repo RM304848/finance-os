@@ -1,7 +1,7 @@
 """Die Einstellungen: was dieses Geraet von der App mitgeteilt bekommt (ADR 0003).
 
-Die Seite zeigt nur den Mitteilungsblock. Abo und Test laufen ueber `push.py`, wie
-auf dem Monatsabschluss vorher.
+Die Seite zeigt nur den Mitteilungsblock aus melden. Abo und Test laufen ueber die Wege
+unter `/api/push` (`routen/push.py`).
 """
 
 from __future__ import annotations
