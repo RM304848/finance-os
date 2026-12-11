@@ -23,12 +23,21 @@
   const kennung = (d, i) => d.id ||
     ((d.querySelector(':scope > summary')?.textContent || '').trim().slice(0, 80) + '#' + i);
 
+  // Wer scrollt: in der installierten Telefon-App der Inhalt .gf-huelle, sonst das Dokument
+  // (gefuehl 0.9.1). Die Stelle gehoert dem, der scrollt.
+  const huelle = () => {
+    const h = document.querySelector('.gf-huelle');
+    return h && ['auto', 'scroll'].includes(getComputedStyle(h).overflowY) ? h : null;
+  };
+  const stelle = () => (huelle() ? huelle().scrollTop : window.scrollY);
+  const setzeStelle = y => { if (huelle()) huelle().scrollTop = y; else window.scrollTo(0, y); };
+
   function merken(){
     const zustand = {};
     alle().forEach((d, i) => { zustand[kennung(d, i)] = d.open; });
     try {
       sessionStorage.setItem(raum, JSON.stringify(zustand));
-      sessionStorage.setItem(raum + ':y', String(window.scrollY));
+      sessionStorage.setItem(raum + ':y', String(stelle()));
     } catch (e) { /* privates Fenster: dann eben ohne */ }
   }
 
@@ -47,7 +56,7 @@
     const neuGeladen = performance.getEntriesByType('navigation')[0]?.type === 'reload';
     if (location.hash && !neuGeladen) return;
     const y = parseInt(sessionStorage.getItem(raum + ':y') || '', 10);
-    if (!isNaN(y) && y > 0) requestAnimationFrame(() => window.scrollTo(0, y));
+    if (!isNaN(y) && y > 0) requestAnimationFrame(() => setzeStelle(y));
   });
   window.addEventListener('beforeunload', merken);
 })();

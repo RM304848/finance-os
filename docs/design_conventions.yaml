@@ -120,7 +120,7 @@ regeln:
       art: datei_enthaelt
       datei: finos/web/templates/_combo.html
       muss: ['max-width:calc(100vw - 1.5rem)', 'ontouchstart', 'function platzieren()',
-             "window.addEventListener('scroll', platzieren"]
+             "position:fixed", "document.addEventListener('scroll', platzieren, {capture: true"]
 
   - id: suche-als-formular
     regel: >

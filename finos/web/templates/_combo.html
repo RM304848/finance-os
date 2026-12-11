@@ -7,7 +7,7 @@ function makeCombo(input, items, onPick){
   // Die Breite haengt am Bildschirm, nicht an einem festen Wert. 20rem sind
   // 320 Pixel; auf einem 375 Pixel breiten Telefon stand die Liste damit halb
   // ausserhalb und war praktisch unsichtbar.
-  box.style.cssText = 'position:absolute;z-index:50;background:var(--panel);'
+  box.style.cssText = 'position:fixed;z-index:50;background:var(--panel);'
     + 'border:1px solid var(--line);border-radius:8px;max-height:16rem;overflow:auto;'
     + 'min-width:min(20rem, calc(100vw - 1.5rem));max-width:calc(100vw - 1.5rem);'
     + 'display:none;box-shadow:0 6px 24px rgba(0,0,0,.25)';
@@ -43,20 +43,22 @@ function makeCombo(input, items, onPick){
   }
   function platzieren(){
     if(box.style.display === 'none') return;
+    // Fest am Fenster: die Lage kommt aus getBoundingClientRect, also stimmt sie, ob das
+    // Dokument scrollt (Browser) oder der Inhalt .gf-huelle (installierte Telefon-App).
     const r = input.getBoundingClientRect();
-    box.style.top = (r.bottom + window.scrollY + 2) + 'px';
+    box.style.top = (r.bottom + 2) + 'px';
     // Nach links ruecken, wenn die Liste sonst rechts hinausliefe. Ohne das
     // haengt sie auf schmalen Schirmen halb im Nichts.
     const breite = box.offsetWidth || 320;
     const rand = 8;
     const links = Math.max(rand,
                            Math.min(r.left, document.documentElement.clientWidth - breite - rand));
-    box.style.left = (links + window.scrollX) + 'px';
+    box.style.left = links + 'px';
   }
-  // Die Liste haengt an der Seite und nicht am Fenster, also muss sie beim
-  // Scrollen mitgefuehrt werden -- auf dem Telefon schiebt schon das
-  // Aufklappen der Tastatur die Seite unter ihr weg.
-  window.addEventListener('scroll', platzieren, {passive: true});
+  // Die Liste wird beim Scrollen mitgefuehrt -- auf dem Telefon schiebt schon das
+  // Aufklappen der Tastatur die Seite unter ihr weg. Ein Scroll-Ereignis steigt nicht auf,
+  // darum hoert die Erfassungsphase am Dokument mit: sie sieht auch das Scrollen von .gf-huelle.
+  document.addEventListener('scroll', platzieren, {capture: true, passive: true});
   window.addEventListener('resize', platzieren);
 
   function pick(item){

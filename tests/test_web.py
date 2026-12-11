@@ -1969,6 +1969,9 @@ def test_the_planning_page_gets_the_filtering_combobox():
     assert "upgradeSelects" in html
     # Die Kategorie der neuen Position steht in jeder Klammer.
     assert re.search(r'id="e-kat-[a-z0-9-]+-neu"', html)
+    # Die Liste folgt dem Scrollen des Dokuments und des Inhalts .gf-huelle (gefuehl 0.9.1).
+    assert "position:fixed" in html
+    assert "document.addEventListener('scroll', platzieren, {capture: true" in html
 
 
 def test_a_new_position_is_added_inside_its_bracket():
@@ -3516,6 +3519,8 @@ def test_every_projected_year_opens_to_its_derivation():
     assert "gemessen" in erstes and "vertrag" in erstes
     assert '_klappzustand' not in html  # eingebunden, nicht als Text
     assert "klapp:" in html
+    # Die Stelle merkt und setzt, wer scrollt: das Dokument oder .gf-huelle (gefuehl 0.9.1).
+    assert "document.querySelector('.gf-huelle')" in html and "setzeStelle(y)" in html
 
 
 def test_the_projection_page_is_small_and_the_derivation_comes_on_expand():
