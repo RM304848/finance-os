@@ -700,9 +700,10 @@ offene Positionen zeigt. Die Mitteilung nennt nur Anzahlen, zuerst die fehlenden
 etwa „2 Kontoauszüge fehlen, dazu 1 weiterer Stand.“ Tippst du darauf, öffnet sich der
 Monatsabschluss. Beträge, Konten und Namen stehen nicht darin.
 
-- **Einschalten:** Unten auf der Seite Monatsabschluss, im Abschnitt „Erinnerung“, auf
+- **Einschalten:** Unter Mehr, Einstellungen, im Abschnitt „Mitteilungen“, auf
   „Erinnerung einschalten“ tippen und die Erlaubnis des Browsers bestätigen. Das gilt nur für
-  dieses Gerät und diesen Browser; auf jedem Gerät einzeln.
+  dieses Gerät und diesen Browser; auf jedem Gerät einzeln. Der Monatsabschluss zeigt keinen
+  Schalter.
 - **Ausschalten** entfernt das Abo dieses Geräts. „Test senden“ schickt eine Testmeldung an alle
   deine Geräte und sagt, wie viele sie angenommen haben.
 - Die Erinnerung kommt höchstens einmal im Monat, am 5. ab 9 Uhr. War der Server an diesem Tag

@@ -15,8 +15,8 @@ die der Haushalt eingeschaltet hat.
   verbraucht.
 - Der Text nennt nur Anzahlen: Kontoauszüge zuerst, dann andere offene Stände. Kein Betrag, kein Konto, kein Name.
 - Nur Nutzer mit Lesezugriff auf den Monatsabschluss bekommen sie.
-- Auf der Seite Monatsabschluss gibt es einen Block mit Status, Einschalten, Ausschalten und
-  Testmeldung.
+- Auf der Seite Einstellungen, Abschnitt Mitteilungen, gibt es einen Block mit Status,
+  Einschalten, Ausschalten und Testmeldung. Der Monatsabschluss zeigt ihn nicht.
 - Ein Abo, das der Dienst als tot meldet, wird gelöscht. Andere Fehler lassen es bestehen.
 - Der Server startet auch dann, wenn der Dienst nicht erreichbar ist.
 
@@ -34,4 +34,4 @@ die der Haushalt eingeschaltet hat.
   Seite und für die Erinnerung.
 - `finos/web/routen/push.py`: Schlüssel, Abo an und ab, Testmeldung.
 - `finos/web/statisch/sw-push.js`: Anzeige und Tipp auf die Mitteilung; `/sw.js` hängt ihn an.
-- `finos/web/templates/_erinnerung.html`: der Block auf der Seite.
+- `finos/web/templates/_erinnerung.html`: der Block, eingebunden von `einstellungen.html`; `finos/web/routen/einstellungen.py`: die Seite.

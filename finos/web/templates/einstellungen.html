@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Einstellungen{% endblock %}
+{% block body %}
+<h1>Einstellungen</h1>
+{% include "_erinnerung.html" %}
+
+{% import "_konfig.html" as kf %}
+{{ kf.fuss([
+  ('finos/web/templates/_erinnerung.html', 'Der Block mit Status, Einschalten, Ausschalten und Testmeldung.'),
+  ('finos/web/templates/einstellungen.html', 'Die Seite selbst: nur der Titel und der Block.'),
+  ('push.schluessel', 'Liegt im Datenordner, nicht unter config/: der Schlüssel dieses Servers, beim ersten Einschalten angelegt.'),
+]) }}
+{% endblock %}

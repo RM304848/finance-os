@@ -9,7 +9,7 @@ Namen. Der Haushalt hat das am 11.12.2026 entschieden.
 Das ist die einzige Ausnahme von ADR 0002 für Daten, die den Rechner verlassen. ADR 0002 gilt für
 alles andere unverändert: Daten verlassen den Rechner nur auf ausdrückliche Wahl des Haushalts.
 Die Erinnerung ist eine solche Wahl, und sie wird auf jedem Gerät einzeln getroffen, durch das
-Einschalten auf der Seite Monatsabschluss.
+Einschalten auf der Seite Einstellungen (Mitteilungen), von Mehr aus erreichbar.
 
 ## Considered Options
 

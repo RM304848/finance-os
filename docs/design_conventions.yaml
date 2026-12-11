@@ -1014,4 +1014,4 @@ regeln:
     warum: Sechzehn gleichrangige Links zwangen dazu, den Namen einer Seite zu kennen, bevor man sie fand.
     pruefung:
       art: navigation
-      gruppen: [Abschluss, Rückblick, Planung, Konten, Objekte, Verträge, Stammdaten]
+      gruppen: [Abschluss, Rückblick, Planung, Konten, Objekte, Verträge, Einstellungen, Stammdaten]

@@ -75,8 +75,8 @@ APP = ("finos/cli.py", "finos/ops.py", "finos/monatsabschluss.py", "finos/friste
 
 #: Seiten, die keinem Modul gehoeren.
 APP_SEITEN = ("/", "/mehr", "/gefuehl", "/monatsabschluss", "/fristen.ics", "/einrichtung",
-              "/vorlagen", "/vorlagen/anbindung", "/vorschlaege", "/handbuch", "/healthz",
-              "/zugang",
+              "/vorlagen", "/vorlagen/anbindung", "/vorschlaege", "/einstellungen", "/handbuch",
+              "/healthz", "/zugang",
               "/einrichten", "/anmeldung", "/abmelden", "/auth/login", "/auth/callback",
               "/manifest.webmanifest", "/sw.js")
 

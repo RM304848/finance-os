@@ -111,12 +111,32 @@ def test_abmelden_trifft_nie_das_abo_eines_anderen(zugang):
     assert push.abos_zaehlen(basis.conn(), anna_id) == 1
 
 
-def test_die_seite_zeigt_den_block(zugang):
+def test_die_einstellungen_zeigen_den_block(zugang):
+    c, _ = _eingeloggt(zugang, "user")
+    antwort = c.get("/einstellungen")
+    assert antwort.status_code == 200
+    assert "Einstellungen" in antwort.text and "Mitteilungen" in antwort.text
+    assert 'id="push-block"' in antwort.text
+    assert "Erinnerung einschalten" in antwort.text and "Test senden" in antwort.text
+    assert "/api/push/abo" in antwort.text
+
+
+def test_einstellungen_brauchen_anmeldung(zugang):
+    antwort = client().get("/einstellungen", follow_redirects=False)
+    assert antwort.status_code in (303, 401, 403)
+    assert "push-block" not in antwort.text
+
+
+def test_mehr_verlinkt_die_einstellungen(zugang):
+    c, _ = _eingeloggt(zugang, "user")
+    assert 'href="/einstellungen"' in c.get("/mehr").text
+
+
+def test_der_monatsabschluss_traegt_keinen_block_mehr(zugang):
     c, _ = _eingeloggt(zugang, "user")
     html = c.get("/monatsabschluss").text
-    assert 'id="push-block"' in html
-    assert "Erinnerung einschalten" in html and "Test senden" in html
-    assert "/api/push/abo" in html
+    assert 'id="push-block"' not in html
+    assert "Erinnerung einschalten" not in html
 
 
 def test_der_service_worker_traegt_den_push_teil(zugang):

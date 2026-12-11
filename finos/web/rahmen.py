@@ -40,6 +40,7 @@ BEREICHE = (
         ("Objekte", (("/immobilien", "Objekte"), ("/kredite", "Kredite"), ("/steuer", "Steuer"))),
         ("Verträge", (("/vertraege", "Verträge"), ("/energie", "Energie"),
                       ("/renten", "Rentenquellen"))),
+        ("Einstellungen", (("/einstellungen", "Einstellungen"),)),
         ("Stammdaten", (("/annahmen", "Annahmen"), ("/kategorien", "Kategorien"),
                         ("/regeln", "Regeln"), ("/reihen", "Reihen"), ("/vorlagen", "Vorlagen"),
                         ("/vorschlaege", "Vorschläge"), ("/einrichtung", "Einrichtung"))))),

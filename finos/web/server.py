@@ -52,6 +52,7 @@ from finos.web.routen import (
     buchungen,
     einlesen,
     einrichtung,
+    einstellungen,
     energie,
     immobilien,
     kategorien,
@@ -247,7 +248,8 @@ for _pfad in ("/einrichten", "/anmeldung", "/abmelden", "/auth/login", "/auth/ca
 # teilen sich einen Pfad, also entscheidet sie nichts.
 for _teil in (start, buchungen, konten, abos, auswertung, immobilien, kredite,
               planung, ziele, renten, annahmen, regeln, reihen, kategorien, energie,
-              system, einrichtung, einlesen, vorlagen, vorschlaege, telefon, zugang, push):
+              system, einrichtung, einlesen, vorlagen, vorschlaege, telefon, zugang, push,
+              einstellungen):
     app.include_router(_teil.router)
 app.include_router(rahmen.router)
 app.mount("/gefuehl/static", StaticFiles(directory=rahmen.STATISCH), name="gefuehl-static")
