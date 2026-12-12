@@ -14,6 +14,18 @@ Pakete für Mac (`.dmg`) und Windows (`.exe`) stehen unter
 **Rückmeldungen:** über [Issues](https://github.com/RM304848/finance-os/issues),
 bitte ohne echte Beträge, Namen oder Auszüge.
 
+## Unterstützte Auszüge
+
+- **PDF-Kontoauszug:** C24, DKB (Giro), Scalable Capital (Tagesgeld),
+  Sparda-Bank (Giro), Trade Republic
+- **CSV-Export:** comdirect, Commerzbank, DKB, ING, N26, PayPal, Sparkasse,
+  Volks- und Raiffeisenbanken
+
+Von den Bank-CSVs sind DKB und Volks- und Raiffeisenbanken an echten Exporten
+geprüft, die übrigen (ohne PayPal) nur nach deren Beschreibung. Erkennt die App
+eine CSV-Datei nicht, lässt sich die Spaltenzuordnung in der Einrichtung selbst
+festlegen.
+
 ## Keine Beratung
 
 Die App rechnet, sie berät nicht. Hinweise zu Steuern (etwa Anlage V,
