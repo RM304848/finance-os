@@ -250,7 +250,8 @@ regeln:
   - id: farben-aus-gefuehl
     regel: >
       Die Farben kommen aus gefuehl, dem Gestaltungssystem der Heim-Apps: Dunkel ist die
-      Vorgabe, Hell und "wie das Geraet" waehlt man im Konto-Menue. `_stil.html` gibt den
+      Vorgabe, Hell und "wie das Geraet" waehlt man am Sonnen-/Mond-Knopf (gedrueckt halten oder
+      Rechtsklick, seit gefuehl 0.13.0); ohne Skript im Konto-Menue. `_stil.html` gibt den
       gefuehl-Farben nur die Namen, die die Seiten benutzen (--bg, --ink, --accent ...).
       Gruen und rot heissen "rein" und "raus"; der Akzent steht nie fuer eine Richtung.
       Schrift auf einer gefuellten Flaeche ist `var(--on-accent)`.

@@ -16,6 +16,8 @@
 <details class="gf-konto">
   <summary class="gf-rund" aria-label="{{ gf.t('shell.konto') }}">{{ k.symbol('konto') }}</summary>
   <div class="gf-konto-feld">
+    {# Mit Skript waehlt man die Darstellung am Umschalter (gefuehl 0.13.0); ohne Skript bleibt sie hier. #}
+    <noscript>
     <form method="post" action="{{ B }}/gefuehl/praeferenz">
       <input type="hidden" name="weiter" value="{{ gf.weiter }}">
       <p class="gf-konto-titel">{{ gf.t('shell.darstellung') }}</p>
@@ -23,6 +25,7 @@
       <button class="gf-konto-punkt" type="submit" name="modus" value="{{ m }}" aria-pressed="{{ 'true' if m == gf.modus else 'false' }}">{{ gf.t('modus.' ~ m) }}</button>
       {%- endfor %}
     </form>
+    </noscript>
     <a class="gf-konto-punkt" href="{{ B }}/handbuch">Handbuch</a>
     <a class="gf-konto-punkt" href="{{ B }}/zugang">Zugang</a>
     {% if seitenrahmen.angemeldet %}

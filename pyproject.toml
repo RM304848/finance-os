@@ -21,7 +21,7 @@ dependencies = [
     "filelock>=3.13",            # Sperre beim Schreiben, auch auf Windows
     "melden==0.1.0",             # Web-Push fuer die Erinnerung zum Monatsabschluss (ADR 0003); gebautes Paket in vendor/
     "zugang==0.3.3",             # Anmeldung; gebautes Paket in vendor/
-    "gefuehl==0.12.2",            # Oberflaeche; gebautes Paket in vendor/
+    "gefuehl==0.13.0",            # Oberflaeche; gebautes Paket in vendor/
     "pyobjc-framework-Cocoa>=10; sys_platform == 'darwin'",  # Symbol in der Menueleiste
 ]
 
